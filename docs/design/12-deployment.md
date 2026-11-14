@@ -1,0 +1,104 @@
+# Environments and deployment
+
+> Part of the VivaCode project design docs. Start at the [index](README.md). Section numbers match the original design document.
+
+## 18. Environments and deployment
+
+There are three environments. Each uses its own database and its own API keys, so testing never touches pilot data.
+
+| Environment | Where it runs | Database and storage | AI | Purpose |
+| --- | --- | --- | --- | --- |
+| Local | Each laptop, `docker compose up` | Postgres and Mailpit (catches every email) in Docker; audio on local disk | Fake provider by default; own Groq and Gemini keys when needed | Daily development |
+| CI | GitHub Actions | Postgres service container | Fake provider only | Tests on every pull request |
+| Production | Vercel (frontend) + Render (backend) | Supabase Postgres + Supabase Storage | Team's production Groq key; Gemini key for demo mode; Vertex AI service account if enabled | Pilot, public demo, marking |
+
+**Demo data.** One command, `python -m vivacode.seed`, creates a demo lecturer, a demo course in demo mode, 2 sample repos (one Java, one JavaScript with HTML and CSS) with scripted commits from 4 fake students, their question pools, and one finished viva to review. The same sample repo powers the practice viva (ST6) and the final demo.
+
+### Deployment flow
+
+1. A pull request runs lint, tests and a build in GitHub Actions.
+2. Merging to `main` deploys automatically: Vercel builds the frontend, Render builds the backend Docker image.
+3. On start, the backend runs `alembic upgrade head` to apply database migrations.
+4. A health check at `/api/v1/health` must pass before Render switches traffic.
+
+**Routing between the two hosts.** `next.config.ts` rewrites `/api/:path*` to the Render backend, so the browser only ever talks to the Vercel domain ([section 15](10-quality-security-privacy.md)).
+
+**Email.** Invites and reminders need a sending service that can email students. Resend's free tier needs our own verified domain (about US$10 a year); the alternative is another free email service that allows a single verified sender. Invite links can always be copied by hand, so email never blocks a viva.
+
+**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage. A restore is tested once in week 7, when production is set up.
+
+**Scheduled tasks.** Render's free server sleeps, so a timer inside the backend cannot be trusted. Instead, a GitHub Actions cron job calls `POST /api/v1/internal/tick` every 15 minutes with the `CRON_SECRET` header; the call also wakes the server. Each tick:
+
+- sends due reminder and slot emails (S6, S13);
+- expires unstarted sessions after the viva window, and submits started ones that are not finished by the end of the grace period, with a "viva not finished" flag;
+- releases queue places held by interrupted sessions for more than 10 minutes (M19);
+- deletes practice audio left from finished practice vivas (ST6);
+- deletes expired invites and password reset tokens;
+- deletes all data of courses past their retention date, including stored audio and clones.
+
+Every task is safe to run twice, so a missed or repeated tick causes no harm.
+
+### Configuration
+
+All settings come from environment variables, listed in the committed `.env.example`:
+
+```bash
+# Core
+DATABASE_URL=
+SESSION_SECRET=
+TOKEN_ENCRYPTION_KEY=
+FRONTEND_URL=
+CRON_SECRET=                 # checked by /internal/tick
+SIGNUP_EMAIL_DOMAINS=        # C8 only: allowed university email domains, comma-separated
+
+# Storage (Supabase Storage or any S3-compatible service)
+STORAGE_ENDPOINT=
+STORAGE_BUCKET=
+STORAGE_KEY_ID=
+STORAGE_SECRET=
+
+# AI providers
+GROQ_API_KEY=
+GROQ_CHAT_MODEL=openai/gpt-oss-120b
+GROQ_FALLBACK_MODEL=llama-3.3-70b-versatile
+GROQ_STT_MODEL=whisper-large-v3-turbo
+GEMINI_API_KEY=
+GEMINI_MODEL=
+LLM_PROVIDER_OVERRIDE=       # set to "fake" for tests
+
+# GitHub
+GITHUB_API_TOKEN=            # team token for the GitHub API (M3, M4)
+GITHUB_CLIENT_ID=            # GitHub login (S10)
+GITHUB_CLIENT_SECRET=
+
+# Email
+RESEND_API_KEY=
+EMAIL_FROM=
+SMTP_HOST=                   # local only: Mailpit
+SMTP_PORT=
+
+# Monitoring
+SENTRY_DSN=
+```
+
+Extra settings when the Vertex AI provider is used:
+
+```bash
+VERTEX_ENABLED=false
+GOOGLE_CLOUD_PROJECT=
+GOOGLE_CLOUD_LOCATION=
+VERTEX_MODEL=
+GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret file
+```
+
+**Frontend settings (Vercel):** `BACKEND_URL` (where `/api` requests are forwarded) and `NEXT_PUBLIC_SENTRY_DSN`.
+
+**GitHub Actions secrets:** `CRON_SECRET` and the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
+
+### Free-tier limits to plan around
+
+- **Render free web services sleep** after about 15 minutes without traffic and take about 30–60 seconds to wake. Before a demo or pilot session, open the site a few minutes early.
+- **Supabase free projects pause** after 1 week without activity; use the app at least once a week, and check the dashboard before each pilot day.
+- **Free AI limits reset daily** and change without notice; the S9 monitor warns at 80% of the day's budget.
+- Record a backup demo video in the final week, in case Wi-Fi or a service fails on the day.
+- **Keep the backend awake on pilot and demo days** with a free uptime monitor (for example, UptimeRobot) that calls `/api/v1/health` every 5 minutes. It also emails the team if the backend goes down.
