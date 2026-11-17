@@ -1,1 +1,123 @@
-{}
+{
+  "common": {
+    "appName": "VivaCode",
+    "help": "Help",
+    "helpNewTab": "Help, opens in a new tab",
+    "privacyNotice": "Privacy notice",
+    "vietnamTime": "All times are Vietnam time",
+    "cancel": "Cancel",
+    "tryAgain": "Try again",
+    "retry": "Retry",
+    "account": "Account",
+    "signOut": "Sign out",
+    "userMenu": "Menu for {name}",
+    "courseSwitcher": "Switch course, current: {code}",
+    "allCourses": "All courses"
+  },
+  "nav": {
+    "main": "Main",
+    "breadcrumb": "Breadcrumb",
+    "sections": "Sections",
+    "courses": "Courses",
+    "account": "Account"
+  },
+  "notFound": {
+    "title": "This page does not exist",
+    "body": "The link may be old or mistyped. Nothing was changed.",
+    "action": "Go to your home page"
+  },
+  "states": {
+    "loading": "Loading…",
+    "errorTitle": "This could not be loaded",
+    "errorBody": "The server did not answer in time. Nothing was changed.",
+    "requestId": "Reference for a bug report: {id}"
+  },
+  "status": {
+    "done": "Done",
+    "inProgress": "In progress",
+    "notStarted": "Not started",
+    "failed": "Failed",
+    "legend": "Status key"
+  },
+  "pipeline": {
+    "stepState": "{step}: {state}",
+    "states": {
+      "done": "done",
+      "running": "in progress",
+      "failed": "failed",
+      "not_started": "not started"
+    }
+  },
+  "job": {
+    "steps": "Steps",
+    "progress": "Progress",
+    "waiting": "waiting"
+  },
+  "confirm": {
+    "typeToConfirm": "Type {value} to confirm"
+  },
+  "code": {
+    "askedAbout": "Asked about: lines {start} to {end}",
+    "askedAboutOne": "Asked about: line {start}",
+    "linesOf": "Lines {start} to {end} of {file}",
+    "region": "Code the question is about",
+    "author": "Written by {name}"
+  },
+  "viva": {
+    "progress": "Viva progress",
+    "questionOf": "Question {index} of {total}",
+    "followUp": "Follow-up",
+    "notStarted": "Not started",
+    "recording": "Recording",
+    "timeLeftLabel": "Time left to answer: {time}",
+    "minutesSeconds": "{minutes} {minutes, plural, one {minute} other {minutes}} {seconds} {seconds, plural, one {second} other {seconds}}",
+    "secondsOnly": "{seconds} {seconds, plural, one {second} other {seconds}}",
+    "leftOf": "left of {total}",
+    "thinkingLeftLabel": "Thinking time left: {seconds} seconds of {total}",
+    "microphone": "Microphone",
+    "level": "Level",
+    "levelLabel": "Microphone level: {level}",
+    "levels": {
+      "silent": "silent",
+      "low": "low",
+      "medium": "medium",
+      "high": "high"
+    },
+    "hearingYou": "hearing you",
+    "notHearingYou": "not hearing you",
+    "answerRegion": "Your answer",
+    "leaveWarning": "Leaving now interrupts your viva."
+  },
+  "review": {
+    "timeline": "Questions in this viva",
+    "previousQuestion": "Previous question",
+    "nextQuestion": "Next question",
+    "timelineLegend": "Outline: not opened yet. Grey: reviewed. Dark and taller: open now. + is a follow-up. ◆ review flag, ○ info flag.",
+    "segmentQuestion": "Question {index}",
+    "segmentFollowUp": "Follow-up to question {index}",
+    "segmentCurrent": "open now",
+    "segmentReviewed": "reviewed",
+    "segmentUnseen": "not opened yet",
+    "segmentReviewFlag": "has a review flag",
+    "segmentInfoFlag": "has an info flag",
+    "answer": "Answer",
+    "playAudio": "Play answer audio, {seconds} seconds",
+    "pauseAudio": "Pause answer audio",
+    "audioSpeed": "Audio speed",
+    "markNotAccurate": "Mark transcript not accurate",
+    "override": "Override",
+    "scoreOf": "{score} / 3",
+    "scoreLabel": "{score} of 3",
+    "lowConfidence": "Low confidence, check first.",
+    "highConfidence": "High confidence",
+    "mediumConfidence": "Medium confidence",
+    "reviewFlag": "◆ Review",
+    "infoFlag": "○ Info",
+    "flagCounts": "{review} review flags, {info} info flags",
+    "shelf": "Shelf",
+    "shelfStatus": "{count} of {max} on the desk.",
+    "shelfFull": "Remove one to add another.",
+    "shelfOrder": "Columns follow this order.",
+    "ownership": "Ownership: {shares}"
+  }
+}

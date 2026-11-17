@@ -1,0 +1,56 @@
+import { cn } from "@/lib/utils";
+
+/*
+ * Notice: a message inside the page.
+ * - error: red outline and red text, starts with ✕ (sign-in failure).
+ * - info:  sunken panel, soft text, an optional bold lead ("Timing is locked.").
+ *
+ * Banner: a full-width strip under a top bar, with an action on the right
+ * ("You left fullscreen." · Go back to fullscreen).
+ */
+export function Notice({
+  tone = "info",
+  lead,
+  className,
+  children,
+}: {
+  tone?: "info" | "error";
+  lead?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  if (tone === "error") {
+    return (
+      <p role="alert" className={cn("m-0 border border-danger px-3 py-2.5 text-danger", className)}>
+        <span aria-hidden="true">✕ </span>
+        {children}
+      </p>
+    );
+  }
+  return (
+    <p className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft", className)}>
+      {lead ? <strong>{lead} </strong> : null}
+      {children}
+    </p>
+  );
+}
+
+export function Banner({
+  title,
+  action,
+  className,
+  children,
+}: {
+  title: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div role="alert" className={cn("flex items-center gap-5 border-b border-ink bg-sunken px-10 py-3", className)}>
+      <span className="font-semibold">{title}</span>
+      {children ? <span className="text-ink-soft">{children}</span> : null}
+      {action ? <div className="ml-auto">{action}</div> : null}
+    </div>
+  );
+}
