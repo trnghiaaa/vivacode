@@ -21,6 +21,27 @@
     "courses": "Courses",
     "account": "Account"
   },
+  "apiErrors": {
+    "network_error": "Could not reach VivaCode. Check your connection and try again.",
+    "internal_error": "Something went wrong on our side. Try again in a moment.",
+    "rate_limited": "Too many tries. Wait a moment, then try again."
+  },
+  "signIn": {
+    "metaTitle": "Sign in",
+    "title": "Sign in",
+    "intro": "Lecturers, tutors and students use the same sign-in.",
+    "email": "Email",
+    "password": "Password",
+    "submit": "Sign in",
+    "submitting": "Signing in…",
+    "forgotPassword": "Forgot password?",
+    "studentsJoin": "Students join by the invite link in their email.",
+    "emailRequired": "Enter your email.",
+    "emailInvalid": "Enter an email address like name@example.edu.",
+    "passwordRequired": "Enter your password.",
+    "wrongDetails": "That email and password do not match.",
+    "waiting": "Too many tries. You can try again in {seconds, plural, one {# second} other {# seconds}}."
+  },
   "notFound": {
     "title": "This page does not exist",
     "body": "The link may be old or mistyped. Nothing was changed.",

@@ -188,6 +188,18 @@ For a single show/hide switch ("Lines around the asked ones", "Use this desk for
 
 **Viva screen**: `VivaShell fill`, then a `main` of `max-w-page` with the `type-question` heading and a `CodeViewer size="lg" protect`, then an `AnswerBar` whose cells change with the viva state.
 
+**Form** (sign in is the reference: `features/auth/sign-in-form.tsx`)
+
+- React Hook Form with a Zod schema built inside the component, so its messages come from `en.json`. Put `noValidate` on the `<form>` so our messages show, not the browser's.
+- Each control goes in a `Field` with `error={errors.x?.message}`. One form-level `Notice tone="error"` sits at the top of the form.
+- Submit through a mutation hook in `lib/api/` (for example `useSignIn`), never `fetch`. Hooks call `apiRequest`, which adds the CSRF header and throws an `ApiError`.
+- Handle errors by `error.code`. A `validation_error` puts `error.fields` onto the matching fields. Other codes show the server's message (it is safe to show) or an `apiErrors.*` text, plus the request ID for `internal_error`.
+- While submitting, disable the button and change its label ("Signing in…").
+
+**API types**: `lib/api/types.ts` is written by hand until the backend publishes `openapi.json`, then each type is replaced by its generated one (`npm run gen:api`).
+
+**Tests**: Vitest and Testing Library, next to the file (`*.test.tsx`). Render with `renderWithProviders` from `src/test/render.tsx` and stub `fetch` with `jsonResponse`. Run `npm test`.
+
 ## Accessibility checklist
 
 - Every control has a visible label (`Field`, `CheckboxField`, `RadioItem`) or an `aria-label` when it has no visible text.

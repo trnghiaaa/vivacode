@@ -1,0 +1,150 @@
+/*
+ * The typed client every browser call goes through (engineering guide 4.3).
+ *
+ * - Calls `/api/v1/...` on the same site; next.config.ts forwards it to the
+ *   backend, so the browser sends the session cookie itself.
+ * - Adds `X-CSRF-Token` (read from the `csrf_token` cookie) to every request
+ *   that changes data.
+ * - Turns the shared error body `{ error: { code, message, fields } }` into an
+ *   `ApiError`, so pages handle errors by `code`, never by status text.
+ *
+ * Pages never call this directly: they use the query hooks in lib/api/.
+ */
+
+export const API_BASE = "/api/v1";
+
+/** Error codes from engineering guide 6.1, plus `network_error` when no answer came back. */
+export type ApiErrorCode =
+  | "validation_error"
+  | "unauthenticated"
+  | "not_found"
+  | "conflict"
+  | "viva_window_closed"
+  | "seb_required"
+  | "rate_limited"
+  | "file_too_large"
+  | "ai_unavailable"
+  | "internal_error"
+  | "network_error";
+
+export class ApiError extends Error {
+  readonly code: ApiErrorCode;
+  readonly status: number;
+  /** For `validation_error`: each invalid field mapped to a message. */
+  readonly fields: Record<string, string>;
+  /** From the `X-Request-ID` header, for bug reports. */
+  readonly requestId: string | null;
+  /** From the `Retry-After` header on `rate_limited`, in seconds. */
+  readonly retryAfterSeconds: number | null;
+  /** True when the server sent a message of its own (safe to show, guide 6.1). */
+  readonly hasServerMessage: boolean;
+
+  constructor(init: {
+    code: ApiErrorCode;
+    status: number;
+    message?: string;
+    fields?: Record<string, string>;
+    requestId?: string | null;
+    retryAfterSeconds?: number | null;
+  }) {
+    super(init.message ?? init.code);
+    this.name = "ApiError";
+    this.code = init.code;
+    this.status = init.status;
+    this.fields = init.fields ?? {};
+    this.requestId = init.requestId ?? null;
+    this.retryAfterSeconds = init.retryAfterSeconds ?? null;
+    this.hasServerMessage = Boolean(init.message);
+  }
+}
+
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+function readCookie(name: string): string | null {
+  if (typeof document === "undefined") return null;
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const trimmed = part.trim();
+    if (trimmed.startsWith(prefix)) return decodeURIComponent(trimmed.slice(prefix.length));
+  }
+  return null;
+}
+
+function parseRetryAfter(value: string | null): number | null {
+  if (!value) return null;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds);
+  const date = Date.parse(value);
+  return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - Date.now()) / 1000));
+}
+
+const STATUS_CODES: Record<number, ApiErrorCode> = {
+  401: "unauthenticated",
+  404: "not_found",
+  409: "conflict",
+  413: "file_too_large",
+  422: "validation_error",
+  429: "rate_limited",
+  503: "ai_unavailable",
+};
+
+type ErrorBody = { error?: { code?: string; message?: string; fields?: Record<string, string> } };
+
+async function toApiError(response: Response): Promise<ApiError> {
+  let body: ErrorBody = {};
+  try {
+    body = (await response.json()) as ErrorBody;
+  } catch {
+    // Not JSON (a proxy error page, for example): fall back to the status.
+  }
+  // The backend always answers in the shared shape. A 5xx without it came from
+  // the /api forward, which means the backend could not be reached.
+  const unreachable = !body.error && response.status >= 500;
+  const code = unreachable
+    ? "network_error"
+    : ((body.error?.code as ApiErrorCode | undefined) ?? STATUS_CODES[response.status] ?? "internal_error");
+  return new ApiError({
+    code,
+    status: response.status,
+    message: body.error?.message,
+    fields: body.error?.fields,
+    requestId: response.headers.get("X-Request-ID"),
+    retryAfterSeconds: parseRetryAfter(response.headers.get("Retry-After")),
+  });
+}
+
+export type RequestOptions = {
+  method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+  /** Sent as JSON. */
+  body?: unknown;
+  signal?: AbortSignal;
+};
+
+/** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
+export async function apiRequest<T>(path: string, { method = "GET", body, signal }: RequestOptions = {}): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  if (!SAFE_METHODS.has(method)) {
+    const csrf = readCookie("csrf_token");
+    if (csrf) headers["X-CSRF-Token"] = csrf;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: "same-origin",
+      cache: "no-store",
+      signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiError({ code: "network_error", status: 0 });
+  }
+
+  if (!response.ok) throw await toApiError(response);
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
+}

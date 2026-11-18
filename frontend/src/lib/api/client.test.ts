@@ -1,0 +1,78 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError, apiRequest } from "@/lib/api/client";
+import { jsonResponse } from "@/test/render";
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+  document.cookie = "csrf_token=abc%20123";
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  fetchMock.mockReset();
+});
+
+async function caught(promise: Promise<unknown>): Promise<ApiError> {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ApiError) return error;
+    throw error;
+  }
+  throw new Error("expected an ApiError");
+}
+
+describe("apiRequest", () => {
+  it("sends the CSRF token only on requests that change data", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ ok: true }));
+
+    await apiRequest("/me");
+    await apiRequest("/me", { method: "PATCH", body: { display_name: "Lan" } });
+
+    const getHeaders = fetchMock.mock.calls[0]![1]!.headers as Record<string, string>;
+    const patchHeaders = fetchMock.mock.calls[1]![1]!.headers as Record<string, string>;
+    expect(fetchMock.mock.calls[0]![0]).toBe("/api/v1/me");
+    expect(getHeaders["X-CSRF-Token"]).toBeUndefined();
+    expect(patchHeaders["X-CSRF-Token"]).toBe("abc 123");
+    expect(patchHeaders["Content-Type"]).toBe("application/json");
+  });
+
+  it("reads the shared error shape, request ID and Retry-After", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { error: { code: "validation_error", message: "Check the form.", fields: { email: "Not a valid email" } } },
+        { status: 422, headers: { "X-Request-ID": "req-42", "Retry-After": "5" } },
+      ),
+    );
+
+    const error = await caught(apiRequest("/auth/login", { method: "POST", body: {} }));
+    expect(error.code).toBe("validation_error");
+    expect(error.message).toBe("Check the form.");
+    expect(error.fields).toEqual({ email: "Not a valid email" });
+    expect(error.requestId).toBe("req-42");
+    expect(error.retryAfterSeconds).toBe(5);
+    expect(error.hasServerMessage).toBe(true);
+  });
+
+  it("treats a 5xx without the shared shape as an unreachable backend", async () => {
+    fetchMock.mockResolvedValue(new Response("Internal Server Error", { status: 500 }));
+    expect((await caught(apiRequest("/me"))).code).toBe("network_error");
+  });
+
+  it("keeps the backend's own internal_error", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { code: "internal_error", message: "Something broke." } }, { status: 500 }),
+    );
+    expect((await caught(apiRequest("/me"))).code).toBe("internal_error");
+  });
+
+  it("turns a failed fetch into network_error", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    const error = await caught(apiRequest("/me"));
+    expect(error.code).toBe("network_error");
+    expect(error.status).toBe(0);
+  });
+});

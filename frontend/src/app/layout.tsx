@@ -3,6 +3,7 @@ import { Fragment_Mono, Hanken_Grotesk } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale } from "next-intl/server";
 
+import { Providers } from "@/app/providers";
 import "@/styles/globals.css";
 
 const hankenGrotesk = Hanken_Grotesk({
@@ -29,7 +30,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang={locale} className={`${hankenGrotesk.variable} ${fragmentMono.variable}`}>
       <body>
-        <NextIntlClientProvider>{children}</NextIntlClientProvider>
+        <NextIntlClientProvider>
+          <Providers>{children}</Providers>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
