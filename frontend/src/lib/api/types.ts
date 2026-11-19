@@ -22,3 +22,14 @@ export type LoginRequest = {
   email: string;
   password: string;
 };
+
+/** POST /auth/password-reset. Always answers OK, so emails can't be probed. */
+export type PasswordResetRequest = {
+  email: string;
+};
+
+/** POST /auth/password-reset/confirm, with the token from the emailed link. */
+export type PasswordResetConfirm = {
+  token: string;
+  new_password: string;
+};

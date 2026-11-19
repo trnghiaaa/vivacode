@@ -11,11 +11,14 @@ import { cn } from "@/lib/utils";
 export function Notice({
   tone = "info",
   lead,
+  status = false,
   className,
   children,
 }: {
   tone?: "info" | "error";
   lead?: React.ReactNode;
+  /** Info only: read the message out when it appears (role="status"), like "we sent a link". */
+  status?: boolean;
   className?: string;
   children: React.ReactNode;
 }) {
@@ -28,7 +31,7 @@ export function Notice({
     );
   }
   return (
-    <p className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft", className)}>
+    <p role={status ? "status" : undefined} className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft", className)}>
       {lead ? <strong>{lead} </strong> : null}
       {children}
     </p>

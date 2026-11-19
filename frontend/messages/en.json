@@ -40,7 +40,32 @@
     "emailInvalid": "Enter an email address like name@example.edu.",
     "passwordRequired": "Enter your password.",
     "wrongDetails": "That email and password do not match.",
-    "waiting": "Too many tries. You can try again in {seconds, plural, one {# second} other {# seconds}}."
+    "waiting": "Too many tries. You can try again in {seconds, plural, one {# second} other {# seconds}}.",
+    "passwordChanged": "Your password is changed. Sign in with the new one."
+  },
+  "resetPassword": {
+    "metaTitle": "Reset password",
+    "requestStep": "Step 1 of 2",
+    "requestTitle": "Reset your password",
+    "email": "Email",
+    "send": "Send reset link",
+    "sending": "Sending…",
+    "sent": "If an account exists for that email, we sent a link to reset the password. It works for 1 hour.",
+    "tooMany": "Too many reset links asked for this email. Try again in an hour, or use the last link we sent.",
+    "emailRequired": "Enter your email.",
+    "emailInvalid": "Enter an email address like name@example.edu.",
+    "chooseStep": "Step 2 of 2, from the email link",
+    "chooseTitle": "Choose a new password",
+    "newPassword": "New password",
+    "newPasswordHelp": "At least {min} characters.",
+    "confirmPassword": "Confirm new password",
+    "save": "Save new password",
+    "saving": "Saving…",
+    "passwordTooShort": "Use at least {min} characters.",
+    "confirmRequired": "Type the new password again.",
+    "passwordsDiffer": "The two passwords do not match.",
+    "linkInvalid": "This reset link has expired or was already used.",
+    "sendNewLink": "Send a new link"
   },
   "notFound": {
     "title": "This page does not exist",

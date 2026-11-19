@@ -3,7 +3,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest, type ApiError } from "@/lib/api/client";
-import type { LoginRequest, Me, Role } from "@/lib/api/types";
+import type { LoginRequest, Me, PasswordResetConfirm, PasswordResetRequest, Role } from "@/lib/api/types";
 
 export const meQueryKey = ["me"] as const;
 
@@ -15,6 +15,20 @@ export function useSignIn() {
     onSuccess: (me) => {
       queryClient.setQueryData(meQueryKey, me);
     },
+  });
+}
+
+/** POST /auth/password-reset: emails a reset link if the account exists (P3 step 1). */
+export function useRequestPasswordReset() {
+  return useMutation<void, ApiError, PasswordResetRequest>({
+    mutationFn: (body) => apiRequest<void>("/auth/password-reset", { method: "POST", body }),
+  });
+}
+
+/** POST /auth/password-reset/confirm: sets the new password from the link (P3 step 2). */
+export function useConfirmPasswordReset() {
+  return useMutation<void, ApiError, PasswordResetConfirm>({
+    mutationFn: (body) => apiRequest<void>("/auth/password-reset/confirm", { method: "POST", body }),
   });
 }
 

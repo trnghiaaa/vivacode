@@ -145,6 +145,7 @@ export async function apiRequest<T>(path: string, { method = "GET", body, signal
   }
 
   if (!response.ok) throw await toApiError(response);
-  if (response.status === 204) return undefined as T;
-  return (await response.json()) as T;
+  // 204, or an "OK" with no body (password reset): nothing to parse.
+  const text = response.status === 204 ? "" : await response.text();
+  return (text ? JSON.parse(text) : undefined) as T;
 }
