@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 
 import { cn } from "@/lib/utils";
@@ -102,6 +103,15 @@ export function EmptyState({
       {action ? <div className="mt-4.5">{action}</div> : null}
     </section>
   );
+}
+
+/*
+ * ErrorState for a page whose data loads on the server: Try again reloads the
+ * page's data (router.refresh), keeping the address and anything typed.
+ */
+export function ServerErrorState(props: Omit<React.ComponentProps<typeof ErrorState>, "onRetry">) {
+  const router = useRouter();
+  return <ErrorState {...props} onRetry={() => router.refresh()} />;
 }
 
 export function ErrorState({

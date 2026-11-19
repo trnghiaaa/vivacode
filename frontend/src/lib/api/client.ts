@@ -90,7 +90,8 @@ const STATUS_CODES: Record<number, ApiErrorCode> = {
 
 type ErrorBody = { error?: { code?: string; message?: string; fields?: Record<string, string> } };
 
-async function toApiError(response: Response): Promise<ApiError> {
+/** Reads an error response into an `ApiError`. Shared with lib/api/server.ts. */
+export async function toApiError(response: Response): Promise<ApiError> {
   let body: ErrorBody = {};
   try {
     body = (await response.json()) as ErrorBody;

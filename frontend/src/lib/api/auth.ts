@@ -3,7 +3,14 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest, type ApiError } from "@/lib/api/client";
-import type { LoginRequest, Me, PasswordResetConfirm, PasswordResetRequest, Role } from "@/lib/api/types";
+import type {
+  AcceptInviteRequest,
+  LoginRequest,
+  Me,
+  PasswordResetConfirm,
+  PasswordResetRequest,
+  Role,
+} from "@/lib/api/types";
 
 export const meQueryKey = ["me"] as const;
 
@@ -12,6 +19,18 @@ export function useSignIn() {
   const queryClient = useQueryClient();
   return useMutation<Me, ApiError, LoginRequest>({
     mutationFn: (body) => apiRequest<Me>("/auth/login", { method: "POST", body }),
+    onSuccess: (me) => {
+      queryClient.setQueryData(meQueryKey, me);
+    },
+  });
+}
+
+/** POST /invites/{token}/accept: create the account (or sign in) and join the course (P2). */
+export function useAcceptInvite(token: string) {
+  const queryClient = useQueryClient();
+  return useMutation<Me, ApiError, AcceptInviteRequest>({
+    mutationFn: (body) =>
+      apiRequest<Me>(`/invites/${encodeURIComponent(token)}/accept`, { method: "POST", body }),
     onSuccess: (me) => {
       queryClient.setQueryData(meQueryKey, me);
     },

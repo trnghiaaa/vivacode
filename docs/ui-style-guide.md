@@ -196,6 +196,8 @@ For a single show/hide switch ("Lines around the asked ones", "Use this desk for
 - Handle errors by `error.code`. A `validation_error` puts `error.fields` onto the matching fields. Other codes show the server's message (it is safe to show) or an `apiErrors.*` text, plus the request ID for `internal_error`.
 - While submitting, disable the button and change its label ("Signing in…").
 
+**Data loaded on the server** (Accept invite is the reference: `app/(public)/invite/[token]/page.tsx`): call `serverGet` from `lib/api/server.ts` in the page, catch the `ApiError`, and show `ServerErrorState` for failures. Its Try again reloads the page's data.
+
 **API types**: `lib/api/types.ts` is written by hand until the backend publishes `openapi.json`, then each type is replaced by its generated one (`npm run gen:api`).
 
 **Tests**: Vitest and Testing Library, next to the file (`*.test.tsx`). Render with `renderWithProviders` from `src/test/render.tsx` and stub `fetch` with `jsonResponse`. Run `npm test`.

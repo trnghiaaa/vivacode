@@ -23,6 +23,28 @@ export type LoginRequest = {
   password: string;
 };
 
+/**
+ * GET /invites/{token}: what Accept invite (P2) shows. `status` says whether
+ * the link still works; `has_account` whether the invited email already has an
+ * account, which switches the page to "sign in and join".
+ */
+export type InvitePreview = {
+  email: string;
+  role: Role;
+  status: "open" | "expired" | "used";
+  has_account: boolean;
+  course: { id: string; code: string; name: string };
+  /** Null when the inviting lecturer's account was deleted. */
+  inviter_name: string | null;
+};
+
+/**
+ * POST /invites/{token}/accept. A new account sends a name and password; an
+ * existing account sends only its password, which signs it in. Either way the
+ * backend sets the session cookie and answers with the user (`Me`).
+ */
+export type AcceptInviteRequest = { display_name: string; password: string } | { password: string };
+
 /** POST /auth/password-reset. Always answers OK, so emails can't be probed. */
 export type PasswordResetRequest = {
   email: string;
