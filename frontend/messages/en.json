@@ -286,5 +286,59 @@
       "codeRequired": "Enter the course code, like ISYS2101.",
       "termRequired": "Enter the term, like 2027A."
     }
+  },
+  "course": {
+    "metaTitle": "Course",
+    "loading": "Loading course…",
+    "loadError": "This course could not be loaded",
+    "notFoundTitle": "Course not found",
+    "notFoundBody": "It may have been deleted, or you are not one of its lecturers or tutors.",
+    "backToCourses": "Back to Courses",
+    "term": "Term {term}",
+    "owner": "{name} (owner)",
+    "tabs": {
+      "assignments": "Assignments",
+      "people": "People",
+      "settings": "Settings"
+    },
+    "assignmentCount": "{count, plural, one {# assignment} other {# assignments}}",
+    "newAssignment": "New assignment",
+    "columns": {
+      "assignment": "Assignment",
+      "deadline": "Deadline",
+      "vivaWindow": "Viva window",
+      "progress": "Progress"
+    },
+    "vivaWindow": "{start} to {end}",
+    "progress": {
+      "repos_imported": "Repos imported",
+      "questions_approved": "Questions approved",
+      "vivas_done": "Vivas done",
+      "vivas_reviewed": "Reviewed"
+    },
+    "count": "{done}/{total}",
+    "emptyTitle": "Add the first assignment",
+    "emptyBody": "An assignment holds the teams, their repositories and the vivas. Each one starts with the default timings: 10 seconds to think and 90 seconds to answer.",
+    "emptyTutorTitle": "No assignments yet",
+    "emptyTutorBody": "The course's lecturers add assignments. They show here once added.",
+    "created": "{title} is created. <link>Open it</link> to add teams and their repositories.",
+    "form": {
+      "title": "New assignment",
+      "name": "Title",
+      "namePlaceholder": "Assignment 3",
+      "deadline": "Code deadline",
+      "vivaOpens": "Viva window opens",
+      "vivaCloses": "Viva window closes",
+      "timesHelp": "All times are Vietnam time.",
+      "timingsNote": "Thinking time (10 seconds), answer limit (90 seconds) and the other settings start from the defaults. Change them in the assignment's settings.",
+      "submit": "Create assignment",
+      "submitting": "Creating…",
+      "nameRequired": "Enter the assignment title.",
+      "tooLong": "Use at most {max} characters.",
+      "deadlineRequired": "Enter the code deadline: a date and a time.",
+      "opensRequired": "Enter when the viva window opens: a date and a time.",
+      "closesRequired": "Enter when the viva window closes: a date and a time.",
+      "closesAfterOpens": "The viva window must close after it opens."
+    }
   }
 }

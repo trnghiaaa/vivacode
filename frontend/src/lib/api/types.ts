@@ -94,3 +94,57 @@ export type CreateCourseRequest = {
   term: string;
   data_mode: DataMode;
 };
+
+/** A lecturer or tutor of a course, for the line under the course title (L2). */
+export type CourseStaffMember = {
+  id: string;
+  display_name: string;
+  role: CourseRole;
+};
+
+/** One step of an assignment's progress: how many of how many are done. */
+export type ProgressCount = { done: number; total: number };
+
+/**
+ * An assignment as Course overview (L2) lists it. Times are UTC ISO strings.
+ * Each progress step counts against what can be done so far: repos against
+ * teams, approved question sets against students, finished vivas against
+ * opened ones, reviewed vivas against finished ones.
+ */
+export type AssignmentSummary = {
+  id: string;
+  title: string;
+  deadline: string;
+  viva_opens_at: string;
+  viva_closes_at: string;
+  progress: {
+    repos_imported: ProgressCount;
+    questions_approved: ProgressCount;
+    vivas_done: ProgressCount;
+    vivas_reviewed: ProgressCount;
+  };
+};
+
+/** GET /courses/{id}: the course with its staff and assignments, newest deadline first (L2). */
+export type CourseDetail = {
+  id: string;
+  code: string;
+  name: string;
+  term: string;
+  data_mode: DataMode;
+  my_role: CourseRole;
+  staff: CourseStaffMember[];
+  assignments: AssignmentSummary[];
+};
+
+/**
+ * POST /courses/{id}/assignments. Times are UTC ISO strings. Timings, limits
+ * and the rest of the settings take their defaults (design section 6) and are
+ * changed in Assignment settings (L6).
+ */
+export type CreateAssignmentRequest = {
+  title: string;
+  deadline: string;
+  viva_opens_at: string;
+  viva_closes_at: string;
+};

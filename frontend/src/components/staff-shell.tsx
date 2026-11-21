@@ -2,7 +2,7 @@
 
 import { AppShell, type AppShellActive, type AppShellCourse } from "@/components/app-shell";
 import { useSignOut } from "@/lib/api/auth";
-import { useCourses } from "@/lib/api/courses";
+import { useCourse, useCourses } from "@/lib/api/courses";
 import type { Me } from "@/lib/api/types";
 
 /*
@@ -51,5 +51,39 @@ export function StaffShell({
     >
       {children}
     </AppShell>
+  );
+}
+
+/*
+ * CourseShell: StaffShell for the pages inside one course (L2 to L4). It loads
+ * the course (the same cache entry the page reads) to put its code and
+ * assignments in the sidebar; until they arrive the sidebar shows Courses only.
+ * The sidebar lists assignments in course order (earliest deadline first),
+ * while the overview table puts the newest first, as the mockup draws them.
+ */
+export function CourseShell({
+  user,
+  courseId,
+  children,
+}: {
+  user: Me;
+  courseId: string;
+  children: React.ReactNode;
+}) {
+  const course = useCourse(courseId);
+  const shellCourse: AppShellCourse | undefined = course.data
+    ? {
+        id: course.data.id,
+        code: course.data.code,
+        assignments: [...course.data.assignments]
+          .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
+          .map(({ id, title }) => ({ id, title })),
+      }
+    : undefined;
+
+  return (
+    <StaffShell user={user} course={shellCourse} active={{ area: "course" }}>
+      {children}
+    </StaffShell>
   );
 }
