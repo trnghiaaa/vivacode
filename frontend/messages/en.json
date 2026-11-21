@@ -101,6 +101,38 @@
     "linkInvalid": "This reset link has expired or was already used.",
     "sendNewLink": "Send a new link"
   },
+  "privacy": {
+    "metaTitle": "Privacy notice",
+    "title": "Privacy notice",
+    "lastUpdated": "Last updated {date}",
+    "onThisPage": "On this page",
+    "sections": {
+      "collects": {
+        "title": "What VivaCode collects",
+        "body": "Your spoken answers during a viva, their transcripts, and timings: when each question was shown, when you started speaking, pauses, and whether the viva page stayed open and fullscreen. From your team's Git repository: who wrote which lines, so questions are about your own code. Your name, student ID and email, from your lecturer."
+      },
+      "why": {
+        "title": "Why",
+        "body": "So your lecturer can check that you understand the code you wrote. The AI suggests scores and raises flags for the lecturer to look at. It never sets a grade. Your lecturer decides."
+      },
+      "processors": {
+        "title": "Who processes it",
+        "body": "Groq transcribes your audio and helps write follow-up questions and suggested scores, with zero data retention turned on. Supabase stores the data. Google Vertex AI is used only if your course turns it on. Resend sends the emails, Render and Vercel run the app, and Sentry receives error reports with names, emails, transcripts and code removed. Your name and email are never sent to an AI service."
+      },
+      "whoSees": {
+        "title": "Who sees it",
+        "body": "Your lecturer and the course tutors. Other students never see your answers. You never see scores or flags, only the lecturer's decision."
+      },
+      "retention": {
+        "title": "How long it is kept",
+        "body": "Audio, transcripts and repository copies are deleted on the course's retention date, which your lecturer sets. The consent page before your viva shows the date for your course. Backups are kept for 7 days, so deleted data is gone from them within a week."
+      },
+      "choices": {
+        "title": "Your choices",
+        "body": "You can ask your lecturer for a copy of your recordings and transcripts, or to delete your data. If you do not want to be recorded, choose \"I do not consent\" before the viva and your lecturer will arrange an in-person viva."
+      }
+    }
+  },
   "notFound": {
     "title": "This page does not exist",
     "body": "The link may be old or mistyped. Nothing was changed.",
