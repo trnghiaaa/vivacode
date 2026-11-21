@@ -27,6 +27,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
 | POST | `/assignments/{id}/teams/import` | Import teams and students from CSV |
 | POST | `/courses/{id}/invites` | Create and email student invites |
+| POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job. Refused with conflict once a team member has started a viva |
 | GET | `/jobs/{id}` | Job status and progress (polled every 2 s) |
 | GET | `/repositories/{id}/authors` | Git emails found, mapped or not |
@@ -40,17 +41,18 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4) |
 | PATCH | `/assignments/{id}` | Edit assignment settings: timings, capacity, slots, exclude patterns, Safe Exam Browser |
 | POST | `/invites/{id}/resend` | Resend an invite email |
+| POST | `/invites/{id}/link` | A fresh single-use invite link to copy (L3); the link in the earlier email stops working |
 | PUT | `/students/{id}/accommodation?assignment=` | Set extra time, a later viva deadline or text-answer mode (S5), or approve a shorter viva for low contribution (M5) |
 | GET | `/assignments/{id}/seb-config` | Download the Safe Exam Browser configuration (S12) |
 | GET | `/auth/github, /auth/github/callback` | GitHub login for staff (S10) |
-| PATCH | `/me` | Edit display name, password and email preferences (L13) |
+| PATCH | `/me` | Edit display name, password and email preferences (L13); a new password needs `current_password` |
 | GET | `/courses` | The user's courses with counts (L1) |
 | GET | `/courses/{id}` | Course details with assignments and progress (L2) |
 | GET | `/courses/{id}/people` | Students, tutors and invite status (L3) |
 | POST | `/courses/{id}/members` | Add one student or tutor |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
-| GET | `/courses/{id}/audit-log` | Audit log entries, newest first (M18) |
+| GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18) |
 | GET | `/assignments/{id}` | Assignment details, settings and the team pipeline (L5) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |
 | POST | `/assignments/{id}/teams` | Add one team |

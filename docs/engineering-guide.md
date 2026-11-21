@@ -398,7 +398,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 
 ### 5.2 Pull requests
 
-- One feature or fix per pull request. Aim for under 400 changed lines (generated files and lockfiles do not count).
+- One feature or fix per pull request.
 - Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, screenshots for UI changes, how you tested, and the checklist below.
 - At least **one approval** from another team member, and all CI checks green.
 - Work branches into `dev`: **squash and merge**, with a short message that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
