@@ -14,7 +14,8 @@ import { Field } from "@/components/form-field";
 import { Notice } from "@/components/notice";
 import { useCountdown } from "@/components/countdown";
 import { ApiError } from "@/lib/api/client";
-import { homeFor, safeNextPath, useSignIn } from "@/lib/api/auth";
+import { useSignIn } from "@/lib/api/auth";
+import { homeFor, safeNextPath } from "@/lib/auth/routes";
 
 /*
  * P1 · Sign in (design section 13).

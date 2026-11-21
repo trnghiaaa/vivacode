@@ -13,7 +13,8 @@ import { Input } from "@/components/ui/input";
 import { Field } from "@/components/form-field";
 import { Notice } from "@/components/notice";
 import { ApiError } from "@/lib/api/client";
-import { homeFor, useAcceptInvite } from "@/lib/api/auth";
+import { useAcceptInvite } from "@/lib/api/auth";
+import { homeFor } from "@/lib/auth/routes";
 import type { Me, Role } from "@/lib/api/types";
 import { PASSWORD_MIN_LENGTH } from "@/features/auth/password-rules";
 

@@ -133,6 +133,15 @@
       }
     }
   },
+  "noAccess": {
+    "metaTitle": "No access",
+    "title": "This page is for {audience, select, staff {lecturers and tutors} lecturers {lecturers} other {students}}",
+    "titleUnknown": "You cannot open this page",
+    "body": "{role, select, student {You are signed in as a student, so you cannot open it. Your vivas are on your home page.} tutor {You are signed in as a tutor, so you cannot open it. Your courses are on the Courses page.} other {You are signed in as a lecturer, so you cannot open it. Your courses are on the Courses page.}}",
+    "bodyUnknown": "Your account cannot open it.",
+    "goHome": "{role, select, student {Go to Student home} other {Go to Courses}}",
+    "goHomeUnknown": "Go to your home page"
+  },
   "notFound": {
     "title": "This page does not exist",
     "body": "The link may be old or mistyped. Nothing was changed.",

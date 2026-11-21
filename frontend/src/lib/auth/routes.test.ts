@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+
+import { accessFor, homeFor, safeNextPath } from "@/lib/auth/routes";
+
+describe("safeNextPath", () => {
+  it.each([
+    ["/courses", "/courses"],
+    ["/assignments/a1/vivas?sort=-flags", "/assignments/a1/vivas?sort=-flags"],
+    ["/viva/v1/consent", "/viva/v1/consent"],
+  ])("keeps a path on this site: %s", (input, expected) => {
+    expect(safeNextPath(input)).toBe(expected);
+  });
+
+  it.each([
+    [null],
+    [undefined],
+    [""],
+    ["courses"],
+    ["https://evil.example.com"],
+    ["//evil.example.com"],
+    ["/\\evil.example.com"],
+    ["/login"],
+    ["/login?next=/courses"],
+    ["/api/v1/me"],
+  ])("drops %s", (input) => {
+    expect(safeNextPath(input)).toBeNull();
+  });
+});
+
+describe("homeFor", () => {
+  it("sends staff to Courses and students to Student home", () => {
+    expect(homeFor("lecturer")).toBe("/courses");
+    expect(homeFor("tutor")).toBe("/courses");
+    expect(homeFor("student")).toBe("/home");
+  });
+});
+
+describe("accessFor", () => {
+  it.each(["/login", "/reset-password", "/privacy", "/invite/abc123"])("lets everyone open %s", (path) => {
+    expect(accessFor(path).kind).toBe("public");
+  });
+
+  it.each([
+    ["/courses", "staff"],
+    ["/courses/c1", "staff"],
+    ["/courses/c1/people", "staff"],
+    ["/assignments/a1/vivas", "staff"],
+    ["/teams/t1/authorship", "staff"],
+    ["/vivas/v1/review", "staff"],
+    ["/account", "staff"],
+    ["/courses/c1/settings", "lecturers"],
+    ["/assignments/a1/settings", "lecturers"],
+    ["/usage", "lecturers"],
+    ["/home", "students"],
+    ["/viva/v1", "students"],
+    ["/viva/v1/consent", "students"],
+    ["/courses/", "staff"],
+  ])("%s is for %s", (path, audience) => {
+    expect(accessFor(path)).toMatchObject({ kind: "signedIn", audience });
+  });
+
+  it("lets tutors open staff pages but not the lecturer-only settings", () => {
+    expect(accessFor("/courses/c1")).toMatchObject({ roles: ["lecturer", "tutor"] });
+    expect(accessFor("/courses/c1/settings")).toMatchObject({ roles: ["lecturer"] });
+  });
+
+  it.each(["/nope", "/viva", "/invite", "/coursesx"])("leaves %s to the not-found page", (path) => {
+    expect(accessFor(path).kind).toBe("unknown");
+  });
+});

@@ -1,9 +1,9 @@
 import { redirect } from "next/navigation";
 
 /*
- * "/" has no page of its own: it goes to Sign in. Once the route guard is
- * built (src/proxy.ts), a signed-in user is sent to their home page instead
- * (Courses for staff, Student home for students) before this runs.
+ * "/" has no page of its own. The route guard (src/proxy.ts) sends it to the
+ * role's home page, or to Sign in without a session, before this runs; this
+ * redirect is only the fallback if the guard is skipped.
  */
 export default function RootPage() {
   redirect("/login");

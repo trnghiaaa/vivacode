@@ -247,7 +247,7 @@ vivacode/
 ```text
 src/
 ├── app/
-│   ├── (public)/                 # P1–P4: login, invite/[token], reset-password, privacy
+│   ├── (public)/                 # P1–P4: login, invite/[token], reset-password, privacy; no-access
 │   ├── (staff)/                  # L1–L13: courses, assignments, teams, vivas/[vivaId]/review, usage, account
 │   ├── (student)/                # ST1–ST6: home, viva/[vivaId]/(consent|mic-check|done), practice
 │   ├── layout.tsx
@@ -261,6 +261,7 @@ src/
 ├── lib/
 │   ├── api/                      # openapi.json, generated schema.d.ts, typed client, query hooks, server.ts
 │   ├── audio/                    # recorder, IndexedDB buffer (idb-keyval), level meter
+│   ├── auth/                     # routing rules (who can open which page) and the session cookie reader
 │   ├── i18n/                     # next-intl setup
 │   └── time.ts                   # UTC ↔ Vietnam time formatting
 └── styles/globals.css            # Tailwind
@@ -295,7 +296,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 
 - **Sync, not async.** Endpoints and SQLAlchemy are synchronous (FastAPI runs them in a thread pool). Our slow work is Git and AI calls, which run in background jobs anyway, and sync code is easier to write and debug for the whole team.
 - **Database:** SQLAlchemy 2.0 typed models (`Mapped[...]`), the `psycopg` (v3) driver, one session per request from `get_session`. Services commit; routers never do.
-- **Sign-in and sessions:** passwords are hashed with Argon2 (pwdlib). Signing in sets the `vivacode_session` cookie, holding a JWT signed with `SESSION_SECRET` (PyJWT). The cookie is HTTP-only, Secure and `SameSite=Lax`. Chrome, Edge and Firefox accept Secure cookies on `http://localhost`, so local development works without HTTPS; use one of them for local testing.
+- **Sign-in and sessions:** passwords are hashed with Argon2 (pwdlib). Signing in sets the `vivacode_session` cookie, holding a JWT signed with `SESSION_SECRET` (PyJWT). The JWT must include `role` (`lecturer`, `tutor` or `student`) and `exp`, because the frontend route guard reads both. The cookie is HTTP-only, Secure and `SameSite=Lax`. Chrome, Edge and Firefox accept Secure cookies on `http://localhost`, so local development works without HTTPS; use one of them for local testing.
 - **CSRF:** the backend also sets a readable `csrf_token` cookie on any response that lacks it (so `GET /me` on first load provides one). Every request that changes data must send the same value in the `X-CSRF-Token` header, and its `Origin` must be `FRONTEND_URL`. Both checks live in `api/deps.py` and apply to every non-GET route except `/internal/tick`, which uses `CRON_SECRET` instead.
 - **Settings:** every environment variable is a typed field in `config.py`. Code never reads `os.environ` directly.
 - **Errors:** raise `AppError(code, message)` from services. A single handler turns it into the shared error shape and HTTP status (6.1). Unexpected exceptions return `500` with code `internal_error` and are sent to Sentry.
@@ -319,7 +320,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 - **Server components by default.** Add `"use client"` only for interactive parts: forms, the viva page, audio, polling.
 - **Data in client components:** TanStack Query hooks in `lib/api/` wrap the typed client and call `/api/...`, so the browser sends the session cookie itself. Pages never call `fetch` directly.
 - **Data in server components** (for example code highlighted with Shiki on the server): use `lib/api/server.ts`, which calls `BACKEND_URL` directly and forwards the incoming request's cookies. Never cache these responses between users.
-- **Route guard:** `src/proxy.ts` checks the session cookie and role before a page loads ([design section 13](design/09-frontend.md)). Its `matcher` skips `/api`, `/_next` and static files, so API calls and assets are never redirected.
+- **Route guard:** `src/proxy.ts` checks the session cookie and role before a page loads ([design section 13](design/09-frontend.md)). Its `matcher` skips `/api`, `/_next` and static files, so API calls and assets are never redirected. It reads the role from the cookie without checking the signature, because it only decides which page to show; the backend checks the session and role on every API call. Who can open which page is in `lib/auth/routes.ts`. The wrong role sees `/no-access` at the same address, with status 403.
 - **API calls go to `/api/...` on the same site.** `next.config.ts` rewrites `/api/:path*` to `BACKEND_URL`. The client adds the `X-CSRF-Token` header (read from the `csrf_token` cookie) to every request that changes data.
 - **Forms:** React Hook Form + Zod. Keep Zod rules in line with the backend's Pydantic models.
 - **Viva page:** a `useReducer` state machine that mirrors the server. On load and reconnect it asks `GET /vivas/{id}/next` for the real state; the server always wins.

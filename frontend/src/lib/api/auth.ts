@@ -9,7 +9,6 @@ import type {
   Me,
   PasswordResetConfirm,
   PasswordResetRequest,
-  Role,
 } from "@/lib/api/types";
 
 export const meQueryKey = ["me"] as const;
@@ -49,20 +48,4 @@ export function useConfirmPasswordReset() {
   return useMutation<void, ApiError, PasswordResetConfirm>({
     mutationFn: (body) => apiRequest<void>("/auth/password-reset/confirm", { method: "POST", body }),
   });
-}
-
-/** Where each role lands after signing in (design section 13, routing rules). */
-export function homeFor(role: Role): string {
-  return role === "student" ? "/home" : "/courses";
-}
-
-/**
- * The `next` page to return to after signing in, or null when it is missing or
- * unsafe. Only paths on this site are allowed, so a crafted link cannot send
- * someone to another website after they sign in.
- */
-export function safeNextPath(next: string | null | undefined): string | null {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return null;
-  if (next === "/login" || next.startsWith("/login?") || next.startsWith("/api/")) return null;
-  return next;
 }
