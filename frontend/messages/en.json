@@ -574,5 +574,42 @@
       "codeRequired": "Enter the course code, like ISYS2101.",
       "termRequired": "Enter the term, like 2027A."
     }
+  },
+  "account": {
+    "metaTitle": "Account",
+    "title": "Account",
+    "profile": {
+      "title": "Profile",
+      "displayName": "Display name",
+      "displayNameHelp": "Students and other staff see this name.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "nameRequired": "Enter your name.",
+      "tooLong": "Use at most {max} characters."
+    },
+    "password": {
+      "title": "Password",
+      "current": "Current password",
+      "new": "New password",
+      "newHelp": "At least {min} characters.",
+      "confirm": "Confirm",
+      "submit": "Change password",
+      "submitting": "Changing…",
+      "done": "Your password is changed. Use the new one next time you sign in.",
+      "currentRequired": "Enter your current password.",
+      "tooShort": "Use at least {min} characters.",
+      "confirmRequired": "Type the new password again.",
+      "differ": "The two passwords do not match.",
+      "same": "Choose a password different from the current one."
+    },
+    "email": {
+      "title": "Email me when",
+      "inviteAccepted": "A student or tutor accepts an invite",
+      "vivaSubmitted": "A student submits a viva",
+      "save": "Save preferences",
+      "saving": "Saving…",
+      "saved": "Preferences saved."
+    }
   }
 }

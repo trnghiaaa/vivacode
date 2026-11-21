@@ -15,7 +15,24 @@ export type Me = {
   email: string;
   display_name: string;
   role: Role;
+  /** Which emails this person gets (L13). A missing key, or a missing object, counts as true. */
+  notification_prefs?: NotificationPrefs;
 };
+
+/** User.notification_prefs (design section 11, JSON shapes). */
+export type NotificationPrefs = {
+  invite_accepted?: boolean;
+  viva_submitted?: boolean;
+};
+
+/**
+ * PATCH /me (L13). Each section of Account sends only its own fields; a new
+ * password needs the current one.
+ */
+export type UpdateMeRequest =
+  | { display_name: string }
+  | { current_password: string; new_password: string }
+  | { notification_prefs: Required<NotificationPrefs> };
 
 /** POST /auth/login */
 export type LoginRequest = {
