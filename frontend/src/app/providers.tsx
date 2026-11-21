@@ -1,17 +1,30 @@
 "use client";
 
 import { useState } from "react";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 import { ApiError } from "@/lib/api/client";
+import { signInPathFor } from "@/lib/auth/routes";
 
 /*
  * One QueryClient per browser tab. Failed requests are not retried when the
  * server has answered (a 404 or 422 will not change on a retry); only lost
  * connections and server errors get one more try.
+ *
+ * A query that answers 401 means the session ended while the page was open:
+ * go to Sign in, which brings the person back to this page afterwards.
+ * Mutations handle 401 themselves, because Sign in's own 401 means a wrong
+ * password, not an ended session.
  */
 function makeQueryClient() {
   return new QueryClient({
+    queryCache: new QueryCache({
+      onError: (error) => {
+        if (error instanceof ApiError && error.code === "unauthenticated") {
+          window.location.assign(signInPathFor(window.location.pathname + window.location.search));
+        }
+      },
+    }),
     defaultOptions: {
       queries: {
         staleTime: 30_000,

@@ -24,6 +24,13 @@ export function useSignIn() {
   });
 }
 
+/** POST /auth/logout: ends the session. The caller then loads Sign in as a new page. */
+export function useSignOut() {
+  return useMutation<void, ApiError, void>({
+    mutationFn: () => apiRequest<void>("/auth/logout", { method: "POST" }),
+  });
+}
+
 /** POST /invites/{token}/accept: create the account (or sign in) and join the course (P2). */
 export function useAcceptInvite(token: string) {
   const queryClient = useQueryClient();

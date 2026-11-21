@@ -22,6 +22,12 @@ export function safeNextPath(next: string | null | undefined): string | null {
   return next;
 }
 
+/** Sign in, then back to `path`: where a page sends someone whose session has ended. */
+export function signInPathFor(path: string): string {
+  const next = safeNextPath(path);
+  return next ? `/login?next=${encodeURIComponent(next)}` : "/login";
+}
+
 /** The group a page belongs to; the no-access page names it ("This page is for students"). */
 export type Audience = "staff" | "lecturers" | "students";
 

@@ -240,5 +240,51 @@
     "shelfFull": "Remove one to add another.",
     "shelfOrder": "Columns follow this order.",
     "ownership": "Ownership: {shares}"
+  },
+  "courses": {
+    "metaTitle": "Courses",
+    "title": "Courses",
+    "newCourse": "New course",
+    "loading": "Loading courses…",
+    "loadError": "Your courses could not be loaded",
+    "emptyTitle": "Create your first course",
+    "emptyBody": "A course holds your assignments, students and tutors. You choose its data mode when you create it: Real students, or Demo for sample repositories.",
+    "emptyTutorTitle": "No courses yet",
+    "emptyTutorBody": "A lecturer adds you to a course by invite. Once you accept it, the course shows here.",
+    "term": "Term {term}",
+    "dataMode": {
+      "real": "Real students",
+      "demo": "Demo"
+    },
+    "role": {
+      "owner": "Owner",
+      "co_owner": "Co-owner",
+      "tutor": "Tutor"
+    },
+    "stats": {
+      "students": "Students",
+      "assignments": "Assignments",
+      "toReview": "Vivas waiting for review"
+    },
+    "statsLabel": "{code} in numbers",
+    "created": "{code} is created. <link>Open it</link> to add assignments and people.",
+    "form": {
+      "title": "New course",
+      "name": "Name",
+      "namePlaceholder": "Software Engineering Project",
+      "code": "Code",
+      "codePlaceholder": "ISYS2101",
+      "term": "Term",
+      "termPlaceholder": "2027A",
+      "dataMode": "Data mode",
+      "realHelp": "For real classes. Answers and code go to Groq with zero data retention, and to Google Vertex AI only if your team turned it on. The free Gemini service is never used.",
+      "demoHelp": "For your own or sample repositories only. Questions may be written by Gemini's free tier, which may keep what it is sent. Never use it with real students.",
+      "submit": "Create course",
+      "submitting": "Creating…",
+      "nameRequired": "Enter the course name.",
+      "tooLong": "Use at most {max} characters.",
+      "codeRequired": "Enter the course code, like ISYS2101.",
+      "termRequired": "Enter the term, like 2027A."
+    }
   }
 }

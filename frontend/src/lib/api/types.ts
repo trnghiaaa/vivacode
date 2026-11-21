@@ -55,3 +55,42 @@ export type PasswordResetConfirm = {
   token: string;
   new_password: string;
 };
+
+/** Every list endpoint answers in this shape (engineering guide 6.2). */
+export type Page<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+/** A course's data mode, which decides which AI services see its data (design section 9). */
+export type DataMode = "demo" | "real";
+
+/**
+ * The signed-in person's place in a course. A lecturer member is the owner or
+ * a co-owner (M1); a tutor reviews within the course.
+ */
+export type CourseRole = "owner" | "co_owner" | "tutor";
+
+/** One item of GET /courses: a course with the counts Courses (L1) shows. */
+export type CourseSummary = {
+  id: string;
+  code: string;
+  name: string;
+  term: string;
+  data_mode: DataMode;
+  my_role: CourseRole;
+  student_count: number;
+  assignment_count: number;
+  /** Submitted vivas that no one has recorded a decision on yet. */
+  vivas_to_review: number;
+};
+
+/** POST /courses. The creator becomes the owner; the retention date defaults on the server. */
+export type CreateCourseRequest = {
+  name: string;
+  code: string;
+  term: string;
+  data_mode: DataMode;
+};
