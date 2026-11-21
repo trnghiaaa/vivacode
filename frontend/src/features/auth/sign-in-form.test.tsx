@@ -90,6 +90,14 @@ describe("SignInForm", () => {
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
   });
 
+  it("goes home instead of to a `next` page the role cannot open", async () => {
+    fetchMock.mockResolvedValue(jsonResponse(student));
+    renderWithProviders(<SignInForm next="/courses/c1" />);
+    await fillAndSubmit(student.email);
+
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/home"));
+  });
+
   it("shows the server's message for a wrong password and clears the password", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(

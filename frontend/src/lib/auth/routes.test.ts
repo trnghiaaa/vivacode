@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { accessFor, homeFor, safeNextPath } from "@/lib/auth/routes";
+import { readdirSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+
+import { accessFor, canOpen, homeFor, safeNextPath } from "@/lib/auth/routes";
 
 describe("safeNextPath", () => {
   it.each([
@@ -66,5 +69,43 @@ describe("accessFor", () => {
 
   it.each(["/nope", "/viva", "/invite", "/coursesx"])("leaves %s to the not-found page", (path) => {
     expect(accessFor(path).kind).toBe("unknown");
+  });
+});
+
+describe("canOpen", () => {
+  it("checks the page's role, ignoring the query", () => {
+    expect(canOpen("/courses/c1?tab=people", "tutor")).toBe(true);
+    expect(canOpen("/courses/c1?tab=people", "student")).toBe(false);
+    expect(canOpen("/courses/c1/settings", "tutor")).toBe(false);
+    expect(canOpen("/viva/v1/consent", "student")).toBe(true);
+    expect(canOpen("/privacy", "student")).toBe(true);
+  });
+});
+
+/** Every page.tsx under src/app as a sample URL: route groups dropped, [param] filled in. */
+function pageUrls(dir = join(process.cwd(), "src/app")): string[] {
+  const appDir = join(process.cwd(), "src/app");
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return pageUrls(path);
+    if (entry.name !== "page.tsx") return [];
+    const segments = relative(appDir, dir)
+      .split(sep)
+      .filter((segment) => segment && !segment.startsWith("("))
+      .map((segment) => (segment.startsWith("[") ? "x1" : segment));
+    return [`/${segments.join("/")}`];
+  });
+}
+
+describe("every page has a routing rule", () => {
+  // "/" and /no-access are handled by the guard itself.
+  const pages = pageUrls().filter((url) => url !== "/" && url !== "/no-access");
+
+  it("finds the pages", () => {
+    expect(pages).toEqual(expect.arrayContaining(["/login", "/privacy", "/invite/x1"]));
+  });
+
+  it.each(pages)("%s is public or names its roles in RULES", (url) => {
+    expect(accessFor(url).kind).not.toBe("unknown");
   });
 });

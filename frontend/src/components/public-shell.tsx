@@ -30,7 +30,8 @@ export function PublicShell({
   return (
     <div className="flex min-h-screen flex-col bg-paper text-16 leading-body">
       <header className="flex h-topbar-student flex-none items-center border-b border-line px-10">
-        <Link href="/login" className="font-bold no-underline">
+        {/* "/" goes to the visitor's home page, or to Sign in (src/proxy.ts). */}
+        <Link href="/" className="font-bold no-underline">
           {t("appName")}
         </Link>
         <a href={helpHref} className="ml-auto">

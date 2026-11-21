@@ -15,7 +15,7 @@ import { Notice } from "@/components/notice";
 import { useCountdown } from "@/components/countdown";
 import { ApiError } from "@/lib/api/client";
 import { useSignIn } from "@/lib/api/auth";
-import { homeFor, safeNextPath } from "@/lib/auth/routes";
+import { canOpen, homeFor, safeNextPath } from "@/lib/auth/routes";
 
 /*
  * P1 · Sign in (design section 13).
@@ -24,7 +24,8 @@ import { homeFor, safeNextPath } from "@/lib/auth/routes";
  * - A wrong email or password shows the server's message, which says how many
  *   tries are left. After 5 failures the server answers `rate_limited` and the
  *   form waits for the time in `Retry-After` (60 seconds), counting down.
- * - On success it goes to the `next` page, or to the role's home page.
+ * - On success it goes to the `next` page, or to the role's home page when
+ *   there is none or the role cannot open it.
  */
 
 /** Used when the server does not send `Retry-After` (design: a 60-second pause). */
@@ -73,7 +74,8 @@ export function SignInForm({ next }: { next?: string | null }) {
     setFormError(null);
     signIn.mutate(values, {
       onSuccess: (me) => {
-        router.replace(safeNextPath(next) ?? homeFor(me.role));
+        const target = safeNextPath(next);
+        router.replace(target && canOpen(target, me.role) ? target : homeFor(me.role));
         router.refresh();
       },
       onError: (error) => {

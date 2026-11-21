@@ -35,7 +35,10 @@ const STAFF: Access = { kind: "signedIn", audience: "staff", roles: ["lecturer",
 const LECTURERS: Access = { kind: "signedIn", audience: "lecturers", roles: ["lecturer"] };
 const STUDENTS: Access = { kind: "signedIn", audience: "students", roles: ["student"] };
 
-/** First match wins, so the lecturer-only settings pages come before their sections. */
+/**
+ * First match wins, so the lecturer-only settings pages come before their
+ * sections. Every new page needs a rule here; routes.test.ts fails otherwise.
+ */
 const RULES: ReadonlyArray<[RegExp, Access]> = [
   // P1 to P4
   [/^\/(login|reset-password|privacy)$/, PUBLIC],
@@ -50,6 +53,12 @@ const RULES: ReadonlyArray<[RegExp, Access]> = [
   [/^\/home$/, STUDENTS],
   [/^\/viva\/.+$/, STUDENTS],
 ];
+
+/** True when `role` may open `path` (a path with an optional query, like a `next` page). */
+export function canOpen(path: string, role: Role): boolean {
+  const access = accessFor(path.split(/[?#]/, 1)[0] ?? path);
+  return access.kind !== "signedIn" || access.roles.includes(role);
+}
 
 /**
  * Who may open `pathname`. "unknown" is a path that is not a page, which the
