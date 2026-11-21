@@ -341,6 +341,52 @@ export type AssignmentDetail = {
   teams: TeamPipeline[];
   students: AssignmentStudent[];
   generate_job: Job | null;
+  settings: AssignmentSettings;
+  /** Set when the first student starts a viva; timing changes are refused after it (design section 11). */
+  settings_locked_at: string | null;
+  /** How many students have started a viva, for "Timing is locked" (L6). */
+  vivas_started: number;
+};
+
+/** The question types and how many of each a viva asks; they add up to 8 (M6). */
+export type QuestionMix = { explain: number; why: number; what_if: number; trace: number };
+
+/**
+ * The parts of Assignment.settings the 20 core features use (design section
+ * 11, JSON shapes). Ranges: thinking 0–30 s, answer 45–120 s, follow-ups
+ * 0–2 per question and 0–6 per viva, concurrency cap 1–20.
+ */
+export type AssignmentSettings = {
+  thinking_seconds: number;
+  answer_seconds: number;
+  follow_ups_per_question: number;
+  follow_ups_per_viva: number;
+  question_mix: QuestionMix;
+  concurrency_cap: number;
+  exclude_patterns: string[];
+};
+
+/**
+ * PATCH /assignments/{id} (L6). The settings sent are merged into the
+ * stored ones. Once a viva has started, timings and the mix are left out and
+ * the window may only be extended (design section 13).
+ */
+export type UpdateAssignmentRequest = {
+  title: string;
+  deadline: string;
+  viva_opens_at: string;
+  viva_closes_at: string;
+  settings: Partial<AssignmentSettings>;
+};
+
+/** GET /assignments/{id}/timing-estimate for given timings: what they lead to (L6, design section 6). */
+export type TimingEstimate = {
+  standard_minutes: number;
+  longest_minutes: number;
+  grace_minutes: number;
+  suggested_cap: number;
+  /** One question or follow-up in the longest viva: read aloud, think, answer, save. */
+  turn_seconds: number;
 };
 
 /** POST /assignments/{id}/teams: add one team; members and the repo are set on Team and repo setup (L7). */

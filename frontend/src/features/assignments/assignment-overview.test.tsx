@@ -86,6 +86,17 @@ const A2: AssignmentDetail = {
     { id: "s17", name: "Student Q", team: "Team 5", questions_approved: false, viva_open: false },
   ],
   generate_job: null,
+  settings: {
+    thinking_seconds: 10,
+    answer_seconds: 90,
+    follow_ups_per_question: 2,
+    follow_ups_per_viva: 6,
+    question_mix: { explain: 2, why: 3, what_if: 2, trace: 1 },
+    concurrency_cap: 4,
+    exclude_patterns: ["node_modules/"],
+  },
+  settings_locked_at: "2026-11-12T02:00:00Z",
+  vivas_started: 9,
 };
 
 const job = (status: Job["status"], extra: Partial<Job> = {}): Job => ({

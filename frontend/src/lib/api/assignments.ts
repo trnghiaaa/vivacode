@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
@@ -13,6 +13,8 @@ import type {
   TeamCreated,
   TeamImportPreview,
   TeamImportResult,
+  TimingEstimate,
+  UpdateAssignmentRequest,
 } from "@/lib/api/types";
 
 /*
@@ -139,5 +141,39 @@ export function useJob(jobId: string | undefined, assignmentId: string) {
       const status = query.state.data?.status;
       return status === "done" || status === "failed" ? false : POLL_MS;
     },
+  });
+}
+
+/** PATCH /assignments/{id}: title, dates and settings (L6). */
+export function useUpdateAssignment(assignmentId: string) {
+  const refresh = useRefreshAssignment(assignmentId);
+  return useMutation<AssignmentDetail, ApiError, UpdateAssignmentRequest>({
+    mutationFn: (body) => apiRequest<AssignmentDetail>(assignmentPath(assignmentId), { method: "PATCH", body }),
+    onSuccess: refresh,
+  });
+}
+
+export type EstimateInput = {
+  thinking_seconds: number;
+  answer_seconds: number;
+  follow_ups_per_question: number;
+  follow_ups_per_viva: number;
+};
+
+/**
+ * GET /assignments/{id}/timing-estimate for the timings being typed (L6
+ * live estimate). With no timings (one is out of range) it waits; while a
+ * new estimate loads, the last one stays on screen.
+ */
+export function useTimingEstimate(assignmentId: string, input: EstimateInput | null) {
+  return useQuery<TimingEstimate, ApiError>({
+    queryKey: [...assignmentQueryKey(assignmentId), "timing-estimate", input],
+    queryFn: ({ signal }) => {
+      const params = new URLSearchParams(Object.entries(input!).map(([key, value]) => [key, String(value)]));
+      return apiRequest<TimingEstimate>(`${assignmentPath(assignmentId)}/timing-estimate?${params}`, { signal });
+    },
+    enabled: input !== null,
+    placeholderData: keepPreviousData,
+    staleTime: Infinity,
   });
 }

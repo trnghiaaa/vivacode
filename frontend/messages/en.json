@@ -729,5 +729,83 @@
       "opened": "{count, plural, one {The viva is open for # student, who has been emailed.} other {Vivas are open for # students, who have been emailed.}}",
       "retrying": "Trying again. The team's progress updates by itself."
     }
+  },
+  "assignmentSettings": {
+    "metaTitle": "Assignment settings",
+    "tutorTitle": "Assignment settings are for the course's lecturers",
+    "tutorBody": "Tutors can see the teams, questions and vivas, but not change the assignment's settings.",
+    "backToAssignment": "Back to the assignment",
+    "basics": {
+      "title": "Basics",
+      "name": "Title",
+      "deadline": "Deadline",
+      "opens": "Viva opens",
+      "closes": "Viva closes",
+      "opensLocked": "Locked once a viva has started.",
+      "closesHelp": "You can extend this at any time.",
+      "closesShortenBefore": "You can extend this at any time, and shorten it until a viva has started."
+    },
+    "timing": {
+      "title": "Timing",
+      "lockedLead": "Timing is locked.",
+      "locked": "{count, plural, one {# student has started a viva} other {# students have started a viva}}, so everyone keeps the same rules. The viva window can still be extended.",
+      "thinking": "Thinking time",
+      "thinkingHelp": "0 to 30 s",
+      "answer": "Answer limit",
+      "answerHelp": "45 to 120 s",
+      "perQuestion": "Follow-ups per question",
+      "perQuestionHelp": "0 to 2",
+      "perViva": "Follow-ups per viva",
+      "perVivaHelp": "0 to 6",
+      "seconds": "seconds",
+      "mix": "Question mix",
+      "mixHelp": "How many of each type a viva asks. They add up to 8.",
+      "types": {
+        "explain": "Explain",
+        "why": "Why",
+        "what_if": "What if",
+        "trace": "Trace the output"
+      },
+      "mixTotal": "The mix must add up to 8 questions; it adds up to {total} now."
+    },
+    "capacity": {
+      "title": "Capacity",
+      "cap": "Vivas at the same time",
+      "capHelp": "Suggested: {cap}, from the AI provider limits. Others wait in a short queue.",
+      "capHelpNoEstimate": "1 to 20. Others wait in a short queue."
+    },
+    "exclude": {
+      "title": "Excluded paths",
+      "label": "Skipped for every team",
+      "help": "One pattern per line. A team's .vivaignore is added to these."
+    },
+    "rubric": {
+      "title": "Rubric",
+      "standard": "Answers are scored with the standard rubric: Understanding, Reasoning and Ownership, each from 0 to 3."
+    },
+    "save": "Save settings",
+    "saving": "Saving…",
+    "saved": "Settings saved.",
+    "errors": {
+      "titleRequired": "Enter the assignment title.",
+      "tooLong": "Use at most {max} characters.",
+      "dateTime": "Enter a date and a time.",
+      "closesAfterOpens": "The viva window must close after it opens.",
+      "extendOnly": "A viva has started, so the window can only be extended: choose {current} or later.",
+      "range": "Enter a whole number from {min} to {max}."
+    },
+    "estimate": {
+      "title": "With these settings",
+      "label": "Live estimate",
+      "standard": "Standard viva",
+      "longest": "Longest viva",
+      "grace": "Grace period",
+      "cap": "Suggested cap",
+      "minutes": "min",
+      "vivas": "vivas",
+      "note": "Longest: 8 questions and {followUps, plural, one {# follow-up} other {# follow-ups}}, about {seconds} s each.",
+      "waiting": "Shown once every timing is in range.",
+      "error": "The estimate could not be worked out. It updates when a timing changes."
+    }
   }
 }

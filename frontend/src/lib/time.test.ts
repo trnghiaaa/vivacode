@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDateRangeEnds, formatDateTime, formatShortDate, vietnamInputToUtc, vietnamToday } from "@/lib/time";
+import {
+  formatDateRangeEnds,
+  formatDateTime,
+  formatShortDate,
+  utcToVietnamInput,
+  vietnamInputToUtc,
+  vietnamToday,
+} from "@/lib/time";
 
 describe("formatDateRangeEnds", () => {
   it("leaves the shared month off the start", () => {
@@ -57,5 +64,17 @@ describe("vietnamToday", () => {
     expect(vietnamToday(new Date("2026-11-21T03:00:00Z"))).toBe("2026-11-21");
     // 17:30 UTC is already the next day in Vietnam.
     expect(vietnamToday(new Date("2026-11-21T17:30:00Z"))).toBe("2026-11-22");
+  });
+});
+
+describe("utcToVietnamInput", () => {
+  it("gives a date and time input's value in Vietnam time", () => {
+    expect(utcToVietnamInput("2026-11-10T16:59:00Z")).toBe("2026-11-10T23:59");
+    // 17:30 UTC is already the next day in Vietnam, and midnight shows as 00, not 24.
+    expect(utcToVietnamInput("2026-11-21T17:00:00Z")).toBe("2026-11-22T00:00");
+  });
+
+  it("round-trips with vietnamInputToUtc", () => {
+    expect(vietnamInputToUtc(utcToVietnamInput("2026-11-12T01:00:00.000Z"))).toBe("2026-11-12T01:00:00.000Z");
   });
 });

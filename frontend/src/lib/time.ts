@@ -117,3 +117,20 @@ const isoDay = new Intl.DateTimeFormat("en-CA", { timeZone: VIETNAM_TIME_ZONE, y
 export function vietnamToday(now: Date = new Date()): string {
   return isoDay.format(now);
 }
+
+const inputParts = new Intl.DateTimeFormat("en-CA", {
+  timeZone: VIETNAM_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** A UTC ISO string as a date and time input's value in Vietnam time: the reverse of vietnamInputToUtc. */
+export function utcToVietnamInput(iso: string): string {
+  const parts = inputParts.formatToParts(new Date(iso));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
