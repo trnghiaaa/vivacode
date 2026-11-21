@@ -80,6 +80,7 @@ uv tool install pre-commit && pre-commit install
 | Frontend unit tests | `cd frontend && npm test` |
 | End-to-end tests | `cd frontend && npm run test:e2e` (stack must be running) |
 | Lint and format everything | `pre-commit run --all-files` |
+| Check for hard-coded colours | `cd frontend && npm run lint:tokens` (also part of `npm run lint`) |
 | New database migration | `docker compose exec backend alembic revision --autogenerate -m "short description"` |
 | Apply migrations | `docker compose exec backend alembic upgrade head` |
 | Regenerate API types | See 6.4 (two commands) |
@@ -436,7 +437,7 @@ Every error response has this body:
 
 | Code | HTTP | When |
 | --- | --- | --- |
-| `validation_error` | 422 | Request body or query is invalid; `error.fields` maps each invalid field to a message, for example `{ "answer_seconds": "Must be between 30 and 180" }`. FastAPI's default 422 body is replaced by this shape |
+| `validation_error` | 422 | Request body or query is invalid; `error.fields` maps each invalid field to a message, for example `{ "answer_seconds": "Must be between 45 and 120" }`. FastAPI's default 422 body is replaced by this shape |
 | `unauthenticated` | 401 | No valid session |
 | `not_found` | 404 | Missing, or exists but the user may not see it (never 403, so IDs cannot be probed) |
 | `conflict` | 409 | Action does not fit the current state (for example the viva state) |
@@ -500,8 +501,8 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
     "code": { "file_path": "src/main/java/shop/payments/ChargeService.java", "start_line": 40, "end_line": 44, "snippet": "…" }
   },
   "timing": {
-    "thinking_seconds": 0, "answer_seconds": 90, "read_aloud_seconds": 10,
-    "shown_at": "2026-11-20T02:13:30Z", "answer_deadline": "2026-11-20T02:15:10Z",
+    "thinking_seconds": 10, "answer_seconds": 90, "read_aloud_seconds": 10,
+    "shown_at": "2026-11-20T02:13:30Z", "answer_deadline": "2026-11-20T02:15:20Z",
     "seconds_left": 90
   },
   "replays_left": 1,
@@ -517,7 +518,7 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 | --- | --- | --- |
 | `turn_id` | string | The turn being answered |
 | `audio` | file | `audio/webm` or `audio/mp4`, at most 5 MB |
-| `speech_start_ms` | number | Browser's first-speech mark, in ms after the question finished being read aloud (or `null` for no speech) |
+| `speech_start_ms` | number | Browser's first-speech mark, in ms after recording started (end of the thinking time, or Start answering now), or `null` for no speech |
 | `pauses_ms` | number list | Each silence over 2 seconds inside the answer, in ms |
 | `clicked_line` | number | S17 only: the line the student clicked |
 | `click_ms` | number | S17 only: ms from the question to the click |
@@ -592,6 +593,7 @@ docker compose exec backend coverage report --fail-under=80 \
 - **End-to-end:** Playwright in `frontend/tests/e2e/`. Run `npm run test:e2e` with the stack running and the fake AI provider.
 - **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic.
 - **Accessibility:** each main page has an axe check in its end-to-end test.
+- **Design tokens:** `npm run lint:tokens` runs `scripts/check-design-tokens.mjs`, which fails on hard-coded colours outside `src/styles/globals.css` ([UI style guide](ui-style-guide.md), rule 1). Its own tests are in `scripts/check-design-tokens.test.mjs` and run with `npm test`.
 
 ### 7.3 Prompt and load tests
 
@@ -649,7 +651,7 @@ Rules:
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (Ruff, Prettier, gitleaks…), ESLint, TypeScript check, backend tests with a Postgres service container and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build |
+| `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (Ruff, Prettier, gitleaks…), ESLint and the design-token check (`npm run lint`), TypeScript check, backend tests with a Postgres service container and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build |
 | `e2e.yml` | Every push to `dev` and `main`, and every pull request into `main` | Builds the stack with Docker Compose and runs Playwright with the fake microphone and fake AI |
 | `prompt-tests.yml` | Manual (`workflow_dispatch`) | promptfoo with real keys from Actions secrets |
 | `tick.yml` | Every 15 minutes (`cron`) | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header set to the `CRON_SECRET` secret |

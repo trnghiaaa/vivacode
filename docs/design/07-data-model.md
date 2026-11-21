@@ -11,7 +11,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `User` | email, password_hash, role (lecturer, tutor, student), display_name, notification_prefs (JSON), github_login (S10) | One row per person |
 | `Course` | name, code, term, owner_id, data_mode (demo, real), retention_until | `data_mode` drives AI routing ([section 9](05-ai-design.md)) |
 | `CourseMember` | course_id, user_id, role | Tutors and students per course |
-| `Assignment` | course_id, title, deadline, viva_opens_at, viva_closes_at, vivas_opened_at, settings (JSON: thinking time (0 by default), answer limit, follow-up limits, per-type timings (S16), concurrency cap, slot settings, exclude patterns, language, Safe Exam Browser, rubric) | Timing defaults per assignment |
+| `Assignment` | course_id, title, deadline, viva_opens_at, viva_closes_at, vivas_opened_at, settings (JSON: thinking time (10 s by default), answer limit (90 s by default), follow-up limits, per-type timings (S16), concurrency cap, slot settings, exclude patterns, language, Safe Exam Browser, rubric) | Timing defaults per assignment |
 | `Team` | assignment_id, name |  |
 | `TeamMember` | team_id, user_id |  |
 | `GitAlias` | user_id (empty when ignored), team_id, git_email, git_name, ignored (bool) | Several per student |
@@ -460,7 +460,7 @@ One row per spoken line. A question or follow-up row holds what was asked and it
 | `shown_at` | timestamptz | yes |  | Question rows: when the server first served it. Never changes |
 | `answer_deadline` | timestamptz | yes |  | Question rows: `shown_at` plus the read-aloud allowance, thinking time and answer limit, with extra time applied. Never changes |
 | `started_at` | timestamptz | yes |  | Answer rows: when recording started |
-| `speech_start_ms` | integer | yes |  | Answer rows: first speech after the question finished being read aloud, checked against Whisper. Empty for no speech |
+| `speech_start_ms` | integer | yes |  | Answer rows: first speech after recording started (end of the thinking time, or Start answering now), checked against Whisper. Empty for no speech |
 | `longest_pause_ms` | integer | yes |  | Answer rows |
 | `pauses_ms` | jsonb | yes |  | Answer rows: every silence over 2 seconds, as a list of numbers |
 | `silent` | boolean | no | false | Answer rows: no real speech (mic level and Whisper's no-speech score); any invented text is hidden |
@@ -620,14 +620,14 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 
 ```json
 {
-  "thinking_seconds": 0,
+  "thinking_seconds": 10,
   "answer_seconds": 90,
   "follow_ups_per_question": 2,
   "follow_ups_per_viva": 6,
   "question_mix": {"explain": 2, "why": 3, "what_if": 2, "trace": 1},
-  "per_type_timings": {"trace": {"thinking_seconds": 0, "answer_seconds": 120}},
+  "per_type_timings": {"trace": {"thinking_seconds": 20, "answer_seconds": 120}},
   "concurrency_cap": 4,
-  "slots": {"enabled": false, "slot_minutes": 25, "slots_per_day": 8},
+  "slots": {"enabled": false, "slot_minutes": 30, "slots_per_day": 8},
   "reminders": {"enabled": true, "hours_before_close": [48, 24]},
   "exclude_patterns": ["node_modules/", "dist/", "build/", "*.lock", "package-lock.json", "*.min.js"],
   "language": "en",
@@ -636,7 +636,7 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 }
 ```
 
-- Ranges: `thinking_seconds` 0–60, `answer_seconds` 30–180, `follow_ups_per_question` 0–2, `follow_ups_per_viva` 0–6, `concurrency_cap` 1–20, `slot_minutes` from the longest viva up to 120. `question_mix` must add up to 8.
+- Ranges: `thinking_seconds` 0–30, `answer_seconds` 45–120, `follow_ups_per_question` 0–2, `follow_ups_per_viva` 0–6, `concurrency_cap` 1–20, `slot_minutes` from the longest viva up to 120. `question_mix` must add up to 8.
 - `per_type_timings` (S16) is optional per type; a missing type uses the main timings.
 - `language` is `en` or `vi` (S2).
 - `rubric` is `null` for the standard rubric in M15, or a custom one (S14): `{"criteria": [{"key": "understanding", "name": "Understanding", "levels": ["…", "…", "…", "…"]}]}` with exactly 4 levels (0–3) per criterion.

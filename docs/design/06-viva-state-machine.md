@@ -12,7 +12,7 @@ stateDiagram-v2
   state "Mic check<br/>Test clip transcribed" as MicCheck
   state "Waiting<br/>Only if the cap is full" as Waiting
   state "Question shown<br/>Shown and read aloud" as QuestionShown
-  state "Thinking<br/>Off by default" as Thinking
+  state "Thinking<br/>Default 10 s" as Thinking
   state "Recording<br/>Default up to 90 s" as Recording
   state "Transcribing<br/>Groq Whisper" as Transcribing
   state "Deciding<br/>Follow-up or next" as Deciding
@@ -26,8 +26,8 @@ stateDiagram-v2
   MicCheck --> Waiting: cap full
   MicCheck --> QuestionShown: cap not full
   Waiting --> QuestionShown: a place opens
-  QuestionShown --> Recording: read aloud (default)
-  QuestionShown --> Thinking: thinking time set
+  QuestionShown --> Thinking: read aloud (default)
+  QuestionShown --> Recording: thinking time set to 0
   Thinking --> Recording: student starts, or countdown ends
   Recording --> Transcribing: Done, or time up
   Transcribing --> Deciding
@@ -39,14 +39,14 @@ stateDiagram-v2
   Reset --> Consent: new attempt with unseen questions
 
   classDef sometimes stroke-dasharray: 5 5
-  class Thinking, Waiting, Reset sometimes
+  class Waiting, Reset sometimes
 ```
 
-*Each answer loops back to a question until the last one is scored. Thinking, Waiting and Reset (dashed) happen only sometimes.*
+*Each answer loops back to a question until the last one is scored. Waiting and Reset (dashed) happen only sometimes.*
 
-A follow-up goes back through "Question shown" like any question, so it gets the same answer limit (and the thinking time, if the lecturer set one).
+A follow-up goes back through "Question shown" like any question, so it gets the same thinking time and answer limit.
 
-Dashed boxes happen only sometimes: **Thinking**, only when the lecturer sets a thinking time; **Waiting**, when the concurrency cap is full (M19); and **Reset**, when the lecturer reopens a viva (M20).
+Dashed boxes happen only sometimes: **Waiting**, when the concurrency cap is full (M19); and **Reset**, when the lecturer reopens a viva (M20).
 
 **Stored state values:** `not_open`, `ready`, `consent`, `mic_check`, `waiting`, `question_shown`, `thinking`, `recording`, `transcribing`, `deciding`, `interrupted`, `paused`, `scoring`, `submitted`, `reviewed`, `reset`, `expired`, plus `declined` when the student does not consent, and cancelled when the student is removed from the course or team. A request that does not fit the current state is refused with a `conflict` error.
 
@@ -59,7 +59,7 @@ Dashed boxes happen only sometimes: **Thinking**, only when the lecturer sets a 
 | Transcription fails | Retried once on Groq; if it still fails, the turn is flagged "needs audio review" and the viva continues. |
 | Silent or empty answer | Silence is decided from the browser's mic level and Whisper's no-speech score, never from whether text came back, because Whisper can invent words such as "Thank you." for a silent clip. The turn is recorded with a "silent audio" flag and any invented text is hidden; no follow-up. |
 | AI provider down | The router tries the fallback model; if all fail, the viva pauses with a message and resumes when the student retries. This pause happens between questions, so it uses none of the student's time and does not count as an interruption. |
-| Viva window closes | Unstarted sessions become expired. A started session can still finish: it closes after a grace period calculated from the settings (40 minutes with default timings), enough for the longest viva plus extra time. |
+| Viva window closes | Unstarted sessions become expired. A started session can still finish: it closes after a grace period calculated from the settings (45 minutes with default timings), enough for the longest viva plus extra time. |
 | More than 3 interruptions | The viva pauses and tells the student to wait. The lecturer chooses Continue, which keeps the remaining time, or Reset (M20). From 2 reloads on, the "repeated reloads" flag is raised. |
 | Concurrency cap is full | After the mic check, the session waits in a queue (Waiting) and moves to the first question automatically when a place opens. |
 | Lecturer resets the viva | The attempt is closed as reset; a new attempt starts at Consent with unseen questions (M20). |

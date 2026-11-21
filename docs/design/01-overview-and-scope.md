@@ -27,12 +27,12 @@ By the end of the course, VivaCode must meet these targets, measured in our own 
 | O2 | Question quality | At least 80% of questions rated "relevant and fair" | 2–3 tutors or senior students rate a sample |
 | O3 | Voice reliability | At least 95% of spoken answers transcribed without a retry | Transcription logs |
 | O4 | Transcript accuracy | Lecturers rate at least 90% of transcripts "accurate enough to judge" | Reviewer checkbox on the review page |
-| O5 | Speed | Next question starts within 3 s of an answer; transcript ready within 5 s; with default timings, a standard viva in about 15 minutes, never more than about 25 minutes (all 6 follow-ups asked) | Timing logs |
+| O5 | Speed | Next question starts within 3 s of an answer; transcript ready within 5 s; with default timings, a standard viva in about 17 minutes, never more than about 27 minutes (all 6 follow-ups asked) | Timing logs |
 | O6 | Review effort | Lecturer reviews one viva in 3 minutes or less | Timed review sessions |
 | O7 | Fairness | At least 70% of pilot students rate the viva fair | Post-viva survey |
 | O8 | Cost | US$0 for development, pilot and demo (an email domain, about US$10 a year, is optional; the Google Cloud credit is free but needs a card) | Provider dashboards |
 
-A standard viva (8 questions and a couple of follow-ups) takes about 15 minutes. With the maximum of 6 follow-ups, that is 14 spoken answers of up to 90 seconds each, plus the time to read each question aloud and save each answer, so it can take up to about 25 minutes. There is no thinking time by default: recording starts as soon as each question has been read aloud. An extra-time accommodation (S5) makes it longer. These figures use the default timings; with custom timings, Assignment settings (L6) shows the new estimate ([section 6](03-voice-and-integrity.md)).
+A standard viva (8 questions and a couple of follow-ups) takes about 17 minutes. With the maximum of 6 follow-ups, that is 14 spoken answers of up to 90 seconds each, each after 10 seconds of thinking time, plus the time to read each question aloud and save each answer, so it can take up to about 27 minutes. With the longest timings a lecturer can set (30 seconds of thinking and a 120-second answer limit), a viva stays under about 40 minutes. An extra-time accommodation (S5) makes it longer. These figures use the default timings; with custom timings, Assignment settings (L6) shows the new estimate ([section 6](03-voice-and-integrity.md)).
 
 ## 3. Scope
 
@@ -56,7 +56,7 @@ Voice mode is a Must because our lecturer requires it: in a text chat, a student
 | M10 | Voice viva | Questions read aloud and shown on screen; student answers by voice; no text box; laptops and desktops only, phones are blocked |
 | M11 | Speech-to-text transcript | Each answer transcribed, with the audio kept for review |
 | M12 | Follow-up questions | Up to 2 per question when an answer is vague or off-topic |
-| M13 | Answer time limits | Maximum answer length, and optional thinking time (none by default), set per assignment within allowed ranges |
+| M13 | Answer time limits | Thinking time (10 s by default, 0–30 s) and maximum answer length (90 s by default, 45–120 s), set per assignment within allowed ranges |
 | M14 | Integrity signals | Logs slow starts, long pauses, leaving the tab or fullscreen, a second tab, repeated reloads and very short answers as flags |
 | M15 | Rubric scoring with evidence | Understanding, Reasoning and Ownership, each with a quoted transcript line |
 | M16 | Lecturer review page | Transcript, audio playback, code, scores, flags and a final decision |
@@ -124,7 +124,7 @@ A viva goes from repository to reviewed decision in ten steps. Steps 1–6 happe
 5. **Generate and validate questions.** The AI writes a pool of about 12 questions per student as JSON. The validator checks each one against the repo and regenerates or drops failures.
 6. **Approve.** The lecturer or tutor reads each student's pool and picks 8, editing or dropping questions as needed. Vivas open only for approved sets.
 7. **Consent and mic check.** From Student home, the student starts the viva (at their booked slot, if slot booking is on), reads what is recorded and who processes it, gives consent, and records a short test phrase. If the concurrency cap is full, they wait in a short queue.
-8. **Voice viva.** Each question is shown with its code and read aloud. The viva runs fullscreen in one tab, and the student answers by voice as soon as each question has been read aloud (no thinking time by default). The answer is transcribed, and the AI may ask up to 2 follow-ups.
+8. **Voice viva.** Each question is shown with its code and read aloud. The viva runs fullscreen in one tab, and after a short thinking time (10 seconds by default) the student answers by voice. The answer is transcribed, and the AI may ask up to 2 follow-ups.
 9. **Score and flag.** After the last answer, the AI scores the viva on the rubric, quoting the transcript as evidence. The system adds integrity flags from the timing and focus logs.
 10. **Review and decide.** The lecturer reads the transcript, plays audio where needed, checks scores and flags, and records a decision with an optional note.
 

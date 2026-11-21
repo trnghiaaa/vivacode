@@ -4,7 +4,7 @@ How every page is built so they all look and behave the same. The look comes fro
 
 ## Rules
 
-1. **Tailwind classes with our tokens only.** No hex values, no copied `style="…"` from the mockups. The Tailwind defaults for colour, font size, tracking, radius and shadow are switched off in `globals.css`, so `bg-white`, `text-sm` or `rounded-lg` do not exist. If a class does nothing, it is not a token.
+1. **Tailwind classes with our tokens only.** No hex values, no copied `style="…"` from the mockups. The Tailwind defaults for colour, font size, tracking, radius and shadow are switched off in `globals.css`, so `bg-white`, `text-sm` or `rounded-lg` do not exist. If a class does nothing, it is not a token. `npm run lint:tokens` (part of `npm run lint`, so CI runs it on every pull request) fails on any colour literal (`#hex`, `rgb()`, `oklch()`…), arbitrary colour class (`bg-[#fff]`) or Tailwind default palette class (`bg-white`, `text-gray-500`) outside `globals.css`. A line that truly needs a literal ends with the comment `design-tokens-ignore` and says why.
 2. **`style={…}` only for values computed from data**: a bar width (`width: 62%`), a timeline segment's flex grow, a Shiki token colour. Nothing else.
 3. **Use the shared component** when one exists (list below). Do not restyle it per page; change the shared one so every page gets the fix.
 4. **No hard-coded interface text.** Strings come from `messages/en.json` through next-intl (`useTranslations`). Shared components take page text as props.
