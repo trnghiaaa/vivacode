@@ -46,6 +46,7 @@ const ISYS: CourseDetail = {
   name: "Software Engineering Project",
   term: "2026C",
   data_mode: "real",
+  retention_until: "2027-05-31",
   my_role: "owner",
   staff: [
     { id: "u2", display_name: "Lecturer 2", role: "co_owner" },

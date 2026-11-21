@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatDateRangeEnds, formatDateTime, vietnamInputToUtc } from "@/lib/time";
+import { formatDateRangeEnds, formatDateTime, formatShortDate, vietnamInputToUtc, vietnamToday } from "@/lib/time";
 
 describe("formatDateRangeEnds", () => {
   it("leaves the shared month off the start", () => {
@@ -41,5 +41,21 @@ describe("vietnamInputToUtc", () => {
     expect(vietnamInputToUtc("")).toBeNull();
     expect(vietnamInputToUtc("2026-11-10")).toBeNull();
     expect(vietnamInputToUtc("2026-13-45T25:00")).toBeNull();
+  });
+});
+
+describe("formatShortDate", () => {
+  it("gives the day and month in Vietnam", () => {
+    expect(formatShortDate("2026-11-03T02:00:00Z")).toBe("3 Nov");
+    // 2 Nov 20:00 UTC is already 3 Nov in Vietnam.
+    expect(formatShortDate("2026-11-02T20:00:00Z")).toBe("3 Nov");
+  });
+});
+
+describe("vietnamToday", () => {
+  it("gives the date in Vietnam as YYYY-MM-DD", () => {
+    expect(vietnamToday(new Date("2026-11-21T03:00:00Z"))).toBe("2026-11-21");
+    // 17:30 UTC is already the next day in Vietnam.
+    expect(vietnamToday(new Date("2026-11-21T17:30:00Z"))).toBe("2026-11-22");
   });
 });

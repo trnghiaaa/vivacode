@@ -133,6 +133,8 @@ export type CourseDetail = {
   term: string;
   data_mode: DataMode;
   my_role: CourseRole;
+  /** When audio, transcripts and repository copies are deleted: a date ("2027-05-31"), Vietnam time. */
+  retention_until: string;
   staff: CourseStaffMember[];
   assignments: AssignmentSummary[];
 };
@@ -147,4 +149,107 @@ export type CreateAssignmentRequest = {
   deadline: string;
   viva_opens_at: string;
   viva_closes_at: string;
+};
+
+/** Where an invite stands (L3): not sent yet, sent and waiting, or accepted. */
+export type InviteStatus = "not_sent" | "sent" | "joined";
+
+/** A student on People and invites (L3). `invite_id` is set once an invite has been sent. */
+export type CourseStudent = {
+  id: string;
+  name: string;
+  student_id: string;
+  email: string;
+  /** The student's team in the course's newest assignment, if it has teams. */
+  team: string | null;
+  invite_status: InviteStatus;
+  invite_id: string | null;
+  /** When the latest invite was sent, UTC. */
+  invite_sent_at: string | null;
+};
+
+/**
+ * A lecturer or tutor on People and invites (L3). Someone invited who has not
+ * accepted yet has no name, and their invite is still "sent".
+ */
+export type CourseStaffEntry = {
+  id: string;
+  display_name: string | null;
+  email: string;
+  role: CourseRole;
+  invite_status: "sent" | "joined";
+  invite_id: string | null;
+  invite_sent_at: string | null;
+};
+
+/** GET /courses/{id}/people: students by name, and staff with the owner first. */
+export type CoursePeople = {
+  students: CourseStudent[];
+  staff: CourseStaffEntry[];
+};
+
+/** POST /courses/{id}/members, for one student. The invite is sent separately. */
+export type AddStudentRequest = {
+  role: "student";
+  name: string;
+  student_id: string;
+  email: string;
+};
+
+/** POST /courses/{id}/invites: email invites to these students. */
+export type SendInvitesRequest = { student_ids: string[] };
+export type SendInvitesResponse = { sent: number };
+
+/** POST /invites/{id}/link: a fresh single-use link to copy; the emailed one stops working. */
+export type InviteLink = { url: string; expires_at: string };
+
+/** POST /courses/{id}/staff-invites. A lecturer joins as a co-owner. */
+export type StaffInviteRequest = { email: string; role: "lecturer" | "tutor" };
+
+/** One row of a students CSV as the server read it (design section 5, CSV files). */
+export type StudentImportRow = {
+  /** The line in the file, counting the header as line 1. */
+  line: number;
+  name: string;
+  student_id: string;
+  email: string;
+  /** add: a new student; update: the email is already in the course, so its name and ID change. */
+  action: "add" | "update";
+  /** Each invalid column mapped to a message; empty when the row is fine. */
+  errors: Partial<Record<"name" | "student_id" | "email", string>>;
+};
+
+/** POST /courses/{id}/students/import with dry_run: what importing the file would do. */
+export type StudentImportPreview = { rows: StudentImportRow[] };
+
+/** POST /courses/{id}/students/import: what was saved. */
+export type StudentImportResult = { added: number; updated: number; skipped: number };
+
+/** PATCH /courses/{id}: Course settings (L4). Lecturers only (M1). */
+export type UpdateCourseRequest = {
+  name: string;
+  code: string;
+  term: string;
+  data_mode: DataMode;
+  /** "2027-05-31" */
+  retention_until: string;
+};
+
+/** POST /courses/{id}/transfer-ownership: the new owner must be a co-owner. The old owner stays a co-owner. */
+export type TransferOwnershipRequest = { user_id: string };
+
+/** The kinds of change the audit log records (M18). */
+export type AuditType = "question_edit" | "score_override" | "decision" | "author_mapping" | "viva_reset";
+
+/**
+ * One row of GET /courses/{id}/audit-log, newest first (M18). `summary` is
+ * written by the server from the old and new values, and holds only short
+ * labels, never transcripts or code (design section 11).
+ */
+export type AuditEntry = {
+  id: string;
+  at: string;
+  actor: { id: string; display_name: string };
+  type: AuditType;
+  summary: string;
 };

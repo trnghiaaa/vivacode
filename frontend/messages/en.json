@@ -340,5 +340,239 @@
       "closesRequired": "Enter when the viva window closes: a date and a time.",
       "closesAfterOpens": "The viva window must close after it opens."
     }
+  },
+  "people": {
+    "metaTitle": "People",
+    "loading": "Loading people…",
+    "loadError": "The people in this course could not be loaded",
+    "stats": {
+      "label": "People in {code}",
+      "students": "Students",
+      "joined": "Joined",
+      "ofStudents": "of {count}",
+      "notSent": "Invites not sent",
+      "staff": "Staff",
+      "staffMix": "{lecturers, plural, one {# lecturer} other {# lecturers}}, {tutors, plural, one {# tutor} other {# tutors}}"
+    },
+    "students": {
+      "title": "Students",
+      "importCsv": "Import from CSV",
+      "add": "Add a student",
+      "sendInvites": "{count, plural, one {Send # invite} other {Send # invites}}",
+      "sendingInvites": "Sending…",
+      "emptyTitle": "Add your students",
+      "emptyBody": "Import them from a CSV file with name, student_id and email columns, or add them one at a time. Nobody is emailed until you send the invites.",
+      "emptyTutorTitle": "No students yet",
+      "emptyTutorBody": "The course's lecturers add students. They show here once added.",
+      "columns": {
+        "name": "Name",
+        "studentId": "Student ID",
+        "email": "Email",
+        "team": "Team",
+        "invite": "Invite",
+        "actions": "Actions"
+      },
+      "noTeam": "None",
+      "invite": {
+        "not_sent": "Not sent",
+        "sent": "Sent {date}",
+        "joined": "Joined"
+      },
+      "sendInvite": "Send invite",
+      "resend": "Resend",
+      "copyLink": "Copy link",
+      "remove": "Remove",
+      "actionsFor": "Actions for {name}"
+    },
+    "staff": {
+      "title": "Staff",
+      "columns": {
+        "name": "Name",
+        "role": "Role",
+        "email": "Email",
+        "actions": "Actions"
+      },
+      "role": {
+        "owner": "Owner",
+        "co_owner": "Co-owner",
+        "tutor": "Tutor"
+      },
+      "invited": "Invite sent {date}",
+      "you": "{name} (you)",
+      "resend": "Resend",
+      "remove": "Remove",
+      "inviteEmail": "Email of a lecturer or tutor",
+      "inviteRole": "Role",
+      "roleTutor": "Tutor",
+      "roleLecturer": "Co-owner lecturer",
+      "invite": "Invite",
+      "inviting": "Inviting…",
+      "emailRequired": "Enter their email address.",
+      "emailInvalid": "Enter an email address like name@example.edu.",
+      "roleName": {
+        "tutor": "tutor",
+        "lecturer": "co-owner"
+      }
+    },
+    "done": {
+      "invitesSent": "{count, plural, one {# invite sent.} other {# invites sent.}}",
+      "inviteSent": "Invite sent to {name}.",
+      "inviteResent": "Invite sent again to {name}.",
+      "linkCopied": "Link for {name} copied. It works once, expires on {date}, and replaces the link in the earlier email.",
+      "linkToCopy": "Copy this link and send it to {name}. It works once, expires on {date}, and replaces the link in the earlier email:",
+      "removed": "{name} is removed from the course.",
+      "added": "{name} is added. Their invite is not sent yet.",
+      "imported": "Import done: {added} added, {updated} updated, {skipped} skipped. Invites are not sent yet.",
+      "staffInvited": "Invite sent to {email}. They show as a {role} once they accept."
+    },
+    "removeStudent": {
+      "title": "Remove {name} from {code}?",
+      "body": "They will no longer see this course or its vivas. Their recordings and answers stay until the retention date; to delete them now, use Course settings.",
+      "confirm": "Remove student"
+    },
+    "removeStaff": {
+      "title": "Remove {name} from {code}?",
+      "body": "They will no longer see this course, its vivas or its reviews.",
+      "confirm": "Remove"
+    },
+    "addForm": {
+      "title": "Add a student",
+      "name": "Name",
+      "namePlaceholder": "Nguyen Van An",
+      "studentId": "Student ID",
+      "studentIdPlaceholder": "s3900001",
+      "email": "Email",
+      "emailPlaceholder": "s3900001@student.example.edu",
+      "submit": "Add student",
+      "submitting": "Adding…",
+      "nameRequired": "Enter the student's name.",
+      "studentIdRequired": "Enter the student ID.",
+      "emailRequired": "Enter the student's email address.",
+      "emailInvalid": "Enter an email address like name@example.edu."
+    },
+    "importForm": {
+      "title": "Import students from CSV",
+      "file": "CSV file",
+      "fileHelp": "UTF-8 with a header row and the columns name, student_id and email. Up to 1 MB. An email already in the course updates that student's name and ID.",
+      "check": "Check file",
+      "checking": "Checking…",
+      "fileRequired": "Choose a CSV file.",
+      "fileTooLarge": "This file is larger than 1 MB. Split it into smaller files.",
+      "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}: {added} new, {updated} already in the course.",
+      "summaryProblems": "{count, plural, one {# row has a problem} other {# rows have problems}}. Fix the file and check it again, or skip {count, plural, one {that row} other {those rows}}.",
+      "noRows": "The file has no student rows under its header.",
+      "previewLabel": "Rows in the file",
+      "columns": {
+        "line": "Line",
+        "name": "Name",
+        "studentId": "Student ID",
+        "email": "Email",
+        "result": "Result"
+      },
+      "result": {
+        "add": "New",
+        "update": "Updates a student"
+      },
+      "skip": "{count, plural, one {Skip the row with a problem} other {Skip the # rows with problems}}",
+      "submit": "{count, plural, one {Import # student} other {Import # students}}",
+      "submitting": "Importing…",
+      "another": "Choose another file"
+    }
+  },
+  "settings": {
+    "metaTitle": "Course settings",
+    "tutorTitle": "Course settings are for the course's lecturers",
+    "tutorBody": "Tutors can see the course's assignments and people, but not change its settings.",
+    "backToCourse": "Back to the course",
+    "course": {
+      "title": "Course",
+      "name": "Name",
+      "code": "Code",
+      "term": "Term"
+    },
+    "data": {
+      "title": "Data and retention",
+      "dataMode": "Data mode",
+      "realHelp": "Groq with zero data retention, plus Google Vertex AI if turned on. Never the free Gemini service.",
+      "demoHelp": "Own or sample repositories only. Questions may be written by Gemini's free tier, which may keep what it is sent.",
+      "modeNote": "A change applies to new AI requests only. Vivas already scored keep their results.",
+      "retention": "Retention date",
+      "retentionHelp": "Audio, transcripts and repository copies are deleted on this date.",
+      "retentionRequired": "Enter the retention date.",
+      "retentionFuture": "Choose a date after today."
+    },
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Changes saved.",
+    "toDemo": {
+      "title": "Switch {code} to Demo?",
+      "body": "New AI requests for this course may go to Gemini's free tier, which may keep what it is sent. Only do this if the course has no real students.",
+      "confirm": "Switch to Demo and save"
+    },
+    "transfer": {
+      "title": "Transfer ownership",
+      "newOwner": "New owner",
+      "coOwner": "{name} (co-owner)",
+      "help": "You stay a co-owner.",
+      "submit": "Transfer",
+      "noCoOwners": "To hand the course over, first invite another lecturer as a co-owner on <link>People</link>.",
+      "confirmTitle": "Make {name} the owner of {code}?",
+      "confirmBody": "They can then delete all course data and transfer ownership again. You stay a co-owner and lose those two powers.",
+      "confirm": "Transfer ownership",
+      "done": "{name} is now the owner. You stay a co-owner."
+    },
+    "audit": {
+      "title": "Audit log",
+      "loading": "Loading the audit log…",
+      "loadError": "The audit log could not be loaded",
+      "person": "Filter by person",
+      "everyone": "Everyone",
+      "type": "Filter by type of change",
+      "allTypes": "All changes",
+      "types": {
+        "question_edit": "Question edit",
+        "score_override": "Score override",
+        "decision": "Decision",
+        "author_mapping": "Author mapping",
+        "viva_reset": "Viva reset"
+      },
+      "columns": {
+        "when": "When",
+        "who": "Who",
+        "what": "What",
+        "change": "Change"
+      },
+      "emptyTitle": "No changes yet",
+      "emptyBody": "Edits to questions, score overrides, decisions, author mappings and viva resets show here once someone makes them.",
+      "emptyFilteredTitle": "No changes match these filters",
+      "emptyFilteredBody": "Choose Everyone and All changes to see the whole log.",
+      "showing": "Showing {shown} of {total}",
+      "more": "Show more",
+      "loadingMore": "Loading…"
+    },
+    "delete": {
+      "title": "Delete data",
+      "studentTitle": "One student's data",
+      "studentBody": "Deletes their recordings, transcripts and scores. Cannot be undone.",
+      "student": "Student",
+      "chooseStudent": "Choose a student",
+      "loadingStudents": "Loading students…",
+      "studentsError": "The students could not be loaded. Reload the page to try again.",
+      "typeCode": "Type {code} to confirm",
+      "studentSubmit": "Delete this student's data",
+      "allTitle": "All course data, now",
+      "allBody": "Deletes every recording, transcript and repository copy before the retention date. Cannot be undone.",
+      "allSubmit": "Delete all course data",
+      "allOwnerOnly": "Only the course's owner can delete all course data.",
+      "deleting": "Deleting…",
+      "studentDone": "{name}'s recordings, transcripts and scores are deleted.",
+      "allDone": "Every recording, transcript and repository copy in {code} is deleted."
+    },
+    "form": {
+      "nameRequired": "Enter the course name.",
+      "tooLong": "Use at most {max} characters.",
+      "codeRequired": "Enter the course code, like ISYS2101.",
+      "termRequired": "Enter the term, like 2027A."
+    }
   }
 }

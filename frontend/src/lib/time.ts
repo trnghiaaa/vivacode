@@ -61,6 +61,13 @@ export function formatDate(iso: string | Date): string {
   return dateOnly.format(typeof iso === "string" ? new Date(iso) : iso);
 }
 
+const dayMonth = new Intl.DateTimeFormat("en-GB", { timeZone: VIETNAM_TIME_ZONE, day: "numeric", month: "short" });
+
+/** "3 Nov" in Vietnam time, for recent dates in a table ("Sent 3 Nov"). */
+export function formatShortDate(iso: string | Date): string {
+  return dayMonth.format(typeof iso === "string" ? new Date(iso) : iso);
+}
+
 const dayParts = new Intl.DateTimeFormat("en-GB", {
   timeZone: VIETNAM_TIME_ZONE,
   day: "numeric",
@@ -102,4 +109,11 @@ export function vietnamInputToUtc(value: string): string | null {
   if (!LOCAL_INPUT.test(value)) return null;
   const date = new Date(`${value}:00+07:00`);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+const isoDay = new Intl.DateTimeFormat("en-CA", { timeZone: VIETNAM_TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Today's date in Vietnam as a date input's value ("2026-11-21"). */
+export function vietnamToday(now: Date = new Date()): string {
+  return isoDay.format(now);
 }

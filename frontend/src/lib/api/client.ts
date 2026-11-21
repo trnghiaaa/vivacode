@@ -116,7 +116,7 @@ export async function toApiError(response: Response): Promise<ApiError> {
 
 export type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
-  /** Sent as JSON. */
+  /** Sent as JSON, or as multipart form data when it is a FormData (a CSV upload). */
   body?: unknown;
   signal?: AbortSignal;
 };
@@ -124,7 +124,9 @@ export type RequestOptions = {
 /** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
 export async function apiRequest<T>(path: string, { method = "GET", body, signal }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
-  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const isForm = body instanceof FormData;
+  // The browser sets a FormData's Content-Type itself, with its boundary.
+  if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (!SAFE_METHODS.has(method)) {
     const csrf = readCookie("csrf_token");
     if (csrf) headers["X-CSRF-Token"] = csrf;
@@ -135,7 +137,7 @@ export async function apiRequest<T>(path: string, { method = "GET", body, signal
     response = await fetch(`${API_BASE}${path}`, {
       method,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
       credentials: "same-origin",
       cache: "no-store",
       signal,
