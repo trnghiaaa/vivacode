@@ -270,3 +270,104 @@ export type AuditEntry = {
   type: AuditType;
   summary: string;
 };
+
+/**
+ * GET /jobs/{id} (engineering guide 6.3), polled every 2 seconds. `steps` is
+ * the job type's fixed list; `current_step` is one of them. On `failed`,
+ * `error` is a message that is safe to show.
+ */
+export type Job = {
+  id: string;
+  type: "import" | "generate" | "top_up" | "score" | "export";
+  target_id: string;
+  status: "queued" | "running" | "done" | "failed";
+  progress: number;
+  current_step: string | null;
+  steps: string[];
+  error: string | null;
+};
+
+/** The steps of a team's pipeline on Assignment overview (L5, design section 13). */
+export type PipelineStepKey =
+  | "repo_added"
+  | "analysed"
+  | "authors_mapped"
+  | "questions_generated"
+  | "questions_approved"
+  | "vivas_done"
+  | "reviewed";
+export type PipelineState = "done" | "running" | "failed" | "not_started";
+
+/** One team's row on Assignment overview (L5). */
+export type TeamPipeline = {
+  id: string;
+  name: string;
+  members: { id: string; name: string }[];
+  steps: Record<PipelineStepKey, PipelineState>;
+  /** The team's vivas: finished of opened. */
+  vivas: ProgressCount;
+  /** Git authors not yet mapped to a member or ignored; they block question generation (M4). */
+  unmapped_authors: number;
+  /** The team's last import or generation job, when it failed: its safe message, and its id for Retry. */
+  failed_job: { id: string; message: string } | null;
+};
+
+/** A student of the assignment, for Open vivas (L5). */
+export type AssignmentStudent = {
+  id: string;
+  name: string;
+  team: string | null;
+  /** 8 questions that fit the mix are selected and approved, or a shorter viva is approved (M5, M8). */
+  questions_approved: boolean;
+  /** The student's viva is open: they have been sent the "Vivas are open" email. */
+  viva_open: boolean;
+};
+
+/**
+ * GET /assignments/{id}: details, the team pipeline and the students (L5).
+ * Times are UTC ISO strings. `generate_job` is the latest question
+ * generation job while it is queued, running or failed.
+ */
+export type AssignmentDetail = {
+  id: string;
+  title: string;
+  deadline: string;
+  viva_opens_at: string;
+  viva_closes_at: string;
+  vivas_opened_at: string | null;
+  course: { id: string; code: string; name: string };
+  my_role: CourseRole;
+  progress: AssignmentSummary["progress"];
+  teams: TeamPipeline[];
+  students: AssignmentStudent[];
+  generate_job: Job | null;
+};
+
+/** POST /assignments/{id}/teams: add one team; members and the repo are set on Team and repo setup (L7). */
+export type AddTeamRequest = { name: string };
+export type TeamCreated = { id: string; name: string };
+
+/** One row of a teams CSV as the server read it (design section 5, CSV files: `team`, `email`). */
+export type TeamImportRow = {
+  line: number;
+  team: string;
+  email: string;
+  /** The course student with this email, when there is one. */
+  student_name: string | null;
+  /** add: joins the team; move: leaves `from_team` for it (M2, before questions are generated). */
+  action: "add" | "move";
+  /** The team does not exist yet and will be created. */
+  new_team: boolean;
+  from_team: string | null;
+  errors: Partial<Record<"team" | "email", string>>;
+};
+
+/** POST /assignments/{id}/teams/import with dry_run: what importing the file would do. */
+export type TeamImportPreview = { rows: TeamImportRow[] };
+
+/** POST /assignments/{id}/teams/import: what was saved. */
+export type TeamImportResult = { teams_created: number; students_placed: number; skipped: number };
+
+/** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
+export type OpenVivasRequest = { student_ids: string[] };
+export type OpenVivasResponse = { opened: number };

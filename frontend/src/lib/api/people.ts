@@ -2,7 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiRequest, type ApiError } from "@/lib/api/client";
+import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
 import { courseQueryKey, coursesQueryKey } from "@/lib/api/courses";
 import type {
   AddStudentRequest,
@@ -100,20 +100,13 @@ export function useInviteStaff(courseId: string) {
   });
 }
 
-function importForm(file: File, extra: Record<string, string>) {
-  const form = new FormData();
-  form.append("file", file);
-  for (const [key, value] of Object.entries(extra)) form.append(key, value);
-  return form;
-}
-
 /** POST /courses/{id}/students/import with dry_run: read the CSV and say what it would do. Saves nothing. */
 export function usePreviewStudentImport(courseId: string) {
   return useMutation<StudentImportPreview, ApiError, File>({
     mutationFn: (file) =>
       apiRequest<StudentImportPreview>(`${coursePath(courseId)}/students/import`, {
         method: "POST",
-        body: importForm(file, { dry_run: "true" }),
+        body: fileForm(file, { dry_run: "true" }),
       }),
   });
 }
@@ -125,7 +118,7 @@ export function useImportStudents(courseId: string) {
     mutationFn: ({ file, skipInvalid }) =>
       apiRequest<StudentImportResult>(`${coursePath(courseId)}/students/import`, {
         method: "POST",
-        body: importForm(file, { skip_invalid: String(skipInvalid) }),
+        body: fileForm(file, { skip_invalid: String(skipInvalid) }),
       }),
     onSuccess: refresh,
   });

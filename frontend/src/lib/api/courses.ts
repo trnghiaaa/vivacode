@@ -42,11 +42,16 @@ export function useCreateCourse() {
   });
 }
 
-/** GET /courses/{id}: the course, its staff and its assignments with progress (L2). */
-export function useCourse(courseId: string) {
+/**
+ * GET /courses/{id}: the course, its staff and its assignments with progress
+ * (L2). With no id yet (an assignment page that is still loading its
+ * assignment), it waits.
+ */
+export function useCourse(courseId: string | undefined) {
   return useQuery<CourseDetail, ApiError>({
-    queryKey: courseQueryKey(courseId),
-    queryFn: ({ signal }) => apiRequest<CourseDetail>(`/courses/${encodeURIComponent(courseId)}`, { signal }),
+    queryKey: courseQueryKey(courseId ?? ""),
+    queryFn: ({ signal }) => apiRequest<CourseDetail>(`/courses/${encodeURIComponent(courseId!)}`, { signal }),
+    enabled: courseId !== undefined,
   });
 }
 

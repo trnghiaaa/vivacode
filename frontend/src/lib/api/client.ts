@@ -121,6 +121,14 @@ export type RequestOptions = {
   signal?: AbortSignal;
 };
 
+/** A multipart body: the file under `file`, plus plain fields ("dry_run": "true"). For CSV imports. */
+export function fileForm(file: File, fields: Record<string, string> = {}): FormData {
+  const form = new FormData();
+  form.append("file", file);
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
+  return form;
+}
+
 /** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
 export async function apiRequest<T>(path: string, { method = "GET", body, signal }: RequestOptions = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };

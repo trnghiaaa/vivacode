@@ -172,7 +172,14 @@
   "job": {
     "steps": "Steps",
     "progress": "Progress",
-    "waiting": "waiting"
+    "waiting": "waiting",
+    "stepNames": {
+      "cloning": "Cloning the repository",
+      "mapping": "Mapping authors and functions",
+      "picking_hot_spots": "Picking hot spots",
+      "generating": "Writing questions",
+      "validating": "Checking line references"
+    }
   },
   "confirm": {
     "typeToConfirm": "Type {value} to confirm"
@@ -455,29 +462,18 @@
       "title": "Import students from CSV",
       "file": "CSV file",
       "fileHelp": "UTF-8 with a header row and the columns name, student_id and email. Up to 1 MB. An email already in the course updates that student's name and ID.",
-      "check": "Check file",
-      "checking": "Checking…",
-      "fileRequired": "Choose a CSV file.",
-      "fileTooLarge": "This file is larger than 1 MB. Split it into smaller files.",
       "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}: {added} new, {updated} already in the course.",
-      "summaryProblems": "{count, plural, one {# row has a problem} other {# rows have problems}}. Fix the file and check it again, or skip {count, plural, one {that row} other {those rows}}.",
-      "noRows": "The file has no student rows under its header.",
       "previewLabel": "Rows in the file",
       "columns": {
-        "line": "Line",
         "name": "Name",
         "studentId": "Student ID",
-        "email": "Email",
-        "result": "Result"
+        "email": "Email"
       },
       "result": {
         "add": "New",
         "update": "Updates a student"
       },
-      "skip": "{count, plural, one {Skip the row with a problem} other {Skip the # rows with problems}}",
-      "submit": "{count, plural, one {Import # student} other {Import # students}}",
-      "submitting": "Importing…",
-      "another": "Choose another file"
+      "submit": "{count, plural, one {Import # student} other {Import # students}}"
     }
   },
   "settings": {
@@ -611,6 +607,127 @@
       "save": "Save preferences",
       "saving": "Saving…",
       "saved": "Preferences saved."
+    }
+  },
+  "csvImport": {
+    "check": "Check file",
+    "checking": "Checking…",
+    "fileRequired": "Choose a CSV file.",
+    "fileTooLarge": "This file is larger than 1 MB. Split it into smaller files.",
+    "summaryProblems": "{count, plural, one {# row has a problem} other {# rows have problems}}. Fix the file and check it again, or skip {count, plural, one {that row} other {those rows}}.",
+    "noRows": "The file has no rows under its header.",
+    "line": "Line",
+    "result": "Result",
+    "problem": "{column}: {message}",
+    "skip": "{count, plural, one {Skip the row with a problem} other {Skip the # rows with problems}}",
+    "submitting": "Importing…",
+    "another": "Choose another file"
+  },
+  "assignment": {
+    "metaTitle": "Assignment",
+    "loading": "Loading assignment…",
+    "loadError": "This assignment could not be loaded",
+    "notFoundTitle": "Assignment not found",
+    "notFoundBody": "It may have been deleted, or you are not one of its course's lecturers or tutors.",
+    "backToCourses": "Back to Courses",
+    "meta": "Deadline {deadline} · Viva window {start} to {end}",
+    "tabs": {
+      "teams": "Teams",
+      "questions": "Questions",
+      "vivas": "Vivas",
+      "settings": "Settings"
+    },
+    "stats": {
+      "label": "{title} in numbers",
+      "repos": "Repos imported",
+      "reposOf": "of {total, plural, one {# team} other {# teams}}",
+      "questions": "Questions approved",
+      "questionsOf": "of {total, plural, one {# student} other {# students}}",
+      "vivas": "Vivas done",
+      "vivasOf": "of {total} open",
+      "reviewed": "Reviewed",
+      "reviewedOf": "of {total} done"
+    },
+    "addTeam": "Add team",
+    "importTeams": "Import teams from CSV",
+    "generate": "Generate questions",
+    "generating": "Generating…",
+    "readyNone": "No team is ready to generate",
+    "readyCount": "{count, plural, one {# team is ready to generate} other {# teams are ready to generate}}",
+    "openVivas": "Open vivas",
+    "teamsLoading": "Loading teams…",
+    "teamsLabel": "Teams",
+    "columns": {
+      "team": "Team",
+      "members": "Members",
+      "pipeline": "Progress"
+    },
+    "steps": {
+      "repo_added": "Repo added",
+      "analysed": "Analysed",
+      "authors_mapped": "Authors mapped",
+      "questions_generated": "Questions generated",
+      "questions_approved": "Questions approved",
+      "vivas_done": "Vivas done",
+      "reviewed": "Reviewed"
+    },
+    "noMembers": "No members yet",
+    "vivasDone": "Vivas {done} of {total} done",
+    "unmapped": "{count, plural, one {# Git author not mapped yet} other {# Git authors not mapped yet}}",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "emptyTitle": "Add the teams",
+    "emptyBody": "Add teams one at a time, or import them from a CSV file with team and email columns. Each team's members and repository are then set on its own page.",
+    "emptyTutorTitle": "No teams yet",
+    "emptyTutorBody": "The course's lecturers add the teams. They show here once added.",
+    "job": {
+      "title": "Generating questions",
+      "failed": "Question generation stopped: {message}",
+      "done": "Questions are generated for the teams that were ready. Review them on the <link>Questions</link> tab."
+    },
+    "addForm": {
+      "title": "Add team",
+      "name": "Team name",
+      "namePlaceholder": "Team 7",
+      "help": "Members and the repository are added on the team's page.",
+      "submit": "Add team",
+      "submitting": "Adding…",
+      "nameRequired": "Enter the team name.",
+      "tooLong": "Use at most {max} characters."
+    },
+    "importForm": {
+      "title": "Import teams from CSV",
+      "file": "CSV file",
+      "fileHelp": "UTF-8 with a header row and the columns team and email, one row per student. A new team name creates the team. Each email must belong to a student in the course. Up to 1 MB.",
+      "previewLabel": "Rows in the file",
+      "columns": {
+        "team": "Team",
+        "email": "Email",
+        "student": "Student"
+      },
+      "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}, with {teams, plural, =0 {no new teams} one {# new team} other {# new teams}}.",
+      "result": {
+        "join": "Joins {team}",
+        "create": "Creates {team}",
+        "move": "Moves from {from} to {team}"
+      },
+      "submit": "{count, plural, one {Place # student} other {Place # students}}"
+    },
+    "openForm": {
+      "title": "Open vivas",
+      "noneReady": "No student is ready yet. A viva opens only once the student's 8 questions are approved, or a shorter viva is, on the Questions tab.",
+      "ready": "Students ready",
+      "when": "Each student chosen gets the “Vivas are open” email now. They can start between {start} and {end}.",
+      "notReady": "{count, plural, one {# more student is not ready: their questions are not approved yet.} other {# more students are not ready: their questions are not approved yet.}}",
+      "alreadyOpen": "{count, plural, one {# student already has an open viva.} other {# students already have an open viva.}}",
+      "submit": "{count, plural, =0 {Choose at least one student} one {Open the viva for # student} other {Open vivas for # students}}",
+      "submitting": "Opening…"
+    },
+    "done": {
+      "teamAdded": "{name} is added. <link>Open it</link> to add its members and repository.",
+      "imported": "Import done: {teams_created, plural, one {# team created} other {# teams created}}, {students_placed, plural, one {# student placed} other {# students placed}}, {skipped} skipped.",
+      "opened": "{count, plural, one {The viva is open for # student, who has been emailed.} other {Vivas are open for # students, who have been emailed.}}",
+      "retrying": "Trying again. The team's progress updates by itself."
     }
   }
 }

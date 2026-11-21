@@ -1,9 +1,10 @@
 "use client";
 
 import { AppShell, type AppShellActive, type AppShellCourse } from "@/components/app-shell";
+import { useAssignment } from "@/lib/api/assignments";
 import { useSignOut } from "@/lib/api/auth";
 import { useCourse, useCourses } from "@/lib/api/courses";
-import type { Me } from "@/lib/api/types";
+import type { CourseDetail, Me } from "@/lib/api/types";
 
 /*
  * StaffShell: AppShell with its data, for every lecturer and tutor page.
@@ -71,19 +72,43 @@ export function CourseShell({
   children: React.ReactNode;
 }) {
   const course = useCourse(courseId);
-  const shellCourse: AppShellCourse | undefined = course.data
-    ? {
-        id: course.data.id,
-        code: course.data.code,
-        assignments: [...course.data.assignments]
-          .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
-          .map(({ id, title }) => ({ id, title })),
-      }
-    : undefined;
-
   return (
-    <StaffShell user={user} course={shellCourse} active={{ area: "course" }}>
+    <StaffShell user={user} course={toShellCourse(course.data)} active={{ area: "course" }}>
       {children}
     </StaffShell>
   );
+}
+
+/*
+ * AssignmentShell: StaffShell for the pages inside one assignment (L5 to L7).
+ * The assignment names its course; the course (the same cache entry its
+ * overview uses) then fills the sidebar, with this assignment marked.
+ */
+export function AssignmentShell({
+  user,
+  assignmentId,
+  children,
+}: {
+  user: Me;
+  assignmentId: string;
+  children: React.ReactNode;
+}) {
+  const assignment = useAssignment(assignmentId);
+  const course = useCourse(assignment.data?.course.id);
+  return (
+    <StaffShell user={user} course={toShellCourse(course.data)} active={{ area: "assignment", assignmentId }}>
+      {children}
+    </StaffShell>
+  );
+}
+
+function toShellCourse(course: CourseDetail | undefined): AppShellCourse | undefined {
+  if (!course) return undefined;
+  return {
+    id: course.id,
+    code: course.code,
+    assignments: [...course.assignments]
+      .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
+      .map(({ id, title }) => ({ id, title })),
+  };
 }
