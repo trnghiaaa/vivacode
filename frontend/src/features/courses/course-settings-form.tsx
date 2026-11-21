@@ -59,10 +59,11 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
         retention_until: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/, t("data.retentionRequired"))
-          // ISO dates compare correctly as strings.
-          .refine((value) => value > vietnamToday(), t("data.retentionFuture")),
+          // ISO dates compare correctly as strings. Only a new date must be in
+          // the future, so a course already past its date can still be renamed.
+          .refine((value) => value === course.retention_until || value > vietnamToday(), t("data.retentionFuture")),
       }),
-    [t],
+    [t, course.retention_until],
   );
   type Values = z.infer<typeof schema>;
 
@@ -85,6 +86,9 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
   });
 
   const busy = updateCourse.isPending;
+  // The earliest date the picker offers: the day after today in Vietnam,
+  // worked out once when the form opens.
+  const [tomorrow] = useState(() => vietnamToday(new Date(Date.now() + 24 * 60 * 60 * 1000)));
 
   function save(values: UpdateCourseRequest) {
     setFormError(null);
@@ -174,7 +178,7 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
         error={errors.retention_until?.message}
         className="mt-4.5 w-[280px]"
       >
-        <Input type="date" min={vietnamToday()} {...register("retention_until")} />
+        <Input type="date" min={tomorrow} {...register("retention_until")} />
       </Field>
 
       <div className="mt-5 flex flex-wrap items-center gap-4">

@@ -358,6 +358,19 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
   );
 }
 
+/* An email address that may wrap only after its "@", so a narrow table never splits a word in two. */
+function Email({ address }: { address: string }) {
+  const at = address.indexOf("@");
+  if (at < 0) return <>{address}</>;
+  return (
+    <>
+      {address.slice(0, at + 1)}
+      <wbr />
+      {address.slice(at + 1)}
+    </>
+  );
+}
+
 const inviteMarker: Record<InviteStatus, MarkerState> = { joined: "done", sent: "partial", not_sent: "todo" };
 
 function StudentsTable({
@@ -383,7 +396,7 @@ function StudentsTable({
   const columns: Column<CourseStudent>[] = [
     { key: "name", header: t("columns.name"), cell: (s) => <span className="font-semibold">{s.name}</span> },
     { key: "studentId", header: t("columns.studentId"), cell: (s) => s.student_id },
-    { key: "email", header: t("columns.email"), cell: (s) => <span className="break-all">{s.email}</span> },
+    { key: "email", header: t("columns.email"), cell: (s) => <Email address={s.email} /> },
     {
       key: "team",
       header: t("columns.team"),
@@ -470,7 +483,7 @@ function StaffTable({
         ),
     },
     { key: "role", header: t("columns.role"), cell: (s) => t(`role.${s.role}`) },
-    { key: "email", header: t("columns.email"), cell: (s) => <span className="break-all">{s.email}</span> },
+    { key: "email", header: t("columns.email"), cell: (s) => <Email address={s.email} /> },
   ];
 
   if (canManage) {
@@ -478,16 +491,23 @@ function StaffTable({
       key: "actions",
       header: <span className="sr-only">{t("columns.actions")}</span>,
       cellClassName: "whitespace-nowrap text-right",
-      cell: (s) =>
-        s.invite_status === "sent" && s.invite_id ? (
-          <Button variant="link" disabled={busy} onClick={() => onResend(s)}>
-            {t("resend")}
-          </Button>
-        ) : s.role !== "owner" && s.id !== myUserId ? (
-          <Button variant="link" disabled={busy} onClick={() => onRemove(s)}>
-            {t("remove")}
-          </Button>
-        ) : null,
+      cell: (s) => {
+        const action =
+          s.invite_status === "sent" && s.invite_id ? (
+            <Button variant="link" disabled={busy} onClick={() => onResend(s)}>
+              {t("resend")}
+            </Button>
+          ) : s.role !== "owner" && s.id !== myUserId ? (
+            <Button variant="link" disabled={busy} onClick={() => onRemove(s)}>
+              {t("remove")}
+            </Button>
+          ) : null;
+        return action ? (
+          <span role="group" aria-label={t("actionsFor", { name: s.display_name ?? s.email })} className="inline-flex">
+            {action}
+          </span>
+        ) : null;
+      },
     });
   }
 

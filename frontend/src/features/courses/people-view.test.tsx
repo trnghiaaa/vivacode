@@ -284,8 +284,7 @@ describe("Removing people", () => {
     const user = userEvent.setup();
 
     const staff = await screen.findByRole("table", { name: "Staff" });
-    const tutorRow = within(staff).getByText("Tutor 1").closest("tr")!;
-    await user.click(within(tutorRow).getByRole("button", { name: "Remove" }));
+    await user.click(within(within(staff).getByRole("group", { name: "Actions for Tutor 1" })).getByRole("button", { name: "Remove" }));
     await user.click(within(await screen.findByRole("alertdialog", { name: "Remove Tutor 1 from ISYS2101?" })).getByRole("button", { name: "Remove" }));
     expect(await screen.findByText("Tutor 1 is removed from the course.")).toBeInTheDocument();
   });
@@ -443,6 +442,29 @@ describe("Import from CSV", () => {
     expect(saved.get("skip_invalid")).toBe("true");
     expect((saved.get("file") as File).name).toBe("students.csv");
     expect(screen.queryByRole("region", { name: "Import students from CSV" })).not.toBeInTheDocument();
+  });
+
+  it("shows a file problem found only at import time at the top of the preview", async () => {
+    backend({
+      routes: {
+        "POST /courses/c1/students/import": (init) =>
+          (init!.body as FormData).get("dry_run") === "true"
+            ? jsonResponse(PREVIEW)
+            : jsonResponse(
+                { error: { code: "validation_error", message: "x", fields: { file: "The file changed since it was checked." } } },
+                { status: 422 },
+              ),
+      },
+    });
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const { user, panel } = await openImport();
+
+    await user.upload(within(panel).getByLabelText("CSV file"), csv());
+    await user.click(within(panel).getByRole("button", { name: "Check file" }));
+    await user.click(await within(panel).findByLabelText("Skip the row with a problem"));
+    await user.click(within(panel).getByRole("button", { name: "Import 2 students" }));
+
+    expect(await within(panel).findByRole("alert")).toHaveTextContent("The file changed since it was checked.");
   });
 
   it("puts a file the server cannot read on the file field", async () => {

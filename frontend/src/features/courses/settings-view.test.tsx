@@ -139,6 +139,22 @@ describe("Course and data", () => {
     expect(calls("PATCH", "/courses/c1")).toHaveLength(0);
   });
 
+  it("still saves a course already past its retention date, if the date is left alone", async () => {
+    const past = { ...COURSE, retention_until: "2020-01-01" };
+    backend({
+      courses: [past],
+      routes: { "PATCH /courses/c1": (_, init) => jsonResponse({ ...past, ...JSON.parse(init!.body as string) }) },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Term"), "X");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
+    expect(bodyOf("PATCH", "/courses/c1")).toMatchObject({ term: "2026CX", retention_until: "2020-01-01" });
+  });
+
   it("asks before switching a real course to Demo", async () => {
     backend({
       routes: { "PATCH /courses/c1": (_, init) => jsonResponse({ ...COURSE, ...JSON.parse(init!.body as string) }) },

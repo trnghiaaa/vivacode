@@ -58,6 +58,19 @@ export function ImportStudents({
   // The panel opens on a click: start on the file field.
   useEffect(() => fileInput.current?.focus(), []);
 
+  /**
+   * A problem with the file goes under the file field while it is on screen;
+   * on the preview, where there is no file field, it goes at the top.
+   */
+  function showFileError(message: string) {
+    if (checked) {
+      setFormError({ message });
+    } else {
+      setFileError(message);
+      fileInput.current?.focus();
+    }
+  }
+
   function showError(error: unknown) {
     if (!(error instanceof ApiError)) {
       setFormError({ message: tErrors("internal_error") });
@@ -65,14 +78,12 @@ export function ImportStudents({
     }
     switch (error.code) {
       case "file_too_large":
-        setFileError(t("fileTooLarge"));
-        fileInput.current?.focus();
+        showFileError(t("fileTooLarge"));
         break;
       case "validation_error":
         // A file the server cannot read at all: missing columns, not UTF-8.
         if (error.fields.file) {
-          setFileError(error.fields.file);
-          fileInput.current?.focus();
+          showFileError(error.fields.file);
         } else {
           setFormError({ message: error.hasServerMessage ? error.message : tErrors("internal_error") });
         }

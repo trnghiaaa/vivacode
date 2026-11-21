@@ -18,9 +18,10 @@ function NativeSelect({ className, size = "default", ...props }: NativeSelectPro
       data-slot="native-select"
       className={cn(
         fieldClasses,
-        // Browsers count every select as :read-only, which would give it the
-        // sunken read-only look; a select is read-only only when disabled.
-        "read-only:border-line-strong read-only:bg-surface",
+        // Browsers count every select as :read-only, which would give an
+        // enabled one the sunken read-only look. Only a disabled select is
+        // sunken, so the white fill is limited to enabled ones.
+        "enabled:read-only:border-line-strong enabled:read-only:bg-surface",
         size === "xs" ? "h-control-xs px-2" : "h-control",
         className,
       )}

@@ -412,7 +412,8 @@
       "roleName": {
         "tutor": "tutor",
         "lecturer": "co-owner"
-      }
+      },
+      "actionsFor": "Actions for {name}"
     },
     "done": {
       "invitesSent": "{count, plural, one {# invite sent.} other {# invites sent.}}",
