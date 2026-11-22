@@ -2,7 +2,7 @@
 
 import { AppShell, type AppShellActive, type AppShellCourse } from "@/components/app-shell";
 import { useAssignment } from "@/lib/api/assignments";
-import { useSignOut } from "@/lib/api/auth";
+import { useSignOutAction } from "@/lib/api/auth";
 import { useCourse, useCourses } from "@/lib/api/courses";
 import { useTeam } from "@/lib/api/teams";
 import type { CourseDetail, Me } from "@/lib/api/types";
@@ -13,9 +13,7 @@ import type { CourseDetail, Me } from "@/lib/api/types";
  * - The course switcher lists the courses from GET /courses, the same cache
  *   Courses (L1) reads, so a new course appears in both at once. Until the
  *   list arrives the switcher is left out.
- * - Sign out ends the session, then loads Sign in as a new page, so nothing
- *   cached for this person stays in memory. If the server cannot be reached
- *   the cookie may outlive the click; Sign in is shown anyway.
+ * - Sign out: useSignOutAction (lib/api/auth.ts).
  */
 export function StaffShell({
   user,
@@ -29,19 +27,9 @@ export function StaffShell({
   children: React.ReactNode;
 }) {
   const courses = useCourses();
-  const signOut = useSignOut();
+  const signOutAction = useSignOutAction();
 
   const options = (courses.data?.items ?? []).map(({ id, code, name }) => ({ id, code, name }));
-
-  async function signOutAction() {
-    try {
-      await signOut.mutateAsync();
-    } catch {
-      // Go to Sign in anyway: the menu has no room for an error.
-    }
-    // A full page load on purpose: it drops every cached answer at once.
-    window.location.assign("/login"); // eslint-disable-line @next/next/no-location-assign-relative-destination
-  }
 
   return (
     <AppShell

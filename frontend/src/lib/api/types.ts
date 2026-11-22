@@ -552,3 +552,48 @@ export type AnalysisFlag = {
   /** A short safe description written by the server. */
   detail: string;
 };
+
+/**
+ * Where one student's viva stands, as Student home (ST1) shows it. The
+ * server works it out from VivaSession.state and the window:
+ * - not_open: the lecturer has not opened it yet;
+ * - ready: open, not started (consent and mic check may be done);
+ * - started: questions under way (open in this or another tab);
+ * - interrupted: left mid-viva; it can be resumed with the time left;
+ * - paused: stopped after 3 interruptions until the lecturer continues it;
+ * - submitted: answers sent (scoring included); reviewed: the lecturer has decided;
+ * - expired: the window closed before it started; declined: no consent given.
+ */
+export type MyVivaStatus =
+  | "not_open"
+  | "ready"
+  | "started"
+  | "interrupted"
+  | "paused"
+  | "submitted"
+  | "reviewed"
+  | "expired"
+  | "declined";
+
+/** One assignment's viva on Student home (GET /me/vivas). Never scores or flags. */
+export type MyViva = {
+  /** The VivaSession, once the viva is open for this student; null before. */
+  id: string | null;
+  assignment: { id: string; title: string };
+  course: { id: string; code: string; name: string };
+  status: MyVivaStatus;
+  /** The viva window (UTC); for a reopened viva, its new deadline closes it. */
+  opens_at: string;
+  closes_at: string;
+  /** From the assignment's timings (the L6 estimate). */
+  timings: {
+    thinking_seconds: number;
+    answer_seconds: number;
+    standard_minutes: number;
+    longest_minutes: number;
+  };
+  /** When the answers were sent, once submitted. */
+  submitted_at: string | null;
+  /** Set when the lecturer reset the viva for a new attempt (M20). */
+  reopened: { attempt: number; at: string } | null;
+};

@@ -31,6 +31,25 @@ export function useSignOut() {
   });
 }
 
+/**
+ * The user menu's Sign out, for staff and student pages: end the session,
+ * then load Sign in as a new page, so nothing cached for this person stays
+ * in memory. If the server cannot be reached the cookie may outlive the
+ * click; Sign in is shown anyway, as the menu has no room for an error.
+ */
+export function useSignOutAction() {
+  const signOut = useSignOut();
+  return async () => {
+    try {
+      await signOut.mutateAsync();
+    } catch {
+      // Go to Sign in anyway.
+    }
+    // A full page load on purpose: it drops every cached answer at once.
+    window.location.assign("/login"); // eslint-disable-line @next/next/no-location-assign-relative-destination
+  };
+}
+
 /** POST /invites/{token}/accept: create the account (or sign in) and join the course (P2). */
 export function useAcceptInvite(token: string) {
   const queryClient = useQueryClient();

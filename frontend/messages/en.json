@@ -991,5 +991,73 @@
       "instructionNote": "Shown so you can check it; it is never sent to the AI as an instruction.",
       "showLine": "Show line"
     }
+  },
+  "studentHome": {
+    "metaTitle": "Your vivas",
+    "title": "Your vivas",
+    "loading": "Loading your vivas…",
+    "loadError": "Your vivas could not be loaded",
+    "emptyTitle": "No vivas yet",
+    "emptyBody": "When your lecturer opens a viva for an assignment, it appears here and you get an email.",
+    "cardTitle": "{title} viva",
+    "status": {
+      "not_open": "Not open yet",
+      "ready": "Ready",
+      "started": "In progress",
+      "interrupted": "Interrupted",
+      "paused": "Paused",
+      "submitted": "Submitted",
+      "reviewed": "Reviewed",
+      "expired": "Window closed",
+      "declined": "Not consented"
+    },
+    "reopenedLead": "Your viva has been reopened.",
+    "reopened": "You can take the {title} viva again until {deadline}. It uses new questions.",
+    "start": "Start viva",
+    "resume": "Resume viva",
+    "notes": {
+      "interrupted": "You get the same question back, with only the time that is left.",
+      "started": "Your viva is open in another tab or window. Resuming here closes it there.",
+      "declined": "You chose not to consent, and your lecturer was told. You can still consent and take the viva until {date}."
+    },
+    "lines": {
+      "opensOn": "Opens {date}. You will get an email.",
+      "notOpened": "Your lecturer has not opened your viva yet. You will get an email when they do.",
+      "paused": "Your viva is paused. Your lecturer will continue it or reset it, and you will get an email.",
+      "submitted": "Submitted {date}. Your lecturer will review your viva.",
+      "reviewed": "Submitted {date}. Your lecturer has reviewed your viva.",
+      "declinedClosed": "You chose not to consent. Your lecturer will arrange an in-person viva.",
+      "closed": "The viva window closed on {date}. If you could not take it, contact your lecturer."
+    },
+    "stats": {
+      "label": "{title} viva details",
+      "window": "Window",
+      "windowRange": "{start} – {end}",
+      "windowTimes": "Opens {opens}, closes {closes}",
+      "opensIn": "Opens in",
+      "closesIn": "Closes in",
+      "length": "Length",
+      "minutes": "minutes",
+      "upTo": "Up to about {minutes} minutes",
+      "answer": "Answer limit",
+      "seconds": "seconds",
+      "thinking": "{seconds} seconds to think first",
+      "noThinking": "No thinking time"
+    },
+    "countdown": {
+      "days": "{days, plural, one {day} other {days}}{hours, plural, =0 {} one { # hour} other { # hours}}",
+      "hours": "{hours, plural, one {hour} other {hours}}{minutes, plural, =0 {} one { # minute} other { # minutes}}",
+      "minutes": "{minutes, plural, one {minute} other {minutes}}"
+    },
+    "how": {
+      "title": "How the viva works",
+      "read": "Each question is read aloud and shown with your code.",
+      "thinking": "You then have {seconds} seconds to think. Recording starts by itself after that, or sooner if you press Start answering now.",
+      "noThinking": "Recording starts as soon as the question has been read.",
+      "answer": "Answer out loud, for up to {seconds} seconds. Press Done when you finish.",
+      "followUps": "Some answers get a short follow-up question.",
+      "fullscreen": "It runs fullscreen in one tab. There is no going back.",
+      "room": "Use a quiet room, and headphones with a mic if you can."
+    }
   }
 }
