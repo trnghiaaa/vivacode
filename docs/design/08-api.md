@@ -56,6 +56,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/assignments/{id}` | Assignment details, settings and the team pipeline (L5) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |
 | POST | `/assignments/{id}/teams` | Add one team |
+| GET | `/teams/{id}` | One team for Team and repo setup (L7): members, students not yet in a team, the other teams, the repository (never its token), the latest import job, and whether questions are generated or a viva has started |
 | POST | `/teams/{id}/members` | Add a student to a team |
 | DELETE | `/teams/{id}/members/{userId}` | Remove a student from a team |
 | POST | `/teams/{id}/members/{userId}/move` | Move a student to another team, with their Git emails, before questions are generated (M2) |
