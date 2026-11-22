@@ -1172,5 +1172,91 @@
     "continue": "Continue to the viva",
     "saving": "Saving…",
     "runsToEnd": "Once you start, the viva runs to the end."
+  },
+  "vivaSession": {
+    "metaTitle": "Viva",
+    "statusBefore": "Before question 1",
+    "status": "Question {index} of {total}",
+    "statusFollowUp": "Question {index} of {total} · Follow-up",
+    "eyebrow": "{title} viva",
+    "loading": "Getting your viva ready…",
+    "savingLast": "Saving your last answer…",
+    "failedTitle": "Your viva could not go on",
+    "start": {
+      "title": "Ready when you are",
+      "resumeTitle": "Continue your viva",
+      "resumeBody": "Your viva was interrupted, and its clock kept running. You get the same question back with only the time that is left. Any answer saved in this browser is sent first.",
+      "questions": "Questions",
+      "followUps": "{count, plural, =0 {and no follow-ups} one {and up to # follow-up} other {and up to # follow-ups}}",
+      "perAnswer": "Per answer",
+      "seconds": "seconds",
+      "about": "About",
+      "minutesUpTo": "minutes, up to {longest}",
+      "points": {
+        "fullscreen": "Start viva turns on fullscreen and reads the first question aloud.",
+        "thinking": "After each question is read, you have {seconds} seconds to think. Recording then starts by itself, or press Start answering now.",
+        "noThinking": "Recording starts as soon as each question has been read.",
+        "done": "Press Done (or the space bar) when you finish an answer.",
+        "stay": "Stay in this tab. Leaving fullscreen or the tab is noted for your lecturer."
+      },
+      "start": "Start viva",
+      "resume": "Continue viva"
+    },
+    "waiting": {
+      "title": "Waiting for a place",
+      "place": "Your place",
+      "inQueue": "in the queue",
+      "wait": "Estimated wait",
+      "minutes": "minutes",
+      "body": "Only {cap} vivas run at the same time, so every answer is saved and transcribed quickly. Your viva starts by itself when a place opens. Keep this tab open. Waiting does not use any of your answer time.",
+      "checking": "Checking your place…",
+      "checked": "Checked {time} · updates every few seconds"
+    },
+    "fullscreen": {
+      "title": "You left fullscreen.",
+      "body": "The question and the timer keep running.",
+      "back": "Go back to fullscreen"
+    },
+    "elsewhere": {
+      "status": "Stopped in this tab",
+      "title": "This viva is open elsewhere",
+      "body": "It was opened in another tab or on another device at {time}, so this tab has stopped. Only one copy can run. Carry on in the newer one. If that was not you, tell your lecturer.",
+      "close": "You can close this tab."
+    },
+    "phone": {
+      "title": "Use a computer for your viva",
+      "body": "The viva needs a laptop or desktop with a microphone, so it cannot run on a phone or tablet.",
+      "closes": "Sign in to VivaCode on a computer to start. Your viva window closes {date}."
+    },
+    "followUpTo": "Follow-up to question {index}",
+    "replay": {
+      "button": "Replay question",
+      "reading": "Reading aloud…",
+      "left": "{count, plural, one {# replay left} other {# replays left}}, until you start speaking",
+      "none": "No replays left"
+    },
+    "code": "Code",
+    "around": "Lines around the asked ones",
+    "answer": {
+      "listen": "Listen",
+      "readingThinking": "The question is being read aloud. Then you have {seconds} seconds to think.",
+      "readingNoThinking": "The question is being read aloud. Recording starts when it ends.",
+      "thinking": "Thinking time",
+      "thinkingNote": "Recording starts by itself when thinking time ends. Then you have {seconds} seconds.",
+      "answerNow": "Start answering now",
+      "done": "Done",
+      "saving": "Saving your answer…",
+      "retrying": "Retrying…",
+      "length": "Answer {time}",
+      "tryOf": "Try {attempt} of {total}",
+      "savingNote": "Your answer is kept in this browser until it is saved. If the connection drops, it shows \"Retrying…\" and keeps trying.",
+      "retryingNote": "The connection dropped. Your answer is saved in this browser and is still on time. Keep this tab open; it tries again every 10 seconds.",
+      "unsaved": "Not saved yet",
+      "unsavedNote": "Your answer could not be saved after {total} tries. It is kept in this browser. Check your internet connection, then try again.",
+      "tryAgain": "Try again",
+      "heard": "What we heard",
+      "heardNothing": "Nothing was heard.",
+      "next": "Next question in {seconds} s"
+    }
   }
 }

@@ -134,3 +134,15 @@ export function utcToVietnamInput(iso: string): string {
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
 }
+
+const clockTime = new Intl.DateTimeFormat("en-GB", {
+  timeZone: VIETNAM_TIME_ZONE,
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** "10:31" in Vietnam time: a time today ("Checked 10:31", "Opens 08:00"). */
+export function formatTime(iso: string | Date): string {
+  return clockTime.format(typeof iso === "string" ? new Date(iso) : iso);
+}

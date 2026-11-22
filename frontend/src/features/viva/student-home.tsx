@@ -13,7 +13,7 @@ import { StudentShell } from "@/components/student-shell";
 import { useSignOutAction } from "@/lib/api/auth";
 import type { Me, MyViva } from "@/lib/api/types";
 import { useMyVivas } from "@/lib/api/vivas";
-import { VIETNAM_TIME_ZONE, formatDateRangeEnds, formatDateTime } from "@/lib/time";
+import { formatDateRangeEnds, formatDateTime, formatTime } from "@/lib/time";
 
 /*
  * ST1 · Student home, /home (design section 13).
@@ -190,7 +190,7 @@ function VivaStats({ viva, now }: { viva: MyViva; now: number }) {
     {
       label: t("stats.window"),
       value: t("stats.windowRange", range),
-      note: t("stats.windowTimes", { opens: clock(viva.opens_at), closes: clock(viva.closes_at) }),
+      note: t("stats.windowTimes", { opens: formatTime(viva.opens_at), closes: formatTime(viva.closes_at) }),
     },
     { label: before ? t("stats.opensIn") : t("stats.closesIn"), value: left.value, unit: left.unit },
     {
@@ -266,14 +266,6 @@ function HowItWorks({ viva }: { viva: MyViva }) {
     </aside>
   );
 }
-
-const clockFormat = new Intl.DateTimeFormat("en-GB", {
-  timeZone: VIETNAM_TIME_ZONE,
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-});
-const clock = (iso: string) => clockFormat.format(new Date(iso));
 
 /** Time left as a big number and its words: 4 · "days 13 hours", 5 · "hours 20 minutes", 12 · "minutes". */
 function countdown(ms: number, t: ReturnType<typeof useTranslations<"studentHome">>) {

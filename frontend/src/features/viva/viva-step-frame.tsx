@@ -21,15 +21,18 @@ import { stepFor, vivaStepPath, type VivaStep } from "@/lib/viva/paths";
  * - a viva at another step sends the student there (a bookmark, Back);
  * - a viva no step shows (not open, paused, expired…) says why, with a way
  *   back to Student home.
- * Otherwise it draws `children` with the viva.
+ * Otherwise it draws `children` with the viva. `wrap` puts the frame's own
+ * states in a shell, for a page whose content draws its own (the viva, ST4).
  */
 export function VivaStepFrame({
   vivaId,
   step,
+  wrap = (node) => node,
   children,
 }: {
   vivaId: string;
   step: VivaStep;
+  wrap?: (node: React.ReactNode) => React.ReactNode;
   children: (viva: StudentViva) => React.ReactNode;
 }) {
   const t = useTranslations("vivaStep");
@@ -44,17 +47,17 @@ export function VivaStepFrame({
   }, [elsewhere, router, target, vivaId]);
 
   if (viva.isPending || (viva.isError && viva.isFetching) || elsewhere) {
-    return (
+    return wrap(
       <StepContent>
         <LoadingState label={t("loading")} className="mt-0">
           <SkeletonLines lines={5} />
         </LoadingState>
-      </StepContent>
+      </StepContent>,
     );
   }
 
   if (viva.isError) {
-    return (
+    return wrap(
       <StepContent>
         {viva.error.code === "not_found" ? (
           <EmptyState title={t("notFoundTitle")} className="mt-0" action={<BackHome />}>
@@ -70,14 +73,14 @@ export function VivaStepFrame({
             {tErrors(viva.error.code === "network_error" ? "network_error" : "internal_error")}
           </ErrorState>
         )}
-      </StepContent>
+      </StepContent>,
     );
   }
 
   if (target === null) {
     const { state } = viva.data;
     const known = ["not_open", "paused", "expired", "reset", "cancelled"].includes(state);
-    return (
+    return wrap(
       <StepContent>
         <EmptyState
           title={t(`closed.${known ? state : "other"}.title`)}
@@ -86,7 +89,7 @@ export function VivaStepFrame({
         >
           {t(`closed.${known ? state : "other"}.body`, { date: formatDateTime(viva.data.closes_at, { withYear: true }) })}
         </EmptyState>
-      </StepContent>
+      </StepContent>,
     );
   }
 

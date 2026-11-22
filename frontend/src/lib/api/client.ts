@@ -119,6 +119,8 @@ export type RequestOptions = {
   /** Sent as JSON, or as multipart form data when it is a FormData (a CSV upload). */
   body?: unknown;
   signal?: AbortSignal;
+  /** Extra headers, such as the viva tab token (X-Viva-Tab). */
+  headers?: Record<string, string>;
 };
 
 /** A multipart body: the file under `file`, plus plain fields ("dry_run": "true"). For CSV imports. */
@@ -130,8 +132,11 @@ export function fileForm(file: File, fields: Record<string, string> = {}): FormD
 }
 
 /** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
-export async function apiRequest<T>(path: string, { method = "GET", body, signal }: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { Accept: "application/json" };
+export async function apiRequest<T>(
+  path: string,
+  { method = "GET", body, signal, headers: extra }: RequestOptions = {},
+): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", ...extra };
   const isForm = body instanceof FormData;
   // The browser sets a FormData's Content-Type itself, with its boundary.
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";

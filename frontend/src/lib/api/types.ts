@@ -646,6 +646,15 @@ export type StudentViva = {
   mic_check: { tries_left: number; confirmed: boolean; last: { clip_id: string; transcript: string } | null };
   /** The text read aloud in the mic check ("I am ready to start my viva for Assignment 2."). */
   mic_check_sentence: string;
+  /** The assignment's timings, for the start screen (ST4) and the timers. */
+  timings: {
+    questions: number;
+    follow_ups_per_viva: number;
+    thinking_seconds: number;
+    answer_seconds: number;
+    standard_minutes: number;
+    longest_minutes: number;
+  };
 };
 
 /** POST /vivas/{id}/mic-check: the test clip as the server heard it. */
@@ -654,4 +663,61 @@ export type MicCheckResult = {
   /** Empty when no speech was heard. */
   transcript: string;
   tries_left: number;
+};
+
+/** POST /vivas/{id}/attach: this tab is now the one running the viva (M14). */
+export type VivaTab = { tab_token: string };
+
+/** POST /vivas/{id}/start: the viva has begun, or waits for a place (M19). */
+export type VivaStart = { state: "waiting" | "question_shown" };
+
+/** GET /vivas/{id}/queue: the student's place while the concurrency cap is full (M19). */
+export type VivaQueue = {
+  /** True once a place has opened and the first question can be fetched. */
+  started: boolean;
+  position: number;
+  estimated_minutes: number;
+  /** How many vivas run at once. */
+  cap: number;
+};
+
+/**
+ * GET /vivas/{id}/next: the question or follow-up to answer, with its server
+ * deadline. After a reload it is the same turn (`resumed`), and only the time
+ * left counts. `done` when every question has been answered.
+ */
+export type VivaNext = { done: true } | { done: false; turn: VivaTurn };
+
+export type VivaTurn = {
+  id: string;
+  kind: "question" | "follow_up";
+  /** Which question this is, or which one a follow-up belongs to (1 to total). */
+  index: number;
+  total: number;
+  text: string;
+  /** The cited code: a snippet with some lines around the asked ones. */
+  code: {
+    path: string;
+    /** The snippet's first line number. */
+    first_line: number;
+    text: string;
+    asked: { start: number; end: number };
+  };
+  thinking_seconds: number;
+  answer_seconds: number;
+  /** When the answer must end (server clock): shown, plus read-aloud, thinking and answer time. */
+  answer_deadline: string;
+  /** This turn was shown before (a reload): no reading aloud, only the time left. */
+  resumed: boolean;
+  replays_left: number;
+};
+
+/** POST /vivas/{id}/answers: the answer as transcribed. */
+export type VivaAnswerResult = { transcript: string };
+
+/** One integrity event (M14), sent in batches to POST /vivas/{id}/events. */
+export type VivaEvent = {
+  type: "tab_hidden" | "tab_shown" | "window_blur" | "window_focus" | "fullscreen_exit" | "fullscreen_enter" | "question_replayed";
+  at: string;
+  turn_id?: string;
 };
