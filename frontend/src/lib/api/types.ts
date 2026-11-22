@@ -597,3 +597,46 @@ export type MyViva = {
   /** Set when the lecturer reset the viva for a new attempt (M20). */
   reopened: { attempt: number; at: string } | null;
 };
+
+/** VivaSession.state (design section 10). */
+export type VivaState =
+  | "not_open"
+  | "ready"
+  | "consent"
+  | "mic_check"
+  | "waiting"
+  | "question_shown"
+  | "thinking"
+  | "recording"
+  | "transcribing"
+  | "deciding"
+  | "interrupted"
+  | "paused"
+  | "scoring"
+  | "submitted"
+  | "reviewed"
+  | "reset"
+  | "expired"
+  | "declined"
+  | "cancelled";
+
+/**
+ * The student's own viva (GET /vivas/{id}), for the pages from Consent to
+ * Submitted (ST2 to ST5). What the consent page names: who reviews it, which
+ * AI services process it and when it is deleted. Never scores or flags.
+ */
+export type StudentViva = {
+  id: string;
+  state: VivaState;
+  attempt: number;
+  assignment: { id: string; title: string };
+  course: { id: string; code: string; name: string; retention_until: string };
+  /** The window's end; for a reopened viva, its new deadline. */
+  closes_at: string;
+  /** The lecturers by name; whether the course has tutors (who review too). */
+  reviewers: { lecturers: string[]; tutors: boolean };
+  /** Google Vertex AI is on for this course (otherwise Groq only). */
+  vertex_ai: boolean;
+  /** The consent text version shown; when this attempt was consented to. */
+  consent: { version: string; given_at: string | null };
+};

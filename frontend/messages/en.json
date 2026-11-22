@@ -1059,5 +1059,70 @@
       "fullscreen": "It runs fullscreen in one tab. There is no going back.",
       "room": "Use a quiet room, and headphones with a mic if you can."
     }
+  },
+  "vivaStep": {
+    "loading": "Loading your viva…",
+    "loadError": "Your viva could not be loaded",
+    "notFoundTitle": "This viva was not found",
+    "notFoundBody": "The link may be wrong, or the viva is not yours. Your vivas are on your home page.",
+    "backHome": "Back to your vivas",
+    "closed": {
+      "not_open": {
+        "title": "This viva is not open yet",
+        "body": "You will get an email when your lecturer opens it."
+      },
+      "paused": {
+        "title": "Your viva is paused",
+        "body": "Your lecturer will continue it or reset it, and you will get an email."
+      },
+      "expired": {
+        "title": "The viva window has closed",
+        "body": "It closed on {date}. If you could not take your viva, contact your lecturer."
+      },
+      "reset": {
+        "title": "This attempt has been replaced",
+        "body": "Your lecturer reopened your viva. Start the new attempt from your home page."
+      },
+      "cancelled": {
+        "title": "This viva was cancelled",
+        "body": "You are no longer in this course or team. Contact your lecturer if this is a mistake."
+      },
+      "other": {
+        "title": "This viva cannot continue here",
+        "body": "Go back to your vivas to see where it stands."
+      }
+    }
+  },
+  "vivaConsent": {
+    "metaTitle": "Before you start",
+    "status": "Before you start",
+    "eyebrow": "{title} viva · before you start",
+    "title": "What happens to your answers",
+    "rows": {
+      "recordedTerm": "What is recorded",
+      "recorded": "Your voice for each answer, its transcript, and timings: when you start speaking, pauses, and whether this page stays open and fullscreen.",
+      "processedTerm": "Who processes it",
+      "processed": "Groq turns your voice into text and helps write follow-up questions. Your name is never sent.",
+      "processedVertex": "Groq turns your voice into text and helps write follow-up questions. Your course also uses Google Vertex AI for this. Your name is never sent.",
+      "reviewedTerm": "Who reviews it",
+      "reviewed": "{reviewers}. They decide; the AI only suggests.",
+      "tutors": "the {code} tutors",
+      "deletedTerm": "When it is deleted",
+      "deleted": "On {date}, the course retention date.",
+      "declineTerm": "If you do not consent",
+      "decline": "Choose \"I do not consent\" and your lecturer is told. They will arrange an in-person viva. You can still consent later while the window is open."
+    },
+    "privacy": "Read the full privacy notice",
+    "declinedEarlierLead": "You chose not to consent earlier.",
+    "declinedEarlier": "You can still consent and take the viva until {date}.",
+    "agree": "I understand what is recorded and I consent.",
+    "continue": "Continue",
+    "saving": "Saving…",
+    "decline": "I do not consent",
+    "declining": "Sending…",
+    "declined": {
+      "title": "Your lecturer has been told",
+      "body": "You chose not to consent to the {title} viva. Your lecturer will arrange an in-person viva. If you change your mind, you can still consent here until {date}."
+    }
   }
 }

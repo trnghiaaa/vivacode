@@ -1,0 +1,104 @@
+"use client";
+
+import { useEffect } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+
+import { Button } from "@/components/ui/button";
+import { EmptyState, ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
+import { StepContent } from "@/components/student-shell";
+import type { StudentViva } from "@/lib/api/types";
+import { useStudentViva } from "@/lib/api/vivas";
+import { formatDateTime } from "@/lib/time";
+import { stepFor, vivaStepPath, type VivaStep } from "@/lib/viva/paths";
+
+/*
+ * VivaStepFrame: what every step page from Consent to Submitted (ST2 to ST5)
+ * shows before its own content, inside VivaShell:
+ * - while the viva loads, loading; if it is not this student's, not found;
+ *   if it fails, the error with Try again;
+ * - a viva at another step sends the student there (a bookmark, Back);
+ * - a viva no step shows (not open, paused, expired…) says why, with a way
+ *   back to Student home.
+ * Otherwise it draws `children` with the viva.
+ */
+export function VivaStepFrame({
+  vivaId,
+  step,
+  children,
+}: {
+  vivaId: string;
+  step: VivaStep;
+  children: (viva: StudentViva) => React.ReactNode;
+}) {
+  const t = useTranslations("vivaStep");
+  const tErrors = useTranslations("apiErrors");
+  const router = useRouter();
+  const viva = useStudentViva(vivaId);
+  const target = viva.data ? stepFor(viva.data.state) : null;
+  const elsewhere = target !== null && target !== step;
+
+  useEffect(() => {
+    if (elsewhere) router.replace(vivaStepPath(vivaId, target));
+  }, [elsewhere, router, target, vivaId]);
+
+  if (viva.isPending || (viva.isError && viva.isFetching) || elsewhere) {
+    return (
+      <StepContent>
+        <LoadingState label={t("loading")} className="mt-0">
+          <SkeletonLines lines={5} />
+        </LoadingState>
+      </StepContent>
+    );
+  }
+
+  if (viva.isError) {
+    return (
+      <StepContent>
+        {viva.error.code === "not_found" ? (
+          <EmptyState title={t("notFoundTitle")} className="mt-0" action={<BackHome />}>
+            {t("notFoundBody")}
+          </EmptyState>
+        ) : (
+          <ErrorState
+            title={t("loadError")}
+            className="mt-0"
+            onRetry={() => void viva.refetch()}
+            requestId={viva.error.code === "internal_error" ? (viva.error.requestId ?? undefined) : undefined}
+          >
+            {tErrors(viva.error.code === "network_error" ? "network_error" : "internal_error")}
+          </ErrorState>
+        )}
+      </StepContent>
+    );
+  }
+
+  if (target === null) {
+    const { state } = viva.data;
+    const known = ["not_open", "paused", "expired", "reset", "cancelled"].includes(state);
+    return (
+      <StepContent>
+        <EmptyState
+          title={t(`closed.${known ? state : "other"}.title`)}
+          className="mt-0"
+          action={<BackHome />}
+        >
+          {t(`closed.${known ? state : "other"}.body`, { date: formatDateTime(viva.data.closes_at, { withYear: true }) })}
+        </EmptyState>
+      </StepContent>
+    );
+  }
+
+  return <>{children(viva.data)}</>;
+}
+
+/** The way out of the locked layout: back to Student home. */
+export function BackHome({ variant = "primary" }: { variant?: "primary" | "secondary" }) {
+  const t = useTranslations("vivaStep");
+  return (
+    <Button asChild variant={variant}>
+      <Link href="/home">{t("backHome")}</Link>
+    </Button>
+  );
+}
