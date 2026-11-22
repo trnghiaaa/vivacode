@@ -42,6 +42,8 @@ type CodeViewerProps = {
   protect?: boolean;
   /** Accessible name of the panel. */
   ariaLabel?: string;
+  /** Gives each line an id, `${lineIdPrefix}${number}`, so a link can jump to it ("#L40"). */
+  lineIdPrefix?: string;
   className?: string;
 };
 
@@ -59,6 +61,7 @@ export function CodeViewer({
   size = "default",
   protect = false,
   ariaLabel,
+  lineIdPrefix,
   className,
 }: CodeViewerProps) {
   const t = useTranslations("code");
@@ -103,7 +106,11 @@ export function CodeViewer({
         {lines.map((line) => {
           const on = inRanges(line.number, highlight);
           return (
-            <div key={line.number} className={cn("flex w-full", on && "bg-highlight")}>
+            <div
+              key={line.number}
+              id={lineIdPrefix ? `${lineIdPrefix}${line.number}` : undefined}
+              className={cn("flex w-full scroll-mt-12", on && "bg-highlight")}
+            >
               {line.author ? (
                 <span
                   aria-label={t("author", { name: line.author.name })}

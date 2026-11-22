@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -73,7 +74,12 @@ export function TeamRepository({
       </section>
 
       <section aria-labelledby="import-title">
-        <SectionHeading>
+        <SectionHeading
+          aside={
+            // Once a commit has been assessed, the map (L8) has something to show.
+            team.repository?.assessed ? <Link href={`/teams/${team.id}/authorship`}>{t("import.openMap")}</Link> : undefined
+          }
+        >
           <span id="import-title">{t("import.title")}</span>
         </SectionHeading>
         <ImportProgress

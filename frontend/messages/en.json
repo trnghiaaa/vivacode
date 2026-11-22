@@ -915,7 +915,8 @@
       "waitsForMapping": "waits for author mapping",
       "failed": "The import stopped: {message}",
       "retry": "Retry",
-      "retrying": "Retrying…"
+      "retrying": "Retrying…",
+      "openMap": "Open the authorship map"
     },
     "authors": {
       "title": "4 · Author mapping",
@@ -944,6 +945,52 @@
       "title": "Excluded paths for this team",
       "vivaignore": "from .vivaignore: {paths}",
       "none": "None"
+    }
+  },
+  "authorship": {
+    "metaTitle": "Authorship map",
+    "crumb": "Authorship",
+    "title": "{team} authorship",
+    "meta": "Commit {sha}, {date} · {files, plural, one {# file} other {# files}}, {lines} lines",
+    "filter": "Filter by student",
+    "allStudents": "All students",
+    "legend": "Colours by student",
+    "files": "Files",
+    "noFiles": "This student wrote none of the files.",
+    "code": "Code: {file}",
+    "function": "{name} · {shares}",
+    "formerMember": "Former member",
+    "notReadyTitle": "No authorship map yet",
+    "notReadyBody": "The map shows once the team's repository is imported. Import it, and map its Git authors, on the team's page.",
+    "toTeam": "Go to {team}",
+    "loadError": "The authorship map could not be loaded",
+    "students": "Students",
+    "showStudent": "Show {name}'s hot spots",
+    "stats": {
+      "lines": "Lines",
+      "owned": "Owned",
+      "shared": "Shared"
+    },
+    "filterHint": "Choose a student in the filter to see their hot spots.",
+    "changeHint": "change in the filter",
+    "hotSpots": "Hot spots",
+    "noHotSpots": "No hot spots for this student.",
+    "signals": {
+      "complexity": "Complexity {value}",
+      "churn": "{count, plural, one {changed # time} other {changed # times}}",
+      "late": "late commit",
+      "shared": "Shared, {initial} wrote {percent}%"
+    },
+    "flags": {
+      "title": "Flags",
+      "types": {
+        "commit_mismatch": "Commit mismatch",
+        "instruction_comment": "Instruction-like comment",
+        "low_contribution": "Low contribution"
+      },
+      "where": "{file}, line {line}",
+      "instructionNote": "Shown so you can check it; it is never sent to the AI as an instruction.",
+      "showLine": "Show line"
     }
   }
 }
