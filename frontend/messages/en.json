@@ -24,7 +24,8 @@
   "apiErrors": {
     "network_error": "Could not reach VivaCode. Check your connection and try again.",
     "internal_error": "Something went wrong on our side. Try again in a moment.",
-    "rate_limited": "Too many tries. Wait a moment, then try again."
+    "rate_limited": "Too many tries. Wait a moment, then try again.",
+    "ai_unavailable": "The AI service is busy right now. Nothing was changed. Try again in a minute."
   },
   "signIn": {
     "metaTitle": "Sign in",
@@ -1296,6 +1297,112 @@
       "send": "Send",
       "sending": "Sending…",
       "thanks": "Thank you. Your answers to the survey were sent."
+    }
+  },
+  "questions": {
+    "metaTitle": "Questions",
+    "loading": "Loading the questions…",
+    "loadError": "The questions could not be loaded",
+    "noStudentsTitle": "No students yet",
+    "noStudentsBody": "Students appear here once they are in a team of this assignment.",
+    "status": {
+      "waiting": "waiting for questions",
+      "generating": "generating questions",
+      "needs_approval": "needs approval",
+      "approved": "approved"
+    },
+    "selectedOf": "{count} of 8 selected",
+    "nav": {
+      "label": "Change student",
+      "previous": "← Previous",
+      "previousLabel": "Previous student",
+      "goTo": "Go to student",
+      "option": "{name} · {status}",
+      "next": "Next to approve →",
+      "nextLabel": "Next student who needs approval"
+    },
+    "waitingTitle": "No questions yet",
+    "waitingBody": "{name}'s questions are generated once their team's repository is imported and its Git authors are mapped. Generate them from Teams.",
+    "generating": "Generating {name}'s questions… This page updates by itself.",
+    "types": {
+      "explain": "Explain",
+      "why": "Why",
+      "what_if": "What if",
+      "trace": "Trace the output"
+    },
+    "mix": {
+      "label": "Selected per type, against the mix",
+      "of": "of {count}",
+      "fits": "Fits the mix",
+      "more": "{count} more needed",
+      "tooMany": "{count, plural, one {# too many} other {# too many}}"
+    },
+    "approve": {
+      "button": "Approve 8 questions",
+      "saving": "Approving…",
+      "fits": "{count} selected, the mix fits.",
+      "notYet": "{count} selected. Fit the mix to approve.",
+      "done": "Approved {date}",
+      "shorterDone": "Shorter viva of {count} questions approved {date}"
+    },
+    "low": {
+      "lead": "Low contribution.",
+      "body": "Fewer than 8 valid questions could be built from this student's own code. You can approve a shorter viva of the selected questions (3 to 7), or meet the student in person.",
+      "approve": "Approve a shorter viva of {count} questions",
+      "selectFirst": "Select 3 to 7 valid questions to approve a shorter viva"
+    },
+    "poolFailed": "Regenerating the pool failed: {message} The old questions are kept.",
+    "poolIntro": "Pool of {count} for {name}. Open a question to see its code and expected points.",
+    "poolLabel": "Question pool",
+    "autoSelect": "Auto-select 8",
+    "autoSelecting": "Selecting…",
+    "regeneratePool": "Regenerate pool",
+    "groupCount": "{count} of {of} selected",
+    "cited": "Cited: lines {start} to {end}",
+    "citedOne": "Cited: line {line}",
+    "codeLabel": "Code for the open question",
+    "done": {
+      "approved": "{name}'s 8 questions are approved.",
+      "shorter": "A shorter viva of {count} questions is approved for {name}.",
+      "autoSelected": "8 questions that fit the mix are selected. Check them, then approve.",
+      "edited": "Question saved and checked again.",
+      "regenerated": "Question replaced with a new one.",
+      "dropped": "Question dropped."
+    },
+    "confirmPool": {
+      "title": "Regenerate all of {name}'s questions?",
+      "body": "Every question in the pool is replaced, and the selection starts again. This takes about a minute.",
+      "confirm": "Regenerate pool"
+    },
+    "confirmDrop": {
+      "title": "Drop this question?",
+      "body": "\"{text}\" is removed from the pool. You can regenerate the pool later if too few are left.",
+      "confirm": "Drop question"
+    },
+    "question": {
+      "select": "Select: {text}",
+      "difficulty": {
+        "easy": "Easy",
+        "medium": "Medium",
+        "hard": "Hard"
+      },
+      "validatorPassed": "Validator passed",
+      "validatorFailed": "Validator failed",
+      "passed": "Validator passed: the quoted lines match the repository and belong to {name}.",
+      "failedDefault": "Validator failed: the quoted lines do not match the repository.",
+      "expected": "Expected points",
+      "edit": "Edit",
+      "regenerate": "Regenerate",
+      "working": "Working…",
+      "drop": "Drop",
+      "locked": "A student has seen this question in a viva, so it can no longer be changed.",
+      "editLabel": "Question",
+      "editHelp": "Saving checks it against the code again.",
+      "textRequired": "Enter the question.",
+      "tooLong": "Use {max} characters or fewer.",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
     }
   }
 }

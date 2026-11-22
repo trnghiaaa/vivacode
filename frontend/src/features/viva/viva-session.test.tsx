@@ -24,7 +24,7 @@ vi.mock("@/lib/audio/level-meter", async (original) => ({
 }));
 const speak = vi.fn(() => Promise.resolve());
 vi.mock("@/lib/viva/speech", () => ({ speak: () => speak(), unlockSpeech: vi.fn(), stopSpeaking: vi.fn() }));
-vi.mock("@/features/viva/highlight-code", () => ({ highlightCode: () => new Promise(() => {}) }));
+vi.mock("@/lib/code/highlight-action", () => ({ highlightCode: () => new Promise(() => {}) }));
 const stored = new Map<string, unknown>();
 vi.mock("@/lib/viva/saved-answer", () => ({
   keepAnswer: async (id: string, answer: unknown) => void stored.set(id, answer),

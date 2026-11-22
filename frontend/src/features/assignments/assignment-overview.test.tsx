@@ -80,10 +80,10 @@ const A2: AssignmentDetail = {
   },
   teams: [TEAM_1, TEAM_5, TEAM_6],
   students: [
-    { id: "s5", name: "Student E", team: "Team 1", questions_approved: true, viva_open: true },
-    { id: "s6", name: "Student F", team: "Team 1", questions_approved: true, viva_open: false },
-    { id: "s7", name: "Student G", team: "Team 1", questions_approved: true, viva_open: false },
-    { id: "s17", name: "Student Q", team: "Team 5", questions_approved: false, viva_open: false },
+    { id: "s5", name: "Student E", team: "Team 1", questions_approved: true, viva_open: true, question_status: "approved", questions_selected: 8 },
+    { id: "s6", name: "Student F", team: "Team 1", questions_approved: true, viva_open: false, question_status: "approved", questions_selected: 8 },
+    { id: "s7", name: "Student G", team: "Team 1", questions_approved: true, viva_open: false, question_status: "approved", questions_selected: 8 },
+    { id: "s17", name: "Student Q", team: "Team 5", questions_approved: false, viva_open: false, question_status: "waiting", questions_selected: 0 },
   ],
   generate_job: null,
   settings: {

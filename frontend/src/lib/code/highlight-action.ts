@@ -5,7 +5,8 @@ import { highlightLines } from "@/lib/code/highlight";
 
 /*
  * Highlights a question's code on the server (Shiki runs there; engineering
- * guide 4.3), for the viva screen, which gets each question in the browser.
+ * guide 4.3), for pages that get their questions in the browser: the viva
+ * (ST4) and question review (L9).
  * The snippet is capped so the action cannot be used for large files.
  */
 const MAX_CHARS = 20_000;

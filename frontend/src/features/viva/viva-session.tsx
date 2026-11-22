@@ -1,22 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { AnswerBar, BusyStatus, RecordingIndicator } from "@/components/answer-bar";
-import { CodeViewer, type CodeLine } from "@/components/code-viewer";
+import { CodeViewer } from "@/components/code-viewer";
 import { CountdownRing, CountdownText, useCountdown } from "@/components/countdown";
 import { LevelMeter } from "@/components/level-meter";
 import { Banner, Notice } from "@/components/notice";
 import { ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
 import { StatRow } from "@/components/stat-row";
 import { StepContent, VivaShell } from "@/components/student-shell";
-import { highlightCode } from "@/features/viva/highlight-code";
 import { HEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type Screen } from "@/features/viva/use-viva-run";
 import { VivaStepFrame } from "@/features/viva/viva-step-frame";
 import type { StudentViva, VivaTurn } from "@/lib/api/types";
+import { useHighlightedCode } from "@/lib/code/use-highlighted-code";
 import { formatClock, formatDateTime, formatTime } from "@/lib/time";
 
 /*
@@ -279,7 +279,7 @@ function TurnScreen({ screen, run }: { screen: Extract<Screen, { kind: "turn" }>
   const t = useTranslations("vivaSession");
   const { turn, phase } = screen;
   const [around, setAround] = useState(true);
-  const lines = useHighlightedCode(turn);
+  const lines = useHighlightedCode(turn.code);
   const asked = turn.code.asked;
   const shown = around ? lines : lines.filter((line) => line.number >= asked.start && line.number <= asked.end);
   const slash = turn.code.path.lastIndexOf("/");
@@ -324,29 +324,6 @@ function TurnScreen({ screen, run }: { screen: Extract<Screen, { kind: "turn" }>
       <AnswerPanel phase={phase} turn={turn} run={run} />
     </>
   );
-}
-
-/** The turn's code, highlighted on the server; plain until that arrives. */
-function useHighlightedCode(turn: VivaTurn): CodeLine[] {
-  const [highlighted, setHighlighted] = useState<{ id: string; lines: CodeLine[] } | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    highlightCode(turn.code.text, turn.code.path, turn.code.first_line)
-      .then((lines) => {
-        if (!cancelled) setHighlighted({ id: turn.id, lines });
-      })
-      .catch(() => {
-        // Plain text stays.
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [turn.code.first_line, turn.code.path, turn.code.text, turn.id]);
-  if (highlighted?.id === turn.id) return highlighted.lines;
-  return turn.code.text
-    .replace(/\n$/, "")
-    .split("\n")
-    .map((content, i) => ({ number: turn.code.first_line + i, tokens: content ? [{ content }] : [] }));
 }
 
 function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: VivaTurn; run: RunState }) {

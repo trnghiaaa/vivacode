@@ -321,6 +321,13 @@ export type AssignmentStudent = {
   questions_approved: boolean;
   /** The student's viva is open: they have been sent the "Vivas are open" email. */
   viva_open: boolean;
+  /**
+   * Where their questions stand, for Questions (L9): waiting for the repo
+   * import or generation, generating, waiting for approval, or approved.
+   */
+  question_status: "waiting" | "generating" | "needs_approval" | "approved";
+  /** How many questions are selected (8 for a full viva). */
+  questions_selected: number;
 };
 
 /**
@@ -730,4 +737,46 @@ export type VivaEvent = {
 export type VivaSurvey = {
   ratings: Record<"own_code" | "enough_time" | "clear_aloud" | "transcript" | "fair", number | null>;
   comment: string;
+};
+
+export type QuestionType = keyof QuestionMix;
+
+/** One question in a student's pool (L9, M6 to M8). */
+export type PoolQuestion = {
+  id: string;
+  type: QuestionType;
+  difficulty: "easy" | "medium" | "hard";
+  text: string;
+  /** The cited lines, and a snippet with some lines around them. */
+  file_path: string;
+  start_line: number;
+  end_line: number;
+  code: { path: string; first_line: number; text: string };
+  /** 2 to 4 points a good answer covers (M6). */
+  expected_points: string[];
+  /** The line-reference validator (M7): a failed question cannot be selected. */
+  validator: { passed: boolean; message: string | null };
+  selected: boolean;
+  /** A student has seen it in a viva: it can no longer be edited, dropped or replaced (M8). */
+  locked: boolean;
+};
+
+/**
+ * GET /students/{id}/questions?assignment=: one student's pool, its status,
+ * the mix to fit and, when fewer than 8 valid questions could be built, the
+ * low-contribution flag (M5).
+ */
+export type QuestionPool = {
+  student: { id: string; name: string; team: string | null };
+  status: AssignmentStudent["question_status"];
+  mix: QuestionMix;
+  questions: PoolQuestion[];
+  /** When the selection was approved; a change to it after that needs approving again. */
+  approved_at: string | null;
+  /** Fewer than 8 valid questions could be built from the student's own code (M5). */
+  low_contribution: { flagged: boolean; detail: string | null };
+  /** A shorter viva the lecturer approved (3 to 7 questions), or null. */
+  short_viva_questions: number | null;
+  /** The whole pool being generated again, while it runs or if it failed. */
+  regenerate_job: Job | null;
 };
