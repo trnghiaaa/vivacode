@@ -92,9 +92,10 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | --- | --- | --- |
 | POST | `/invites/{token}/accept` | Join a course: set a password, or join in one click if the account already exists |
 | GET | `/vivas/current?assignment=` | The student's session and its state |
-| GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date and the consent text version. Never scores or flags |
+| GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date, the consent text version, and the mic check (its sentence, tries left, last transcript and whether it was confirmed). Never scores or flags |
 | POST | `/vivas/{id}/consent` | Record consent |
-| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript |
+| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all) |
+| POST | `/vivas/{id}/mic-check/confirm` | The student confirms the transcript of a test clip looks right (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
 | POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses and the clicked line (S17); accepted until the turn's server deadline, including a recording saved before a reload |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
