@@ -417,3 +417,75 @@ export type TeamImportResult = { teams_created: number; students_placed: number;
 /** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
 export type OpenVivasRequest = { student_ids: string[] };
 export type OpenVivasResponse = { opened: number };
+
+/** A student as Team and repo setup (L7) lists them. */
+export type TeamMember = { id: string; name: string; student_id: string };
+
+/** Which commit to assess (M3): the last one before the deadline, or a named branch, tag or hash. */
+export type CommitChoice =
+  | { kind: "before_deadline"; value: null }
+  | { kind: "branch" | "tag" | "hash"; value: string };
+
+/** A team's repository (L7). The token itself never comes back, only whether one is saved. */
+export type RepositoryInfo = {
+  id: string;
+  url: string;
+  has_token: boolean;
+  commit: CommitChoice;
+  /** The commit the last import assessed, once one has run. */
+  assessed: { sha: string; committed_at: string } | null;
+  /** Starter code: its lines are left out of authorship and never asked about (M3). */
+  template_commit: string | null;
+  /** Extra paths to skip for this team, on top of the assignment's (Repository.exclude_patterns). */
+  exclude_patterns: string[];
+  /** Paths the repo's own .vivaignore adds, read at import. */
+  vivaignore: string[];
+  imported_at: string | null;
+};
+
+/**
+ * GET /teams/{id}: Team and repo setup (L7). `available` are course students
+ * in no team of this assignment yet; `other_teams` are where a member can
+ * move. Moving is allowed until questions are generated (M2); re-importing,
+ * until a member starts a viva (design section 13).
+ */
+export type TeamDetail = {
+  id: string;
+  name: string;
+  my_role: CourseRole;
+  course: { id: string; code: string };
+  assignment: { id: string; title: string; exclude_patterns: string[] };
+  members: TeamMember[];
+  available: TeamMember[];
+  other_teams: { id: string; name: string }[];
+  repository: RepositoryInfo | null;
+  /** The latest import job, while queued, running or failed, or the last done one. */
+  import_job: Job | null;
+  questions_generated: boolean;
+  viva_started: boolean;
+};
+
+/** POST /teams/{id}/repository: save the repository and start an import job. Leave `token` out to keep the saved one. */
+export type SaveRepositoryRequest = {
+  url: string;
+  token?: string;
+  commit: CommitChoice;
+  template_commit: string | null;
+  exclude_patterns: string[];
+};
+
+/** One Git author found in the repository (GET /repositories/{id}/authors). */
+export type GitAuthor = {
+  id: string;
+  name: string;
+  email: string;
+  commits: number;
+  lines: number;
+  /** The team member it is mapped to, or null. */
+  user_id: string | null;
+  /** Marked "ignore", for example a bot. */
+  ignored: boolean;
+};
+
+/** PUT /repositories/{id}/authors: every author's mapping. An author with neither is left unmapped. */
+export type SaveAuthorsRequest = { authors: { id: string; user_id: string | null; ignored: boolean }[] };

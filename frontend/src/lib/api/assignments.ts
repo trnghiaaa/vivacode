@@ -4,6 +4,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 
 import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
+import { POLL_MS } from "@/lib/api/jobs";
 import type {
   AddTeamRequest,
   AssignmentDetail,
@@ -25,9 +26,6 @@ import type {
 export const assignmentQueryKey = (assignmentId: string) => ["assignments", assignmentId] as const;
 
 const assignmentPath = (assignmentId: string) => `/assignments/${encodeURIComponent(assignmentId)}`;
-
-/** How often a running job, or a team step in progress, is checked (design section 13: every 2 s). */
-export const POLL_MS = 2000;
 
 /**
  * A background job is working on a team: its repo import (Analysed) or its
@@ -118,29 +116,6 @@ export function useRetryJob(assignmentId: string) {
   return useMutation<Job, ApiError, string>({
     mutationFn: (jobId) => apiRequest<Job>(`/jobs/${encodeURIComponent(jobId)}/retry`, { method: "POST" }),
     onSuccess: refresh,
-  });
-}
-
-/**
- * GET /jobs/{id}, every 2 seconds while the job is queued or running. When it
- * ends, the assignment is refreshed so the pipeline shows the result.
- */
-export function useJob(jobId: string | undefined, assignmentId: string) {
-  const queryClient = useQueryClient();
-  return useQuery<Job, ApiError>({
-    queryKey: ["jobs", jobId ?? ""],
-    queryFn: async ({ signal }) => {
-      const job = await apiRequest<Job>(`/jobs/${encodeURIComponent(jobId!)}`, { signal });
-      if (job.status === "done" || job.status === "failed") {
-        void queryClient.invalidateQueries({ queryKey: assignmentQueryKey(assignmentId) });
-      }
-      return job;
-    },
-    enabled: jobId !== undefined,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === "done" || status === "failed" ? false : POLL_MS;
-    },
   });
 }
 

@@ -4,6 +4,7 @@ import { AppShell, type AppShellActive, type AppShellCourse } from "@/components
 import { useAssignment } from "@/lib/api/assignments";
 import { useSignOut } from "@/lib/api/auth";
 import { useCourse, useCourses } from "@/lib/api/courses";
+import { useTeam } from "@/lib/api/teams";
 import type { CourseDetail, Me } from "@/lib/api/types";
 
 /*
@@ -97,6 +98,24 @@ export function AssignmentShell({
   const course = useCourse(assignment.data?.course.id);
   return (
     <StaffShell user={user} course={toShellCourse(course.data)} active={{ area: "assignment", assignmentId }}>
+      {children}
+    </StaffShell>
+  );
+}
+
+/*
+ * TeamShell: StaffShell for the pages of one team (L7, L8). The team names
+ * its course and assignment; the course fills the sidebar, with the team's
+ * assignment marked.
+ */
+export function TeamShell({ user, teamId, children }: { user: Me; teamId: string; children: React.ReactNode }) {
+  const team = useTeam(teamId);
+  const course = useCourse(team.data?.course.id);
+  const active = team.data
+    ? ({ area: "assignment", assignmentId: team.data.assignment.id } as const)
+    : ({ area: "course" } as const);
+  return (
+    <StaffShell user={user} course={toShellCourse(course.data)} active={active}>
       {children}
     </StaffShell>
   );

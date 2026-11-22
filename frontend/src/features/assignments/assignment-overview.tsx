@@ -17,8 +17,9 @@ import { AddTeamForm } from "@/features/assignments/add-team-form";
 import { AssignmentFrame } from "@/features/assignments/assignment-frame";
 import { ImportTeams } from "@/features/assignments/import-teams";
 import { OpenVivasForm } from "@/features/assignments/open-vivas-form";
-import { useGenerateQuestions, useJob, useRetryJob } from "@/lib/api/assignments";
+import { assignmentQueryKey, useGenerateQuestions, useRetryJob } from "@/lib/api/assignments";
 import { ApiError } from "@/lib/api/client";
+import { useJob } from "@/lib/api/jobs";
 import type { AssignmentDetail, Job, PipelineStepKey, TeamPipeline } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 
@@ -87,7 +88,7 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   /** The generation job this page follows: one it started, or one already running when it opened. */
   const [jobId, setJobId] = useState<string | undefined>(assignment.generate_job?.id);
-  const job = useJob(jobId, assignment.id);
+  const job = useJob(jobId, assignmentQueryKey(assignment.id));
 
   // When a panel closes, put focus back on the button that opened it.
   useEffect(() => {

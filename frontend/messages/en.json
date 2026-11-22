@@ -174,11 +174,12 @@
     "progress": "Progress",
     "waiting": "waiting",
     "stepNames": {
-      "cloning": "Cloning the repository",
-      "mapping": "Mapping authors and functions",
+      "cloning": "Cloning",
+      "mapping": "Mapping functions",
       "picking_hot_spots": "Picking hot spots",
       "generating": "Writing questions",
-      "validating": "Checking line references"
+      "validating": "Checking line references",
+      "blame": "Running git blame"
     }
   },
   "confirm": {
@@ -806,6 +807,143 @@
       "note": "Longest: 8 questions and {followUps, plural, one {# follow-up} other {# follow-ups}}, about {seconds} s each.",
       "waiting": "Shown once every timing is in range.",
       "error": "The estimate could not be worked out. It updates when a timing changes."
+    }
+  },
+  "team": {
+    "metaTitle": "Team",
+    "loading": "Loading team…",
+    "loadError": "This team could not be loaded",
+    "notFoundTitle": "Team not found",
+    "notFoundBody": "It may have been deleted, or you are not one of its course's lecturers or tutors.",
+    "backToCourses": "Back to Courses",
+    "meta": "{assignment} · {count, plural, one {# member} other {# members}}",
+    "members": {
+      "title": "1 · Members",
+      "add": "Add a member",
+      "label": "Members",
+      "columns": {
+        "name": "Name",
+        "studentId": "Student ID",
+        "actions": "Actions"
+      },
+      "actionsFor": "Actions for {name}",
+      "move": "Move to another team",
+      "remove": "Remove",
+      "locked": "Members are fixed once questions are generated.",
+      "emptyTitle": "No members yet",
+      "emptyBody": "Add the team's students from the course, or import all teams from a CSV file on the assignment's Teams tab.",
+      "emptyTutorBody": "The course's lecturers add the team's students."
+    },
+    "addForm": {
+      "title": "Add a member",
+      "student": "Student",
+      "choose": "Choose a student",
+      "help": "Students already in another team of this assignment are moved from that team's page.",
+      "none": "Every student in the course is already in a team for this assignment. To change a team, move the student from their current team's page.",
+      "submit": "Add to {team}",
+      "submitting": "Adding…",
+      "required": "Choose a student."
+    },
+    "moveForm": {
+      "title": "Move {name}",
+      "to": "Move to",
+      "choose": "Choose a team",
+      "help": "Their mapped Git emails move with them.",
+      "none": "This assignment has no other team to move to. Add one on the Teams tab first.",
+      "submit": "Move",
+      "submitting": "Moving…",
+      "required": "Choose a team."
+    },
+    "removeDialog": {
+      "title": "Remove {name} from {team}?",
+      "body": "They stay in the course and can join another team. Git emails mapped to them stay mapped until the next import.",
+      "confirm": "Remove"
+    },
+    "done": {
+      "added": "{name} is in {team} now.",
+      "removed": "{name} is no longer in {team}.",
+      "moved": "{name} moved to {team}, with their Git emails.",
+      "importing": "The import has started. Its progress shows below.",
+      "mappingSaved": "Mapping saved."
+    },
+    "repo": {
+      "title": "2 · Repository",
+      "url": "GitHub URL",
+      "urlPlaceholder": "https://github.com/owner/repository",
+      "urlRequired": "Enter the repository's GitHub URL.",
+      "urlInvalid": "Use a GitHub URL like https://github.com/owner/repository.",
+      "token": "Read-only token",
+      "tokenHelp": "Only for a private repository: a fine-grained, read-only GitHub token. It is stored encrypted.",
+      "tokenSaved": "Saved. Shown masked. Leave it to keep it, or paste a new one.",
+      "commit": "Commit to assess",
+      "kinds": {
+        "before_deadline": "Last commit before the deadline",
+        "branch": "Branch",
+        "tag": "Tag",
+        "hash": "Commit hash"
+      },
+      "assessed": "{choice} · {sha}, {date}",
+      "value": {
+        "branch": "Branch name",
+        "tag": "Tag name",
+        "hash": "Commit hash"
+      },
+      "valueRequired": {
+        "branch": "Enter the branch name.",
+        "tag": "Enter the tag name.",
+        "hash": "Enter the commit hash."
+      },
+      "hashInvalid": "A commit hash is 7 to 40 letters a to f and digits.",
+      "template": "Template commit (optional)",
+      "templatePlaceholder": "Starter code, left out of authorship",
+      "extra": "Also skip for this team (optional)",
+      "extraHelp": "One pattern per line, on top of the assignment's.",
+      "import": "Import",
+      "reimport": "Re-import",
+      "starting": "Starting…",
+      "reimportNote": "Replaces this team's questions. Not possible once a member starts a viva.",
+      "reimportLocked": "A member has started a viva, so the repository can no longer be re-imported.",
+      "confirmTitle": "Re-import {team}'s repository?",
+      "confirmBody": "Once the import ends, this team's questions are replaced by new ones, and any approved questions need approving again.",
+      "confirm": "Re-import"
+    },
+    "import": {
+      "title": "3 · Import",
+      "none": "Add the repository above to import it.",
+      "importedAt": "Imported {date}",
+      "assessed": "Assessed commit {sha}, {date}",
+      "waitsForMapping": "waits for author mapping",
+      "failed": "The import stopped: {message}",
+      "retry": "Retry",
+      "retrying": "Retrying…"
+    },
+    "authors": {
+      "title": "4 · Author mapping",
+      "count": "{mapped} of {total} mapped",
+      "label": "Git authors",
+      "loading": "Loading Git authors…",
+      "loadError": "The Git authors could not be loaded",
+      "waiting": "The Git authors found in the repository show here once the import has read its history.",
+      "none": "The import found no Git authors.",
+      "columns": {
+        "author": "Git name and email",
+        "commits": "Commits",
+        "lines": "Lines",
+        "mapsTo": "Maps to"
+      },
+      "mapsToFor": "Maps to, for {author}",
+      "choose": "Choose a team member or Ignore",
+      "ignore": "Ignore",
+      "ignored": "Ignored",
+      "unmapped": "Not mapped. Blocks question generation.",
+      "notMapped": "Not mapped",
+      "save": "Save mapping",
+      "saving": "Saving…"
+    },
+    "exclude": {
+      "title": "Excluded paths for this team",
+      "vivaignore": "from .vivaignore: {paths}",
+      "none": "None"
     }
   }
 }
