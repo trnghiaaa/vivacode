@@ -33,6 +33,8 @@ const VIVA: StudentViva = {
   consent: { version: "2026-11-v1", given_at: null },
   mic_check: { tries_left: 3, confirmed: false, last: null },
   mic_check_sentence: "I am ready to start my viva for Assignment 2.",
+  submitted: null,
+  survey_sent: false,
   timings: { questions: 8, follow_ups_per_viva: 6, thinking_seconds: 10, answer_seconds: 90, standard_minutes: 17, longest_minutes: 27 },
 };
 

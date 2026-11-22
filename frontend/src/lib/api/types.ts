@@ -646,6 +646,10 @@ export type StudentViva = {
   mic_check: { tries_left: number; confirmed: boolean; last: { clip_id: string; transcript: string } | null };
   /** The text read aloud in the mic check ("I am ready to start my viva for Assignment 2."). */
   mic_check_sentence: string;
+  /** Once submitted (ST5): when, and how many answers. */
+  submitted: { at: string; questions: number; follow_ups: number } | null;
+  /** Whether the student has sent the fairness survey (ST5). */
+  survey_sent: boolean;
   /** The assignment's timings, for the start screen (ST4) and the timers. */
   timings: {
     questions: number;
@@ -720,4 +724,10 @@ export type VivaEvent = {
   type: "tab_hidden" | "tab_shown" | "window_blur" | "window_focus" | "fullscreen_exit" | "fullscreen_enter" | "question_replayed";
   at: string;
   turn_id?: string;
+};
+
+/** POST /vivas/{id}/survey: the optional fairness survey (objective O7). Each rating 1 to 5, or null if skipped. */
+export type VivaSurvey = {
+  ratings: Record<"own_code" | "enough_time" | "clear_aloud" | "transcript" | "fair", number | null>;
+  comment: string;
 };

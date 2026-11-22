@@ -1258,5 +1258,38 @@
       "heardNothing": "Nothing was heard.",
       "next": "Next question in {seconds} s"
     }
+  },
+  "vivaDone": {
+    "metaTitle": "Viva submitted",
+    "status": "Viva finished",
+    "eyebrow": "{title} viva",
+    "title": "Viva submitted",
+    "stats": {
+      "submitted": "Submitted",
+      "answers": "Answers",
+      "answersDetail": "{questions, plural, one {# question} other {# questions}}, {followUps, plural, =0 {no follow-ups} one {# follow-up} other {# follow-ups}}",
+      "next": "Next",
+      "review": "Review",
+      "reviewed": "Reviewed",
+      "byLecturer": "by your lecturer"
+    },
+    "body": "Your answers are saved, and there is nothing more to do. Your lecturer will review your viva.",
+    "reviewedBody": "Your answers are saved, and your lecturer has reviewed your viva.",
+    "backHome": "Back to your vivas",
+    "survey": {
+      "title": "Was it fair? (optional)",
+      "scale": "1 is strongly disagree, 5 is strongly agree. Your lecturer does not see your name with these.",
+      "statements": {
+        "own_code": "The questions were about code I wrote.",
+        "enough_time": "I had enough time to answer.",
+        "clear_aloud": "The questions were clear when read aloud.",
+        "transcript": "The transcript showed what I said.",
+        "fair": "Overall, the viva was fair."
+      },
+      "comment": "Anything else?",
+      "send": "Send",
+      "sending": "Sending…",
+      "thanks": "Thank you. Your answers to the survey were sent."
+    }
   }
 }

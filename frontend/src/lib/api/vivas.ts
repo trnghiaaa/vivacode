@@ -3,7 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
-import type { MicCheckResult, MyViva, StudentViva } from "@/lib/api/types";
+import type { MicCheckResult, MyViva, StudentViva, VivaSurvey } from "@/lib/api/types";
 
 /* The student's viva hooks (ST1 to ST5, design section 12, Viva student). */
 export const myVivasQueryKey = ["me", "vivas"] as const;
@@ -76,5 +76,14 @@ export function useConfirmMicCheck(vivaId: string) {
     mutationFn: (clipId) =>
       apiRequest<StudentViva>(`${vivaPath(vivaId)}/mic-check/confirm`, { method: "POST", body: { clip_id: clipId } }),
     onSuccess: refresh,
+  });
+}
+
+/** POST /vivas/{id}/survey: the optional fairness survey after the viva, sent once. */
+export function useSendSurvey(vivaId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<void, ApiError, VivaSurvey>({
+    mutationFn: (body) => apiRequest<void>(`${vivaPath(vivaId)}/survey`, { method: "POST", body }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: vivaQueryKey(vivaId) }),
   });
 }
