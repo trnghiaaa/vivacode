@@ -11,23 +11,20 @@ import { useTeam } from "@/lib/api/teams";
 import type { TeamDetail } from "@/lib/api/types";
 
 /*
- * TeamFrame: the top of a team's pages (L7 Team and repo setup, L8
- * Authorship map) and the states before the team is there.
+ * TeamFrame: the top of Team and repo setup (L7) and the states before the
+ * team is there. The authorship map (L8) is drawn on the server, with its
+ * own header.
  *
- * - Breadcrumb: Courses / course code / assignment / team (then the page,
- *   below the team).
+ * - Breadcrumb: Courses / course code / assignment / team.
  * - Header: the team's name, then its assignment and member count.
  * - Until the team loads, exactly one of loading, not found or error shows.
  */
 export function TeamFrame({
   teamId,
-  page,
   skeleton,
   children,
 }: {
   teamId: string;
-  /** A page below the team, for the breadcrumb ("Authorship map"); none for the team itself. */
-  page?: string;
   skeleton: React.ReactNode;
   children: (team: TeamDetail) => React.ReactNode;
 }) {
@@ -78,20 +75,20 @@ export function TeamFrame({
 
   return (
     <>
-      <TeamHeader team={team.data} page={page} />
+      <TeamHeader team={team.data} />
       {children(team.data)}
     </>
   );
 }
 
-function TeamHeader({ team, page }: { team: TeamDetail; page?: string }) {
+function TeamHeader({ team }: { team: TeamDetail }) {
   const t = useTranslations("team");
   const tNav = useTranslations("nav");
   const crumbs = [
     { label: tNav("courses"), href: "/courses" },
     { label: team.course.code, href: `/courses/${team.course.id}` },
     { label: team.assignment.title, href: `/assignments/${team.assignment.id}` },
-    ...(page ? [{ label: team.name, href: `/teams/${team.id}` }, { label: page }] : [{ label: team.name }]),
+    { label: team.name },
   ];
   return (
     <>

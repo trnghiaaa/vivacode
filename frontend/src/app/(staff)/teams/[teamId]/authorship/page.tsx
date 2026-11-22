@@ -152,8 +152,10 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
       serverGet<AnalysisFlag[]>(`${repo}/flags`),
     ]);
 
-    // The file asked for, if it is in the (filtered) list; otherwise the first one.
-    const student = selection.student;
+    // The file asked for, even outside the student's files (a flag's "Show
+    // line" can point there); otherwise the first of the listed files. A
+    // student who is not a member is ignored, as AuthorshipMap ignores them.
+    const student = overview.members.some((m) => m.id === selection.student) ? selection.student : null;
     const listed = student
       ? overview.files.filter((f) => f.shares.some((s) => s.user_id === student && s.percent > 0))
       : overview.files;
@@ -180,7 +182,12 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
       lines={lines}
       hotSpots={hotSpots}
       flags={flags}
-      selection={{ ...selection, file: file?.path ?? null }}
+      // Lines asked for in another file (one that is not there) are not highlighted in this one.
+      selection={{
+        ...selection,
+        file: file?.path ?? null,
+        lines: file && file.path === selection.file ? selection.lines : null,
+      }}
     />
   );
 }

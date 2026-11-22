@@ -656,7 +656,6 @@
     "readyNone": "No team is ready to generate",
     "readyCount": "{count, plural, one {# team is ready to generate} other {# teams are ready to generate}}",
     "openVivas": "Open vivas",
-    "teamsLoading": "Loading teams…",
     "teamsLabel": "Teams",
     "columns": {
       "team": "Team",

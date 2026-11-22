@@ -24,11 +24,14 @@ export function StudentFilter({
   const t = useTranslations("authorship");
   const router = useRouter();
 
+  // Uncontrolled, so the choice shows at once while the page loads; the key
+  // resets it to the address's student once it has.
   return (
     <NativeSelect
+      key={value ?? ""}
       aria-label={t("filter")}
       className="w-[200px]"
-      value={value ?? ""}
+      defaultValue={value ?? ""}
       onChange={(event) => {
         const params = new URLSearchParams();
         if (event.target.value) params.set("student", event.target.value);
