@@ -25,14 +25,14 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/me` | Current user and role |
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
-| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV |
+| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/courses/{id}/invites` | Create and email student invites |
 | POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job. Refused with conflict once a team member has started a viva |
 | GET | `/jobs/{id}` | Job status and progress (polled every 2 s) |
 | GET | `/repositories/{id}/authors` | Git emails found, mapped or not |
 | PUT | `/repositories/{id}/authors` | Save email-to-student mapping |
-| GET | `/repositories/{id}/authorship` | Authorship map per file and function |
+| GET | `/repositories/{id}/authorship` | Authorship map per file and function (L8). With `file=<path>` it returns that file's code, each line's author and its functions |
 | POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor |
 | POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed) |
 | POST | `/auth/password-reset/confirm` | Set a new password from the link |
