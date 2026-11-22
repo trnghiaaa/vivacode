@@ -5,6 +5,7 @@ import { useAssignment } from "@/lib/api/assignments";
 import { useSignOutAction } from "@/lib/api/auth";
 import { useCourse, useCourses } from "@/lib/api/courses";
 import { useTeam } from "@/lib/api/teams";
+import { useVivaReview } from "@/lib/api/vivas-review";
 import type { CourseDetail, Me } from "@/lib/api/types";
 
 /*
@@ -118,4 +119,22 @@ function toShellCourse(course: CourseDetail | undefined): AppShellCourse | undef
       .sort((a, b) => Date.parse(a.deadline) - Date.parse(b.deadline))
       .map(({ id, title }) => ({ id, title })),
   };
+}
+
+/*
+ * ReviewShell: StaffShell for a viva's review page (L11). The review names its
+ * course and assignment; the course fills the sidebar, with the assignment
+ * marked.
+ */
+export function ReviewShell({ user, vivaId, children }: { user: Me; vivaId: string; children: React.ReactNode }) {
+  const review = useVivaReview(vivaId);
+  const course = useCourse(review.data?.course.id);
+  const active = review.data
+    ? ({ area: "assignment", assignmentId: review.data.assignment.id } as const)
+    : ({ area: "course" } as const);
+  return (
+    <StaffShell user={user} course={toShellCourse(course.data)} active={active}>
+      {children}
+    </StaffShell>
+  );
 }

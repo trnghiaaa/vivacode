@@ -1497,5 +1497,124 @@
       "reset": "{name}'s viva is reset. They have been emailed and can take it again until {date}.",
       "resetNeedsQuestions": "{name}'s viva is reset. New questions are being generated: approve them on Questions, then the new attempt can open."
     }
+  },
+  "vivaReview": {
+    "metaTitle": "Viva review",
+    "loading": "Loading the viva…",
+    "loadError": "This viva could not be loaded",
+    "notFoundTitle": "This viva was not found",
+    "notFoundBody": "It may have been removed, or it is in a course you are not in.",
+    "backToCourses": "Back to courses",
+    "crumbs": {
+      "courses": "Courses",
+      "vivas": "Vivas"
+    },
+    "otherVivas": "Other vivas",
+    "previousViva": "← Previous viva",
+    "nextViva": "Next viva →",
+    "position": "{index} of {total}",
+    "decided": "Decided: {decision}, {date}",
+    "statusLine": {
+      "notDecided": "Not decided yet",
+      "other": "{status}"
+    },
+    "when": "{date} (Vietnam time)",
+    "mode": {
+      "voice": "Voice",
+      "text": "Text mode"
+    },
+    "summary": "Viva summary",
+    "criteria": {
+      "understanding": "Understanding",
+      "reasoning": "Reasoning",
+      "ownership": "Ownership"
+    },
+    "outOf": "/ 3",
+    "flagsTitle": "Flags in this viva",
+    "reviewCount": "◆ {count} review",
+    "infoCount": "○ {count} info",
+    "onQuestions": "{count, plural, one {On Question {list}} other {On Questions {list}}}",
+    "summaryNote": "Averages of {count, plural, one {# question} other {# questions}}, each scored 0 to 3. Flags are reasons to look, never penalties.",
+    "attempts": "Attempts",
+    "attempt": "Attempt {number}",
+    "resetType": "reset: {type}",
+    "resetTypes": {
+      "technical": "Technical problem",
+      "second_chance": "Second chance"
+    },
+    "resetBy": "Reset by {by}: \"{note}\" The new attempt uses new questions.",
+    "questionHeading": "Question {index} · {type}",
+    "types": {
+      "explain": "Explain",
+      "why": "Why",
+      "what_if": "What if",
+      "trace": "Trace the output"
+    },
+    "noQuestions": "This viva has no answers yet.",
+    "shelf": "Shelf",
+    "keepDesk": "Use this desk for every viva",
+    "emptyDesk": "Put a column on the desk from the shelf above.",
+    "columns": {
+      "transcript": "Transcript",
+      "code": "Code",
+      "scores": "AI scores",
+      "flags": "Flags"
+    },
+    "left": "← Left",
+    "right": "Right →",
+    "removeShort": "Remove",
+    "moveLeft": "Move {column} left",
+    "moveRight": "Move {column} right",
+    "remove": "Put {column} back on the shelf",
+    "speed": "Audio speed",
+    "noAnswer": "No answer was recorded for this question.",
+    "nothingSaid": "(Nothing was said.)",
+    "flagHere": "{kind} flag here: {title} at {at}.",
+    "kinds": {
+      "review": "◆ Review",
+      "info": "○ Info"
+    },
+    "codeFor": "Code for Question {index}",
+    "scoresIntro": "For Question {index}. The quoted words are underlined in the transcript while scores are shown.",
+    "noQuote": "No quote from the transcript: needs a human check.",
+    "overridden": "Changed by {by} from the AI's {ai}: \"{note}\"",
+    "overrideSaved": "The {criterion} score is changed. The AI's score stays in the audit log.",
+    "override": {
+      "label": "Override the {criterion} score",
+      "title": "{criterion}: the AI gave {ai} of 3",
+      "score": "Score",
+      "scoreOption": "{score} of 3",
+      "note": "Why (required)",
+      "noteHelp": "Kept in the audit log with the AI's score.",
+      "noteRequired": "Write why you are changing the score.",
+      "save": "Save score",
+      "saving": "Saving…",
+      "cancel": "Cancel"
+    },
+    "flagsOn": "{count, plural, one {# flag} other {# flags}} on Question {index}",
+    "flagsNone": "No flags on Question {index}.",
+    "flagAt": "At {at}",
+    "showOther": "Show all flags ({count} more)",
+    "hideOther": "Hide the other flags",
+    "onQuestion": "On Question {index}",
+    "wholeViva": "Whole viva",
+    "goTo": "Go to Question {index}",
+    "decision": {
+      "label": "Decision",
+      "title": "Decision",
+      "options": {
+        "accept": "Accept",
+        "follow_up": "Needs follow-up (meet in person)",
+        "concern": "Concern"
+      },
+      "note": "Note, optional",
+      "notePlaceholder": "Note (optional)",
+      "none": "No decision yet",
+      "notSaved": "Not saved",
+      "saving": "Saving…",
+      "saved": "Saved by {by}, {date}",
+      "save": "Save decision",
+      "conflict": "Someone else saved a decision while you were reviewing. Reload the page to see it, then decide again."
+    }
   }
 }

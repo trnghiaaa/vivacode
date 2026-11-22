@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignmentQueryKey } from "@/lib/api/assignments";
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
-import type { ResetRequest, ResetResult, VivaList } from "@/lib/api/types";
+import type { Criterion, ResetRequest, ResetResult, VivaDecision, VivaList, VivaReview } from "@/lib/api/types";
 
 /*
  * Viva review hooks for staff (L10, L11; design section 12: Review). The list
@@ -53,6 +53,54 @@ export function useContinueViva(assignmentId: string) {
   const refresh = useRefresh(assignmentId);
   return useMutation<void, ApiError, string>({
     mutationFn: (vivaId) => apiRequest<void>(`/vivas/${encodeURIComponent(vivaId)}/continue`, { method: "POST" }),
+    onSuccess: refresh,
+  });
+}
+
+export const reviewQueryKey = (vivaId: string) => ["vivas", vivaId, "review"] as const;
+
+/** GET /vivas/{id}/review: transcript, audio links, code, scores, flags and the decision (L11). */
+export function useVivaReview(vivaId: string) {
+  return useQuery<VivaReview, ApiError>({
+    queryKey: reviewQueryKey(vivaId),
+    queryFn: ({ signal }) => apiRequest<VivaReview>(`/vivas/${encodeURIComponent(vivaId)}/review`, { signal }),
+  });
+}
+
+/** After a change on the review page: the review, and the list and assignment it belongs to. */
+function useRefreshReview(vivaId: string, assignmentId: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: reviewQueryKey(vivaId) }),
+      queryClient.invalidateQueries({ queryKey: assignmentQueryKey(assignmentId) }),
+    ]);
+}
+
+/** POST /vivas/{id}/scores: override one score with a required note; the AI's score stays in the audit log. */
+export function useOverrideScore(vivaId: string, assignmentId: string) {
+  const refresh = useRefreshReview(vivaId, assignmentId);
+  return useMutation<void, ApiError, { question: number; criterion: Criterion; score: number; note: string }>({
+    mutationFn: (body) => apiRequest<void>(`/vivas/${encodeURIComponent(vivaId)}/scores`, { method: "POST", body }),
+    onSuccess: refresh,
+  });
+}
+
+/** PATCH /turns/{id}: mark a transcript "not accurate", or clear the mark. */
+export function useMarkTranscript(vivaId: string, assignmentId: string) {
+  const refresh = useRefreshReview(vivaId, assignmentId);
+  return useMutation<void, ApiError, { turnId: string; notAccurate: boolean }>({
+    mutationFn: ({ turnId, notAccurate }) =>
+      apiRequest<void>(`/turns/${encodeURIComponent(turnId)}`, { method: "PATCH", body: { not_accurate: notAccurate } }),
+    onSuccess: refresh,
+  });
+}
+
+/** POST /vivas/{id}/decision: record or change the decision, sending the version it was based on. */
+export function useSaveDecision(vivaId: string, assignmentId: string) {
+  const refresh = useRefreshReview(vivaId, assignmentId);
+  return useMutation<void, ApiError, { decision: VivaDecision; note: string; version: number }>({
+    mutationFn: (body) => apiRequest<void>(`/vivas/${encodeURIComponent(vivaId)}/decision`, { method: "POST", body }),
     onSuccess: refresh,
   });
 }

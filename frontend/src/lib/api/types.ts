@@ -830,3 +830,90 @@ export type ResetRequest = { type: "technical" | "second_chance"; note: string }
 
 /** The new attempt; `needs_questions` when new ones must be generated and approved on Questions (L9). */
 export type ResetResult = { attempt: number; closes_at: string; needs_questions: boolean };
+
+/** The rubric's three criteria (M15). */
+export type Criterion = "understanding" | "reasoning" | "ownership";
+
+/** One criterion's score for one question (M15), with the AI's evidence and any human override. */
+export type ReviewScore = {
+  criterion: Criterion;
+  /** The score that counts, 0 to 3: the override if there is one, else the AI's. */
+  score: number;
+  ai_score: number;
+  /** The rubric wording for this level: "Gives a reason." */
+  level_text: string;
+  confidence: "low" | "medium" | "high";
+  /** The quoted transcript words; null when the AI gave none (then it needs a human check). */
+  quote: string | null;
+  overridden: { by: string; note: string; at: string } | null;
+};
+
+/** One spoken answer: to the question, or to a follow-up (M12). */
+export type ReviewTurn = {
+  id: string;
+  kind: "answer" | "follow_up";
+  /** The follow-up's question; null for the main answer. */
+  question: string | null;
+  /** Where the answer starts in the viva, and how long it is. */
+  offset_seconds: number;
+  audio_seconds: number;
+  /** Null when there is no recording (no answer, or text mode). */
+  audio_url: string | null;
+  transcript: string;
+  not_accurate: boolean;
+};
+
+export type ReviewQuestion = {
+  /** 1 to 8. */
+  index: number;
+  type: QuestionType;
+  text: string;
+  file_path: string;
+  start_line: number;
+  end_line: number;
+  code: { path: string; first_line: number; text: string };
+  turns: ReviewTurn[];
+  scores: ReviewScore[];
+};
+
+/** A flag (M14) or an analysis flag (commit mismatch, M4), linked to its moment. */
+export type ReviewFlag = {
+  id: string;
+  kind: "review" | "info";
+  title: string;
+  description: string;
+  /** The question it happened on, and when in the viva; null for whole-viva flags. */
+  question: number | null;
+  at_seconds: number | null;
+};
+
+/** GET /vivas/{id}/review: everything the review page (L11) shows. */
+export type VivaReview = {
+  id: string;
+  student: { id: string; name: string };
+  team: string | null;
+  assignment: { id: string; title: string };
+  course: { id: string; code: string };
+  status: VivaRowStatus;
+  mode: "voice" | "text";
+  started_at: string | null;
+  duration_seconds: number | null;
+  averages: { understanding: number; reasoning: number; ownership: number } | null;
+  questions: ReviewQuestion[];
+  flags: ReviewFlag[];
+  /** Every attempt of this student's viva, newest first; a reset one names why (M20). */
+  attempts: {
+    id: string;
+    number: number;
+    started_at: string | null;
+    reset: { type: "technical" | "second_chance"; note: string; by: string } | null;
+  }[];
+  decision: { value: VivaDecision; note: string; by: string; at: string } | null;
+  /** Sent back with a decision; an outdated one gets `conflict` (someone saved first). */
+  version: number;
+  paused: { reason: "interruptions" | "technical_problem"; question: number } | null;
+  can_reset: boolean;
+  can_continue: boolean;
+  /** This viva's place in the assignment's list, for Previous and Next viva. */
+  position: { index: number; total: number; previous_id: string | null; next_id: string | null };
+};
