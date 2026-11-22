@@ -53,7 +53,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
 | GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18) |
-| GET | `/assignments/{id}` | Assignment details, settings and the team pipeline (L5) |
+| GET | `/assignments/{id}` | Assignment details, settings, the team pipeline (L5) and where each student's questions stand: waiting, generating, needing approval or approved, with how many are selected (L9) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |
 | POST | `/assignments/{id}/teams` | Add one team |
 | GET | `/teams/{id}` | One team for Team and repo setup (L7): members, students not yet in a team, the other teams, the repository (never its token), the latest import job, and whether questions are generated or a viva has started |
