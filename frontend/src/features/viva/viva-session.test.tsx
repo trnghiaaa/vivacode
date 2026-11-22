@@ -149,7 +149,8 @@ describe("VivaSession", () => {
     expect(form.get("file")).toBeInstanceOf(File);
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/viva/v2/done"), { timeout: 5000 });
     expect(calls("POST /vivas/v2/finish")).toHaveLength(1);
-  });
+    // The transcript shows for a real 3 seconds.
+  }, 12_000);
 
   it("after a reload, continues the same question with only the time left, without reading it again", async () => {
     const user = userEvent.setup();
@@ -229,6 +230,29 @@ describe("VivaSession", () => {
     expect(await within(bar).findByText("Retrying…")).toBeInTheDocument();
     expect(within(bar).getByText("Try 2 of 3")).toBeInTheDocument();
     expect(stored.get("v2")).toMatchObject({ meta: { turn_id: "turn-1" } });
+  });
+
+  it("drops an answer refused as late and goes on, rather than saying the viva is open elsewhere", async () => {
+    const user = userEvent.setup();
+    const nexts: VivaNext[] = [
+      { done: false, turn: turn({ thinking_seconds: 0 }) },
+      { done: false, turn: turn({ id: "turn-2", index: 2, text: "What does addItem() do with a repeated product?" }) },
+    ];
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "recording" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-6" }),
+      "GET /vivas/v2/next": () => jsonResponse(nexts.shift()),
+      "POST /vivas/v2/answers": () => jsonResponse({ error: { code: "conflict", message: "That turn has closed." } }, { status: 409 }),
+      "POST /vivas/v2/events": () => jsonResponse({}),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    const bar = await screen.findByRole("contentinfo", { name: "Your answer" });
+    await user.click(await within(bar).findByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "What does addItem() do with a repeated product?" })).toBeInTheDocument();
+    expect(screen.queryByText("This viva is open elsewhere")).not.toBeInTheDocument();
+    expect(stored.has("v2")).toBe(false);
   });
 
   it("stops this tab when the viva is opened in another one", async () => {

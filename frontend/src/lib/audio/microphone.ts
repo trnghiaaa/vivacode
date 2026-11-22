@@ -32,7 +32,8 @@ export function useMicrophone() {
   const [status, setStatus] = useState<MicStatus>(() => (supported() ? "asking" : "unsupported"));
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [devices, setDevices] = useState<MicDevice[]>([]);
-  const [deviceId, setDeviceId] = useState<string | null>(null);
+  // The microphone the student picked; until then, the browser's default.
+  const [chosen, setChosen] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const current = useRef<MediaStream | null>(null);
 
@@ -40,7 +41,7 @@ export function useMicrophone() {
     let cancelled = false;
     if (!supported()) return;
     const constraints: MediaStreamConstraints = {
-      audio: deviceId ? { deviceId: { exact: deviceId } } : true,
+      audio: chosen ? { deviceId: { exact: chosen } } : true,
     };
     navigator.mediaDevices
       .getUserMedia(constraints)
@@ -53,6 +54,10 @@ export function useMicrophone() {
         current.current = next;
         setStream(next);
         setStatus("ready");
+        // Unplugged, or the permission taken back: the track ends.
+        next.getAudioTracks()[0]?.addEventListener("ended", () => {
+          if (current.current === next) setStatus("missing");
+        });
         // Labels are only given once the microphone is allowed.
         const all = await navigator.mediaDevices.enumerateDevices();
         if (cancelled) return;
@@ -61,7 +66,6 @@ export function useMicrophone() {
             .filter((d) => d.kind === "audioinput" && d.deviceId !== "default" && d.deviceId !== "communications")
             .map((d, i) => ({ id: d.deviceId, label: d.label || `Microphone ${i + 1}` })),
         );
-        if (!deviceId) setDeviceId(next.getAudioTracks()[0]?.getSettings().deviceId ?? null);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -71,16 +75,19 @@ export function useMicrophone() {
     return () => {
       cancelled = true;
     };
-  }, [deviceId, attempt]);
+  }, [chosen, attempt]);
 
   // Release the microphone when the page closes.
   useEffect(() => () => current.current?.getTracks().forEach((track) => track.stop()), []);
 
-  const choose = useCallback((id: string) => setDeviceId(id), []);
+  const choose = useCallback((id: string) => setChosen(id), []);
   const retry = useCallback(() => {
     setStatus("asking");
     setAttempt((n) => n + 1);
   }, []);
+
+  // The microphone in use, as the stream reports it.
+  const deviceId = chosen ?? stream?.getAudioTracks()[0]?.getSettings().deviceId ?? null;
 
   return { status, stream, devices, deviceId, choose, retry };
 }

@@ -45,7 +45,14 @@ export type Screen =
   | { kind: "waiting"; queue: VivaQueue | null; checkedAt: number | null }
   | { kind: "turn"; turn: VivaTurn; phase: Phase; replaysLeft: number }
   | { kind: "elsewhere"; at: number }
-  | { kind: "failed"; message: string | null; requestId: string | null; retry: "attach" | "next" };
+  | {
+      kind: "failed";
+      message: string | null;
+      requestId: string | null;
+      retry: "attach" | "next";
+      /** The microphone stopped (unplugged, or the permission was taken back). */
+      microphone?: boolean;
+    };
 
 /** Upload tries before the student is asked to try again; 10 seconds apart. */
 export const UPLOAD_TRIES = 3;
@@ -75,6 +82,8 @@ export function useVivaRun(viva: StudentViva) {
   const [speechHeard, setSpeechHeard] = useState(false);
 
   const stopClipRef = useRef<() => void>(() => {});
+  // Carries the viva on with a turn the server gave (set once beginTurn and finish exist).
+  const carryOnRef = useRef<(next: Awaited<ReturnType<typeof vivaSession.next>>) => Promise<void>>(async () => {});
 
   const setPhase = useCallback((gen: number, turn: VivaTurn, phase: Phase) => {
     if (gen !== generation.current) return;
@@ -100,8 +109,20 @@ export function useVivaRun(viva: StudentViva) {
             void queryClient.invalidateQueries({ queryKey: myVivasQueryKey });
             return;
           }
-          setScreen({ kind: "elsewhere", at: Date.now() });
-          return;
+          // Still running. If this tab can still ask for the next turn, the refused
+          // call was only late (an answer after its turn closed): drop it and go on.
+          // If that is refused too, another tab has taken the viva over.
+          try {
+            const next = await vivaSession.next(vivaId, token.current ?? "");
+            await forgetAnswer(vivaId);
+            await carryOnRef.current(next);
+            return;
+          } catch (probe) {
+            if (probe instanceof ApiError && probe.code === "conflict") {
+              setScreen({ kind: "elsewhere", at: Date.now() });
+              return;
+            }
+          }
         } catch {
           // Fall through to the problem.
         }
@@ -212,13 +233,18 @@ export function useVivaRun(viva: StudentViva) {
         void loadNextRef.current();
         return;
       }
+      if (!mic.stream || mic.status !== "ready") {
+        generation.current += 1;
+        setScreen({ kind: "failed", message: null, requestId: null, retry: "next", microphone: true });
+        return;
+      }
       timing.current = new SpeechTiming(now);
       setSpeechHeard(false);
       pendingMeta.current = { turn, gen };
       startClip();
       setPhase(gen, turn, { kind: "recording", startedAt: now, endsAt });
     },
-    [setPhase, startClip],
+    [mic.status, mic.stream, setPhase, startClip],
   );
 
   const beginTurn = useCallback(
@@ -248,9 +274,8 @@ export function useVivaRun(viva: StudentViva) {
     [setPhase, startRecording],
   );
 
-  const loadNext = useCallback(async () => {
-    try {
-      const next = await vivaSession.next(vivaId, token.current!);
+  const carryOn = useCallback(
+    async (next: Awaited<ReturnType<typeof vivaSession.next>>) => {
       if (next.done) {
         generation.current += 1;
         setScreen({ kind: "busy" });
@@ -258,10 +283,36 @@ export function useVivaRun(viva: StudentViva) {
         return;
       }
       await beginTurn(next.turn);
+    },
+    [beginTurn, finish],
+  );
+  useEffect(() => {
+    carryOnRef.current = carryOn;
+  }, [carryOn]);
+
+  const loadNext = useCallback(async () => {
+    try {
+      await carryOn(await vivaSession.next(vivaId, token.current!));
     } catch (error) {
       void failed(error, "next");
     }
-  }, [beginTurn, failed, finish, vivaId]);
+  }, [carryOn, failed, vivaId]);
+
+  /** Sends an answer kept in the browser (from before a reload or a failure), then the next turn. */
+  const sendSavedThenNext = useCallback(async () => {
+    try {
+      const saved = await savedAnswer(vivaId);
+      if (saved) {
+        setScreen({ kind: "busy", savingLast: true });
+        await vivaSession.answer(vivaId, token.current!, saved.audio, saved.meta);
+        await forgetAnswer(vivaId);
+      }
+    } catch (error) {
+      void failed(error, "next");
+      return;
+    }
+    await loadNext();
+  }, [failed, loadNext, vivaId]);
 
   useEffect(() => {
     loadNextRef.current = loadNext;
@@ -308,24 +359,19 @@ export function useVivaRun(viva: StudentViva) {
     const resume = screen.resume;
     setScreen({ kind: "busy" });
     try {
-      // A recording kept from before a reload uploads first.
-      const saved = await savedAnswer(vivaId);
-      if (saved) {
-        setScreen({ kind: "busy", savingLast: true });
-        await vivaSession.answer(vivaId, token.current!, saved.audio, saved.meta);
-        await forgetAnswer(vivaId);
-      }
       if (!resume) {
         const started = await vivaSession.start(vivaId, token.current!);
         if (started.state === "waiting") return waitForPlace();
       } else if (viva.state === "waiting") {
         return waitForPlace();
       }
-      await loadNext();
     } catch (error) {
       void failed(error, "next");
+      return;
     }
-  }, [failed, loadNext, screen, viva.state, vivaId, waitForPlace]);
+    // A recording kept from before a reload uploads first.
+    await sendSavedThenNext();
+  }, [failed, screen, sendSavedThenNext, viva.state, vivaId, waitForPlace]);
 
   // ---- Timers inside a turn: thinking ends, recording ends, the transcript moves on.
   useEffect(() => {
@@ -455,9 +501,9 @@ export function useVivaRun(viva: StudentViva) {
     if (screen.retry === "attach") void attach();
     else {
       setScreen({ kind: "busy" });
-      void loadNext();
+      void sendSavedThenNext();
     }
-  }, [attach, loadNext, screen]);
+  }, [attach, screen, sendSavedThenNext]);
 
   return {
     screen,

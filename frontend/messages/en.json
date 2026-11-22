@@ -1257,6 +1257,12 @@
       "heard": "What we heard",
       "heardNothing": "Nothing was heard.",
       "next": "Next question in {seconds} s"
+    },
+    "micLost": {
+      "title": "Your microphone stopped",
+      "body": "Plug it back in or allow it again, then carry on. The clock kept running, so only the time that is left counts.",
+      "check": "Check the microphone",
+      "continue": "Carry on"
     }
   },
   "vivaDone": {

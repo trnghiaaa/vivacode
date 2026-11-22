@@ -155,6 +155,27 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
     );
   }
 
+  if (screen.kind === "failed" && screen.microphone) {
+    // The microphone stopped mid-viva: get it back, then carry on with the time left.
+    const ready = run.mic.status === "ready";
+    return (
+      <>
+        <h1 className="type-state-title">{t("micLost.title")}</h1>
+        <p className="m-0 mt-3 max-w-prose text-ink-soft">{t("micLost.body")}</p>
+        <div className="mt-6 flex flex-wrap items-center gap-4">
+          <Button disabled={!ready} onClick={run.retry}>
+            {t("micLost.continue")}
+          </Button>
+          {ready ? null : (
+            <Button variant="secondary" onClick={run.mic.retry}>
+              {t("micLost.check")}
+            </Button>
+          )}
+        </div>
+      </>
+    );
+  }
+
   if (screen.kind === "failed") {
     return (
       <ErrorState
