@@ -2,8 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { apiRequest, type ApiError } from "@/lib/api/client";
-import type { MyViva, StudentViva } from "@/lib/api/types";
+import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
+import type { MicCheckResult, MyViva, StudentViva } from "@/lib/api/types";
 
 /* The student's viva hooks (ST1 to ST5, design section 12, Viva student). */
 export const myVivasQueryKey = ["me", "vivas"] as const;
@@ -51,6 +51,30 @@ export function useDeclineConsent(vivaId: string) {
   const refresh = useRefreshViva(vivaId);
   return useMutation<StudentViva, ApiError, void>({
     mutationFn: () => apiRequest<StudentViva>(`${vivaPath(vivaId)}/decline-consent`, { method: "POST" }),
+    onSuccess: refresh,
+  });
+}
+
+/** POST /vivas/{id}/mic-check: upload a test clip; answers with its transcript (M9). */
+export function useMicCheck(vivaId: string) {
+  const queryClient = useQueryClient();
+  return useMutation<MicCheckResult, ApiError, Blob>({
+    mutationFn: (clip) => {
+      const type = clip.type || "audio/webm";
+      const file = new File([clip], `mic-check.${type.includes("mp4") ? "m4a" : "webm"}`, { type });
+      return apiRequest<MicCheckResult>(`${vivaPath(vivaId)}/mic-check`, { method: "POST", body: fileForm(file) });
+    },
+    // Each try counts, so the viva's tries left change.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: vivaQueryKey(vivaId) }),
+  });
+}
+
+/** POST /vivas/{id}/mic-check/confirm: the student says the transcript looks right; the viva can start. */
+export function useConfirmMicCheck(vivaId: string) {
+  const refresh = useRefreshViva(vivaId);
+  return useMutation<StudentViva, ApiError, string>({
+    mutationFn: (clipId) =>
+      apiRequest<StudentViva>(`${vivaPath(vivaId)}/mic-check/confirm`, { method: "POST", body: { clip_id: clipId } }),
     onSuccess: refresh,
   });
 }

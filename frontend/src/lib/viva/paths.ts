@@ -1,4 +1,4 @@
-import type { VivaState } from "@/lib/api/types";
+import type { StudentViva } from "@/lib/api/types";
 
 /*
  * Which student page fits a viva's state, so each step can send the student
@@ -8,7 +8,7 @@ import type { VivaState } from "@/lib/api/types";
  */
 export type VivaStep = "consent" | "mic-check" | "viva" | "done";
 
-const STEP: Partial<Record<VivaState, VivaStep>> = {
+const STEP: Partial<Record<StudentViva["state"], VivaStep>> = {
   ready: "consent",
   consent: "consent",
   declined: "consent",
@@ -25,7 +25,11 @@ const STEP: Partial<Record<VivaState, VivaStep>> = {
   reviewed: "done",
 };
 
-export const stepFor = (state: VivaState): VivaStep | null => STEP[state] ?? null;
+/** A mic check is done once the student confirms a transcript; the viva page (ST4) then starts it. */
+export function stepFor(viva: Pick<StudentViva, "state" | "mic_check">): VivaStep | null {
+  if (viva.state === "mic_check" && viva.mic_check.confirmed) return "viva";
+  return STEP[viva.state] ?? null;
+}
 
 export function vivaStepPath(vivaId: string, step: VivaStep): string {
   const base = `/viva/${encodeURIComponent(vivaId)}`;

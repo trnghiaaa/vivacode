@@ -36,7 +36,7 @@ export function VivaStepFrame({
   const tErrors = useTranslations("apiErrors");
   const router = useRouter();
   const viva = useStudentViva(vivaId);
-  const target = viva.data ? stepFor(viva.data.state) : null;
+  const target = viva.data ? stepFor(viva.data) : null;
   const elsewhere = target !== null && target !== step;
 
   useEffect(() => {

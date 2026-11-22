@@ -639,4 +639,19 @@ export type StudentViva = {
   vertex_ai: boolean;
   /** The consent text version shown; when this attempt was consented to. */
   consent: { version: string; given_at: string | null };
+  /**
+   * The mic check (ST3): tries left of 3, the last clip as heard (kept over
+   * a reload), and whether the student confirmed its transcript.
+   */
+  mic_check: { tries_left: number; confirmed: boolean; last: { clip_id: string; transcript: string } | null };
+  /** The text read aloud in the mic check ("I am ready to start my viva for Assignment 2."). */
+  mic_check_sentence: string;
+};
+
+/** POST /vivas/{id}/mic-check: the test clip as the server heard it. */
+export type MicCheckResult = {
+  clip_id: string;
+  /** Empty when no speech was heard. */
+  transcript: string;
+  tries_left: number;
 };

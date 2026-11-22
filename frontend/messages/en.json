@@ -1124,5 +1124,53 @@
       "title": "Your lecturer has been told",
       "body": "You chose not to consent to the {title} viva. Your lecturer will arrange an in-person viva. If you change your mind, you can still consent here until {date}."
     }
+  },
+  "micCheck": {
+    "metaTitle": "Check your microphone",
+    "status": "Before you start",
+    "eyebrow": "{title} viva · before you start",
+    "title": "Check your microphone",
+    "stepLabel": "Step {number}: {title}",
+    "stepState": {
+      "done": "Done",
+      "partial": "Now",
+      "todo": "Next",
+      "failed": "Blocked"
+    },
+    "allow": {
+      "title": "Allow the microphone",
+      "asking": "Your browser is asking to use the microphone. Choose Allow.",
+      "allowed": "Allowed in this browser.",
+      "blocked": "The microphone is blocked for this site. Allow it, then press Try again:",
+      "chrome": "Chrome or Edge: click the icon at the left of the address bar, set Microphone to Allow.",
+      "firefox": "Firefox: click the microphone icon in the address bar and remove the block.",
+      "missing": "No microphone was found. Connect one, or check it is switched on, then press Try again.",
+      "unsupported": "This browser cannot record audio. Use Chrome, Edge or Firefox on a laptop or desktop.",
+      "retry": "Try again",
+      "device": "Microphone",
+      "speakers": "Test speakers",
+      "speaking": "Playing…"
+    },
+    "read": {
+      "title": "Read this sentence aloud",
+      "start": "Start recording",
+      "stop": "Stop",
+      "recording": "Recording. Read the sentence, then press Stop. It stops by itself after {seconds} seconds.",
+      "checking": "Checking what we heard…",
+      "hint": "Press Start recording, then read the sentence at your normal speed."
+    },
+    "heard": {
+      "title": "Check what we heard",
+      "waiting": "The transcript of your recording appears here.",
+      "nothing": "We did not hear anything. Check that the level moves when you speak, then try again.",
+      "looksRight": "Looks right",
+      "confirmed": "Confirmed",
+      "tryAgain": "Try again",
+      "triesLeft": "{count, plural, =0 {No tries left} one {# try left} other {# tries left}}",
+      "outOfTries": "That was the last try. If the transcript is far off, try another microphone or browser (Chrome, Edge or Firefox), or ask your lecturer for help. If it is close enough, choose Looks right."
+    },
+    "continue": "Continue to the viva",
+    "saving": "Saving…",
+    "runsToEnd": "Once you start, the viva runs to the end."
   }
 }
