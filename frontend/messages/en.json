@@ -1404,5 +1404,98 @@
       "saving": "Saving…",
       "cancel": "Cancel"
     }
+  },
+  "vivas": {
+    "metaTitle": "Vivas",
+    "tableLabel": "Vivas",
+    "loadError": "The vivas could not be loaded",
+    "emptyTitle": "No vivas yet",
+    "emptyBody": "Each student appears here once their team is set up. Open vivas from Teams when their questions are approved.",
+    "noMatchTitle": "No vivas match these filters",
+    "noMatchBody": "Change the status, team or flags to see more.",
+    "live": {
+      "inProgress": "<strong>{count}</strong> in progress",
+      "waiting": "<strong>{count}</strong> waiting for a place",
+      "paused": "<strong>{count}</strong> paused",
+      "updating": "Live, updated every 10 seconds"
+    },
+    "filters": {
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "team": "Team",
+      "allTeams": "All teams",
+      "flags": "Flags",
+      "anyFlag": "Any flag",
+      "reviewFlags": "Review flags",
+      "infoFlags": "Info flags",
+      "noFlags": "No flags",
+      "sort": "Sort",
+      "byDate": "Date, latest first",
+      "byStudent": "Student"
+    },
+    "columns": {
+      "student": "Student",
+      "team": "Team",
+      "status": "Status",
+      "date": "Date",
+      "duration": "Duration",
+      "averages": "Average U · R · O",
+      "averagesFull": "Average scores for Understanding, Reasoning and Ownership, each 0 to 3",
+      "flags": "Flags",
+      "decision": "Decision",
+      "actions": "Actions"
+    },
+    "status": {
+      "not_started": "Not started",
+      "waiting": "Waiting",
+      "in_progress": "In progress",
+      "interrupted": "Interrupted",
+      "paused": "Paused",
+      "submitted": "Submitted",
+      "reviewed": "Reviewed",
+      "expired": "Expired",
+      "declined": "Declined",
+      "cancelled": "Cancelled"
+    },
+    "attempt": "Attempt {attempt}",
+    "noTeam": "No team",
+    "duration": "{minutes} min {seconds} s",
+    "noFlags": "None",
+    "decision": {
+      "accept": "Accept",
+      "follow_up": "Needs follow-up",
+      "concern": "Concern"
+    },
+    "notDecided": "Not decided",
+    "paused": {
+      "interruptions": "Paused after 3 interruptions at Q{question}",
+      "technical_problem": "Technical problem reported at Q{question}"
+    },
+    "declinedNote": "Did not consent: arrange an in-person viva",
+    "actionsFor": "Actions for {name}",
+    "review": "Review",
+    "continue": "Continue",
+    "resetButton": "Reset",
+    "showing": "Showing {shown} of {total}",
+    "legend": "◆ review flag: needs a human to look. ○ info flag: context only. Flags are signals, never penalties.",
+    "reset": {
+      "title": "Reset {name}'s viva",
+      "body": "Closes this attempt and opens a new one with questions {name} has not seen. The first attempt stays on the review page.",
+      "reason": "Reason",
+      "technical": "Technical problem",
+      "secondChance": "Second chance",
+      "note": "Note (required)",
+      "noteHelp": "Shown on the review page and in the audit log, so it is clear why a second attempt exists.",
+      "noteRequired": "Write why the viva is reset.",
+      "noteTooLong": "Use {max} characters or fewer.",
+      "submit": "Reset viva",
+      "saving": "Resetting…",
+      "orContinue": "Or Continue keeps the remaining time."
+    },
+    "done": {
+      "continued": "{name}'s viva can go on, with the time it had left. They have been emailed.",
+      "reset": "{name}'s viva is reset. They have been emailed and can take it again until {date}.",
+      "resetNeedsQuestions": "{name}'s viva is reset. New questions are being generated: approve them on Questions, then the new attempt can open."
+    }
   }
 }

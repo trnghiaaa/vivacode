@@ -780,3 +780,53 @@ export type QuestionPool = {
   /** The whole pool being generated again, while it runs or if it failed. */
   regenerate_job: Job | null;
 };
+
+/** A viva's status on the Vivas list (L10), from VivaSession.state. */
+export type VivaRowStatus =
+  | "not_started"
+  | "waiting"
+  | "in_progress"
+  | "interrupted"
+  | "paused"
+  | "submitted"
+  | "reviewed"
+  | "expired"
+  | "declined"
+  | "cancelled";
+
+/** The lecturer's decision on a viva (M16). */
+export type VivaDecision = "accept" | "follow_up" | "concern";
+
+/** One student's viva on the Vivas list (GET /assignments/{id}/vivas). */
+export type VivaRow = {
+  /** The viva session; null for a student whose viva has not been opened. */
+  id: string | null;
+  student: { id: string; name: string };
+  team: string | null;
+  status: VivaRowStatus;
+  /** 1 for a first viva; 2 and up after a reset (M20). */
+  attempt: number;
+  started_at: string | null;
+  duration_seconds: number | null;
+  /** Average of the question scores per criterion, 0 to 3, once scored (M15). */
+  averages: { understanding: number; reasoning: number; ownership: number } | null;
+  flags: { review: number; info: number };
+  decision: VivaDecision | null;
+  /** Why a paused viva stopped, and at which question. */
+  paused: { reason: "interruptions" | "technical_problem"; question: number } | null;
+  /** Whether this viva can be reset (M20) or, when paused, continued. */
+  can_reset: boolean;
+  can_continue: boolean;
+};
+
+/** GET /assignments/{id}/vivas: every student's viva and the live counts. */
+export type VivaList = {
+  items: VivaRow[];
+  live: { in_progress: number; waiting: number; paused: number };
+};
+
+/** POST /vivas/{id}/reset: a new attempt with questions the student has not seen (M20). */
+export type ResetRequest = { type: "technical" | "second_chance"; note: string };
+
+/** The new attempt; `needs_questions` when new ones must be generated and approved on Questions (L9). */
+export type ResetResult = { attempt: number; closes_at: string; needs_questions: boolean };
