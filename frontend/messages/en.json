@@ -215,8 +215,7 @@
     },
     "hearingYou": "hearing you",
     "notHearingYou": "not hearing you",
-    "answerRegion": "Your answer",
-    "leaveWarning": "Leaving now interrupts your viva."
+    "answerRegion": "Your answer"
   },
   "review": {
     "timeline": "Questions in this viva",
@@ -233,7 +232,6 @@
     "answer": "Answer",
     "playAudio": "Play answer audio, {seconds} seconds",
     "pauseAudio": "Pause answer audio",
-    "audioSpeed": "Audio speed",
     "markNotAccurate": "Mark transcript not accurate",
     "override": "Override",
     "scoreOf": "{score} / 3",

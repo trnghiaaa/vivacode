@@ -19,7 +19,8 @@ export function useHighlightedCode(code: CodeSnippet): CodeLine[] {
     let cancelled = false;
     highlightCode(code.text, code.path, code.first_line)
       .then((lines) => {
-        if (!cancelled) setHighlighted({ key: `${code.path}:${code.first_line}:${code.text}`, lines });
+        // No lines back (signed out, or nothing to colour): the plain text stays.
+        if (!cancelled && lines.length > 0) setHighlighted({ key: `${code.path}:${code.first_line}:${code.text}`, lines });
       })
       .catch(() => {
         // Plain text stays.

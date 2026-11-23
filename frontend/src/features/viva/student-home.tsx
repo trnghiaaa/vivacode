@@ -49,7 +49,10 @@ function useNow() {
 
 /** Can be started or resumed now: open, inside its window. */
 const takeable = (viva: MyViva, now: number) =>
-  ACTIVE.has(viva.status) && Date.parse(viva.opens_at) <= now && now < Date.parse(viva.closes_at);
+  viva.id !== null &&
+  ACTIVE.has(viva.status) &&
+  Date.parse(viva.opens_at) <= now &&
+  now < Date.parse(viva.closes_at);
 
 /** Cards that need the student first: one under way, then ready, then waiting, then finished. */
 function rank(viva: MyViva, now: number) {
