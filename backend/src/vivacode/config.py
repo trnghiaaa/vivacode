@@ -1,0 +1,96 @@
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def resolve_env_file() -> Path | None:
+    """Return repo-root .env path when running outside Docker, or None."""
+    parents = Path(__file__).resolve().parents
+    if len(parents) > 3:
+        candidate = parents[3] / ".env"
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+class Settings(BaseSettings):
+    """Typed application settings loaded from environment variables and repo-root .env."""
+
+    model_config = SettingsConfigDict(
+        env_file=resolve_env_file(),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    # Core (required in runtime; no defaults so missing secrets fail fast at startup)
+    database_url: str
+    session_secret: SecretStr
+    token_encryption_key: SecretStr
+    cron_secret: SecretStr
+    frontend_url: str = "http://localhost:3000"
+    signup_email_domains: str = ""
+
+    # Storage (Supabase Storage or S3-compatible; empty endpoint uses local disk)
+    storage_endpoint: str = ""
+    storage_bucket: str = ""
+    storage_key_id: str = ""
+    storage_secret: SecretStr = SecretStr("")
+
+    # AI providers
+    groq_api_key: SecretStr = SecretStr("")
+    groq_chat_model: str = "openai/gpt-oss-120b"
+    groq_fallback_model: str = "llama-3.3-70b-versatile"
+    groq_stt_model: str = "whisper-large-v3-turbo"
+    gemini_api_key: SecretStr = SecretStr("")
+    gemini_model: str = ""
+    llm_provider_override: str = ""
+
+    # Vertex AI (optional)
+    vertex_enabled: bool = False
+    google_cloud_project: str = ""
+    google_cloud_location: str = ""
+    vertex_model: str = ""
+    google_application_credentials: str = "/etc/secrets/vertex-sa.json"
+
+    # GitHub
+    github_api_token: SecretStr = SecretStr("")
+    github_client_id: str = ""
+    github_client_secret: str = ""
+
+    # Email
+    resend_api_key: SecretStr = SecretStr("")
+    email_from: str = ""
+    smtp_host: str = ""
+    smtp_port: int | None = None
+
+    # Monitoring
+    sentry_dsn: str = ""
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _require_non_empty_str(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("session_secret", "token_encryption_key", "cron_secret", mode="after")
+    @classmethod
+    def _require_non_empty_secret(cls, value: SecretStr) -> SecretStr:
+        if not value.get_secret_value().strip():
+            raise ValueError("must not be empty")
+        return value
+
+    @field_validator("smtp_port", mode="before")
+    @classmethod
+    def _empty_str_to_none(cls, value: object) -> object:
+        if value is None or value == "":
+            return None
+        return value
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return cached application Settings."""
+    return Settings()
