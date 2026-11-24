@@ -1,7 +1,7 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -57,7 +57,7 @@ class Settings(BaseSettings):
     # GitHub
     github_api_token: SecretStr = SecretStr("")
     github_client_id: str = ""
-    github_client_secret: str = ""
+    github_client_secret: SecretStr = SecretStr("")
 
     # Email
     resend_api_key: SecretStr = SecretStr("")
@@ -90,7 +90,34 @@ class Settings(BaseSettings):
         return value
 
 
+def _format_settings_error(exc: ValidationError) -> str:
+    """Build a clear startup error naming missing variables without leaking values."""
+    missing: list[str] = []
+    for err in exc.errors():
+        loc = err.get("loc", ())
+        if loc:
+            name = str(loc[0]).upper()
+            if name not in missing:
+                missing.append(name)
+
+    vars_text = ", ".join(missing) if missing else "required settings"
+    return (
+        f"Missing or invalid configuration for: {vars_text}. "
+        "Copy .env.example to .env and set the required values. "
+        "Generate secrets with:\n"
+        "  SESSION_SECRET / CRON_SECRET: "
+        "docker compose run --rm --no-deps backend python -c "
+        '"import secrets; print(secrets.token_urlsafe(48))"\n'
+        "  TOKEN_ENCRYPTION_KEY: "
+        "docker compose run --rm --no-deps backend python -c "
+        '"import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"'
+    )
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return cached application Settings."""
-    return Settings()
+    try:
+        return Settings()
+    except ValidationError as exc:
+        raise RuntimeError(_format_settings_error(exc)) from exc
