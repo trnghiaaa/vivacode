@@ -1,16 +1,24 @@
 import logging
+import os
+import subprocess
+import sys
 import traceback
+from typing import Any
 
 import pytest
-from fastapi import Request
+from fastapi import APIRouter, Request
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, SecretStr, ValidationError
+from sqlalchemy.engine import make_url
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from tests.conftest import _derive_test_database_url, _ensure_database_exists
 
+from vivacode import db as db_module
+from vivacode.api import health as health_api
 from vivacode.config import Settings
-from vivacode.db import create_db_engine
+from vivacode.db import create_db_engine, get_engine, get_session, reset_database
 from vivacode.errors import ERROR_STATUS_MAP, AppError, ErrorCode
-from vivacode.main import create_app
+from vivacode.main import configure_logging, create_app
 from vivacode.models import NAMING_CONVENTION, Base
 
 
@@ -251,5 +259,231 @@ def test_create_db_engine_sets_short_pool_timeout() -> None:
     engine = create_db_engine("postgresql+psycopg://unit:unit@localhost:5432/unit")
     try:
         assert engine.pool._timeout == 5  # type: ignore[attr-defined]
+        assert engine.hide_parameters is True
     finally:
         engine.dispose()
+
+
+def test_create_db_engine_sets_tcp_keepalives_and_user_timeout(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    captured: dict[str, Any] = {}
+
+    def _fake_create_engine(url: str, **kwargs: Any) -> object:
+        captured["url"] = url
+        captured["kwargs"] = kwargs
+        return object()
+
+    monkeypatch.setattr(db_module, "create_engine", _fake_create_engine)
+    create_db_engine("postgresql+psycopg://unit:unit@localhost:5432/unit")
+
+    kwargs = captured["kwargs"]
+    assert kwargs["hide_parameters"] is True
+    assert kwargs["pool_timeout"] == 5
+    assert kwargs["connect_args"] == {
+        "connect_timeout": 3,
+        "keepalives": 1,
+        "keepalives_idle": 5,
+        "keepalives_interval": 2,
+        "keepalives_count": 2,
+        "tcp_user_timeout": 5000,
+    }
+
+
+def test_health_check_default_timeout_constant() -> None:
+    assert health_api.HEALTH_CHECK_TIMEOUT_SECONDS == 4.5
+    assert health_api.HEALTH_CHECK_TIMEOUT_SECONDS <= 5.0
+
+
+def test_logging_filter_redacts_child_loggers_in_root_caplog(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    configure_logging()
+    secret_email = "student-leak@example.com"
+    detail_line = f"DETAIL:  Key (email)=({secret_email}) already exists."
+
+    with caplog.at_level(logging.ERROR):
+        for logger_name in ("vivacode.errors", "sqlalchemy.engine"):
+            child_logger = logging.getLogger(logger_name)
+            child_logger.error("Failed for %s\n%s", secret_email, detail_line)
+            try:
+                raise RuntimeError(f"boom for {secret_email}\n{detail_line}")
+            except RuntimeError:
+                child_logger.exception("Unhandled error for %s", secret_email)
+
+    assert secret_email not in caplog.text
+    assert "Key (email)" not in caplog.text
+    assert "[REDACTED_EMAIL]" in caplog.text
+    assert "DETAIL: [REDACTED]" in caplog.text
+    for record in caplog.records:
+        assert secret_email not in record.getMessage()
+        assert secret_email not in (record.exc_text or "")
+        assert "Key (email)" not in record.getMessage()
+        assert "Key (email)" not in (record.exc_text or "")
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "postgresql+psycopg://u:p@db.prod.example.com:5432/vivacode",
+        "postgresql+psycopg://u:p@10.0.0.5:5432/vivacode",
+        "postgresql+psycopg://u:p@/vivacode",
+    ],
+)
+def test_conftest_rejects_disallowed_test_db_hosts(bad_url: str) -> None:
+    with pytest.raises(RuntimeError, match="Refusing to use or create test database"):
+        _derive_test_database_url(bad_url)
+
+    with pytest.raises(RuntimeError, match="Refusing to use or create test database"):
+        _ensure_database_exists(make_url(bad_url))
+
+
+@pytest.mark.parametrize(
+    "allowed_host",
+    ["localhost", "127.0.0.1", "[::1]", "db", "postgres"],
+)
+def test_conftest_allows_safe_test_db_hosts(allowed_host: str) -> None:
+    derived = _derive_test_database_url(f"postgresql+psycopg://u:p@{allowed_host}:5432/vivacode")
+    assert derived.database == "vivacode_test"
+
+
+def test_create_app_configures_database_lazily_without_connecting() -> None:
+    s1 = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://u1:p1@localhost:5432/db_one",
+        session_secret=SecretStr("unit-session-secret"),
+        token_encryption_key=SecretStr("unit-token-key"),
+        cron_secret=SecretStr("unit-cron-secret"),
+    )
+    s2 = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://u2:p2@localhost:5432/db_two",
+        session_secret=SecretStr("unit-session-secret"),
+        token_encryption_key=SecretStr("unit-token-key"),
+        cron_secret=SecretStr("unit-cron-secret"),
+    )
+    try:
+        create_app(settings=s1)
+        assert get_engine().url.database == "db_one"
+
+        create_app(settings=s2)
+        engine2 = get_engine()
+        assert engine2.url.database == "db_two"
+
+        session_gen = get_session()
+        session = next(session_gen)
+        try:
+            assert session.get_bind() is engine2
+        finally:
+            session_gen.close()
+    finally:
+        reset_database()
+
+
+def test_importing_main_and_db_without_env_vars_does_not_connect() -> None:
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if k not in {"DATABASE_URL", "SESSION_SECRET", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET"}
+    }
+    proc = subprocess.run(
+        [sys.executable, "-c", "import vivacode.db, vivacode.main; print('ok')"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert proc.stdout.strip() == "ok"
+
+
+def test_openapi_schema_uses_error_response_for_422_and_drops_http_validation_error() -> None:
+    app = create_app(settings=_dummy_settings())
+
+    @app.post("/_test/input")
+    def _with_input(payload: _SamplePayload) -> dict[str, int]:
+        return {"answer_seconds": payload.answer_seconds}
+
+    schema = app.openapi()
+    schemas = schema["components"]["schemas"]
+    assert "ErrorResponse" in schemas
+    assert "ErrorDetail" in schemas
+    assert "HTTPValidationError" not in schemas
+    assert "ValidationError" not in schemas
+
+    resp_422 = schema["paths"]["/_test/input"]["post"]["responses"]["422"]
+    assert resp_422["content"]["application/json"]["schema"] == {
+        "$ref": "#/components/schemas/ErrorResponse"
+    }
+
+
+def test_default_app_openapi_includes_error_response() -> None:
+    schema = create_app(settings=_dummy_settings()).openapi()
+    schemas = schema["components"]["schemas"]
+    assert "ErrorResponse" in schemas
+    assert "HTTPValidationError" not in schemas
+    assert "ValidationError" not in schemas
+
+
+def test_uvicorn_access_logger_set_to_warning() -> None:
+    create_app(settings=_dummy_settings())
+    assert logging.getLogger("uvicorn.access").level == logging.WARNING
+
+
+def test_access_log_logs_route_template_and_hides_path_params_and_query(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(settings=_dummy_settings())
+    router = APIRouter(prefix="/api/v1")
+
+    @router.get("/invites/{token}")
+    def _invite_preview(token: str) -> dict[str, bool]:
+        return {"ok": bool(token)}
+
+    app.include_router(router)
+    client = TestClient(app)
+
+    with (
+        caplog.at_level(logging.WARNING, logger="httpx"),
+        caplog.at_level(logging.INFO, logger="vivacode"),
+    ):
+        response = client.get("/api/v1/invites/SECRET-TOKEN-123?next=secret-query")
+
+    assert response.status_code == 200
+    request_id = response.headers.get("X-Request-ID")
+    assert request_id
+
+    access_records = [r for r in caplog.records if r.name == "vivacode.access"]
+    assert len(access_records) == 1
+    msg = access_records[0].getMessage()
+    assert "GET" in msg
+    assert "/api/v1/invites/{token}" in msg
+    assert "200" in msg
+    assert "ms" in msg
+    assert f"request_id={request_id}" in msg
+
+    assert "SECRET-TOKEN-123" not in caplog.text
+    assert "secret-query" not in caplog.text
+    for record in caplog.records:
+        assert "SECRET-TOKEN-123" not in record.getMessage()
+        assert "secret-query" not in record.getMessage()
+
+
+def test_access_log_unmatched_route_hides_path(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = create_app(settings=_dummy_settings())
+    client = TestClient(app)
+
+    with (
+        caplog.at_level(logging.WARNING, logger="httpx"),
+        caplog.at_level(logging.INFO, logger="vivacode"),
+    ):
+        response = client.get("/api/v1/nonexistent/SECRET-TOKEN-456?foo=bar")
+
+    assert response.status_code == 404
+    access_records = [r for r in caplog.records if r.name == "vivacode.access"]
+    assert len(access_records) == 1
+    msg = access_records[0].getMessage()
+    assert "GET unmatched 404" in msg
+    assert "SECRET-TOKEN-456" not in caplog.text
+    assert "foo=bar" not in caplog.text

@@ -17,6 +17,17 @@ from vivacode.db import create_db_engine, get_session
 from vivacode.main import create_app
 
 _DB_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
+_ALLOWED_TEST_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "db", "postgres"})
+
+
+def _validate_test_database_host(url: URL) -> None:
+    host = (url.host or "").strip().strip("[]").lower()
+    if host not in _ALLOWED_TEST_DB_HOSTS:
+        allowed = ", ".join(sorted(_ALLOWED_TEST_DB_HOSTS))
+        raise RuntimeError(
+            f"Refusing to use or create test database on host {url.host!r}. "
+            f"Allowed hosts: {allowed}."
+        )
 
 
 class _TestDbConfig(BaseSettings):
@@ -31,12 +42,14 @@ class _TestDbConfig(BaseSettings):
 
 def _derive_test_database_url(raw_url: str) -> URL:
     url = make_url(raw_url)
+    _validate_test_database_host(url)
     db_name = url.database or "vivacode"
     test_db_name = db_name if db_name.endswith("_test") else f"{db_name}_test"
     return url.set(database=test_db_name)
 
 
 def _ensure_database_exists(test_url: URL) -> None:
+    _validate_test_database_host(test_url)
     db_name = test_url.database
     if not db_name or not _DB_NAME_RE.match(db_name):
         raise ValueError(f"Unsafe test database name: {db_name!r}")
