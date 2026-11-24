@@ -13,6 +13,7 @@ def create_db_engine(database_url: str) -> Engine:
     return create_engine(
         database_url,
         pool_pre_ping=True,
+        pool_timeout=5,
         connect_args={"connect_timeout": 3},
     )
 

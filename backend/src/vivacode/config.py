@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         env_file=resolve_env_file(),
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # Core (required in runtime; no defaults so missing secrets fail fast at startup)
@@ -57,7 +58,7 @@ class Settings(BaseSettings):
     # GitHub
     github_api_token: SecretStr = SecretStr("")
     github_client_id: str = ""
-    github_client_secret: str = ""
+    github_client_secret: SecretStr = SecretStr("")
 
     # Email
     resend_api_key: SecretStr = SecretStr("")
