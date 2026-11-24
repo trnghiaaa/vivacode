@@ -117,19 +117,18 @@ def register_exception_handlers(app: FastAPI) -> None:
     ) -> JSONResponse:
         status_map: dict[int, tuple[ErrorCode, str]] = {
             401: ("unauthenticated", "Authentication required."),
-            403: ("not_found", "Not found."),
             404: ("not_found", "Not found."),
-            405: ("not_found", "Method not allowed."),
+            409: ("conflict", "Conflict."),
             413: ("file_too_large", "File is too large."),
             429: ("rate_limited", "Too many requests."),
-            503: ("ai_unavailable", "Service temporarily unavailable."),
         }
-        code, message = status_map.get(
-            exc.status_code,
-            ("internal_error", "An unexpected error occurred."),
-        )
-        response_status = 405 if exc.status_code == 405 else ERROR_STATUS_MAP[code]
-        return error_response(code, message, status_code=response_status, headers=exc.headers)
+        if exc.status_code in status_map:
+            code, message = status_map[exc.status_code]
+        elif 400 <= exc.status_code < 500:
+            code, message = ("validation_error", "Invalid request.")
+        else:
+            code, message = ("internal_error", "An unexpected error occurred.")
+        return error_response(code, message, status_code=exc.status_code, headers=exc.headers)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
