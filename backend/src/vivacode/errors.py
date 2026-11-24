@@ -6,6 +6,8 @@ from typing import Literal
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
+from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 logger = logging.getLogger(__name__)
@@ -37,6 +39,20 @@ ERROR_STATUS_MAP: dict[ErrorCode, int] = {
     "ai_unavailable": 503,
     "internal_error": 500,
 }
+
+
+class ErrorDetail(BaseModel):
+    """Inner error payload matching the shared API error contract."""
+
+    code: ErrorCode
+    message: str
+    fields: dict[str, str] | None = None
+
+
+class ErrorResponse(BaseModel):
+    """Shared JSON error envelope returned by all error responses."""
+
+    error: ErrorDetail
 
 
 class AppError(Exception):
@@ -129,6 +145,44 @@ def register_exception_handlers(app: FastAPI) -> None:
         else:
             code, message = ("internal_error", "An unexpected error occurred.")
         return error_response(code, message, status_code=exc.status_code, headers=exc.headers)
+
+    @app.exception_handler(IntegrityError)
+    async def handle_integrity_error(request: Request, exc: IntegrityError) -> JSONResponse:
+        req_id = (
+            request_id_var.get() or getattr(request.state, "request_id", None) or str(uuid.uuid4())
+        )
+        orig = exc.orig
+        sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+        diag = getattr(orig, "diag", None)
+        constraint_name = getattr(diag, "constraint_name", None) or "unknown"
+        exc_class = type(orig).__name__ if orig is not None else type(exc).__name__
+
+        token = request_id_var.set(req_id)
+        try:
+            if sqlstate in {"23505", "23503"}:
+                logger.warning(
+                    "Database integrity conflict: %s (constraint=%s)",
+                    exc_class,
+                    constraint_name,
+                )
+                return error_response(
+                    "conflict",
+                    "A database conflict occurred.",
+                    headers={"X-Request-ID": req_id},
+                )
+
+            logger.error(
+                "Database integrity error: %s (constraint=%s)",
+                exc_class,
+                constraint_name,
+            )
+            return error_response(
+                "internal_error",
+                "An unexpected error occurred.",
+                headers={"X-Request-ID": req_id},
+            )
+        finally:
+            request_id_var.reset(token)
 
     @app.exception_handler(Exception)
     async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
