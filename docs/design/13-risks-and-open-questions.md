@@ -4,7 +4,7 @@
 
 ## 19. Risks and mitigations
 
-The two biggest risks are wrong authorship and voice problems in real rooms. Both are tested early, in weeks 4 and 5, rather than discovered in the pilot.
+The two biggest risks are wrong authorship and voice problems in real rooms. Both are tested early, in weeks 5 and 6, rather than discovered in the pilot.
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
