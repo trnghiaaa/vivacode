@@ -94,7 +94,12 @@ def test_unhandled_exception_returns_500_internal_error_with_request_id(
     assert any(getattr(record, "request_id", None) == request_id for record in caplog.records)
 
 
-def test_settings_missing_required_secrets_raises_validation_error() -> None:
+def test_settings_missing_required_secrets_raises_validation_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for var in ("DATABASE_URL", "SESSION_SECRET", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET"):
+        monkeypatch.delenv(var, raising=False)
+
     with pytest.raises(ValidationError):
         Settings(_env_file=None)
 
