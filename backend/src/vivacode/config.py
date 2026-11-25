@@ -121,4 +121,4 @@ def get_settings() -> Settings:
     try:
         return Settings()
     except ValidationError as exc:
-        raise RuntimeError(_format_settings_error(exc)) from exc
+        raise RuntimeError(_format_settings_error(exc)) from None
