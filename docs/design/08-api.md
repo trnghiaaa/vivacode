@@ -25,13 +25,14 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/me` | Current user and role |
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
-| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV |
+| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/courses/{id}/invites` | Create and email student invites |
+| POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job. Refused with conflict once a team member has started a viva |
 | GET | `/jobs/{id}` | Job status and progress (polled every 2 s) |
 | GET | `/repositories/{id}/authors` | Git emails found, mapped or not |
 | PUT | `/repositories/{id}/authors` | Save email-to-student mapping |
-| GET | `/repositories/{id}/authorship` | Authorship map per file and function |
+| GET | `/repositories/{id}/authorship` | Authorship map per file and function (L8). With `file=<path>` it returns that file's code, each line's author and its functions |
 | POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor |
 | POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed) |
 | POST | `/auth/password-reset/confirm` | Set a new password from the link |
@@ -40,20 +41,22 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4) |
 | PATCH | `/assignments/{id}` | Edit assignment settings: timings, capacity, slots, exclude patterns, Safe Exam Browser |
 | POST | `/invites/{id}/resend` | Resend an invite email |
+| POST | `/invites/{id}/link` | A fresh single-use invite link to copy (L3); the link in the earlier email stops working |
 | PUT | `/students/{id}/accommodation?assignment=` | Set extra time, a later viva deadline or text-answer mode (S5), or approve a shorter viva for low contribution (M5) |
 | GET | `/assignments/{id}/seb-config` | Download the Safe Exam Browser configuration (S12) |
 | GET | `/auth/github, /auth/github/callback` | GitHub login for staff (S10) |
-| PATCH | `/me` | Edit display name, password and email preferences (L13) |
+| PATCH | `/me` | Edit display name, password and email preferences (L13); a new password needs `current_password` |
 | GET | `/courses` | The user's courses with counts (L1) |
 | GET | `/courses/{id}` | Course details with assignments and progress (L2) |
 | GET | `/courses/{id}/people` | Students, tutors and invite status (L3) |
 | POST | `/courses/{id}/members` | Add one student or tutor |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
-| GET | `/courses/{id}/audit-log` | Audit log entries, newest first (M18) |
-| GET | `/assignments/{id}` | Assignment details, settings and the team pipeline (L5) |
+| GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18) |
+| GET | `/assignments/{id}` | Assignment details, settings, the team pipeline (L5) and where each student's questions stand: waiting, generating, needing approval or approved, with how many are selected (L9) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |
 | POST | `/assignments/{id}/teams` | Add one team |
+| GET | `/teams/{id}` | One team for Team and repo setup (L7): members, students not yet in a team, the other teams, the repository (never its token), the latest import job, and whether questions are generated or a viva has started |
 | POST | `/teams/{id}/members` | Add a student to a team |
 | DELETE | `/teams/{id}/members/{userId}` | Remove a student from a team |
 | POST | `/teams/{id}/members/{userId}/move` | Move a student to another team, with their Git emails, before questions are generated (M2) |
@@ -89,8 +92,10 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | --- | --- | --- |
 | POST | `/invites/{token}/accept` | Join a course: set a password, or join in one click if the account already exists |
 | GET | `/vivas/current?assignment=` | The student's session and its state |
+| GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date, the consent text version, the mic check (its sentence, tries left, last transcript and whether it was confirmed), and the timings for the start screen. Never scores or flags |
 | POST | `/vivas/{id}/consent` | Record consent |
-| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript |
+| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all) |
+| POST | `/vivas/{id}/mic-check/confirm` | The student confirms the transcript of a test clip looks right (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
 | POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses and the clicked line (S17); accepted until the turn's server deadline, including a recording saved before a reload |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |

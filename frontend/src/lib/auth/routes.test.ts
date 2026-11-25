@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-import { accessFor, canOpen, homeFor, safeNextPath } from "@/lib/auth/routes";
+import { accessFor, canOpen, homeFor, safeNextPath, signInPathFor } from "@/lib/auth/routes";
 
 describe("safeNextPath", () => {
   it.each([
@@ -27,6 +27,18 @@ describe("safeNextPath", () => {
     ["/api/v1/me"],
   ])("drops %s", (input) => {
     expect(safeNextPath(input)).toBeNull();
+  });
+});
+
+describe("signInPathFor", () => {
+  it("returns to the page, query included, after signing in", () => {
+    expect(signInPathFor("/courses")).toBe("/login?next=%2Fcourses");
+    expect(signInPathFor("/assignments/a1/vivas?flag=review")).toBe("/login?next=%2Fassignments%2Fa1%2Fvivas%3Fflag%3Dreview");
+  });
+
+  it("drops a next page that is not safe", () => {
+    expect(signInPathFor("//evil.example")).toBe("/login");
+    expect(signInPathFor("/login?next=%2Fcourses")).toBe("/login");
   });
 });
 

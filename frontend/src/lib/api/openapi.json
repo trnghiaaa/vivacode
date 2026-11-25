@@ -11,7 +11,7 @@
           "health"
         ],
         "summary": "Health Check",
-        "description": "Verify API and PostgreSQL connectivity.",
+        "description": "Verify API and PostgreSQL connectivity within a bounded deadline.",
         "operationId": "health_check_api_v1_health_get",
         "responses": {
           "200": {
@@ -66,6 +66,65 @@
         ],
         "title": "HealthResponse",
         "description": "Health check response schema."
+      },
+      "ErrorDetail": {
+        "description": "Inner error payload matching the shared API error contract.",
+        "properties": {
+          "code": {
+            "enum": [
+              "validation_error",
+              "unauthenticated",
+              "not_found",
+              "conflict",
+              "viva_window_closed",
+              "seb_required",
+              "rate_limited",
+              "file_too_large",
+              "ai_unavailable",
+              "internal_error"
+            ],
+            "title": "Code",
+            "type": "string"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fields"
+          }
+        },
+        "required": [
+          "code",
+          "message"
+        ],
+        "title": "ErrorDetail",
+        "type": "object"
+      },
+      "ErrorResponse": {
+        "description": "Shared JSON error envelope returned by all error responses.",
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/ErrorDetail"
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "title": "ErrorResponse",
+        "type": "object"
       }
     }
   }

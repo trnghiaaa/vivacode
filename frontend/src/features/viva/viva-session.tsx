@@ -1,0 +1,427 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+
+import { Button } from "@/components/ui/button";
+import { CheckboxField } from "@/components/ui/checkbox";
+import { AnswerBar, BusyStatus, RecordingIndicator } from "@/components/answer-bar";
+import { CodeViewer } from "@/components/code-viewer";
+import { CountdownRing, CountdownText, useCountdown } from "@/components/countdown";
+import { LevelMeter } from "@/components/level-meter";
+import { Banner, Notice } from "@/components/notice";
+import { ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
+import { StatRow } from "@/components/stat-row";
+import { StepContent, VivaShell } from "@/components/student-shell";
+import { HEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type Screen } from "@/features/viva/use-viva-run";
+import { VivaStepFrame } from "@/features/viva/viva-step-frame";
+import type { StudentViva, VivaTurn } from "@/lib/api/types";
+import { useHighlightedCode } from "@/lib/code/use-highlighted-code";
+import { formatClock, formatDateTime, formatTime } from "@/lib/time";
+
+/*
+ * ST4 · Viva session, /viva/[vivaId] (design section 13, M10 to M14, M19).
+ * One screen that changes with the viva (useVivaRun follows the server):
+ *
+ * - Start: what to expect, then Start viva (fullscreen, and the first
+ *   question read aloud). After a reload: Continue viva, with the time left.
+ * - Waiting room while the concurrency cap is full (M19).
+ * - Each question: the text, Replay question (once, until speaking starts),
+ *   the cited code (cannot be selected or copied), and the answer bar:
+ *   reading aloud → thinking (Start answering now) → recording (Done, or
+ *   Space) → saving / retrying → what we heard, 3 seconds.
+ * - Leaving fullscreen shows a banner to go back; leaving the tab or window
+ *   is logged (M14). Opened in another tab: this one stops.
+ * - Phones and tablets are blocked (M10).
+ *
+ * Not here, as they are beyond the 20 core features: Report a technical
+ * problem (S18), Show me the line (S17) and text mode (S5).
+ */
+export function VivaSession({ vivaId }: { vivaId: string }) {
+  const t = useTranslations("vivaSession");
+  return (
+    <VivaStepFrame
+      vivaId={vivaId}
+      step="viva"
+      wrap={(node) => <VivaShell status={t("statusBefore")}>{node}</VivaShell>}
+    >
+      {(viva) => (onPhoneOrTablet() ? <PhoneBlock viva={viva} /> : <Run key={viva.id} viva={viva} />)}
+    </VivaStepFrame>
+  );
+}
+
+/** Phones and tablets cannot take a viva (M10): a touch screen with no mouse, or a mobile browser. */
+function onPhoneOrTablet() {
+  if (typeof navigator === "undefined") return false;
+  const ua = navigator.userAgent;
+  if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return true;
+  // iPadOS reports a desktop Safari; it still has a touch screen and no fine pointer.
+  return typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches && !window.matchMedia("(pointer: fine)").matches;
+}
+
+function PhoneBlock({ viva }: { viva: StudentViva }) {
+  const t = useTranslations("vivaSession.phone");
+  return (
+    <VivaShell warnOnLeave={false}>
+      <StepContent>
+        <h1 className="type-page-title">{t("title")}</h1>
+        <p className="m-0 mt-3 max-w-prose text-ink-soft">{t("body")}</p>
+        <p className="m-0 mt-3 max-w-prose text-ink-soft">
+          {t("closes", { date: formatDateTime(viva.closes_at) })}
+        </p>
+      </StepContent>
+    </VivaShell>
+  );
+}
+
+function Run({ viva }: { viva: StudentViva }) {
+  const t = useTranslations("vivaSession");
+  const run = useVivaRun(viva);
+  const { screen } = run;
+
+  if (screen.kind === "turn") {
+    const { turn } = screen;
+    const status =
+      turn.kind === "follow_up"
+        ? t("statusFollowUp", { index: turn.index, total: turn.total })
+        : t("status", { index: turn.index, total: turn.total });
+    return (
+      <VivaShell
+        fill
+        status={status}
+        progress={{ current: turn.index, total: turn.total, label: status }}
+        banner={
+          run.leftFullscreen ? (
+            <Banner
+              title={t("fullscreen.title")}
+              action={
+                <Button size="sm" onClick={run.enterFullscreen}>
+                  {t("fullscreen.back")}
+                </Button>
+              }
+            >
+              {t("fullscreen.body")}
+            </Banner>
+          ) : null
+        }
+      >
+        <TurnScreen screen={screen} run={run} />
+      </VivaShell>
+    );
+  }
+
+  if (screen.kind === "elsewhere") {
+    return (
+      <VivaShell status={t("elsewhere.status")} warnOnLeave={false}>
+        <StepContent>
+          <h1 className="type-page-title">{t("elsewhere.title")}</h1>
+          <p className="m-0 mt-3 max-w-prose text-ink-soft">
+            {t("elsewhere.body", { time: formatTime(new Date(screen.at)) })}
+          </p>
+          <p className="m-0 mt-3 text-ink-soft">{t("elsewhere.close")}</p>
+        </StepContent>
+      </VivaShell>
+    );
+  }
+
+  const before = (
+    <VivaShell
+      status={t("statusBefore")}
+      progress={{ current: 0, total: viva.timings.questions }}
+      // Before Start viva nothing is under way; leaving is fine.
+      warnOnLeave={screen.kind !== "ready" && screen.kind !== "attaching"}
+    >
+      <StepContent>
+        <BeforeScreen screen={screen} viva={viva} run={run} />
+      </StepContent>
+    </VivaShell>
+  );
+  return before;
+}
+
+type RunState = ReturnType<typeof useVivaRun>;
+
+/* Attaching, Start or Continue, busy, the waiting room, or a problem. */
+function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "turn" | "elsewhere" }>; viva: StudentViva; run: RunState }) {
+  const t = useTranslations("vivaSession");
+  const tMic = useTranslations("micCheck.allow");
+  const tErrors = useTranslations("apiErrors");
+
+  if (screen.kind === "attaching" || screen.kind === "busy") {
+    return (
+      <LoadingState label={screen.kind === "busy" && screen.savingLast ? t("savingLast") : t("loading")} className="mt-0">
+        <SkeletonLines lines={4} />
+      </LoadingState>
+    );
+  }
+
+  if (screen.kind === "failed" && screen.microphone) {
+    // The microphone stopped mid-viva: get it back, then carry on with the time left.
+    const ready = run.mic.status === "ready";
+    return (
+      <>
+        <h1 className="type-state-title">{t("micLost.title")}</h1>
+        <p className="m-0 mt-3 max-w-prose text-ink-soft">{t("micLost.body")}</p>
+        <div className="mt-6 flex flex-wrap items-center gap-4">
+          <Button disabled={!ready} onClick={run.retry}>
+            {t("micLost.continue")}
+          </Button>
+          {ready ? null : (
+            <Button variant="secondary" onClick={run.mic.retry}>
+              {t("micLost.check")}
+            </Button>
+          )}
+        </div>
+      </>
+    );
+  }
+
+  if (screen.kind === "failed") {
+    return (
+      <ErrorState
+        title={t("failedTitle")}
+        className="mt-0"
+        onRetry={run.retry}
+        requestId={screen.requestId ?? undefined}
+      >
+        {screen.message ?? tErrors("network_error")}
+      </ErrorState>
+    );
+  }
+
+  if (screen.kind === "waiting") {
+    const queue = screen.queue;
+    return (
+      <>
+        <span className="text-ink-muted">{t("eyebrow", { title: viva.assignment.title })}</span>
+        <h1 className="mt-1.5 type-state-title">{t("waiting.title")}</h1>
+        {queue ? (
+          <>
+            <StatRow
+              className="mt-6"
+              stats={[
+                { label: t("waiting.place"), value: queue.position, unit: t("waiting.inQueue") },
+                { label: t("waiting.wait"), value: queue.estimated_minutes, unit: t("waiting.minutes") },
+              ]}
+            />
+            <p className="m-0 mt-4.5 max-w-prose text-ink-soft">{t("waiting.body", { cap: queue.cap })}</p>
+          </>
+        ) : null}
+        <p role="status" className="m-0 mt-6 text-ink-muted">
+          {screen.checkedAt ? t("waiting.checked", { time: formatTime(new Date(screen.checkedAt)) }) : t("waiting.checking")}
+        </p>
+      </>
+    );
+  }
+
+  // Start (first time) or Continue (after a reload).
+  const { timings } = viva;
+  const micProblem = run.mic.status !== "ready" && run.mic.status !== "asking";
+  return (
+    <>
+      <span className="text-ink-muted">{t("eyebrow", { title: viva.assignment.title })}</span>
+      <h1 className="mt-1.5 type-state-title">
+        {screen.resume ? t("start.resumeTitle") : t("start.title")}
+      </h1>
+      {screen.resume ? (
+        <p className="m-0 mt-4 max-w-prose text-ink-soft">{t("start.resumeBody")}</p>
+      ) : (
+        <>
+          <StatRow
+            className="mt-6"
+            stats={[
+              {
+                label: t("start.questions"),
+                value: timings.questions,
+                unit: t("start.followUps", { count: timings.follow_ups_per_viva }),
+              },
+              { label: t("start.perAnswer"), value: timings.answer_seconds, unit: t("start.seconds") },
+              {
+                label: t("start.about"),
+                value: timings.standard_minutes,
+                unit: t("start.minutesUpTo", { longest: timings.longest_minutes }),
+              },
+            ]}
+          />
+          <ul className="m-0 mt-5 flex list-disc flex-col gap-2 pl-4.5 text-ink-soft">
+            <li>{t("start.points.fullscreen")}</li>
+            <li>
+              {timings.thinking_seconds > 0
+                ? t("start.points.thinking", { seconds: timings.thinking_seconds })
+                : t("start.points.noThinking")}
+            </li>
+            <li>{t("start.points.done")}</li>
+            <li>{t("start.points.stay")}</li>
+          </ul>
+        </>
+      )}
+      {micProblem ? (
+        <Notice tone="error" className="mt-6">
+          {run.mic.status === "missing" ? tMic("missing") : run.mic.status === "unsupported" ? tMic("unsupported") : tMic("blocked")}
+        </Notice>
+      ) : null}
+      <div className="mt-7 flex flex-wrap items-center gap-4">
+        <Button size="lg" disabled={run.mic.status !== "ready"} onClick={() => void run.begin()}>
+          {screen.resume ? t("start.resume") : t("start.start")}
+        </Button>
+        {micProblem ? (
+          <Button variant="secondary" onClick={run.mic.retry}>
+            {tMic("retry")}
+          </Button>
+        ) : null}
+      </div>
+    </>
+  );
+}
+
+/* A question or follow-up: the text, the code and the answer bar. */
+function TurnScreen({ screen, run }: { screen: Extract<Screen, { kind: "turn" }>; run: RunState }) {
+  const t = useTranslations("vivaSession");
+  const { turn, phase } = screen;
+  const [around, setAround] = useState(true);
+  const lines = useHighlightedCode(turn.code);
+  const asked = turn.code.asked;
+  const shown = around ? lines : lines.filter((line) => line.number >= asked.start && line.number <= asked.end);
+  const slash = turn.code.path.lastIndexOf("/");
+  const showReplay = phase.kind === "reading" || phase.kind === "thinking" || phase.kind === "recording";
+
+  return (
+    <>
+      <main className="mx-auto flex min-h-0 w-full max-w-page flex-1 flex-col gap-3.5 px-10 pt-7 pb-6">
+        {turn.kind === "follow_up" ? (
+          <span className="text-ink-muted">{t("followUpTo", { index: turn.index })}</span>
+        ) : null}
+        <h1 className="type-question">{turn.text}</h1>
+        {showReplay ? (
+          <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1.5">
+            <Button variant="link" className="font-medium" disabled={!run.canReplay} onClick={() => void run.replay()}>
+              {run.speaking ? t("replay.reading") : t("replay.button")}
+            </Button>
+            <span className="text-14 text-ink-muted">
+              {screen.replaysLeft > 0 ? t("replay.left", { count: screen.replaysLeft }) : t("replay.none")}
+            </span>
+          </div>
+        ) : null}
+        <div className="mt-1.5 flex items-baseline gap-3.5">
+          <span className="font-semibold">{t("code")}</span>
+          <CheckboxField
+            label={t("around")}
+            labelClassName="ml-auto"
+            checked={around}
+            onChange={(event) => setAround(event.target.checked)}
+          />
+        </div>
+        <CodeViewer
+          size="lg"
+          protect
+          fileName={turn.code.path.slice(slash + 1)}
+          directory={slash > 0 ? turn.code.path.slice(0, slash) : undefined}
+          lines={shown}
+          highlight={[asked]}
+          className="flex-1"
+        />
+      </main>
+      <AnswerPanel phase={phase} turn={turn} run={run} />
+    </>
+  );
+}
+
+function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: VivaTurn; run: RunState }) {
+  const t = useTranslations("vivaSession.answer");
+  const deadline = phase.kind === "thinking" || phase.kind === "recording" ? new Date(phase.endsAt).toISOString() : null;
+  const heardUntil = phase.kind === "heard" ? new Date(phase.until).toISOString() : null;
+  // The countdown clock can lag one tick behind a new deadline; never show more than the full time.
+  const counted = useCountdown(deadline ?? heardUntil);
+  const full = phase.kind === "thinking" ? turn.thinking_seconds : phase.kind === "recording" ? turn.answer_seconds : HEARD_MS / 1000;
+  // Before the first tick: the time this phase had when it began.
+  const initial = phase.kind === "thinking" || phase.kind === "recording" ? (phase.endsAt - phase.startedAt) / 1000 : full;
+  const left = Math.min(counted ?? initial, full);
+
+  switch (phase.kind) {
+    case "reading":
+      return (
+        <AnswerBar>
+          <span className="font-semibold">{t("listen")}</span>
+          <span />
+          <span className="text-ink-soft">
+            {turn.thinking_seconds > 0 ? t("readingThinking", { seconds: turn.thinking_seconds }) : t("readingNoThinking")}
+          </span>
+          <span />
+        </AnswerBar>
+      );
+    case "thinking":
+      return (
+        <AnswerBar>
+          <span className="font-semibold">{t("thinking")}</span>
+          <CountdownRing secondsLeft={left} totalSeconds={turn.thinking_seconds} />
+          <span className="text-ink-soft">{t("thinkingNote", { seconds: turn.answer_seconds })}</span>
+          <Button size="xl" onClick={run.answerNow}>
+            {t("answerNow")}
+          </Button>
+        </AnswerBar>
+      );
+    case "recording": {
+      const secondsLeft = left;
+      const fraction = Math.max(0, Math.min(1, secondsLeft / turn.answer_seconds));
+      return (
+        <AnswerBar>
+          <RecordingIndicator />
+          <CountdownText secondsLeft={secondsLeft} totalSeconds={turn.answer_seconds} />
+          <div className="flex flex-col gap-2">
+            <div aria-hidden="true" className="h-1 bg-line">
+              <div className="h-1 bg-ink" style={{ width: `${fraction * 100}%` }} />
+            </div>
+            <LevelMeter level={run.level} />
+          </div>
+          <Button size="xl" onClick={run.done} aria-keyshortcuts="Space">
+            {t("done")}
+          </Button>
+        </AnswerBar>
+      );
+    }
+    case "saving":
+      return (
+        <AnswerBar>
+          <BusyStatus>{phase.attempt > 1 ? t("retrying") : t("saving")}</BusyStatus>
+          <span className="text-ink-muted">
+            {phase.attempt > 1
+              ? t("tryOf", { attempt: phase.attempt, total: UPLOAD_TRIES })
+              : t("length", { time: formatClock(phase.durationMs / 1000) })}
+          </span>
+          <span className="text-ink-soft">{phase.attempt > 1 ? t("retryingNote") : t("savingNote")}</span>
+          <span />
+        </AnswerBar>
+      );
+    case "unsaved":
+      return (
+        <AnswerBar>
+          <span role="alert" className="font-semibold text-danger">
+            {t("unsaved")}
+          </span>
+          <span />
+          <span className="text-ink-soft">{t("unsavedNote", { total: UPLOAD_TRIES })}</span>
+          <Button size="xl" onClick={run.retryUpload}>
+            {t("tryAgain")}
+          </Button>
+        </AnswerBar>
+      );
+    case "heard": {
+      const fraction = Math.max(0, Math.min(1, left / (HEARD_MS / 1000)));
+      return (
+        <AnswerBar>
+          <span className="font-semibold">{t("heard")}</span>
+          <span />
+          <p className="m-0 border border-line bg-surface px-3.5 py-2.5 text-17">
+            {phase.transcript.trim() ? phase.transcript : <span className="text-ink-muted">{t("heardNothing")}</span>}
+          </p>
+          <div className="flex flex-col gap-1.5">
+            <span className="text-ink-muted">{t("next", { seconds: Math.max(1, Math.ceil(left)) })}</span>
+            <div aria-hidden="true" className="h-1 bg-line">
+              <div className="h-1 bg-ink" style={{ width: `${(1 - fraction) * 100}%` }} />
+            </div>
+          </div>
+        </AnswerBar>
+      );
+    }
+  }
+}

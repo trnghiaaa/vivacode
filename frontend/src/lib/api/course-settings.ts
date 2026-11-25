@@ -1,0 +1,91 @@
+"use client";
+
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+
+import { apiRequest, type ApiError } from "@/lib/api/client";
+import { courseQueryKey, coursesQueryKey } from "@/lib/api/courses";
+import type {
+  AuditEntry,
+  AuditType,
+  CourseDetail,
+  Page,
+  TransferOwnershipRequest,
+  UpdateCourseRequest,
+} from "@/lib/api/types";
+
+/*
+ * Course settings hooks (L4, design section 12). Lecturers only (M1); the
+ * owner alone can transfer ownership and delete all course data.
+ */
+
+const coursePath = (courseId: string) => `/courses/${encodeURIComponent(courseId)}`;
+
+/** Refreshes this course (header, people, audit log) and the course list. */
+function useRefreshCourse(courseId: string) {
+  const queryClient = useQueryClient();
+  return () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: courseQueryKey(courseId) }),
+      queryClient.invalidateQueries({ queryKey: coursesQueryKey, exact: true }),
+    ]);
+}
+
+/** PATCH /courses/{id}: name, code, term, data mode and retention date. */
+export function useUpdateCourse(courseId: string) {
+  const refresh = useRefreshCourse(courseId);
+  return useMutation<CourseDetail, ApiError, UpdateCourseRequest>({
+    mutationFn: (body) => apiRequest<CourseDetail>(coursePath(courseId), { method: "PATCH", body }),
+    onSuccess: refresh,
+  });
+}
+
+/** POST /courses/{id}/transfer-ownership: make a co-owner the owner. */
+export function useTransferOwnership(courseId: string) {
+  const refresh = useRefreshCourse(courseId);
+  return useMutation<void, ApiError, TransferOwnershipRequest>({
+    mutationFn: (body) => apiRequest<void>(`${coursePath(courseId)}/transfer-ownership`, { method: "POST", body }),
+    onSuccess: refresh,
+  });
+}
+
+/** DELETE /courses/{id}/students/{studentId}/data: one student's recordings, transcripts and scores. */
+export function useDeleteStudentData(courseId: string) {
+  const refresh = useRefreshCourse(courseId);
+  return useMutation<void, ApiError, string>({
+    mutationFn: (studentId) =>
+      apiRequest<void>(`${coursePath(courseId)}/students/${encodeURIComponent(studentId)}/data`, { method: "DELETE" }),
+    onSuccess: refresh,
+  });
+}
+
+/** DELETE /courses/{id}/data: every recording, transcript and repository copy, now. Owner only. */
+export function useDeleteCourseData(courseId: string) {
+  const refresh = useRefreshCourse(courseId);
+  return useMutation<void, ApiError, void>({
+    mutationFn: () => apiRequest<void>(`${coursePath(courseId)}/data`, { method: "DELETE" }),
+    onSuccess: refresh,
+  });
+}
+
+export type AuditFilters = { actor: string | null; type: AuditType | null };
+
+export const AUDIT_PAGE_SIZE = 25;
+
+/**
+ * GET /courses/{id}/audit-log, newest first (M18). Filtered by the API; each
+ * "Show more" loads the next page. It sits under the course's key, so any
+ * change made on this page refreshes it.
+ */
+export function useAuditLog(courseId: string, filters: AuditFilters) {
+  return useInfiniteQuery<Page<AuditEntry>, ApiError>({
+    queryKey: [...courseQueryKey(courseId), "audit-log", filters],
+    initialPageParam: 1,
+    queryFn: ({ pageParam, signal }) => {
+      const params = new URLSearchParams({ page: String(pageParam), page_size: String(AUDIT_PAGE_SIZE) });
+      if (filters.actor) params.set("actor", filters.actor);
+      if (filters.type) params.set("type", filters.type);
+      return apiRequest<Page<AuditEntry>>(`${coursePath(courseId)}/audit-log?${params}`, { signal });
+    },
+    getNextPageParam: (last) => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
+  });
+}

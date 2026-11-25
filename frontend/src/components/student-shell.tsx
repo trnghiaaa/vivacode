@@ -31,7 +31,7 @@ export function StudentShell({
         <Link href="/home" className="font-bold no-underline">
           {t("appName")}
         </Link>
-        {courseName ? <span className="ml-6 text-ink-muted">{courseName}</span> : null}
+        {courseName ? <span className="ml-6 hidden text-ink-muted sm:inline">{courseName}</span> : null}
         <UserMenu name={user.name} signOutAction={signOutAction} className="ml-auto" />
       </header>
       <main className="mx-auto flex w-full max-w-student flex-1 flex-col px-10 pt-9">

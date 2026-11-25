@@ -40,6 +40,20 @@ describe("apiRequest", () => {
     expect(patchHeaders["Content-Type"]).toBe("application/json");
   });
 
+  it("sends a FormData as it is, leaving its Content-Type to the browser", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ ok: true }));
+    const form = new FormData();
+    form.append("file", new File(["name,student_id,email\n"], "students.csv", { type: "text/csv" }));
+
+    await apiRequest("/courses/c1/students/import", { method: "POST", body: form });
+
+    const init = fetchMock.mock.calls[0]![1]!;
+    const headers = init.headers as Record<string, string>;
+    expect(init.body).toBe(form);
+    expect(headers["Content-Type"]).toBeUndefined();
+    expect(headers["X-CSRF-Token"]).toBe("abc 123");
+  });
+
   it("reads the shared error shape, request ID and Retry-After", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse(

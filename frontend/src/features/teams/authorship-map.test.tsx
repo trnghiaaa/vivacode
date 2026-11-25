@@ -1,0 +1,207 @@
+import { screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+import type { CodeLine } from "@/components/code-viewer";
+import { AuthorshipMap, authorshipHref, initialOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
+import type { AnalysisFlag, AuthorshipOverview, FileAuthorship, HotSpot, TeamDetail } from "@/lib/api/types";
+import { renderWithProviders } from "@/test/render";
+
+const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+const TEAM = {
+  id: "t2",
+  name: "Team 2",
+  my_role: "owner",
+  course: { id: "c1", code: "ISYS2101" },
+  assignment: { id: "a2", title: "Assignment 2", exclude_patterns: [] },
+  members: [],
+  available: [],
+  other_teams: [],
+  repository: null,
+  import_job: null,
+  questions_generated: true,
+  viva_started: true,
+} satisfies TeamDetail;
+
+const OVERVIEW: AuthorshipOverview = {
+  commit: { sha: "a1f3c9e7d2", committed_at: "2026-11-10T16:41:00Z" }, // 10 Nov, 23:41
+  totals: { files: 3, lines: 3920 },
+  members: [
+    { id: "sA", name: "Student A" },
+    { id: "sB", name: "Student B" },
+    { id: "sD", name: "Student D" },
+  ],
+  files: [
+    { path: "src/main/java/shop/Cart.java", lines: 120, shares: [{ user_id: "sA", percent: 70 }, { user_id: "sD", percent: 22 }, { user_id: "sB", percent: 8 }] },
+    { path: "src/main/java/shop/Money.java", lines: 40, shares: [{ user_id: "sD", percent: 100 }] },
+    { path: "src/test/java/shop/CartTest.java", lines: 60, shares: [{ user_id: "sA", percent: 50 }, { user_id: "sB", percent: 50 }] },
+  ],
+  students: [
+    { user_id: "sA", lines: 1034, owned: 9, shared: 2 },
+    { user_id: "sB", lines: 640, owned: 4, shared: 1 },
+    { user_id: "sD", lines: 900, owned: 6, shared: 2 },
+  ],
+};
+
+const FILE: FileAuthorship = {
+  path: "src/main/java/shop/Cart.java",
+  code: "public Money total(Coupon coupon) {\n  return sum;\n}",
+  line_authors: ["sA", "sD", null],
+  functions: [{ name: "total()", start_line: 1, end_line: 3, owner: "sA", shares: [{ user_id: "sA", percent: 67 }, { user_id: "sD", percent: 33 }] }],
+};
+
+const LINES: CodeLine[] = [
+  { number: 1, tokens: [{ content: "public Money total(Coupon coupon) {" }], author: { name: "Student A", initial: "A", index: 0 } },
+  { number: 2, tokens: [{ content: "  return sum;" }], author: { name: "Student D", initial: "D", index: 2 } },
+  { number: 3, tokens: [{ content: "}" }] },
+];
+
+const HOT_SPOTS: HotSpot[] = [
+  {
+    id: "h2",
+    user_id: "sA",
+    name: "CouponService.apply()",
+    file_path: "src/main/java/shop/CouponService.java",
+    start_line: 10,
+    end_line: 30,
+    score: 0.64,
+    signals: { complexity: 5, churn: 4, late_commit: false, shared: true, ownership: 0.38 },
+  },
+  {
+    id: "h1",
+    user_id: "sA",
+    name: "Cart.total()",
+    file_path: "src/main/java/shop/Cart.java",
+    start_line: 1,
+    end_line: 3,
+    score: 0.82,
+    signals: { complexity: 4, churn: 7, late_commit: true, shared: false, ownership: 0.67 },
+  },
+  {
+    id: "h9",
+    user_id: "sB",
+    name: "CartItem.price()",
+    file_path: "src/main/java/shop/CartItem.java",
+    start_line: 5,
+    end_line: 9,
+    score: 0.5,
+    signals: { complexity: 2, churn: 1, late_commit: false, shared: false, ownership: 1 },
+  },
+];
+
+const FLAGS: AnalysisFlag[] = [
+  { id: "f1", type: "instruction_comment", user_id: null, file_path: "src/main/java/shop/CouponService.java", line: 12, detail: "A comment reads like an instruction to the AI." },
+  { id: "f2", type: "commit_mismatch", user_id: "sB", file_path: null, line: null, detail: "3 commits were pushed by another member's account." },
+];
+
+function render(selection: Partial<AuthorshipSelection> = {}) {
+  return renderWithProviders(
+    <AuthorshipMap
+      team={TEAM}
+      overview={OVERVIEW}
+      file={FILE}
+      lines={LINES}
+      hotSpots={HOT_SPOTS}
+      flags={FLAGS}
+      selection={{ student: null, file: FILE.path, lines: null, ...selection }}
+    />,
+  );
+}
+
+describe("authorshipHref", () => {
+  it("puts the selection in the address and jumps to the first line", () => {
+    expect(authorshipHref("t2", {})).toBe("/teams/t2/authorship");
+    expect(authorshipHref("t2", { student: "sA", file: "src/A.java", lines: { start: 40, end: 51 } })).toBe(
+      "/teams/t2/authorship?student=sA&file=src%2FA.java&lines=40-51#L40",
+    );
+  });
+
+  it("takes the initial from the last part of a name", () => {
+    expect(initialOf("Student A")).toBe("A");
+    expect(initialOf("Nguyen Van an")).toBe("A");
+  });
+});
+
+describe("AuthorshipMap", () => {
+  it("shows the commit, the files by folder, the code by author, the flags and every student", () => {
+    render();
+
+    expect(screen.getByRole("heading", { level: 1, name: "Team 2 authorship" })).toBeInTheDocument();
+    expect(screen.getByText("Commit a1f3c9e, 10 Nov, 23:41 · 3 files, 3,920 lines")).toBeInTheDocument();
+    expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Team 2" })).toHaveAttribute(
+      "href",
+      "/teams/t2",
+    );
+
+    const files = screen.getByRole("navigation", { name: "Files" });
+    expect(files).toHaveTextContent("src/main/java/shop/");
+    expect(files).toHaveTextContent("src/test/java/shop/");
+    const cart = within(files).getByRole("link", { name: /Cart\.java/ });
+    expect(cart).toHaveAttribute("aria-current", "true");
+    expect(cart).toHaveTextContent("A 70%, D 22%, B 8%");
+    expect(within(files).getByRole("link", { name: /Money\.java/ })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?file=src%2Fmain%2Fjava%2Fshop%2FMoney.java",
+    );
+
+    const code = screen.getByRole("region", { name: "Code: Cart.java" });
+    expect(within(code).getByLabelText("Written by Student A")).toHaveTextContent("A");
+    expect(within(code).getByLabelText("Written by Student D")).toHaveTextContent("D");
+    expect(code.querySelector("#L2")).not.toBeNull();
+
+    const flags = screen.getByRole("region", { name: "Flags" });
+    expect(flags).toHaveTextContent("Instruction-like comment. A comment reads like an instruction to the AI. (CouponService.java, line 12)");
+    expect(flags).toHaveTextContent("it is never sent to the AI as an instruction.");
+    expect(within(flags).getByRole("link", { name: "Show line" })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?file=src%2Fmain%2Fjava%2Fshop%2FCouponService.java&lines=12-12#L12",
+    );
+    expect(flags).toHaveTextContent("Commit mismatch · Student B. 3 commits were pushed by another member's account.");
+
+    const students = screen.getByRole("complementary", { name: "Students" });
+    expect(within(students).getByRole("link", { name: "Show Student A's hot spots" })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?student=sA&file=src%2Fmain%2Fjava%2Fshop%2FCart.java",
+    );
+  });
+
+  it("narrows to one student: their files, numbers and hot spots, best first", () => {
+    render({ student: "sA" });
+
+    const files = screen.getByRole("navigation", { name: "Files" });
+    expect(within(files).queryByRole("link", { name: /Money\.java/ })).not.toBeInTheDocument();
+    expect(within(files).getByRole("link", { name: /CartTest\.java/ })).toBeInTheDocument();
+
+    const panel = screen.getByRole("complementary", { name: "Student A" });
+    expect(panel).toHaveTextContent("Lines1,034");
+    expect(panel).toHaveTextContent("Owned9");
+    expect(panel).toHaveTextContent("Shared2");
+    const spots = within(panel).getAllByRole("listitem");
+    expect(spots.map((li) => li.textContent)).toEqual([
+      "Cart.total()0.82Complexity 4 · changed 7 times · late commit",
+      "CouponService.apply()0.64Shared, A wrote 38% · changed 4 times",
+    ]);
+    expect(within(spots[0]!).getByRole("link", { name: "Cart.total()" })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?student=sA&file=src%2Fmain%2Fjava%2Fshop%2FCart.java&lines=1-3#L1",
+    );
+
+    // A flag about another student is left out; one about no student stays.
+    const flags = screen.getByRole("region", { name: "Flags" });
+    expect(flags).not.toHaveTextContent("Commit mismatch");
+    expect(flags).toHaveTextContent("Instruction-like comment");
+  });
+
+  it("names the function a hot spot jumps to, with its shares", () => {
+    render({ student: "sA", lines: { start: 1, end: 3 } });
+    expect(screen.getByRole("region", { name: "Code: Cart.java" })).toHaveTextContent("total() · A 67%, D 33%");
+  });
+
+  it("loads the page for the student chosen in the filter, keeping the file", async () => {
+    render();
+    await userEvent.setup().selectOptions(screen.getByRole("combobox", { name: "Filter by student" }), "Student D");
+    expect(router.push).toHaveBeenCalledWith("/teams/t2/authorship?student=sD&file=src%2Fmain%2Fjava%2Fshop%2FCart.java");
+  });
+});

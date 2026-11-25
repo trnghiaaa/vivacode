@@ -50,12 +50,16 @@ export function StatusPipeline({
   );
 }
 
-/* Step names above the pipeline cells, for the table header cell. */
+/*
+ * Step names above the pipeline cells, for the table header cell. Each name
+ * keeps to its cell's width and wraps ("Questions / generated"), so the
+ * names line up with the cells below.
+ */
 export function StatusPipelineHeader({ labels }: { labels: string[] }) {
   return (
-    <div className="flex">
+    <div className="flex items-end">
       {labels.map((label) => (
-        <span key={label} className="flex-1 text-center text-12 leading-[1.25] text-ink-muted">
+        <span key={label} className="min-w-0 flex-1 px-0.5 text-center text-12 leading-[1.25] text-ink-muted">
           {label}
         </span>
       ))}

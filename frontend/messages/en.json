@@ -24,7 +24,8 @@
   "apiErrors": {
     "network_error": "Could not reach VivaCode. Check your connection and try again.",
     "internal_error": "Something went wrong on our side. Try again in a moment.",
-    "rate_limited": "Too many tries. Wait a moment, then try again."
+    "rate_limited": "Too many tries. Wait a moment, then try again.",
+    "ai_unavailable": "The AI service is busy right now. Nothing was changed. Try again in a minute."
   },
   "signIn": {
     "metaTitle": "Sign in",
@@ -172,7 +173,15 @@
   "job": {
     "steps": "Steps",
     "progress": "Progress",
-    "waiting": "waiting"
+    "waiting": "waiting",
+    "stepNames": {
+      "cloning": "Cloning",
+      "mapping": "Mapping functions",
+      "picking_hot_spots": "Picking hot spots",
+      "generating": "Writing questions",
+      "validating": "Checking line references",
+      "blame": "Running git blame"
+    }
   },
   "confirm": {
     "typeToConfirm": "Type {value} to confirm"
@@ -206,8 +215,7 @@
     },
     "hearingYou": "hearing you",
     "notHearingYou": "not hearing you",
-    "answerRegion": "Your answer",
-    "leaveWarning": "Leaving now interrupts your viva."
+    "answerRegion": "Your answer"
   },
   "review": {
     "timeline": "Questions in this viva",
@@ -224,7 +232,6 @@
     "answer": "Answer",
     "playAudio": "Play answer audio, {seconds} seconds",
     "pauseAudio": "Pause answer audio",
-    "audioSpeed": "Audio speed",
     "markNotAccurate": "Mark transcript not accurate",
     "override": "Override",
     "scoreOf": "{score} / 3",
@@ -240,5 +247,1372 @@
     "shelfFull": "Remove one to add another.",
     "shelfOrder": "Columns follow this order.",
     "ownership": "Ownership: {shares}"
+  },
+  "courses": {
+    "metaTitle": "Courses",
+    "title": "Courses",
+    "newCourse": "New course",
+    "loading": "Loading courses…",
+    "loadError": "Your courses could not be loaded",
+    "emptyTitle": "Create your first course",
+    "emptyBody": "A course holds your assignments, students and tutors. You choose its data mode when you create it: Real students, or Demo for sample repositories.",
+    "emptyTutorTitle": "No courses yet",
+    "emptyTutorBody": "A lecturer adds you to a course by invite. Once you accept it, the course shows here.",
+    "term": "Term {term}",
+    "dataMode": {
+      "real": "Real students",
+      "demo": "Demo"
+    },
+    "role": {
+      "owner": "Owner",
+      "co_owner": "Co-owner",
+      "tutor": "Tutor"
+    },
+    "stats": {
+      "students": "Students",
+      "assignments": "Assignments",
+      "toReview": "Vivas waiting for review"
+    },
+    "statsLabel": "{code} in numbers",
+    "created": "{code} is created. <link>Open it</link> to add assignments and people.",
+    "form": {
+      "title": "New course",
+      "name": "Name",
+      "namePlaceholder": "Software Engineering Project",
+      "code": "Code",
+      "codePlaceholder": "ISYS2101",
+      "term": "Term",
+      "termPlaceholder": "2027A",
+      "dataMode": "Data mode",
+      "realHelp": "For real classes. Answers and code go to Groq with zero data retention, and to Google Vertex AI only if your team turned it on. The free Gemini service is never used.",
+      "demoHelp": "For your own or sample repositories only. Questions may be written by Gemini's free tier, which may keep what it is sent. Never use it with real students.",
+      "submit": "Create course",
+      "submitting": "Creating…",
+      "nameRequired": "Enter the course name.",
+      "tooLong": "Use at most {max} characters.",
+      "codeRequired": "Enter the course code, like ISYS2101.",
+      "termRequired": "Enter the term, like 2027A."
+    }
+  },
+  "course": {
+    "metaTitle": "Course",
+    "loading": "Loading course…",
+    "loadError": "This course could not be loaded",
+    "notFoundTitle": "Course not found",
+    "notFoundBody": "It may have been deleted, or you are not one of its lecturers or tutors.",
+    "backToCourses": "Back to Courses",
+    "term": "Term {term}",
+    "owner": "{name} (owner)",
+    "tabs": {
+      "assignments": "Assignments",
+      "people": "People",
+      "settings": "Settings"
+    },
+    "assignmentCount": "{count, plural, one {# assignment} other {# assignments}}",
+    "newAssignment": "New assignment",
+    "columns": {
+      "assignment": "Assignment",
+      "deadline": "Deadline",
+      "vivaWindow": "Viva window",
+      "progress": "Progress"
+    },
+    "vivaWindow": "{start} to {end}",
+    "progress": {
+      "repos_imported": "Repos imported",
+      "questions_approved": "Questions approved",
+      "vivas_done": "Vivas done",
+      "vivas_reviewed": "Reviewed"
+    },
+    "count": "{done}/{total}",
+    "emptyTitle": "Add the first assignment",
+    "emptyBody": "An assignment holds the teams, their repositories and the vivas. Each one starts with the default timings: 10 seconds to think and 90 seconds to answer.",
+    "emptyTutorTitle": "No assignments yet",
+    "emptyTutorBody": "The course's lecturers add assignments. They show here once added.",
+    "created": "{title} is created. <link>Open it</link> to add teams and their repositories.",
+    "form": {
+      "title": "New assignment",
+      "name": "Title",
+      "namePlaceholder": "Assignment 3",
+      "deadline": "Code deadline",
+      "vivaOpens": "Viva window opens",
+      "vivaCloses": "Viva window closes",
+      "timesHelp": "All times are Vietnam time.",
+      "timingsNote": "Thinking time (10 seconds), answer limit (90 seconds) and the other settings start from the defaults. Change them in the assignment's settings.",
+      "submit": "Create assignment",
+      "submitting": "Creating…",
+      "nameRequired": "Enter the assignment title.",
+      "tooLong": "Use at most {max} characters.",
+      "deadlineRequired": "Enter the code deadline: a date and a time.",
+      "opensRequired": "Enter when the viva window opens: a date and a time.",
+      "closesRequired": "Enter when the viva window closes: a date and a time.",
+      "closesAfterOpens": "The viva window must close after it opens."
+    }
+  },
+  "people": {
+    "metaTitle": "People",
+    "loading": "Loading people…",
+    "loadError": "The people in this course could not be loaded",
+    "stats": {
+      "label": "People in {code}",
+      "students": "Students",
+      "joined": "Joined",
+      "ofStudents": "of {count}",
+      "notSent": "Invites not sent",
+      "staff": "Staff",
+      "staffMix": "{lecturers, plural, one {# lecturer} other {# lecturers}}, {tutors, plural, one {# tutor} other {# tutors}}"
+    },
+    "students": {
+      "title": "Students",
+      "importCsv": "Import from CSV",
+      "add": "Add a student",
+      "sendInvites": "{count, plural, one {Send # invite} other {Send # invites}}",
+      "sendingInvites": "Sending…",
+      "emptyTitle": "Add your students",
+      "emptyBody": "Import them from a CSV file with name, student_id and email columns, or add them one at a time. Nobody is emailed until you send the invites.",
+      "emptyTutorTitle": "No students yet",
+      "emptyTutorBody": "The course's lecturers add students. They show here once added.",
+      "columns": {
+        "name": "Name",
+        "studentId": "Student ID",
+        "email": "Email",
+        "team": "Team",
+        "invite": "Invite",
+        "actions": "Actions"
+      },
+      "noTeam": "None",
+      "invite": {
+        "not_sent": "Not sent",
+        "sent": "Sent {date}",
+        "joined": "Joined"
+      },
+      "sendInvite": "Send invite",
+      "resend": "Resend",
+      "copyLink": "Copy link",
+      "remove": "Remove",
+      "actionsFor": "Actions for {name}"
+    },
+    "staff": {
+      "title": "Staff",
+      "columns": {
+        "name": "Name",
+        "role": "Role",
+        "email": "Email",
+        "actions": "Actions"
+      },
+      "role": {
+        "owner": "Owner",
+        "co_owner": "Co-owner",
+        "tutor": "Tutor"
+      },
+      "invited": "Invite sent {date}",
+      "you": "{name} (you)",
+      "resend": "Resend",
+      "remove": "Remove",
+      "inviteEmail": "Email of a lecturer or tutor",
+      "inviteRole": "Role",
+      "roleTutor": "Tutor",
+      "roleLecturer": "Co-owner lecturer",
+      "invite": "Invite",
+      "inviting": "Inviting…",
+      "emailRequired": "Enter their email address.",
+      "emailInvalid": "Enter an email address like name@example.edu.",
+      "roleName": {
+        "tutor": "tutor",
+        "lecturer": "co-owner"
+      },
+      "actionsFor": "Actions for {name}"
+    },
+    "done": {
+      "invitesSent": "{count, plural, one {# invite sent.} other {# invites sent.}}",
+      "inviteSent": "Invite sent to {name}.",
+      "inviteResent": "Invite sent again to {name}.",
+      "linkCopied": "Link for {name} copied. It works once, expires on {date}, and replaces the link in the earlier email.",
+      "linkToCopy": "Copy this link and send it to {name}. It works once, expires on {date}, and replaces the link in the earlier email:",
+      "removed": "{name} is removed from the course.",
+      "added": "{name} is added. Their invite is not sent yet.",
+      "imported": "Import done: {added} added, {updated} updated, {skipped} skipped. Invites are not sent yet.",
+      "staffInvited": "Invite sent to {email}. They show as a {role} once they accept."
+    },
+    "removeStudent": {
+      "title": "Remove {name} from {code}?",
+      "body": "They will no longer see this course or its vivas. Their recordings and answers stay until the retention date; to delete them now, use Course settings.",
+      "confirm": "Remove student"
+    },
+    "removeStaff": {
+      "title": "Remove {name} from {code}?",
+      "body": "They will no longer see this course, its vivas or its reviews.",
+      "confirm": "Remove"
+    },
+    "addForm": {
+      "title": "Add a student",
+      "name": "Name",
+      "namePlaceholder": "Nguyen Van An",
+      "studentId": "Student ID",
+      "studentIdPlaceholder": "s3900001",
+      "email": "Email",
+      "emailPlaceholder": "s3900001@student.example.edu",
+      "submit": "Add student",
+      "submitting": "Adding…",
+      "nameRequired": "Enter the student's name.",
+      "studentIdRequired": "Enter the student ID.",
+      "emailRequired": "Enter the student's email address.",
+      "emailInvalid": "Enter an email address like name@example.edu."
+    },
+    "importForm": {
+      "title": "Import students from CSV",
+      "file": "CSV file",
+      "fileHelp": "UTF-8 with a header row and the columns name, student_id and email. Up to 1 MB. An email already in the course updates that student's name and ID.",
+      "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}: {added} new, {updated} already in the course.",
+      "previewLabel": "Rows in the file",
+      "columns": {
+        "name": "Name",
+        "studentId": "Student ID",
+        "email": "Email"
+      },
+      "result": {
+        "add": "New",
+        "update": "Updates a student"
+      },
+      "submit": "{count, plural, one {Import # student} other {Import # students}}"
+    }
+  },
+  "settings": {
+    "metaTitle": "Course settings",
+    "tutorTitle": "Course settings are for the course's lecturers",
+    "tutorBody": "Tutors can see the course's assignments and people, but not change its settings.",
+    "backToCourse": "Back to the course",
+    "course": {
+      "title": "Course",
+      "name": "Name",
+      "code": "Code",
+      "term": "Term"
+    },
+    "data": {
+      "title": "Data and retention",
+      "dataMode": "Data mode",
+      "realHelp": "Groq with zero data retention, plus Google Vertex AI if turned on. Never the free Gemini service.",
+      "demoHelp": "Own or sample repositories only. Questions may be written by Gemini's free tier, which may keep what it is sent.",
+      "modeNote": "A change applies to new AI requests only. Vivas already scored keep their results.",
+      "retention": "Retention date",
+      "retentionHelp": "Audio, transcripts and repository copies are deleted on this date.",
+      "retentionRequired": "Enter the retention date.",
+      "retentionFuture": "Choose a date after today."
+    },
+    "save": "Save changes",
+    "saving": "Saving…",
+    "saved": "Changes saved.",
+    "toDemo": {
+      "title": "Switch {code} to Demo?",
+      "body": "New AI requests for this course may go to Gemini's free tier, which may keep what it is sent. Only do this if the course has no real students.",
+      "confirm": "Switch to Demo and save"
+    },
+    "transfer": {
+      "title": "Transfer ownership",
+      "newOwner": "New owner",
+      "coOwner": "{name} (co-owner)",
+      "help": "You stay a co-owner.",
+      "submit": "Transfer",
+      "noCoOwners": "To hand the course over, first invite another lecturer as a co-owner on <link>People</link>.",
+      "confirmTitle": "Make {name} the owner of {code}?",
+      "confirmBody": "They can then delete all course data and transfer ownership again. You stay a co-owner and lose those two powers.",
+      "confirm": "Transfer ownership",
+      "done": "{name} is now the owner. You stay a co-owner."
+    },
+    "audit": {
+      "title": "Audit log",
+      "loading": "Loading the audit log…",
+      "loadError": "The audit log could not be loaded",
+      "person": "Filter by person",
+      "everyone": "Everyone",
+      "type": "Filter by type of change",
+      "allTypes": "All changes",
+      "types": {
+        "question_edit": "Question edit",
+        "score_override": "Score override",
+        "decision": "Decision",
+        "author_mapping": "Author mapping",
+        "viva_reset": "Viva reset"
+      },
+      "columns": {
+        "when": "When",
+        "who": "Who",
+        "what": "What",
+        "change": "Change"
+      },
+      "emptyTitle": "No changes yet",
+      "emptyBody": "Edits to questions, score overrides, decisions, author mappings and viva resets show here once someone makes them.",
+      "emptyFilteredTitle": "No changes match these filters",
+      "emptyFilteredBody": "Choose Everyone and All changes to see the whole log.",
+      "showing": "Showing {shown} of {total}",
+      "more": "Show more",
+      "loadingMore": "Loading…"
+    },
+    "delete": {
+      "title": "Delete data",
+      "studentTitle": "One student's data",
+      "studentBody": "Deletes their recordings, transcripts and scores. Cannot be undone.",
+      "student": "Student",
+      "chooseStudent": "Choose a student",
+      "loadingStudents": "Loading students…",
+      "studentsError": "The students could not be loaded. Reload the page to try again.",
+      "typeCode": "Type {code} to confirm",
+      "studentSubmit": "Delete this student's data",
+      "allTitle": "All course data, now",
+      "allBody": "Deletes every recording, transcript and repository copy before the retention date. Cannot be undone.",
+      "allSubmit": "Delete all course data",
+      "allOwnerOnly": "Only the course's owner can delete all course data.",
+      "deleting": "Deleting…",
+      "studentDone": "{name}'s recordings, transcripts and scores are deleted.",
+      "allDone": "Every recording, transcript and repository copy in {code} is deleted."
+    },
+    "form": {
+      "nameRequired": "Enter the course name.",
+      "tooLong": "Use at most {max} characters.",
+      "codeRequired": "Enter the course code, like ISYS2101.",
+      "termRequired": "Enter the term, like 2027A."
+    }
+  },
+  "account": {
+    "metaTitle": "Account",
+    "title": "Account",
+    "profile": {
+      "title": "Profile",
+      "displayName": "Display name",
+      "displayNameHelp": "Students and other staff see this name.",
+      "save": "Save",
+      "saving": "Saving…",
+      "saved": "Saved.",
+      "nameRequired": "Enter your name.",
+      "tooLong": "Use at most {max} characters."
+    },
+    "password": {
+      "title": "Password",
+      "current": "Current password",
+      "new": "New password",
+      "newHelp": "At least {min} characters.",
+      "confirm": "Confirm",
+      "submit": "Change password",
+      "submitting": "Changing…",
+      "done": "Your password is changed. Use the new one next time you sign in.",
+      "currentRequired": "Enter your current password.",
+      "tooShort": "Use at least {min} characters.",
+      "confirmRequired": "Type the new password again.",
+      "differ": "The two passwords do not match.",
+      "same": "Choose a password different from the current one."
+    },
+    "email": {
+      "title": "Email me when",
+      "inviteAccepted": "A student or tutor accepts an invite",
+      "vivaSubmitted": "A student submits a viva",
+      "save": "Save preferences",
+      "saving": "Saving…",
+      "saved": "Preferences saved."
+    }
+  },
+  "csvImport": {
+    "check": "Check file",
+    "checking": "Checking…",
+    "fileRequired": "Choose a CSV file.",
+    "fileTooLarge": "This file is larger than 1 MB. Split it into smaller files.",
+    "summaryProblems": "{count, plural, one {# row has a problem} other {# rows have problems}}. Fix the file and check it again, or skip {count, plural, one {that row} other {those rows}}.",
+    "noRows": "The file has no rows under its header.",
+    "line": "Line",
+    "result": "Result",
+    "problem": "{column}: {message}",
+    "skip": "{count, plural, one {Skip the row with a problem} other {Skip the # rows with problems}}",
+    "submitting": "Importing…",
+    "another": "Choose another file"
+  },
+  "assignment": {
+    "metaTitle": "Assignment",
+    "loading": "Loading assignment…",
+    "loadError": "This assignment could not be loaded",
+    "notFoundTitle": "Assignment not found",
+    "notFoundBody": "It may have been deleted, or you are not one of its course's lecturers or tutors.",
+    "backToCourses": "Back to Courses",
+    "meta": "Deadline {deadline} · Viva window {start} to {end}",
+    "tabs": {
+      "teams": "Teams",
+      "questions": "Questions",
+      "vivas": "Vivas",
+      "settings": "Settings"
+    },
+    "stats": {
+      "label": "{title} in numbers",
+      "repos": "Repos imported",
+      "reposOf": "of {total, plural, one {# team} other {# teams}}",
+      "questions": "Questions approved",
+      "questionsOf": "of {total, plural, one {# student} other {# students}}",
+      "vivas": "Vivas done",
+      "vivasOf": "of {total} open",
+      "reviewed": "Reviewed",
+      "reviewedOf": "of {total} done"
+    },
+    "addTeam": "Add team",
+    "importTeams": "Import teams from CSV",
+    "generate": "Generate questions",
+    "generating": "Generating…",
+    "readyNone": "No team is ready to generate",
+    "readyCount": "{count, plural, one {# team is ready to generate} other {# teams are ready to generate}}",
+    "openVivas": "Open vivas",
+    "teamsLabel": "Teams",
+    "columns": {
+      "team": "Team",
+      "members": "Members",
+      "pipeline": "Progress"
+    },
+    "steps": {
+      "repo_added": "Repo added",
+      "analysed": "Analysed",
+      "authors_mapped": "Authors mapped",
+      "questions_generated": "Questions generated",
+      "questions_approved": "Questions approved",
+      "vivas_done": "Vivas done",
+      "reviewed": "Reviewed"
+    },
+    "noMembers": "No members yet",
+    "vivasDone": "Vivas {done} of {total} done",
+    "unmapped": "{count, plural, one {# Git author not mapped yet} other {# Git authors not mapped yet}}",
+    "retry": "Retry",
+    "retrying": "Retrying…",
+    "emptyTitle": "Add the teams",
+    "emptyBody": "Add teams one at a time, or import them from a CSV file with team and email columns. Each team's members and repository are then set on its own page.",
+    "emptyTutorTitle": "No teams yet",
+    "emptyTutorBody": "The course's lecturers add the teams. They show here once added.",
+    "job": {
+      "title": "Generating questions",
+      "failed": "Question generation stopped: {message}",
+      "done": "Questions are generated for the teams that were ready. Review them on the <link>Questions</link> tab."
+    },
+    "addForm": {
+      "title": "Add team",
+      "name": "Team name",
+      "namePlaceholder": "Team 7",
+      "help": "Members and the repository are added on the team's page.",
+      "submit": "Add team",
+      "submitting": "Adding…",
+      "nameRequired": "Enter the team name.",
+      "tooLong": "Use at most {max} characters."
+    },
+    "importForm": {
+      "title": "Import teams from CSV",
+      "file": "CSV file",
+      "fileHelp": "UTF-8 with a header row and the columns team and email, one row per student. A new team name creates the team. Each email must belong to a student in the course. Up to 1 MB.",
+      "previewLabel": "Rows in the file",
+      "columns": {
+        "team": "Team",
+        "email": "Email",
+        "student": "Student"
+      },
+      "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}, with {teams, plural, =0 {no new teams} one {# new team} other {# new teams}}.",
+      "result": {
+        "join": "Joins {team}",
+        "create": "Creates {team}",
+        "move": "Moves from {from} to {team}"
+      },
+      "submit": "{count, plural, one {Place # student} other {Place # students}}"
+    },
+    "openForm": {
+      "title": "Open vivas",
+      "noneReady": "No student is ready yet. A viva opens only once the student's 8 questions are approved, or a shorter viva is, on the Questions tab.",
+      "ready": "Students ready",
+      "when": "Each student chosen gets the “Vivas are open” email now. They can start between {start} and {end}.",
+      "notReady": "{count, plural, one {# more student is not ready: their questions are not approved yet.} other {# more students are not ready: their questions are not approved yet.}}",
+      "alreadyOpen": "{count, plural, one {# student already has an open viva.} other {# students already have an open viva.}}",
+      "submit": "{count, plural, =0 {Choose at least one student} one {Open the viva for # student} other {Open vivas for # students}}",
+      "submitting": "Opening…"
+    },
+    "done": {
+      "teamAdded": "{name} is added. <link>Open it</link> to add its members and repository.",
+      "imported": "Import done: {teams_created, plural, one {# team created} other {# teams created}}, {students_placed, plural, one {# student placed} other {# students placed}}, {skipped} skipped.",
+      "opened": "{count, plural, one {The viva is open for # student, who has been emailed.} other {Vivas are open for # students, who have been emailed.}}",
+      "retrying": "Trying again. The team's progress updates by itself."
+    }
+  },
+  "assignmentSettings": {
+    "metaTitle": "Assignment settings",
+    "tutorTitle": "Assignment settings are for the course's lecturers",
+    "tutorBody": "Tutors can see the teams, questions and vivas, but not change the assignment's settings.",
+    "backToAssignment": "Back to the assignment",
+    "basics": {
+      "title": "Basics",
+      "name": "Title",
+      "deadline": "Deadline",
+      "opens": "Viva opens",
+      "closes": "Viva closes",
+      "opensLocked": "Locked once a viva has started.",
+      "closesHelp": "You can extend this at any time.",
+      "closesShortenBefore": "You can extend this at any time, and shorten it until a viva has started."
+    },
+    "timing": {
+      "title": "Timing",
+      "lockedLead": "Timing is locked.",
+      "locked": "{count, plural, one {# student has started a viva} other {# students have started a viva}}, so everyone keeps the same rules. The viva window can still be extended.",
+      "thinking": "Thinking time",
+      "thinkingHelp": "0 to 30 s",
+      "answer": "Answer limit",
+      "answerHelp": "45 to 120 s",
+      "perQuestion": "Follow-ups per question",
+      "perQuestionHelp": "0 to 2",
+      "perViva": "Follow-ups per viva",
+      "perVivaHelp": "0 to 6",
+      "seconds": "seconds",
+      "mix": "Question mix",
+      "mixHelp": "How many of each type a viva asks. They add up to 8.",
+      "types": {
+        "explain": "Explain",
+        "why": "Why",
+        "what_if": "What if",
+        "trace": "Trace the output"
+      },
+      "mixTotal": "The mix must add up to 8 questions; it adds up to {total} now."
+    },
+    "capacity": {
+      "title": "Capacity",
+      "cap": "Vivas at the same time",
+      "capHelp": "Suggested: {cap}, from the AI provider limits. Others wait in a short queue.",
+      "capHelpNoEstimate": "1 to 20. Others wait in a short queue."
+    },
+    "exclude": {
+      "title": "Excluded paths",
+      "label": "Skipped for every team",
+      "help": "One pattern per line. A team's .vivaignore is added to these."
+    },
+    "rubric": {
+      "title": "Rubric",
+      "standard": "Answers are scored with the standard rubric: Understanding, Reasoning and Ownership, each from 0 to 3."
+    },
+    "save": "Save settings",
+    "saving": "Saving…",
+    "saved": "Settings saved.",
+    "errors": {
+      "titleRequired": "Enter the assignment title.",
+      "tooLong": "Use at most {max} characters.",
+      "dateTime": "Enter a date and a time.",
+      "closesAfterOpens": "The viva window must close after it opens.",
+      "extendOnly": "A viva has started, so the window can only be extended: choose {current} or later.",
+      "range": "Enter a whole number from {min} to {max}."
+    },
+    "estimate": {
+      "title": "With these settings",
+      "label": "Live estimate",
+      "standard": "Standard viva",
+      "longest": "Longest viva",
+      "grace": "Grace period",
+      "cap": "Suggested cap",
+      "minutes": "min",
+      "vivas": "vivas",
+      "note": "Longest: 8 questions and {followUps, plural, one {# follow-up} other {# follow-ups}}, about {seconds} s each.",
+      "waiting": "Shown once every timing is in range.",
+      "error": "The estimate could not be worked out. It updates when a timing changes."
+    }
+  },
+  "team": {
+    "metaTitle": "Team",
+    "loading": "Loading team…",
+    "loadError": "This team could not be loaded",
+    "notFoundTitle": "Team not found",
+    "notFoundBody": "It may have been deleted, or you are not one of its course's lecturers or tutors.",
+    "backToCourses": "Back to Courses",
+    "meta": "{assignment} · {count, plural, one {# member} other {# members}}",
+    "members": {
+      "title": "1 · Members",
+      "add": "Add a member",
+      "label": "Members",
+      "columns": {
+        "name": "Name",
+        "studentId": "Student ID",
+        "actions": "Actions"
+      },
+      "actionsFor": "Actions for {name}",
+      "move": "Move to another team",
+      "remove": "Remove",
+      "locked": "Members are fixed once questions are generated.",
+      "emptyTitle": "No members yet",
+      "emptyBody": "Add the team's students from the course, or import all teams from a CSV file on the assignment's Teams tab.",
+      "emptyTutorBody": "The course's lecturers add the team's students."
+    },
+    "addForm": {
+      "title": "Add a member",
+      "student": "Student",
+      "choose": "Choose a student",
+      "help": "Students already in another team of this assignment are moved from that team's page.",
+      "none": "Every student in the course is already in a team for this assignment. To change a team, move the student from their current team's page.",
+      "submit": "Add to {team}",
+      "submitting": "Adding…",
+      "required": "Choose a student."
+    },
+    "moveForm": {
+      "title": "Move {name}",
+      "to": "Move to",
+      "choose": "Choose a team",
+      "help": "Their mapped Git emails move with them.",
+      "none": "This assignment has no other team to move to. Add one on the Teams tab first.",
+      "submit": "Move",
+      "submitting": "Moving…",
+      "required": "Choose a team."
+    },
+    "removeDialog": {
+      "title": "Remove {name} from {team}?",
+      "body": "They stay in the course and can join another team. Git emails mapped to them stay mapped until the next import.",
+      "confirm": "Remove"
+    },
+    "done": {
+      "added": "{name} is in {team} now.",
+      "removed": "{name} is no longer in {team}.",
+      "moved": "{name} moved to {team}, with their Git emails.",
+      "importing": "The import has started. Its progress shows below.",
+      "mappingSaved": "Mapping saved."
+    },
+    "repo": {
+      "title": "2 · Repository",
+      "url": "GitHub URL",
+      "urlPlaceholder": "https://github.com/owner/repository",
+      "urlRequired": "Enter the repository's GitHub URL.",
+      "urlInvalid": "Use a GitHub URL like https://github.com/owner/repository.",
+      "token": "Read-only token",
+      "tokenHelp": "Only for a private repository: a fine-grained, read-only GitHub token. It is stored encrypted.",
+      "tokenSaved": "Saved. Shown masked. Leave it to keep it, or paste a new one.",
+      "commit": "Commit to assess",
+      "kinds": {
+        "before_deadline": "Last commit before the deadline",
+        "branch": "Branch",
+        "tag": "Tag",
+        "hash": "Commit hash"
+      },
+      "assessed": "{choice} · {sha}, {date}",
+      "value": {
+        "branch": "Branch name",
+        "tag": "Tag name",
+        "hash": "Commit hash"
+      },
+      "valueRequired": {
+        "branch": "Enter the branch name.",
+        "tag": "Enter the tag name.",
+        "hash": "Enter the commit hash."
+      },
+      "hashInvalid": "A commit hash is 7 to 40 letters a to f and digits.",
+      "template": "Template commit (optional)",
+      "templatePlaceholder": "Starter code, left out of authorship",
+      "extra": "Also skip for this team (optional)",
+      "extraHelp": "One pattern per line, on top of the assignment's.",
+      "import": "Import",
+      "reimport": "Re-import",
+      "starting": "Starting…",
+      "reimportNote": "Replaces this team's questions. Not possible once a member starts a viva.",
+      "reimportLocked": "A member has started a viva, so the repository can no longer be re-imported.",
+      "confirmTitle": "Re-import {team}'s repository?",
+      "confirmBody": "Once the import ends, this team's questions are replaced by new ones, and any approved questions need approving again.",
+      "confirm": "Re-import"
+    },
+    "import": {
+      "title": "3 · Import",
+      "none": "Add the repository above to import it.",
+      "importedAt": "Imported {date}",
+      "assessed": "Assessed commit {sha}, {date}",
+      "waitsForMapping": "waits for author mapping",
+      "failed": "The import stopped: {message}",
+      "retry": "Retry",
+      "retrying": "Retrying…",
+      "openMap": "Open the authorship map"
+    },
+    "authors": {
+      "title": "4 · Author mapping",
+      "count": "{mapped} of {total} mapped",
+      "label": "Git authors",
+      "loading": "Loading Git authors…",
+      "loadError": "The Git authors could not be loaded",
+      "waiting": "The Git authors found in the repository show here once the import has read its history.",
+      "none": "The import found no Git authors.",
+      "columns": {
+        "author": "Git name and email",
+        "commits": "Commits",
+        "lines": "Lines",
+        "mapsTo": "Maps to"
+      },
+      "mapsToFor": "Maps to, for {author}",
+      "choose": "Choose a team member or Ignore",
+      "ignore": "Ignore",
+      "ignored": "Ignored",
+      "unmapped": "Not mapped. Blocks question generation.",
+      "notMapped": "Not mapped",
+      "save": "Save mapping",
+      "saving": "Saving…"
+    },
+    "exclude": {
+      "title": "Excluded paths for this team",
+      "vivaignore": "from .vivaignore: {paths}",
+      "none": "None"
+    }
+  },
+  "authorship": {
+    "metaTitle": "Authorship map",
+    "crumb": "Authorship",
+    "title": "{team} authorship",
+    "meta": "Commit {sha}, {date} · {files, plural, one {# file} other {# files}}, {lines} lines",
+    "filter": "Filter by student",
+    "allStudents": "All students",
+    "legend": "Colours by student",
+    "files": "Files",
+    "noFiles": "This student wrote none of the files.",
+    "code": "Code: {file}",
+    "function": "{name} · {shares}",
+    "formerMember": "Former member",
+    "notReadyTitle": "No authorship map yet",
+    "notReadyBody": "The map shows once the team's repository is imported. Import it, and map its Git authors, on the team's page.",
+    "toTeam": "Go to {team}",
+    "loadError": "The authorship map could not be loaded",
+    "students": "Students",
+    "showStudent": "Show {name}'s hot spots",
+    "stats": {
+      "lines": "Lines",
+      "owned": "Owned",
+      "shared": "Shared"
+    },
+    "filterHint": "Choose a student in the filter to see their hot spots.",
+    "changeHint": "change in the filter",
+    "hotSpots": "Hot spots",
+    "noHotSpots": "No hot spots for this student.",
+    "signals": {
+      "complexity": "Complexity {value}",
+      "churn": "{count, plural, one {changed # time} other {changed # times}}",
+      "late": "late commit",
+      "shared": "Shared, {initial} wrote {percent}%"
+    },
+    "flags": {
+      "title": "Flags",
+      "types": {
+        "commit_mismatch": "Commit mismatch",
+        "instruction_comment": "Instruction-like comment",
+        "low_contribution": "Low contribution"
+      },
+      "where": "{file}, line {line}",
+      "instructionNote": "Shown so you can check it; it is never sent to the AI as an instruction.",
+      "showLine": "Show line"
+    }
+  },
+  "studentHome": {
+    "metaTitle": "Your vivas",
+    "title": "Your vivas",
+    "loading": "Loading your vivas…",
+    "loadError": "Your vivas could not be loaded",
+    "emptyTitle": "No vivas yet",
+    "emptyBody": "When your lecturer opens a viva for an assignment, it appears here and you get an email.",
+    "cardTitle": "{title} viva",
+    "status": {
+      "not_open": "Not open yet",
+      "ready": "Ready",
+      "started": "In progress",
+      "interrupted": "Interrupted",
+      "paused": "Paused",
+      "submitted": "Submitted",
+      "reviewed": "Reviewed",
+      "expired": "Window closed",
+      "declined": "Not consented"
+    },
+    "reopenedLead": "Your viva has been reopened.",
+    "reopened": "You can take the {title} viva again until {deadline}. It uses new questions.",
+    "start": "Start viva",
+    "resume": "Resume viva",
+    "notes": {
+      "interrupted": "You get the same question back, with only the time that is left.",
+      "started": "Your viva is open in another tab or window. Resuming here closes it there.",
+      "declined": "You chose not to consent, and your lecturer was told. You can still consent and take the viva until {date}."
+    },
+    "lines": {
+      "opensOn": "Opens {date}. You will get an email.",
+      "notOpened": "Your lecturer has not opened your viva yet. You will get an email when they do.",
+      "paused": "Your viva is paused. Your lecturer will continue it or reset it, and you will get an email.",
+      "submitted": "Submitted {date}. Your lecturer will review your viva.",
+      "reviewed": "Submitted {date}. Your lecturer has reviewed your viva.",
+      "declinedClosed": "You chose not to consent. Your lecturer will arrange an in-person viva.",
+      "closed": "The viva window closed on {date}. If you could not take it, contact your lecturer."
+    },
+    "stats": {
+      "label": "{title} viva details",
+      "window": "Window",
+      "windowRange": "{start} – {end}",
+      "windowTimes": "Opens {opens}, closes {closes}",
+      "opensIn": "Opens in",
+      "closesIn": "Closes in",
+      "length": "Length",
+      "minutes": "minutes",
+      "upTo": "Up to about {minutes} minutes",
+      "answer": "Answer limit",
+      "seconds": "seconds",
+      "thinking": "{seconds} seconds to think first",
+      "noThinking": "No thinking time"
+    },
+    "countdown": {
+      "days": "{days, plural, one {day} other {days}}{hours, plural, =0 {} one { # hour} other { # hours}}",
+      "hours": "{hours, plural, one {hour} other {hours}}{minutes, plural, =0 {} one { # minute} other { # minutes}}",
+      "minutes": "{minutes, plural, one {minute} other {minutes}}"
+    },
+    "how": {
+      "title": "How the viva works",
+      "read": "Each question is read aloud and shown with your code.",
+      "thinking": "You then have {seconds} seconds to think. Recording starts by itself after that, or sooner if you press Start answering now.",
+      "noThinking": "Recording starts as soon as the question has been read.",
+      "answer": "Answer out loud, for up to {seconds} seconds. Press Done when you finish.",
+      "followUps": "Some answers get a short follow-up question.",
+      "fullscreen": "It runs fullscreen in one tab. There is no going back.",
+      "room": "Use a quiet room, and headphones with a mic if you can."
+    }
+  },
+  "vivaStep": {
+    "loading": "Loading your viva…",
+    "loadError": "Your viva could not be loaded",
+    "notFoundTitle": "This viva was not found",
+    "notFoundBody": "The link may be wrong, or the viva is not yours. Your vivas are on your home page.",
+    "backHome": "Back to your vivas",
+    "closed": {
+      "not_open": {
+        "title": "This viva is not open yet",
+        "body": "You will get an email when your lecturer opens it."
+      },
+      "paused": {
+        "title": "Your viva is paused",
+        "body": "Your lecturer will continue it or reset it, and you will get an email."
+      },
+      "expired": {
+        "title": "The viva window has closed",
+        "body": "It closed on {date}. If you could not take your viva, contact your lecturer."
+      },
+      "reset": {
+        "title": "This attempt has been replaced",
+        "body": "Your lecturer reopened your viva. Start the new attempt from your home page."
+      },
+      "cancelled": {
+        "title": "This viva was cancelled",
+        "body": "You are no longer in this course or team. Contact your lecturer if this is a mistake."
+      },
+      "other": {
+        "title": "This viva cannot continue here",
+        "body": "Go back to your vivas to see where it stands."
+      }
+    }
+  },
+  "vivaConsent": {
+    "metaTitle": "Before you start",
+    "status": "Before you start",
+    "eyebrow": "{title} viva · before you start",
+    "title": "What happens to your answers",
+    "rows": {
+      "recordedTerm": "What is recorded",
+      "recorded": "Your voice for each answer, its transcript, and timings: when you start speaking, pauses, and whether this page stays open and fullscreen.",
+      "processedTerm": "Who processes it",
+      "processed": "Groq turns your voice into text and helps write follow-up questions. Your name is never sent.",
+      "processedVertex": "Groq turns your voice into text and helps write follow-up questions. Your course also uses Google Vertex AI for this. Your name is never sent.",
+      "reviewedTerm": "Who reviews it",
+      "reviewed": "{reviewers}. They decide; the AI only suggests.",
+      "tutors": "the {code} tutors",
+      "deletedTerm": "When it is deleted",
+      "deleted": "On {date}, the course retention date.",
+      "declineTerm": "If you do not consent",
+      "decline": "Choose \"I do not consent\" and your lecturer is told. They will arrange an in-person viva. You can still consent later while the window is open."
+    },
+    "privacy": "Read the full privacy notice",
+    "declinedEarlierLead": "You chose not to consent earlier.",
+    "declinedEarlier": "You can still consent and take the viva until {date}.",
+    "agree": "I understand what is recorded and I consent.",
+    "continue": "Continue",
+    "saving": "Saving…",
+    "decline": "I do not consent",
+    "declining": "Sending…",
+    "declined": {
+      "title": "Your lecturer has been told",
+      "body": "You chose not to consent to the {title} viva. Your lecturer will arrange an in-person viva. If you change your mind, you can still consent here until {date}."
+    }
+  },
+  "micCheck": {
+    "metaTitle": "Check your microphone",
+    "status": "Before you start",
+    "eyebrow": "{title} viva · before you start",
+    "title": "Check your microphone",
+    "stepLabel": "Step {number}: {title}",
+    "stepState": {
+      "done": "Done",
+      "partial": "Now",
+      "todo": "Next",
+      "failed": "Blocked"
+    },
+    "allow": {
+      "title": "Allow the microphone",
+      "asking": "Your browser is asking to use the microphone. Choose Allow.",
+      "allowed": "Allowed in this browser.",
+      "blocked": "The microphone is blocked for this site. Allow it, then press Try again:",
+      "chrome": "Chrome or Edge: click the icon at the left of the address bar, set Microphone to Allow.",
+      "firefox": "Firefox: click the microphone icon in the address bar and remove the block.",
+      "missing": "No microphone was found. Connect one, or check it is switched on, then press Try again.",
+      "unsupported": "This browser cannot record audio. Use Chrome, Edge or Firefox on a laptop or desktop.",
+      "retry": "Try again",
+      "device": "Microphone",
+      "speakers": "Test speakers",
+      "speaking": "Playing…"
+    },
+    "read": {
+      "title": "Read this sentence aloud",
+      "start": "Start recording",
+      "stop": "Stop",
+      "recording": "Recording. Read the sentence, then press Stop. It stops by itself after {seconds} seconds.",
+      "checking": "Checking what we heard…",
+      "hint": "Press Start recording, then read the sentence at your normal speed."
+    },
+    "heard": {
+      "title": "Check what we heard",
+      "waiting": "The transcript of your recording appears here.",
+      "nothing": "We did not hear anything. Check that the level moves when you speak, then try again.",
+      "looksRight": "Looks right",
+      "confirmed": "Confirmed",
+      "tryAgain": "Try again",
+      "triesLeft": "{count, plural, =0 {No tries left} one {# try left} other {# tries left}}",
+      "outOfTries": "That was the last try. If the transcript is far off, try another microphone or browser (Chrome, Edge or Firefox), or ask your lecturer for help. If it is close enough, choose Looks right."
+    },
+    "continue": "Continue to the viva",
+    "saving": "Saving…",
+    "runsToEnd": "Once you start, the viva runs to the end."
+  },
+  "vivaSession": {
+    "metaTitle": "Viva",
+    "statusBefore": "Before question 1",
+    "status": "Question {index} of {total}",
+    "statusFollowUp": "Question {index} of {total} · Follow-up",
+    "eyebrow": "{title} viva",
+    "loading": "Getting your viva ready…",
+    "savingLast": "Saving your last answer…",
+    "failedTitle": "Your viva could not go on",
+    "start": {
+      "title": "Ready when you are",
+      "resumeTitle": "Continue your viva",
+      "resumeBody": "Your viva was interrupted, and its clock kept running. You get the same question back with only the time that is left. Any answer saved in this browser is sent first.",
+      "questions": "Questions",
+      "followUps": "{count, plural, =0 {and no follow-ups} one {and up to # follow-up} other {and up to # follow-ups}}",
+      "perAnswer": "Per answer",
+      "seconds": "seconds",
+      "about": "About",
+      "minutesUpTo": "minutes, up to {longest}",
+      "points": {
+        "fullscreen": "Start viva turns on fullscreen and reads the first question aloud.",
+        "thinking": "After each question is read, you have {seconds} seconds to think. Recording then starts by itself, or press Start answering now.",
+        "noThinking": "Recording starts as soon as each question has been read.",
+        "done": "Press Done (or the space bar) when you finish an answer.",
+        "stay": "Stay in this tab. Leaving fullscreen or the tab is noted for your lecturer."
+      },
+      "start": "Start viva",
+      "resume": "Continue viva"
+    },
+    "waiting": {
+      "title": "Waiting for a place",
+      "place": "Your place",
+      "inQueue": "in the queue",
+      "wait": "Estimated wait",
+      "minutes": "minutes",
+      "body": "Only {cap} vivas run at the same time, so every answer is saved and transcribed quickly. Your viva starts by itself when a place opens. Keep this tab open. Waiting does not use any of your answer time.",
+      "checking": "Checking your place…",
+      "checked": "Checked {time} · updates every few seconds"
+    },
+    "fullscreen": {
+      "title": "You left fullscreen.",
+      "body": "The question and the timer keep running.",
+      "back": "Go back to fullscreen"
+    },
+    "elsewhere": {
+      "status": "Stopped in this tab",
+      "title": "This viva is open elsewhere",
+      "body": "It was opened in another tab or on another device at {time}, so this tab has stopped. Only one copy can run. Carry on in the newer one. If that was not you, tell your lecturer.",
+      "close": "You can close this tab."
+    },
+    "phone": {
+      "title": "Use a computer for your viva",
+      "body": "The viva needs a laptop or desktop with a microphone, so it cannot run on a phone or tablet.",
+      "closes": "Sign in to VivaCode on a computer to start. Your viva window closes {date}."
+    },
+    "followUpTo": "Follow-up to question {index}",
+    "replay": {
+      "button": "Replay question",
+      "reading": "Reading aloud…",
+      "left": "{count, plural, one {# replay left} other {# replays left}}, until you start speaking",
+      "none": "No replays left"
+    },
+    "code": "Code",
+    "around": "Lines around the asked ones",
+    "answer": {
+      "listen": "Listen",
+      "readingThinking": "The question is being read aloud. Then you have {seconds} seconds to think.",
+      "readingNoThinking": "The question is being read aloud. Recording starts when it ends.",
+      "thinking": "Thinking time",
+      "thinkingNote": "Recording starts by itself when thinking time ends. Then you have {seconds} seconds.",
+      "answerNow": "Start answering now",
+      "done": "Done",
+      "saving": "Saving your answer…",
+      "retrying": "Retrying…",
+      "length": "Answer {time}",
+      "tryOf": "Try {attempt} of {total}",
+      "savingNote": "Your answer is kept in this browser until it is saved. If the connection drops, it shows \"Retrying…\" and keeps trying.",
+      "retryingNote": "The connection dropped. Your answer is saved in this browser and is still on time. Keep this tab open; it tries again every 10 seconds.",
+      "unsaved": "Not saved yet",
+      "unsavedNote": "Your answer could not be saved after {total} tries. It is kept in this browser. Check your internet connection, then try again.",
+      "tryAgain": "Try again",
+      "heard": "What we heard",
+      "heardNothing": "Nothing was heard.",
+      "next": "Next question in {seconds} s"
+    },
+    "micLost": {
+      "title": "Your microphone stopped",
+      "body": "Plug it back in or allow it again, then carry on. The clock kept running, so only the time that is left counts.",
+      "check": "Check the microphone",
+      "continue": "Carry on"
+    }
+  },
+  "vivaDone": {
+    "metaTitle": "Viva submitted",
+    "status": "Viva finished",
+    "eyebrow": "{title} viva",
+    "title": "Viva submitted",
+    "stats": {
+      "submitted": "Submitted",
+      "answers": "Answers",
+      "answersDetail": "{questions, plural, one {# question} other {# questions}}, {followUps, plural, =0 {no follow-ups} one {# follow-up} other {# follow-ups}}",
+      "next": "Next",
+      "review": "Review",
+      "reviewed": "Reviewed",
+      "byLecturer": "by your lecturer"
+    },
+    "body": "Your answers are saved, and there is nothing more to do. Your lecturer will review your viva.",
+    "reviewedBody": "Your answers are saved, and your lecturer has reviewed your viva.",
+    "backHome": "Back to your vivas",
+    "survey": {
+      "title": "Was it fair? (optional)",
+      "scale": "1 is strongly disagree, 5 is strongly agree. Your lecturer does not see your name with these.",
+      "statements": {
+        "own_code": "The questions were about code I wrote.",
+        "enough_time": "I had enough time to answer.",
+        "clear_aloud": "The questions were clear when read aloud.",
+        "transcript": "The transcript showed what I said.",
+        "fair": "Overall, the viva was fair."
+      },
+      "comment": "Anything else?",
+      "send": "Send",
+      "sending": "Sending…",
+      "thanks": "Thank you. Your answers to the survey were sent."
+    }
+  },
+  "questions": {
+    "metaTitle": "Questions",
+    "loading": "Loading the questions…",
+    "loadError": "The questions could not be loaded",
+    "noStudentsTitle": "No students yet",
+    "noStudentsBody": "Students appear here once they are in a team of this assignment.",
+    "status": {
+      "waiting": "waiting for questions",
+      "generating": "generating questions",
+      "needs_approval": "needs approval",
+      "approved": "approved"
+    },
+    "selectedOf": "{count} of 8 selected",
+    "nav": {
+      "label": "Change student",
+      "previous": "← Previous",
+      "previousLabel": "Previous student",
+      "goTo": "Go to student",
+      "option": "{name} · {status}",
+      "next": "Next to approve →",
+      "nextLabel": "Next student who needs approval"
+    },
+    "waitingTitle": "No questions yet",
+    "waitingBody": "{name}'s questions are generated once their team's repository is imported and its Git authors are mapped. Generate them from Teams.",
+    "generating": "Generating {name}'s questions… This page updates by itself.",
+    "types": {
+      "explain": "Explain",
+      "why": "Why",
+      "what_if": "What if",
+      "trace": "Trace the output"
+    },
+    "mix": {
+      "label": "Selected per type, against the mix",
+      "of": "of {count}",
+      "fits": "Fits the mix",
+      "more": "{count} more needed",
+      "tooMany": "{count, plural, one {# too many} other {# too many}}"
+    },
+    "approve": {
+      "button": "Approve 8 questions",
+      "saving": "Approving…",
+      "fits": "{count} selected, the mix fits.",
+      "notYet": "{count} selected. Fit the mix to approve.",
+      "done": "Approved {date}",
+      "shorterDone": "Shorter viva of {count} questions approved {date}"
+    },
+    "low": {
+      "lead": "Low contribution.",
+      "body": "Fewer than 8 valid questions could be built from this student's own code. You can approve a shorter viva of the selected questions (3 to 7), or meet the student in person.",
+      "approve": "Approve a shorter viva of {count} questions",
+      "selectFirst": "Select 3 to 7 valid questions to approve a shorter viva"
+    },
+    "poolFailed": "Regenerating the pool failed: {message} The old questions are kept.",
+    "poolIntro": "Pool of {count} for {name}. Open a question to see its code and expected points.",
+    "poolLabel": "Question pool",
+    "autoSelect": "Auto-select 8",
+    "autoSelecting": "Selecting…",
+    "regeneratePool": "Regenerate pool",
+    "groupCount": "{count} of {of} selected",
+    "cited": "Cited: lines {start} to {end}",
+    "citedOne": "Cited: line {line}",
+    "codeLabel": "Code for the open question",
+    "done": {
+      "approved": "{name}'s 8 questions are approved.",
+      "shorter": "A shorter viva of {count} questions is approved for {name}.",
+      "autoSelected": "8 questions that fit the mix are selected. Check them, then approve.",
+      "edited": "Question saved and checked again.",
+      "regenerated": "Question replaced with a new one.",
+      "dropped": "Question dropped."
+    },
+    "confirmPool": {
+      "title": "Regenerate all of {name}'s questions?",
+      "body": "Every question in the pool is replaced, and the selection starts again. This takes about a minute.",
+      "confirm": "Regenerate pool"
+    },
+    "confirmDrop": {
+      "title": "Drop this question?",
+      "body": "\"{text}\" is removed from the pool. You can regenerate the pool later if too few are left.",
+      "confirm": "Drop question"
+    },
+    "question": {
+      "select": "Select: {text}",
+      "difficulty": {
+        "easy": "Easy",
+        "medium": "Medium",
+        "hard": "Hard"
+      },
+      "validatorPassed": "Validator passed",
+      "validatorFailed": "Validator failed",
+      "passed": "Validator passed: the quoted lines match the repository and belong to {name}.",
+      "failedDefault": "Validator failed: the quoted lines do not match the repository.",
+      "expected": "Expected points",
+      "edit": "Edit",
+      "regenerate": "Regenerate",
+      "working": "Working…",
+      "drop": "Drop",
+      "locked": "A student has seen this question in a viva, so it can no longer be changed.",
+      "editLabel": "Question",
+      "editHelp": "Saving checks it against the code again.",
+      "textRequired": "Enter the question.",
+      "tooLong": "Use {max} characters or fewer.",
+      "save": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel"
+    }
+  },
+  "vivas": {
+    "metaTitle": "Vivas",
+    "tableLabel": "Vivas",
+    "loadError": "The vivas could not be loaded",
+    "emptyTitle": "No vivas yet",
+    "emptyBody": "Each student appears here once their team is set up. Open vivas from Teams when their questions are approved.",
+    "noMatchTitle": "No vivas match these filters",
+    "noMatchBody": "Change the status, team or flags to see more.",
+    "live": {
+      "inProgress": "<strong>{count}</strong> in progress",
+      "waiting": "<strong>{count}</strong> waiting for a place",
+      "paused": "<strong>{count}</strong> paused",
+      "updating": "Live, updated every 10 seconds"
+    },
+    "filters": {
+      "status": "Status",
+      "allStatuses": "All statuses",
+      "team": "Team",
+      "allTeams": "All teams",
+      "flags": "Flags",
+      "anyFlag": "Any flag",
+      "reviewFlags": "Review flags",
+      "infoFlags": "Info flags",
+      "noFlags": "No flags",
+      "sort": "Sort",
+      "byDate": "Date, latest first",
+      "byStudent": "Student"
+    },
+    "columns": {
+      "student": "Student",
+      "team": "Team",
+      "status": "Status",
+      "date": "Date",
+      "duration": "Duration",
+      "averages": "Average U · R · O",
+      "averagesFull": "Average scores for Understanding, Reasoning and Ownership, each 0 to 3",
+      "flags": "Flags",
+      "decision": "Decision",
+      "actions": "Actions"
+    },
+    "status": {
+      "not_started": "Not started",
+      "waiting": "Waiting",
+      "in_progress": "In progress",
+      "interrupted": "Interrupted",
+      "paused": "Paused",
+      "submitted": "Submitted",
+      "reviewed": "Reviewed",
+      "expired": "Expired",
+      "declined": "Declined",
+      "cancelled": "Cancelled"
+    },
+    "attempt": "Attempt {attempt}",
+    "noTeam": "No team",
+    "duration": "{minutes} min {seconds} s",
+    "noFlags": "None",
+    "decision": {
+      "accept": "Accept",
+      "follow_up": "Needs follow-up",
+      "concern": "Concern"
+    },
+    "notDecided": "Not decided",
+    "paused": {
+      "interruptions": "Paused after 3 interruptions at Q{question}",
+      "technical_problem": "Technical problem reported at Q{question}"
+    },
+    "declinedNote": "Did not consent: arrange an in-person viva",
+    "actionsFor": "Actions for {name}",
+    "review": "Review",
+    "continue": "Continue",
+    "resetButton": "Reset",
+    "showing": "Showing {shown} of {total}",
+    "legend": "◆ review flag: needs a human to look. ○ info flag: context only. Flags are signals, never penalties.",
+    "reset": {
+      "title": "Reset {name}'s viva",
+      "body": "Closes this attempt and opens a new one with questions {name} has not seen. The first attempt stays on the review page.",
+      "reason": "Reason",
+      "technical": "Technical problem",
+      "secondChance": "Second chance",
+      "note": "Note (required)",
+      "noteHelp": "Shown on the review page and in the audit log, so it is clear why a second attempt exists.",
+      "noteRequired": "Write why the viva is reset.",
+      "noteTooLong": "Use {max} characters or fewer.",
+      "submit": "Reset viva",
+      "saving": "Resetting…",
+      "orContinue": "Or Continue keeps the remaining time."
+    },
+    "done": {
+      "continued": "{name}'s viva can go on, with the time it had left. They have been emailed.",
+      "reset": "{name}'s viva is reset. They have been emailed and can take it again until {date}.",
+      "resetNeedsQuestions": "{name}'s viva is reset. New questions are being generated: approve them on Questions, then the new attempt can open."
+    }
+  },
+  "vivaReview": {
+    "metaTitle": "Viva review",
+    "loading": "Loading the viva…",
+    "loadError": "This viva could not be loaded",
+    "notFoundTitle": "This viva was not found",
+    "notFoundBody": "It may have been removed, or it is in a course you are not in.",
+    "backToCourses": "Back to courses",
+    "crumbs": {
+      "courses": "Courses",
+      "vivas": "Vivas"
+    },
+    "otherVivas": "Other vivas",
+    "previousViva": "← Previous viva",
+    "nextViva": "Next viva →",
+    "position": "{index} of {total}",
+    "decided": "Decided: {decision}, {date}",
+    "statusLine": {
+      "notDecided": "Not decided yet",
+      "other": "{status}"
+    },
+    "when": "{date} (Vietnam time)",
+    "mode": {
+      "voice": "Voice",
+      "text": "Text mode"
+    },
+    "summary": "Viva summary",
+    "criteria": {
+      "understanding": "Understanding",
+      "reasoning": "Reasoning",
+      "ownership": "Ownership"
+    },
+    "outOf": "/ 3",
+    "flagsTitle": "Flags in this viva",
+    "reviewCount": "◆ {count} review",
+    "infoCount": "○ {count} info",
+    "onQuestions": "{count, plural, one {On Question {list}} other {On Questions {list}}}",
+    "summaryNote": "Averages of {count, plural, one {# question} other {# questions}}, each scored 0 to 3. Flags are reasons to look, never penalties.",
+    "attempts": "Attempts",
+    "attempt": "Attempt {number}",
+    "resetType": "reset: {type}",
+    "resetTypes": {
+      "technical": "Technical problem",
+      "second_chance": "Second chance"
+    },
+    "resetBy": "Reset by {by}: \"{note}\" The new attempt uses new questions.",
+    "questionHeading": "Question {index} · {type}",
+    "types": {
+      "explain": "Explain",
+      "why": "Why",
+      "what_if": "What if",
+      "trace": "Trace the output"
+    },
+    "noQuestions": "This viva has no answers yet.",
+    "shelf": "Shelf",
+    "keepDesk": "Use this desk for every viva",
+    "emptyDesk": "Put a column on the desk from the shelf above.",
+    "columns": {
+      "transcript": "Transcript",
+      "code": "Code",
+      "scores": "AI scores",
+      "flags": "Flags"
+    },
+    "left": "← Left",
+    "right": "Right →",
+    "removeShort": "Remove",
+    "moveLeft": "Move {column} left",
+    "moveRight": "Move {column} right",
+    "remove": "Put {column} back on the shelf",
+    "speed": "Audio speed",
+    "noAnswer": "No answer was recorded for this question.",
+    "nothingSaid": "(Nothing was said.)",
+    "flagHere": "{kind} flag here: {title} at {at}.",
+    "kinds": {
+      "review": "◆ Review",
+      "info": "○ Info"
+    },
+    "codeFor": "Code for Question {index}",
+    "scoresIntro": "For Question {index}. The quoted words are underlined in the transcript while scores are shown.",
+    "noQuote": "No quote from the transcript: needs a human check.",
+    "overridden": "Changed by {by} from the AI's {ai}: \"{note}\"",
+    "overrideSaved": "The {criterion} score is changed. The AI's score stays in the audit log.",
+    "override": {
+      "label": "Override the {criterion} score",
+      "title": "{criterion}: the AI gave {ai} of 3",
+      "score": "Score",
+      "scoreOption": "{score} of 3",
+      "note": "Why (required)",
+      "noteHelp": "Kept in the audit log with the AI's score.",
+      "noteRequired": "Write why you are changing the score.",
+      "save": "Save score",
+      "saving": "Saving…",
+      "cancel": "Cancel"
+    },
+    "flagsOn": "{count, plural, one {# flag} other {# flags}} on Question {index}",
+    "flagsNone": "No flags on Question {index}.",
+    "flagAt": "At {at}",
+    "showOther": "Show all flags ({count} more)",
+    "hideOther": "Hide the other flags",
+    "onQuestion": "On Question {index}",
+    "wholeViva": "Whole viva",
+    "goTo": "Go to Question {index}",
+    "decision": {
+      "label": "Decision",
+      "title": "Decision",
+      "options": {
+        "accept": "Accept",
+        "follow_up": "Needs follow-up (meet in person)",
+        "concern": "Concern"
+      },
+      "note": "Note, optional",
+      "notePlaceholder": "Note (optional)",
+      "none": "No decision yet",
+      "notSaved": "Not saved",
+      "saving": "Saving…",
+      "saved": "Saved by {by}, {date}",
+      "save": "Save decision",
+      "conflict": "Someone else saved a decision while you were reviewing. Reload the page to see it, then decide again."
+    }
   }
 }

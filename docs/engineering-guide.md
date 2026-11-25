@@ -369,7 +369,7 @@ gitGraph
 *Work branches merge into `dev`; `dev` merges into `main` only when a version goes live.*
 
 - **Every piece of work** starts from `dev` on a short-lived branch, and goes back into `dev` through a pull request.
-- **`dev` into `main`** only when a version has to go live: for the pilot (week 8), when every feature is done (week 10) and when everything is done (week 11), as the project plan sets out. Open a pull request from `dev` to `main`, check that the end-to-end tests on `dev` are green, and have the whole team agree.
+- **`dev` into `main`** only when a version has to go live: for the pilot (end of sprint 2, week 8), when every feature is done (end of sprint 3, week 10) and when everything is done (sprint 4, week 11), as 5.4 and the project plan set out. Open a pull request from `dev` to `main`, check that the end-to-end tests on `dev` are green, and have the whole team agree.
 - **Urgent production fix** (for example during the pilot): branch from `main` as `hotfix/<short-description>`, open a pull request into `main`, then merge `main` back into `dev` straight away so the fix is not lost.
 - Never push to `main` or `dev` directly.
 - Branch name: `<type>/<id>-<short-description>`, where `<id>` is a feature or page ID from the design docs.
@@ -398,7 +398,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 
 ### 5.2 Pull requests
 
-- One feature or fix per pull request. Aim for under 400 changed lines (generated files and lockfiles do not count).
+- One feature or fix per pull request.
 - Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, screenshots for UI changes, how you tested, and the checklist below.
 - At least **one approval** from another team member, and all CI checks green.
 - Work branches into `dev`: **squash and merge**, with a short message that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
@@ -420,13 +420,25 @@ Turn on branch protection (or a ruleset) for both `main` and `dev`: require a pu
 
 ### 5.4 Releases
 
-The team lead tags a release at the end of sprints 1–3 and at each `dev` → `main` merge. Sprint ends are tagged on `dev`: `v0.1.0` (sprint 1, week 5), `v0.2.0` (sprint 2, week 7) and `v0.4.0` (sprint 3, week 9). The merges into `main` are tagged there: `v0.3.0` (pilot, week 8), `v0.5.0` (feature complete, week 10) and `v1.0.0` (everything done, week 11). A fix made in the spare week 12 goes out as `v1.0.1` before submission.
+We work in four two-week sprints: sprint 1 is weeks 5–6, sprint 2 weeks 7–8, sprint 3 weeks 9–10 and sprint 4 weeks 11–12. Week 12 is spare.
+
+The team lead tags a release at each milestone below and at each `dev` → `main` merge. Milestones that do not go live are tagged on `dev`; the merges are tagged on `main`.
+
+| Tag | Sprint | Week | Branch | Milestone |
+| --- | --- | --- | --- | --- |
+| `v0.1.0` | 1 (end) | 6 | `dev` | The core flow works end to end: import, approve questions, voice viva, scoring, review, decision |
+| `v0.2.0` | 2 (middle) | 7 | `dev` | Every Must feature is done |
+| `v0.3.0` | 2 (end) | 8 | `main` | First live version, for the pilot |
+| `v0.4.0` | 3 (middle) | 9 | `dev` | Every Should feature is done |
+| `v0.5.0` | 3 (end) | 10 | `main` | Feature complete |
+| `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done |
+| `v1.0.1` | 4 (end) | 12 | `main` | Only if a fix is made in the spare week, before submission |
 
 ---
 
 ## 6. Shared contracts
 
-Frontend and backend build against these shapes from week 4. The full endpoint list is in [design section 12](design/08-api.md); these are the details every endpoint shares.
+Frontend and backend build against these shapes from week 5. The full endpoint list is in [design section 12](design/08-api.md); these are the details every endpoint shares.
 
 ### 6.1 Errors
 
@@ -459,7 +471,7 @@ The message is safe to show to users. It never contains stack traces, SQL or per
 
 Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` for descending.
 
-### 6.3 Key shapes for weeks 4–6
+### 6.3 Key shapes for sprint 1 (weeks 5–6)
 
 **Job** (`GET /jobs/{id}`, polled every 2 seconds):
 

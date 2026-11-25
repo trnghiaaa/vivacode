@@ -1,0 +1,76 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+
+import { SkeletonLines } from "@/components/page-states";
+import { SectionHeading } from "@/components/section-heading";
+import { TeamAuthors } from "@/features/teams/team-authors";
+import { TeamFrame } from "@/features/teams/team-frame";
+import { TeamMembers } from "@/features/teams/team-members";
+import { TeamRepository } from "@/features/teams/team-repository";
+import { useJob } from "@/lib/api/jobs";
+import { teamQueryKey, useAuthors, useRetryImport } from "@/lib/api/teams";
+import type { Job, TeamDetail } from "@/lib/api/types";
+
+/*
+ * L7 · Team and repo setup, /teams/[teamId] (design section 13). The
+ * lecturer's page for one team; tutors see it read-only (M1).
+ *
+ * 1 · Members, 2 · Repository, 3 · Import, 4 · Author mapping, then the
+ * paths the analysis skips for this team. The page follows the team's
+ * import job; the Git authors show once the import has read the history.
+ */
+export function TeamSetup({ teamId }: { teamId: string }) {
+  return (
+    <TeamFrame teamId={teamId} skeleton={<SkeletonLines lines={8} />}>
+      {(team) => <Setup key={team.id} team={team} />}
+    </TeamFrame>
+  );
+}
+
+/** The import has read the history once it is done, or waiting on the authors to be mapped. */
+const historyRead = (team: TeamDetail, job: Job | null) =>
+  team.repository !== null &&
+  (job ? job.status === "done" || job.current_step === "picking_hot_spots" : team.repository.imported_at !== null);
+
+function Setup({ team }: { team: TeamDetail }) {
+  const [jobId, setJobId] = useState<string | undefined>(team.import_job?.id);
+  const job = useJob(jobId, teamQueryKey(team.id));
+  const retry = useRetryImport({ id: team.id, assignmentId: team.assignment.id });
+  const currentJob = job.data ?? null;
+  const authors = useAuthors(team.id, team.repository?.id, historyRead(team, currentJob));
+  const unmapped = (authors.data ?? []).filter((a) => !a.ignored && !a.user_id).length;
+
+  return (
+    <>
+      <TeamMembers team={team} />
+      <TeamRepository
+        team={team}
+        job={currentJob}
+        unmappedAuthors={unmapped}
+        retrying={retry.isPending}
+        onStarted={setJobId}
+        onRetry={(id) => retry.mutate(id, { onSuccess: (started) => setJobId(started.id) })}
+      />
+      <TeamAuthors team={team} authors={authors} />
+      <ExcludedPaths team={team} />
+    </>
+  );
+}
+
+/* Every path the analysis skips for this team: the assignment's, this team's, and the repo's .vivaignore (M3). */
+function ExcludedPaths({ team }: { team: TeamDetail }) {
+  const t = useTranslations("team.exclude");
+  const own = [...team.assignment.exclude_patterns, ...(team.repository?.exclude_patterns ?? [])];
+  const vivaignore = team.repository?.vivaignore ?? [];
+  const parts = [...own, ...(vivaignore.length > 0 ? [t("vivaignore", { paths: vivaignore.join(" · ") })] : [])];
+  return (
+    <section aria-labelledby="exclude-title">
+      <SectionHeading>
+        <span id="exclude-title">{t("title")}</span>
+      </SectionHeading>
+      <p className="m-0 mt-3 font-mono text-13 text-ink-soft">{parts.length > 0 ? parts.join(" · ") : t("none")}</p>
+    </section>
+  );
+}

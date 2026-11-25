@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Health Check
-         * @description Verify API and PostgreSQL connectivity.
+         * @description Verify API and PostgreSQL connectivity within a bounded deadline.
          */
         get: operations["health_check_api_v1_health_get"];
         put?: never;
@@ -43,6 +43,33 @@ export interface components {
              * @enum {string}
              */
             database: "ok" | "unreachable";
+        };
+        /**
+         * ErrorDetail
+         * @description Inner error payload matching the shared API error contract.
+         */
+        ErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "validation_error" | "unauthenticated" | "not_found" | "conflict" | "viva_window_closed" | "seb_required" | "rate_limited" | "file_too_large" | "ai_unavailable" | "internal_error";
+            /** Message */
+            message: string;
+            /**
+             * Fields
+             * @default null
+             */
+            fields: {
+                [key: string]: string;
+            } | null;
+        };
+        /**
+         * ErrorResponse
+         * @description Shared JSON error envelope returned by all error responses.
+         */
+        ErrorResponse: {
+            error: components["schemas"]["ErrorDetail"];
         };
     };
     responses: never;

@@ -22,6 +22,7 @@ class Settings(BaseSettings):
         env_file=resolve_env_file(),
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     # Core (required in runtime; no defaults so missing secrets fail fast at startup)
