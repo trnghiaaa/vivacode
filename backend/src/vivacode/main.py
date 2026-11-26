@@ -1,24 +1,33 @@
 import logging
 import re
+import secrets
 import time
 import traceback
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.utils import get_openapi
+from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from vivacode.api import health
+from vivacode.api import auth, health, me
+from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database
 from vivacode.errors import ErrorResponse, register_exception_handlers, request_id_var
+from vivacode.services.auth import CSRF_COOKIE_NAME
+from vivacode.services.passwords import get_dummy_password_hash
 
 _app_instance: FastAPI | None = None
 access_logger = logging.getLogger("vivacode.access")
 
-_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+_EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,254}@(?:[A-Za-z0-9-]{1,63}\.){1,16}[A-Za-z]{2,63}"
+)
 _DETAIL_RE = re.compile(r"(?im)DETAIL:[^\r\n]*")
 
 
@@ -40,21 +49,37 @@ class SensitiveDataLogFilter(logging.Filter):
     """Mask email-like strings and PostgreSQL DETAIL lines in log records."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        message = record.getMessage()
-        redacted_msg = redact_sensitive_text(message)
-        if record.args or redacted_msg != message:
-            record.msg = redacted_msg
+        try:
+            message = record.getMessage()
+        except Exception:
+            try:
+                raw_msg = str(record.msg)
+            except Exception:
+                raw_msg = "<unformattable log message>"
+            record.msg = redact_sensitive_text(raw_msg)
             record.args = None
+        else:
+            redacted_msg = redact_sensitive_text(message)
+            if record.args or redacted_msg != message:
+                record.msg = redacted_msg
+                record.args = None
 
-        if record.exc_info and not record.exc_text and isinstance(record.exc_info, tuple):
-            record.exc_text = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
-        if record.exc_text:
-            record.exc_text = redact_sensitive_text(record.exc_text)
-        if record.exc_info:
+        try:
+            if record.exc_info and not record.exc_text and isinstance(record.exc_info, tuple):
+                record.exc_text = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
+            if record.exc_text:
+                record.exc_text = redact_sensitive_text(str(record.exc_text))
+            if record.exc_info:
+                record.exc_info = None
+        except Exception:
+            record.exc_text = "[REDACTED_EXCEPTION]"
             record.exc_info = None
 
-        if isinstance(record.stack_info, str):
-            record.stack_info = redact_sensitive_text(record.stack_info)
+        try:
+            if isinstance(record.stack_info, str):
+                record.stack_info = redact_sensitive_text(record.stack_info)
+        except Exception:
+            record.stack_info = None
 
         return True
 
@@ -80,18 +105,75 @@ def configure_logging() -> None:
     for handler in root_logger.handlers:
         if not any(isinstance(f, RequestIDLogFilter) for f in handler.filters):
             handler.addFilter(RequestIDLogFilter())
+        if not any(isinstance(f, SensitiveDataLogFilter) for f in handler.filters):
+            handler.addFilter(SensitiveDataLogFilter())
 
-    for logger_name in ("vivacode", "sqlalchemy"):
+    for logger_name in (
+        "vivacode",
+        "sqlalchemy",
+        "uvicorn",
+        "uvicorn.error",
+        "uvicorn.access",
+    ):
         target = logging.getLogger(logger_name)
         if not any(isinstance(f, SensitiveDataLogFilter) for f in target.filters):
             target.addFilter(SensitiveDataLogFilter())
+        for handler in target.handlers:
+            if not any(isinstance(f, RequestIDLogFilter) for f in handler.filters):
+                handler.addFilter(RequestIDLogFilter())
+            if not any(isinstance(f, SensitiveDataLogFilter) for f in handler.filters):
+                handler.addFilter(SensitiveDataLogFilter())
         if not any(isinstance(h, _RedactingHandler) for h in target.handlers):
             redacting_handler = _RedactingHandler()
             redacting_handler.addFilter(RequestIDLogFilter())
             redacting_handler.addFilter(SensitiveDataLogFilter())
-            target.addHandler(redacting_handler)
+            target.handlers.insert(0, redacting_handler)
 
     logging.getLogger("uvicorn.access").setLevel(logging.WARNING)
+
+
+class CSRFCookieMiddleware:
+    """ASGI middleware that sets a readable csrf_token cookie on any response lacking it."""
+
+    def __init__(self, app: ASGIApp, *, cookie_secure: bool) -> None:
+        self.app = app
+        self.cookie_secure = cookie_secure
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        cookie_chunks = [
+            value.decode("latin-1")
+            for name, value in scope.get("headers", [])
+            if name.lower() == b"cookie"
+        ]
+        cookies = cookie_parser("; ".join(cookie_chunks)) if cookie_chunks else {}
+        if cookies.get(CSRF_COOKIE_NAME):
+            await self.app(scope, receive, send)
+            return
+
+        csrf_prefix = f"{CSRF_COOKIE_NAME}=".encode("ascii")
+
+        async def send_with_csrf(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                has_csrf_set = any(
+                    name.lower() == b"set-cookie" and value.startswith(csrf_prefix)
+                    for name, value in headers
+                )
+                if not has_csrf_set:
+                    token = secrets.token_urlsafe(32)
+                    secure_attr = "; Secure" if self.cookie_secure else ""
+                    cookie_header = (
+                        f"{CSRF_COOKIE_NAME}={token}; Path=/; SameSite=Lax{secure_attr}"
+                    ).encode("ascii")
+                    headers.append((b"set-cookie", cookie_header))
+                    message["headers"] = headers
+            await send(message)
+
+        await self.app(scope, receive, send_with_csrf)
 
 
 class RequestIDMiddleware:
@@ -139,6 +221,13 @@ class RequestIDMiddleware:
             request_id_var.reset(token)
 
 
+@asynccontextmanager
+async def _lifespan(_application: FastAPI) -> AsyncIterator[None]:
+    """Warm expensive startup caches before serving requests."""
+    get_dummy_password_hash()
+    yield
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     """Create and configure the FastAPI application."""
     configure_logging()
@@ -151,9 +240,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         docs_url="/api/v1/docs",
         openapi_url="/api/v1/openapi.json",
         redoc_url=None,
+        lifespan=_lifespan,
     )
     application.state.settings = cfg
 
+    # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
+    application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)
     allow_origins = [cfg.frontend_url] if cfg.frontend_url else []
     application.add_middleware(
         CORSMiddleware,
@@ -173,8 +265,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(application)
 
-    api_v1 = APIRouter(prefix="/api/v1")
+    # Future /internal/tick mounts on a separate router without verify_csrf (uses X-Cron-Secret).
+    api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_csrf)])
     api_v1.include_router(health.router)
+    api_v1.include_router(auth.router)
+    api_v1.include_router(me.router)
     application.include_router(api_v1)
 
     def custom_openapi() -> dict[str, Any]:
