@@ -399,7 +399,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 ### 5.2 Pull requests
 
 - One feature or fix per pull request.
-- Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, screenshots for UI changes, how you tested, and the checklist below.
+- Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, what it does against the [project plan](project/project-plan.md) (task, steps done, steps left, differences), screenshots for UI changes, how you tested, and the checklist below.
 - At least **one approval** from another team member, and all CI checks green.
 - Work branches into `dev`: **squash and merge**, with a short message that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
 - `dev` into `main`: **create a merge commit**, never squash. Squashing would give `main` commits that `dev` does not have, and the next `dev` → `main` pull request would show conflicts.
@@ -412,6 +412,8 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 - [ ] Migration included if models changed, and it runs up cleanly on a fresh database
 - [ ] `openapi.json` and generated types updated if the API changed (6.4)
 - [ ] Design docs updated if behaviour changed
+- [ ] Steps done here are ticked in `docs/project/project-plan.md`, and the task too if this finishes its last step
+- [ ] New pages pass the axe checks
 - [ ] No secrets, real student data or personal data in code, tests, logs or screenshots
 
 ### 5.3 Protecting `main` and `dev`
