@@ -2,6 +2,7 @@ import logging
 import os
 import subprocess
 import sys
+import time
 import traceback
 from typing import Any
 
@@ -18,8 +19,14 @@ from vivacode.api import health as health_api
 from vivacode.config import Settings
 from vivacode.db import create_db_engine, get_engine, get_session, reset_database
 from vivacode.errors import ERROR_STATUS_MAP, AppError, ErrorCode
-from vivacode.main import configure_logging, create_app
+from vivacode.main import (
+    SensitiveDataLogFilter,
+    configure_logging,
+    create_app,
+    redact_sensitive_text,
+)
 from vivacode.models import NAMING_CONVENTION, Base
+from vivacode.services.passwords import get_dummy_password_hash
 
 
 def _dummy_settings() -> Settings:
@@ -487,3 +494,127 @@ def test_access_log_unmatched_route_hides_path(
     assert "GET unmatched 404" in msg
     assert "SECRET-TOKEN-456" not in caplog.text
     assert "foo=bar" not in caplog.text
+
+
+def test_uvicorn_error_log_redacts_email_and_detail_with_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    uvicorn_error = logging.getLogger("uvicorn.error")
+    captured_records: list[logging.LogRecord] = []
+
+    class _CapturingHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            captured_records.append(record)
+
+    direct_handler = _CapturingHandler()
+    uvicorn_error.addHandler(direct_handler)
+    try:
+        configure_logging()
+        secret_email = "uvicorn-leak@example.edu"
+        detail_line = f"DETAIL:  Key (email)=({secret_email}) already exists."
+
+        with caplog.at_level(logging.ERROR):
+            try:
+                raise RuntimeError(f"boom for {secret_email}\n{detail_line}")
+            except RuntimeError:
+                uvicorn_error.exception("Uvicorn error for %s\n%s", secret_email, detail_line)
+
+        assert secret_email not in caplog.text
+        assert "Key (email)" not in caplog.text
+        assert "[REDACTED_EMAIL]" in caplog.text
+        assert "DETAIL: [REDACTED]" in caplog.text
+
+        uvicorn_records = [r for r in captured_records if r.name == "uvicorn.error"]
+        assert len(uvicorn_records) == 1
+        rec = uvicorn_records[0]
+        assert secret_email not in rec.getMessage()
+        assert secret_email not in (rec.exc_text or "")
+        assert "Key (email)" not in rec.getMessage()
+        assert "Key (email)" not in (rec.exc_text or "")
+        assert "[REDACTED_EMAIL]" in (rec.exc_text or "")
+        assert "DETAIL: [REDACTED]" in (rec.exc_text or "")
+        assert rec.exc_info is None
+    finally:
+        uvicorn_error.removeHandler(direct_handler)
+
+
+def test_frontend_url_trailing_slash_works_with_cors_and_csrf() -> None:
+    cfg = Settings(
+        _env_file=None,
+        database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
+        session_secret=SecretStr("unit-session-secret"),
+        token_encryption_key=SecretStr("unit-token-key"),
+        cron_secret=SecretStr("unit-cron-secret"),
+        frontend_url="http://localhost:3000/",
+        llm_provider_override="fake",
+    )
+    assert cfg.frontend_url == "http://localhost:3000"
+
+    app = create_app(settings=cfg)
+    client = TestClient(app)
+
+    preflight = client.options(
+        "/api/v1/health",
+        headers={
+            "Origin": "http://localhost:3000",
+            "Access-Control-Request-Method": "POST",
+        },
+    )
+    assert preflight.status_code == 200
+    assert preflight.headers.get("access-control-allow-origin") == "http://localhost:3000"
+
+
+def test_app_lifespan_warms_dummy_password_hash() -> None:
+    get_dummy_password_hash.cache_clear()
+    assert get_dummy_password_hash.cache_info().currsize == 0
+
+    app = create_app(settings=_dummy_settings())
+    with TestClient(app):
+        assert get_dummy_password_hash.cache_info().currsize == 1
+
+
+def test_sensitive_data_log_filter_handles_malformed_log_calls_without_raising() -> None:
+    log_filter = SensitiveDataLogFilter()
+
+    missing_arg_record = logging.LogRecord(
+        name="vivacode.test",
+        level=logging.ERROR,
+        pathname=__file__,
+        lineno=1,
+        msg="Failed for leaked@example.edu %s %s",
+        args=("only-one",),
+        exc_info=None,
+    )
+    assert log_filter.filter(missing_arg_record) is True
+    assert missing_arg_record.args is None
+    assert "leaked@example.edu" not in str(missing_arg_record.msg)
+    assert "[REDACTED_EMAIL]" in str(missing_arg_record.msg)
+
+    bad_type_record = logging.LogRecord(
+        name="vivacode.test",
+        level=logging.ERROR,
+        pathname=__file__,
+        lineno=1,
+        msg="Count for leaked@example.edu is %d",
+        args=("not-a-number",),
+        exc_info=None,
+    )
+    assert log_filter.filter(bad_type_record) is True
+    assert bad_type_record.args is None
+    assert "leaked@example.edu" not in str(bad_type_record.msg)
+    assert "[REDACTED_EMAIL]" in str(bad_type_record.msg)
+
+
+def test_redact_sensitive_text_handles_100_char_local_part_and_long_non_email() -> None:
+    long_local = "a" * 100
+    long_email = f"{long_local}@example.edu"
+    redacted = redact_sensitive_text(f"prefix {long_email} suffix")
+    assert redacted == "prefix [REDACTED_EMAIL] suffix"
+    assert "aaaa" not in redacted
+    assert "example.edu" not in redacted
+
+    long_non_email = "a" * 100_000
+    start = time.perf_counter()
+    assert redact_sensitive_text(long_non_email) == long_non_email
+    elapsed = time.perf_counter() - start
+    assert elapsed < 1.0
