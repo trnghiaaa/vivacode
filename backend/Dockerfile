@@ -1,10 +1,11 @@
 FROM python:3.12-slim AS base
 
+# git is required at runtime to clone student repos and run git blame (M3/M4).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=ghcr.io/astral-sh/uv:0.13 /uv /uvx /bin/
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 
 WORKDIR /app
 
@@ -54,4 +55,10 @@ ENV PORT=8000
 
 EXPOSE 8000
 
+# Startup migrations are safe here because we run a single instance with one worker,
+# so only one process migrates at a time. A failed migration stops the container, so
+# the deploy fails its health check and the old version keeps serving. Because the old
+# and new versions overlap briefly during a deploy, every migration must stay backward
+# compatible with the previous version (add columns; do not drop or rename in one step).
+# Move `alembic upgrade head` to Render's pre-deploy command if we ever run more than one instance.
 CMD ["sh", "-c", "alembic upgrade head && uvicorn vivacode.main:app --host 0.0.0.0 --port ${PORT:-8000} --workers 1"]

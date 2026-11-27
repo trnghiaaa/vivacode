@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: vivacode
       POSTGRES_DB: vivacode
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -18,8 +18,8 @@ services:
   mailpit:
     image: axllent/mailpit:v1.34.0
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
 
   backend:
     build:
@@ -34,21 +34,9 @@ services:
       SMTP_PORT: "1025"
       WATCHFILES_FORCE_POLLING: "true"
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     volumes:
       - ./backend:/app
-    command:
-      [
-        "uvicorn",
-        "vivacode.main:app",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "8000",
-        "--reload",
-        "--reload-dir",
-        "/app/src",
-      ]
     depends_on:
       db:
         condition: service_healthy
@@ -75,14 +63,14 @@ services:
       BACKEND_URL: http://backend:8000
       WATCHPACK_POLLING: "true"
     ports:
-      - "3000:3000"
+      - "127.0.0.1:3000:3000"
     volumes:
       - ./frontend:/app
       - /app/node_modules
       - /app/.next
     depends_on:
       backend:
-        condition: service_healthy
+        condition: service_started
 
 volumes:
   pgdata:
