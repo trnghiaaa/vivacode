@@ -1,8 +1,10 @@
 from functools import lru_cache
 from pathlib import Path
 
-from pydantic import SecretStr, field_validator
+from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+_SECRET_ENV_VARS = frozenset({"SESSION_SECRET", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET"})
 
 
 def resolve_env_file() -> Path | None:
@@ -91,7 +93,41 @@ class Settings(BaseSettings):
         return value
 
 
+def _format_settings_error(exc: ValidationError) -> str:
+    """Build a clear startup error naming invalid variables and reasons without leaking values."""
+    details: list[tuple[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for err in exc.errors():
+        loc = err.get("loc", ())
+        name = str(loc[0]).upper() if loc else "SETTINGS"
+        reason = str(err.get("msg", "invalid value")).removeprefix("Value error, ")
+        item = (name, reason)
+        if item not in seen:
+            seen.add(item)
+            details.append(item)
+
+    lines = ["Invalid configuration:"]
+    for name, reason in details:
+        lines.append(f"  - {name}: {reason}")
+
+    if any(name in _SECRET_ENV_VARS for name, _ in details):
+        lines.append(
+            "Copy .env.example to .env and set the required values. "
+            "Generate secrets with:\n"
+            "  SESSION_SECRET / CRON_SECRET: "
+            "docker compose run --rm --no-deps backend python -c "
+            '"import secrets; print(secrets.token_urlsafe(48))"\n'
+            "  TOKEN_ENCRYPTION_KEY: "
+            "docker compose run --rm --no-deps backend python -c "
+            '"import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"'
+        )
+    return "\n".join(lines)
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     """Return cached application Settings."""
-    return Settings()
+    try:
+        return Settings()
+    except ValidationError as exc:
+        raise RuntimeError(_format_settings_error(exc)) from None
