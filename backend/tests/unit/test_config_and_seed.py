@@ -49,7 +49,7 @@ def test_get_settings_missing_required_vars_raises_helpful_error(
     assert exc_info.value.__cause__ is None
     message = str(exc_info.value)
     for var in ("DATABASE_URL", "SESSION_SECRET", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET"):
-        assert var in message
+        assert f"- {var}: Field required" in message
     assert "docker compose run --rm --no-deps backend python -c" in message
 
     sentinel = "recognisable-" + "session-secret-sentinel"
@@ -75,6 +75,62 @@ def test_get_settings_missing_required_vars_raises_helpful_error(
     )
     assert sentinel not in message_with_secret
     assert sentinel not in formatted_tb
+
+
+def test_get_settings_invalid_smtp_port_shows_reason_without_secret_hint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
+    monkeypatch.setenv("SESSION_SECRET", "unit-session-secret")
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "unit-token-key")
+    monkeypatch.setenv("CRON_SECRET", "unit-cron-secret")
+    monkeypatch.setenv("SMTP_PORT", "abc")
+
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError) as exc_info:
+            get_settings()
+    finally:
+        get_settings.cache_clear()
+
+    assert exc_info.value.__cause__ is None
+    message = str(exc_info.value)
+    assert "- SMTP_PORT:" in message
+    assert "valid integer" in message.lower()
+    assert "secrets.token_urlsafe" not in message
+
+
+def test_get_settings_invalid_smtp_port_hides_submitted_value_and_secrets(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    secret_sentinel = "recognisable-" + "session-secret-sentinel"
+    port_sentinel = "smtp-port-invalid-sentinel"
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
+    monkeypatch.setenv("SESSION_SECRET", secret_sentinel)
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "unit-token-key")
+    monkeypatch.setenv("CRON_SECRET", "unit-cron-secret")
+    monkeypatch.setenv("SMTP_PORT", port_sentinel)
+
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError) as exc_info:
+            get_settings()
+    finally:
+        get_settings.cache_clear()
+
+    assert exc_info.value.__cause__ is None
+    message = str(exc_info.value)
+    assert "- SMTP_PORT:" in message
+    assert "valid integer" in message.lower()
+    assert port_sentinel not in message
+    assert secret_sentinel not in message
+    formatted_tb = "".join(
+        traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb)
+    )
+    assert port_sentinel not in formatted_tb
+    assert secret_sentinel not in formatted_tb
 
 
 def test_seed_stub_exits_zero_with_notice(capsys: pytest.CaptureFixture[str]) -> None:
