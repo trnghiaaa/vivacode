@@ -356,7 +356,7 @@ gitGraph
   checkout dev
   merge feat/M6-question-pool
   checkout main
-  merge dev tag: "v0.3.0"
+  merge dev tag: "v0.2.0"
   checkout dev
   branch fix/ST4-upload-retry
   commit id: "fix"
@@ -424,16 +424,14 @@ Turn on branch protection (or a ruleset) for both `main` and `dev`: require a pu
 
 We work in four two-week sprints: sprint 1 is weeks 5–6, sprint 2 weeks 7–8, sprint 3 weeks 9–10 and sprint 4 weeks 11–12. Week 12 is spare.
 
-The team lead tags a release at each milestone below and at each `dev` → `main` merge. Milestones that do not go live are tagged on `dev`; the merges are tagged on `main`.
+The team lead tags one release at the end of each sprint, plus the hand-in candidate in week 11 so that the spare week stays free. Sprint 1 is tagged on `dev`; every later release is a `dev` → `main` merge, tagged on `main`. The core gate (week 7) and every Must done (week 9) are checks in the project plan, not tags.
 
 | Tag | Sprint | Week | Branch | Milestone |
 | --- | --- | --- | --- | --- |
-| `v0.1.0` | 1 (end) | 6 | `dev` | The core flow works end to end: import, approve questions, voice viva, scoring, review, decision |
-| `v0.2.0` | 2 (middle) | 7 | `dev` | Every Must feature is done |
-| `v0.3.0` | 2 (end) | 8 | `main` | First live version, for the pilot |
-| `v0.4.0` | 3 (middle) | 9 | `dev` | Every Should feature is done |
-| `v0.5.0` | 3 (end) | 10 | `main` | Feature complete |
-| `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done |
+| `v0.1.0` | 1 (end) | 6 | `dev` | A fixture repo imports, its authorship is mapped and every student gets a validated question pool |
+| `v0.2.0` | 2 (end) | 8 | `main` | First live version: the core flow and its safeguards, for the team test run and the pilot |
+| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7 and S9 |
+| `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done: documents, evaluation report and demo video |
 | `v1.0.1` | 4 (end) | 12 | `main` | Only if a fix is made in the spare week, before submission |
 
 ---
