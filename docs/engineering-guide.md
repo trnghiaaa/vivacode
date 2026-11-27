@@ -49,11 +49,9 @@ Follow the logs with `docker compose logs -f backend frontend`.
 Generate secrets with:
 
 ```bash
-python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"   # TOKEN_ENCRYPTION_KEY (must be a Fernet key)
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"                                 # SESSION_SECRET, CRON_SECRET
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # TOKEN_ENCRYPTION_KEY (32-byte URL-safe base64 Fernet key)
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"                               # SESSION_SECRET, CRON_SECRET
 ```
-
-Run the first command inside the backend container (`docker compose exec backend python -c ...`) if `cryptography` is not installed on your laptop.
 
 Then open:
 
