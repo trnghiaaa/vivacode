@@ -1,0 +1,151 @@
+"""Declarative M1 route permission matrix and assertion helpers.
+
+Every `/api/v1` route in the FastAPI app must have a matching `RoutePermission`
+entry in `ROUTE_PERMISSIONS` (enforced by `test_route_permissions_table_covers_every_api_v1_route`).
+
+How route owners add their routes:
+1. Add one `RoutePermission(...)` entry to `ROUTE_PERMISSIONS` per HTTP method + path
+   (using the exact FastAPI route template, e.g. `"/api/v1/courses/{course_id}"`).
+2. Mark unauthenticated endpoints (such as `/api/v1/health`, sign-in, password reset,
+   and public invite lookup) with `public=True`.
+3. For authenticated endpoints, set `allowed_roles=frozenset({...})` using roles from
+   `USER_ROLES` (`"lecturer"`, `"tutor"`, `"student"`).
+4. For mutating endpoints that require a JSON body, pass `json_body={...}`.
+5. For routes with path parameters or database preconditions, pass `setup=fn` where
+   `fn(db_session)` creates the required fixtures and returns a `dict` of path
+   parameter values (plus an optional `"json_body"` override).
+6. Call `assert_route_permissions(client, db_session, spec)` in your integration tests
+   (or rely on `test_route_permissions_matrix_enforces_auth_and_roles` which runs all entries).
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+from tests.factories import create_user, csrf_headers
+
+from vivacode.models.users import USER_ROLES
+
+SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+@dataclass(frozen=True, slots=True)
+class RoutePermission:
+    """Expected access-control specification for one HTTP method and path template."""
+
+    method: str
+    path: str
+    allowed_roles: frozenset[str] = frozenset()
+    public: bool = False
+    json_body: dict[str, Any] | None = None
+    setup: Callable[[Session], dict[str, Any]] | None = None
+
+
+ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
+    RoutePermission(
+        method="GET",
+        path="/api/v1/health",
+        public=True,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/auth/login",
+        public=True,
+        json_body={"email": "nobody@example.edu", "password": "wrong-password"},
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/auth/logout",
+        public=True,
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/me",
+        allowed_roles=frozenset({"lecturer", "tutor", "student"}),
+    ),
+    RoutePermission(
+        method="PATCH",
+        path="/api/v1/me",
+        allowed_roles=frozenset({"lecturer", "tutor", "student"}),
+        json_body={},
+    ),
+)
+
+
+def _resolve_request(
+    spec: RoutePermission, db_session: Session
+) -> tuple[str, dict[str, Any] | None]:
+    if spec.setup is None:
+        return spec.path, spec.json_body
+    params = dict(spec.setup(db_session))
+    body = params.pop("json_body", spec.json_body)
+    return spec.path.format(**params), body
+
+
+def assert_route_permissions(
+    client: TestClient,
+    db_session: Session,
+    spec: RoutePermission,
+) -> None:
+    """Assert unauthenticated (401), disallowed-role (404), and allowed-role behavior."""
+    if not spec.public and not spec.allowed_roles:
+        raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
+
+    resolved_path, body = _resolve_request(spec, db_session)
+    is_mutating = spec.method.upper() not in SAFE_METHODS
+
+    client.cookies.clear()
+    unauth_headers = csrf_headers(client) if is_mutating else {}
+    unauth_resp = client.request(
+        spec.method,
+        resolved_path,
+        json=body,
+        headers=unauth_headers,
+    )
+
+    if spec.public:
+        assert unauth_resp.status_code < 500, (
+            f"Public route {spec.method} {spec.path} returned {unauth_resp.status_code}"
+        )
+        assert unauth_resp.status_code not in {403, 404}, (
+            f"Public route {spec.method} {spec.path} returned {unauth_resp.status_code}"
+        )
+        return
+
+    assert unauth_resp.status_code == 401, (
+        f"Unauthenticated {spec.method} {spec.path} returned {unauth_resp.status_code}"
+    )
+    assert unauth_resp.json()["error"]["code"] == "unauthenticated"
+
+    test_password = "Correct-Horse-Battery-99!"
+    for role in USER_ROLES:
+        client.cookies.clear()
+        user = create_user(db_session, password=test_password, role=role)
+        login_resp = client.post(
+            "/api/v1/auth/login",
+            json={"email": user.email, "password": test_password},
+            headers=csrf_headers(client),
+        )
+        assert login_resp.status_code == 200
+
+        req_headers = csrf_headers(client) if is_mutating else {}
+        resp = client.request(
+            spec.method,
+            resolved_path,
+            json=body,
+            headers=req_headers,
+        )
+        if role in spec.allowed_roles:
+            assert resp.status_code not in {401, 403, 404}, (
+                f"Allowed role {role!r} on {spec.method} {spec.path} got {resp.status_code}"
+            )
+            assert resp.status_code < 500, (
+                f"Allowed role {role!r} on {spec.method} {spec.path} got {resp.status_code}"
+            )
+        else:
+            assert resp.status_code == 404, (
+                f"Disallowed role {role!r} on {spec.method} {spec.path} got {resp.status_code}"
+            )
+            assert resp.json()["error"]["code"] == "not_found"
