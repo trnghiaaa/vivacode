@@ -8,11 +8,11 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 
 | Risk | Likelihood | Impact | Mitigation |
 | --- | --- | --- | --- |
-| Git authorship is not the same as understanding (pair programming, squashed merges, one person committing for others) | High | Medium | Treat authorship as "who touched it"; 60% ownership rule; students claim shared code (S4); lecturer reviews the map |
+| Git authorship is not the same as understanding (pair programming, squashed merges, one person committing for others) | High | Medium | Treat authorship as "who touched it"; 60% ownership rule; lecturer reviews the map; students claiming shared code (S4) is not planned for this version |
 | Transcription errors from accents, mixed English and Vietnamese, or background noise | Medium | High | Mic check before the viva; student sees their transcript; lecturer plays the audio; transcript errors never lower a score alone |
 | AI asks about code that doesn't exist or gives wrong expected points | Medium | High | Validator; lecturer approval; prompt regression tests |
 | Free AI limits cut or exceeded during the pilot | Medium | Medium | Fallback models; trimmed prompts; usage monitor; pilot spread over several days |
-| Students still cheat by reading answers from a phone | Medium | Medium | Short thinking time (10 s by default) and a spoken answer limit; slow-start flags; fullscreen in one tab; "show me the line" questions (S17); follow-ups built on their own answer; "what if" questions; in-person follow-up option; honest reporting of limits |
+| Students still cheat by reading answers from a phone | Medium | Medium | Short thinking time (10 s by default) and a spoken answer limit; slow-start flags; fullscreen in one tab; "show me the line" questions (S17, not planned for this version); follow-ups built on their own answer; "what if" questions; in-person follow-up option; honest reporting of limits |
 | Browser audio differs across devices (Safari, permissions, Bluetooth headsets) | Medium | Medium | Support Chrome, Edge, Firefox; mic check; clear error messages; Playwright fake-mic tests |
 | AI scoring feels unfair or biased | Medium | High | AI never grades; evidence quotes; human override; consistent question mix |
 | Student data sent to an AI provider | Medium | Medium | Real data only to Groq (with Zero Data Retention) or Vertex AI, never free Gemini; names removed; consent names the providers |
@@ -20,12 +20,12 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Free hosting sleeps or pauses during a demo | Medium | Low | Wake services early; backup video |
 | Scope creep into Should and Could items | Medium | Medium | No Should or Could work until the Must flow passes end to end |
 | Google Cloud trial ends (90 days or credit used) or charges the card after an upgrade | Medium | Low | Vertex is optional; set VERTEX_ENABLED=false to fall back to Groq; US$10 budget alert; start the trial when the build starts |
-| Many students start at once and hit AI per-minute limits | High | High | Concurrency cap and waiting room (M19); slot booking (S13); scoring queued; load test |
-| Someone else takes the viva for the student | Medium | High | Lockdown browser (S12); optional webcam snapshot (C7); second-voice detection (C9); lecturer listens to the audio; in-person follow-up |
+| Many students start at once and hit AI per-minute limits | High | High | Concurrency cap and waiting room (M19); slot booking (S13, not planned for this version); scoring queued; load test |
+| Someone else takes the viva for the student | Medium | High | Lecturer listens to the audio; in-person follow-up; lockdown browser (S12), webcam snapshot (C7) and second-voice detection (C9) are not planned for this version |
 | Forged Git authorship (commits made with --author) | Low | High | Author, committer and GitHub pusher compared; mismatches flagged (M4) |
 | Instructions hidden in code comments steer question generation | Medium | Medium | Code treated as data; instruction-like comments flagged; validator and lecturer review |
 | Students share questions after their vivas | Medium | Low | Questions are about each student's own code; short viva windows; follow-ups built on live answers |
-| Data lost after a bad migration or mistake | Low | High | Nightly backups; restore tested in week 7 |
+| Data lost after a bad migration or mistake | Low | High | Nightly backups; restore tested in week 8 |
 | Students reload the page to buy time on a question | Medium | Medium | Server-side deadlines; only the remaining time on return; repeated reloads flagged; the viva pauses after 3 interruptions |
 | UI style drifts across the pages | Low | Medium | UI style guide and tokens; Tailwind default colours switched off; CI design-token check (`npm run lint:tokens`) fails on hard-coded colours |
 | Poor function boundaries in languages without a tested parser | Medium | Low | 30-line block fallback; "best effort" label; lecturer checks the map; tested Python and TypeScript later (C2) |
@@ -41,7 +41,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [ ] Which Gemini Flash model is on the free tier when we start? Pin its exact name in configuration.
 - [ ] Which Java versions and JavaScript styles (plain scripts, Node, React) appear in the pilot repos?
 - [ ] Do Vertex AI's current terms confirm that prompts are not used for training? Does Gemini on Vertex need the trial upgraded to pay-as-you-go first?
-- [ ] Does the lecturer want Safe Exam Browser required (S12), and do any students use Linux?
+- [ ] Does the lecturer want Safe Exam Browser required (S12), and do any students use Linux? (S12 is not planned for this version, so this only matters if it is picked up later.)
 - [ ] Is one appeal note per viva enough, and who answers it: the reviewer or the course owner?
 - [ ] Should resets be limited (for example, one per student), or left to the lecturer?
 - [ ] Do we buy a domain for email (about US$10 a year), or use another free sender?

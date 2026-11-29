@@ -49,11 +49,9 @@ Follow the logs with `docker compose logs -f backend frontend`.
 Generate secrets with:
 
 ```bash
-python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"   # TOKEN_ENCRYPTION_KEY (must be a Fernet key)
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"                                 # SESSION_SECRET, CRON_SECRET
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # TOKEN_ENCRYPTION_KEY (32-byte URL-safe base64 Fernet key)
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"                               # SESSION_SECRET, CRON_SECRET
 ```
-
-Run the first command inside the backend container (`docker compose exec backend python -c ...`) if `cryptography` is not installed on your laptop.
 
 Then open:
 
@@ -356,7 +354,7 @@ gitGraph
   checkout dev
   merge feat/M6-question-pool
   checkout main
-  merge dev tag: "v0.3.0"
+  merge dev tag: "v0.2.0"
   checkout dev
   branch fix/ST4-upload-retry
   commit id: "fix"
@@ -424,16 +422,14 @@ Turn on branch protection (or a ruleset) for both `main` and `dev`: require a pu
 
 We work in four two-week sprints: sprint 1 is weeks 5–6, sprint 2 weeks 7–8, sprint 3 weeks 9–10 and sprint 4 weeks 11–12. Week 12 is spare.
 
-The team lead tags a release at each milestone below and at each `dev` → `main` merge. Milestones that do not go live are tagged on `dev`; the merges are tagged on `main`.
+The team lead tags one release at the end of each sprint, plus the hand-in candidate in week 11 so that the spare week stays free. Sprint 1 is tagged on `dev`; every later release is a `dev` → `main` merge, tagged on `main`. The core gate (week 7) and every Must done (week 9) are checks in the project plan, not tags.
 
 | Tag | Sprint | Week | Branch | Milestone |
 | --- | --- | --- | --- | --- |
-| `v0.1.0` | 1 (end) | 6 | `dev` | The core flow works end to end: import, approve questions, voice viva, scoring, review, decision |
-| `v0.2.0` | 2 (middle) | 7 | `dev` | Every Must feature is done |
-| `v0.3.0` | 2 (end) | 8 | `main` | First live version, for the pilot |
-| `v0.4.0` | 3 (middle) | 9 | `dev` | Every Should feature is done |
-| `v0.5.0` | 3 (end) | 10 | `main` | Feature complete |
-| `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done |
+| `v0.1.0` | 1 (end) | 6 | `dev` | A fixture repo imports, its authorship is mapped and every student gets a validated question pool |
+| `v0.2.0` | 2 (end) | 8 | `main` | First live version: the core flow and its safeguards, for the team test run and the pilot |
+| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7 and S9 |
+| `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done: documents, evaluation report and demo video |
 | `v1.0.1` | 4 (end) | 12 | `main` | Only if a fix is made in the spare week, before submission |
 
 ---
@@ -473,7 +469,7 @@ The message is safe to show to users. It never contains stack traces, SQL or per
 
 Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` for descending.
 
-### 6.3 Key shapes for sprint 1 (weeks 5–6)
+### 6.3 Key shapes for sprints 1 and 2 (weeks 5–8)
 
 **Job** (`GET /jobs/{id}`, polled every 2 seconds):
 
@@ -614,7 +610,7 @@ docker compose exec backend coverage report --fail-under=80 \
 
 - **Prompt regression:** `cd promptfoo && npx promptfoo eval`. Needs real keys in your environment. Run before merging any change to `backend/prompts/` or to model names, and attach the summary to the pull request.
 - **Load:** `uvx locust -f load-tests/locustfile.py --host http://localhost:8000` against a local stack with `LLM_PROVIDER_OVERRIDE=fake`. It simulates 20 students taking vivas at once: run `python -m vivacode.seed --load-test` first to add 20 test students with open vivas to the demo course. The script calls the backend directly, so it sends the `Origin` and `X-CSRF-Token` headers the way the browser does. The fake provider enforces a tokens-per-minute limit in this test, so the concurrency cap, waiting room and scoring queue are exercised. Run before the pilot.
-- **Transcription check:** before the pilot (week 7) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
+- **Transcription check:** before the pilot (week 9) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
 
 ---
 

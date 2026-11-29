@@ -57,7 +57,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 - **Skipped safely:** Git LFS files, submodules and binary files. They are shown in the map but never used as hot spots.
 - **Clear failures:** an empty repo, a wrong commit, or a repo with no source code fails the import with a plain message, not a crash.
 - **Exclude patterns:** each assignment has a list of paths to skip, prefilled with `node_modules/`, `dist/`, `build/`, lock files and minified files (`*.min.js`). A `.vivaignore` file in the repo adds more. Generated and copied code never counts as authored.
-- **Measure early:** time a real import on Render's free tier (0.1 CPU, 512 MB) in week 6. If it is too slow, skip non-source folders, run `git blame` file by file, or move the analysis to a larger machine.
+- **Measure on production:** time a real import on Render's free tier (0.1 CPU, 512 MB) in week 8, once production is set up. If it is too slow, skip non-source folders, run `git blame` file by file, or move the analysis to a larger machine.
 - **GitHub API limits:** matching `noreply` emails and the authorship integrity check (M4) call the GitHub API. Calls without a token are limited to 60 an hour, so the backend uses a team GitHub token (`GITHUB_API_TOKEN`, 5,000 calls an hour) and fetches commits and pull requests in batches.
 - **Done when:** a 50,000-line repo is imported and analysed in under 5 minutes.
 
@@ -222,4 +222,4 @@ The Must features above have full specs. Each Should feature is designed where t
 | S18 | Technical problem report | [Section 10](06-viva-state-machine.md); ST4, L10 | A report pauses the viva and emails the lecturer, and Continue resumes with the remaining time |
 | S19 | Result and appeal | ST1, L11; [section 12](08-api.md) | The student sees only the decision, can send one appeal, and sees the reply |
 
-Could features are described only briefly: [section 3](01-overview-and-scope.md), plus [section 6](03-voice-and-integrity.md) for C3, C7 and C9, M4 for C2, M1 and P5 for C8, L14 for C6, and [section 17](11-testing-and-evaluation.md) for C1. If one is picked up in week 11, its owner first adds a short spec and a done-when line here.
+Could features are described only briefly: [section 3](01-overview-and-scope.md), plus [section 6](03-voice-and-integrity.md) for C3, C7 and C9, M4 for C2, M1 and P5 for C8, L14 for C6, and [section 17](11-testing-and-evaluation.md) for C1. No Could feature is planned for this version. If the team picks one up later, its owner first adds a short spec and a done-when line here.

@@ -160,7 +160,7 @@ For stricter vivas, the lecturer can require students to take the viva inside **
 
 - No Linux version: students on Linux need a lab computer or an exception.
 - Students must install SEB before the viva; the practice viva (ST6) should also run in SEB so they test it first.
-- Microphone access must be allowed in the SEB configuration and tested on both Windows and macOS in week 9.
+- Microphone access must be allowed in the SEB configuration and tested on both Windows and macOS before S12 is used. S12 is not planned for this version.
 - SEB does not stop a second device such as a phone; the voice and follow-up design still matters.
 
 **Effort:** about 3–5 days for one person (config generation, header check, setup guide, testing), after the Must flow works.

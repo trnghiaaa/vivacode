@@ -25,7 +25,7 @@ There are three environments. Each uses its own database and its own API keys, s
 
 **Email.** Invites and reminders need a sending service that can email students. Resend's free tier needs our own verified domain (about US$10 a year); the alternative is another free email service that allows a single verified sender. Invite links can always be copied by hand, so email never blocks a viva.
 
-**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage. A restore is tested once in week 7, when production is set up.
+**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage. Production is set up in week 7, and a restore is tested once in week 8.
 
 **Scheduled tasks.** Render's free server sleeps, so a timer inside the backend cannot be trusted. Instead, a GitHub Actions cron job calls `POST /api/v1/internal/tick` every 15 minutes with the `CRON_SECRET` header; the call also wakes the server. Each tick:
 
