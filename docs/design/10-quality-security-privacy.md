@@ -10,7 +10,7 @@
 | Analysis speed | 50,000-line repo analysed in under 5 minutes | Timed import job on a test repo |
 | Reliability | A viva survives a page refresh, closed tab or lost connection, and resumes at the same question with only the time left on the server's deadline | E2E test that reloads mid-viva |
 | Audio safety | An answer's audio is kept in the browser until the server confirms the upload; failed uploads retry 3 times | E2E test with the network cut |
-| Browser support | Latest Chrome, Edge and Firefox on desktop; Safari best effort | Manual test matrix in week 7 |
+| Browser support | Latest Chrome, Edge and Firefox on desktop; Safari best effort | Manual test matrix in week 9 |
 | Security | Role checks on every route; secure HTTP-only cookies; GitHub tokens encrypted at rest; secrets only in environment variables | Automated role tests; secret scanner in pre-commit and CI |
 | Privacy | Names and emails never sent to AI; audio and transcripts deleted at course end | Prompt tests; deletion job test |
 | Accessibility | WCAG 2.1 AA contrast; full keyboard use; question always shown as text; captions of the student's own transcript | axe checks in Playwright |
@@ -20,7 +20,7 @@
 | Cost | No paid service required | Provider dashboards |
 | Concurrency | 4 vivas at once with no AI errors shown to students; anyone beyond the cap waits in a queue | Load test with 20 simulated students |
 | Time zones | All times stored in UTC and shown in Vietnam time (Asia/Ho_Chi_Minh); deadlines and viva windows checked on the server | Unit tests at the edges of each window |
-| Recoverability | Nightly database backup, last 7 kept; a restore tested in week 7 | Restore drill into a scratch database |
+| Recoverability | Nightly database backup, last 7 kept; a restore tested in week 8 | Restore drill into a scratch database |
 | Capacity | One course at a time of up to 200 students and 50 teams. The 1 GB free storage holds about 350 standard vivas of audio, and the 500 MB free database holds everything else | Seed a 200-student course; S9 monitor and the Supabase dashboard |
 
 ## 15. Security, privacy and fairness
@@ -85,7 +85,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 - The AI never sets a grade. The lecturer decides, can override any score, and sees the evidence for every AI score.
 - Every student gets the same question mix, timings and follow-up limits; accommodations and lecturer-approved shorter vivas (M5) are recorded and visible.
-- Questions are about code the student owns (60% or more of the lines), and students can claim pair-programmed code (S4).
+- Questions are about code the student owns (60% or more of the lines), and, if S4 is built later, students can claim pair-programmed code (S4 is not planned for this version).
 - Integrity signals are flags with reasons, never penalties.
 - Students practise first (S1), so the format is not a surprise.
 - Vietnamese vivas (S2) help students less confident in English.

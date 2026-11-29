@@ -222,4 +222,4 @@ The Must features above have full specs. Each Should feature is designed where t
 | S18 | Technical problem report | [Section 10](06-viva-state-machine.md); ST4, L10 | A report pauses the viva and emails the lecturer, and Continue resumes with the remaining time |
 | S19 | Result and appeal | ST1, L11; [section 12](08-api.md) | The student sees only the decision, can send one appeal, and sees the reply |
 
-Could features are described only briefly: [section 3](01-overview-and-scope.md), plus [section 6](03-voice-and-integrity.md) for C3, C7 and C9, M4 for C2, M1 and P5 for C8, L14 for C6, and [section 17](11-testing-and-evaluation.md) for C1. If one is picked up in week 11, its owner first adds a short spec and a done-when line here.
+Could features are described only briefly: [section 3](01-overview-and-scope.md), plus [section 6](03-voice-and-integrity.md) for C3, C7 and C9, M4 for C2, M1 and P5 for C8, L14 for C6, and [section 17](11-testing-and-evaluation.md) for C1. No Could feature is planned for this version. If the team picks one up later, its owner first adds a short spec and a done-when line here.

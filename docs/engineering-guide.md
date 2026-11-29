@@ -469,7 +469,7 @@ The message is safe to show to users. It never contains stack traces, SQL or per
 
 Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` for descending.
 
-### 6.3 Key shapes for sprint 1 (weeks 5–6)
+### 6.3 Key shapes for sprints 1 and 2 (weeks 5–8)
 
 **Job** (`GET /jobs/{id}`, polled every 2 seconds):
 
@@ -610,7 +610,7 @@ docker compose exec backend coverage report --fail-under=80 \
 
 - **Prompt regression:** `cd promptfoo && npx promptfoo eval`. Needs real keys in your environment. Run before merging any change to `backend/prompts/` or to model names, and attach the summary to the pull request.
 - **Load:** `uvx locust -f load-tests/locustfile.py --host http://localhost:8000` against a local stack with `LLM_PROVIDER_OVERRIDE=fake`. It simulates 20 students taking vivas at once: run `python -m vivacode.seed --load-test` first to add 20 test students with open vivas to the demo course. The script calls the backend directly, so it sends the `Origin` and `X-CSRF-Token` headers the way the browser does. The fake provider enforces a tokens-per-minute limit in this test, so the concurrency cap, waiting room and scoring queue are exercised. Run before the pilot.
-- **Transcription check:** before the pilot (week 7) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
+- **Transcription check:** before the pilot (week 9) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
 
 ---
 
