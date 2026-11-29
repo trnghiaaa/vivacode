@@ -36,6 +36,7 @@ def _dummy_settings() -> Settings:
         session_secret=SecretStr("unit-session-secret"),
         token_encryption_key=SecretStr("unit-token-key"),
         cron_secret=SecretStr("unit-cron-secret"),
+        frontend_url="http://localhost:3000",
         llm_provider_override="fake",
     )
 
@@ -129,6 +130,7 @@ def test_settings_missing_required_secrets_raises_validation_error(
             session_secret=SecretStr(""),
             token_encryption_key=SecretStr("key"),
             cron_secret=SecretStr("cron"),
+            frontend_url="http://localhost:3000",
         )
 
 
@@ -139,6 +141,7 @@ def test_settings_empty_smtp_port_coerces_to_none() -> None:
         session_secret=SecretStr("session"),
         token_encryption_key=SecretStr("key"),
         cron_secret=SecretStr("cron"),
+        frontend_url="http://localhost:3000",
         smtp_port="",  # type: ignore[arg-type]
     )
     assert settings.smtp_port is None
@@ -255,6 +258,7 @@ def test_settings_github_client_secret_is_secret_str() -> None:
         session_secret=SecretStr("session"),
         token_encryption_key=SecretStr("key"),
         cron_secret=SecretStr("cron"),
+        frontend_url="http://localhost:3000",
         github_client_secret="gh-secret",  # type: ignore[arg-type]
     )
 
@@ -361,6 +365,7 @@ def test_create_app_configures_database_lazily_without_connecting() -> None:
         session_secret=SecretStr("unit-session-secret"),
         token_encryption_key=SecretStr("unit-token-key"),
         cron_secret=SecretStr("unit-cron-secret"),
+        frontend_url="http://localhost:3000",
     )
     s2 = Settings(
         _env_file=None,
@@ -368,6 +373,7 @@ def test_create_app_configures_database_lazily_without_connecting() -> None:
         session_secret=SecretStr("unit-session-secret"),
         token_encryption_key=SecretStr("unit-token-key"),
         cron_secret=SecretStr("unit-cron-secret"),
+        frontend_url="http://localhost:3000",
     )
     try:
         create_app(settings=s1)

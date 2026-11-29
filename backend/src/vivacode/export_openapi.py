@@ -17,6 +17,7 @@ def _build_openapi_settings() -> Settings:
         session_secret=SecretStr("openapi-dummy-secret"),
         token_encryption_key=SecretStr("openapi-dummy-key"),
         cron_secret=SecretStr("openapi-dummy-cron"),
+        frontend_url="http://localhost:3000",
         llm_provider_override="fake",
     )
 
