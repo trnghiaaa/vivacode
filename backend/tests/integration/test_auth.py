@@ -9,7 +9,7 @@ from typing import Annotated
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, text
+from sqlalchemy import Engine, event, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import create_user, csrf_headers
@@ -65,6 +65,10 @@ def test_login_ok_sets_session_cookie_and_returns_me(
         "email": "dr.lan@example.edu",
         "display_name": "Dr Lan",
         "role": "lecturer",
+        "notification_prefs": {
+            "invite_accepted": True,
+            "viva_submitted": True,
+        },
     }
 
     set_cookies = _get_set_cookies(response.headers, auth_service.SESSION_COOKIE_NAME)
@@ -543,6 +547,10 @@ def test_get_me_signed_out_returns_401_and_signed_in_renews_sliding_cookie(
         "email": "tutor@example.edu",
         "display_name": "Tutor An",
         "role": "tutor",
+        "notification_prefs": {
+            "invite_accepted": True,
+            "viva_submitted": True,
+        },
     }
 
     renewed_cookies = _get_set_cookies(me_resp.headers, auth_service.SESSION_COOKIE_NAME)
@@ -1159,3 +1167,350 @@ def test_login_phase3_deleted_user_mid_flight_raises_unauthenticated(
         with session_factory() as cleanup_session:
             cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
             cleanup_session.commit()
+
+
+def _sign_in_as(
+    client: TestClient,
+    db_session: Session,
+    *,
+    role: str = "lecturer",
+    password: str = "Correct-Horse-Battery-99!",
+    display_name: str = "Test User",
+    failed_logins: int = 0,
+    locked_until: datetime | None = None,
+) -> tuple[User, dict[str, str]]:
+    user = create_user(
+        db_session,
+        password=password,
+        role=role,
+        display_name=display_name,
+        failed_logins=failed_logins,
+        locked_until=locked_until,
+    )
+    headers = csrf_headers(client)
+    login_resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": password},
+        headers=headers,
+    )
+    assert login_resp.status_code == 200
+    return user, headers
+
+
+@pytest.mark.parametrize("role", ["lecturer", "tutor", "student"])
+def test_patch_me_allows_every_role_and_merges_profile_and_prefs(
+    client: TestClient,
+    db_session: Session,
+    role: str,
+) -> None:
+    user, headers = _sign_in_as(client, db_session, role=role, display_name="Initial Name")
+
+    resp1 = client.patch(
+        "/api/v1/me",
+        json={
+            "display_name": "  Dr Lan Nguyen  ",
+            "notification_prefs": {"viva_submitted": False},
+        },
+        headers=headers,
+    )
+    assert resp1.status_code == 200
+    assert resp1.json() == {
+        "id": str(user.id),
+        "email": user.email,
+        "display_name": "Dr Lan Nguyen",
+        "role": role,
+        "notification_prefs": {
+            "invite_accepted": True,
+            "viva_submitted": False,
+        },
+    }
+
+    resp2 = client.patch(
+        "/api/v1/me",
+        json={"notification_prefs": {"invite_accepted": False}},
+        headers=headers,
+    )
+    assert resp2.status_code == 200
+    assert resp2.json()["notification_prefs"] == {
+        "invite_accepted": False,
+        "viva_submitted": False,
+    }
+
+    db_session.refresh(user)
+    assert user.display_name == "Dr Lan Nguyen"
+    assert user.notification_prefs == {
+        "invite_accepted": False,
+        "viva_submitted": False,
+    }
+
+
+def test_patch_me_empty_body_returns_200_with_no_db_write(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    user, headers = _sign_in_as(client, db_session, display_name="Unchanged Name")
+    orig_updated_at = user.updated_at
+
+    executed_writes: list[str] = []
+
+    def _record_writes(
+        _conn: object,
+        _cursor: object,
+        statement: str,
+        _parameters: object,
+        _context: object,
+        _executemany: bool,
+    ) -> None:
+        normalized = statement.lstrip().upper()
+        if normalized.startswith(("UPDATE ", "INSERT ", "DELETE ")):
+            executed_writes.append(statement)
+
+    bind = db_session.get_bind()
+    event.listen(bind, "before_cursor_execute", _record_writes)
+    try:
+        for body in ({}, {"notification_prefs": {}}):
+            resp = client.patch("/api/v1/me", json=body, headers=headers)
+            assert resp.status_code == 200
+            assert resp.json()["display_name"] == "Unchanged Name"
+    finally:
+        event.remove(bind, "before_cursor_execute", _record_writes)
+
+    assert executed_writes == []
+    db_session.refresh(user)
+    assert user.updated_at == orig_updated_at
+
+
+def test_patch_me_rejects_unknown_fields_and_invalid_inputs(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    current_pw = "Correct-Horse-Battery-99!"
+    _, headers = _sign_in_as(client, db_session, password=current_pw)
+    common_pw = next(iter(get_common_passwords()))
+
+    bad_payloads: list[tuple[dict[str, object], str]] = [
+        ({"role": "lecturer"}, "role"),
+        ({"notification_prefs": {"unknown_key": True}}, "notification_prefs.unknown_key"),
+        ({"display_name": None}, "display_name"),
+        ({"notification_prefs": None}, "notification_prefs"),
+        ({"notification_prefs": {"viva_submitted": None}}, "notification_prefs.viva_submitted"),
+        ({"notification_prefs": {"viva_submitted": "true"}}, "notification_prefs.viva_submitted"),
+        ({"display_name": "   "}, "display_name"),
+        ({"display_name": "A" * 101}, "display_name"),
+        ({"new_password": "Another-Strong-Password-1!"}, "current_password"),
+        ({"current_password": current_pw}, "new_password"),
+        ({"current_password": current_pw, "new_password": "short"}, "new_password"),
+        ({"current_password": current_pw, "new_password": common_pw}, "new_password"),
+        ({"current_password": current_pw, "new_password": current_pw}, "new_password"),
+    ]
+
+    for payload, expected_field in bad_payloads:
+        resp = client.patch("/api/v1/me", json=payload, headers=headers)
+        assert resp.status_code == 422, f"Expected 422 for {payload!r}, got {resp.status_code}"
+        body = resp.json()
+        assert body["error"]["code"] == "validation_error"
+        assert expected_field in body["error"]["fields"], (
+            f"Expected {expected_field!r} in {body['error']['fields']!r}"
+        )
+
+
+def test_patch_me_while_locked_allows_profile_and_prefs_but_blocks_password_change(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+    monkeypatch.setattr(auth_service, "_utc_now", lambda: fixed_now)
+
+    user, headers = _sign_in_as(client, db_session, display_name="Before Lock")
+    locked_until = fixed_now + timedelta(seconds=45)
+    user.failed_logins = 5
+    user.locked_until = locked_until
+    db_session.commit()
+
+    name_resp = client.patch(
+        "/api/v1/me",
+        json={"display_name": "During Lock Name"},
+        headers=headers,
+    )
+    assert name_resp.status_code == 200
+    assert name_resp.json()["display_name"] == "During Lock Name"
+
+    prefs_resp = client.patch(
+        "/api/v1/me",
+        json={"notification_prefs": {"viva_submitted": False}},
+        headers=headers,
+    )
+    assert prefs_resp.status_code == 200
+    assert prefs_resp.json()["notification_prefs"]["viva_submitted"] is False
+
+    db_session.refresh(user)
+    assert user.failed_logins == 5
+    assert user.locked_until == locked_until
+
+    pw_resp = client.patch(
+        "/api/v1/me",
+        json={
+            "current_password": "Correct-Horse-Battery-99!",
+            "new_password": "New-Strong-Password-2026!",
+        },
+        headers=headers,
+    )
+    assert pw_resp.status_code == 429
+    assert pw_resp.json()["error"]["code"] == "rate_limited"
+    assert pw_resp.headers.get("Retry-After") == "45"
+
+
+def test_patch_me_password_change_emits_single_cookie_revokes_old_and_resets_lock_state(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    old_pw = "Correct-Horse-Battery-99!"
+    new_pw = "Brand-New-Strong-Password-88!"
+    user, headers = _sign_in_as(client, db_session, password=old_pw)
+
+    old_session_token = client.cookies.get(auth_service.SESSION_COOKIE_NAME)
+    assert old_session_token is not None
+    old_sv = _decode_jwt_payload(old_session_token)["sv"]
+    assert isinstance(old_sv, int)
+
+    # Simulate prior failed attempts before a successful password change.
+    user.failed_logins = 3
+    db_session.commit()
+
+    resp = client.patch(
+        "/api/v1/me",
+        json={"current_password": old_pw, "new_password": new_pw},
+        headers=headers,
+    )
+    assert resp.status_code == 200
+
+    session_set_cookies = _get_set_cookies(resp.headers, auth_service.SESSION_COOKIE_NAME)
+    assert len(session_set_cookies) == 1
+    assert _get_set_cookies(resp.headers, auth_service.CSRF_COOKIE_NAME) == []
+
+    new_session_token = client.cookies.get(auth_service.SESSION_COOKIE_NAME)
+    assert new_session_token is not None
+    assert new_session_token != old_session_token
+    new_claims = _decode_jwt_payload(new_session_token)
+    assert new_claims["sv"] == old_sv + 1
+
+    db_session.refresh(user)
+    assert user.session_version == old_sv + 1
+    assert user.failed_logins == 0
+    assert user.locked_until is None
+
+    # New session works on GET /me.
+    assert client.get("/api/v1/me").status_code == 200
+
+    # Old session JWT is rejected.
+    client.cookies.set(auth_service.SESSION_COOKIE_NAME, old_session_token)
+    assert client.get("/api/v1/me").status_code == 401
+
+    # Fresh unauthenticated GET without csrf_token still gets csrf_token from middleware.
+    client.cookies.clear()
+    fresh_get = client.get("/api/v1/health")
+    assert len(_get_set_cookies(fresh_get.headers, auth_service.CSRF_COOKIE_NAME)) == 1
+
+    # Old password cannot sign in; new password can.
+    fresh_headers = csrf_headers(client)
+    old_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": old_pw},
+        headers=fresh_headers,
+    )
+    assert old_login.status_code == 401
+
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": new_pw},
+        headers=fresh_headers,
+    )
+    assert new_login.status_code == 200
+
+
+def test_patch_me_wrong_current_password_shares_lockout_with_login(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fixed_now = datetime(2026, 11, 29, 13, 0, tzinfo=UTC)
+    monkeypatch.setattr(auth_service, "_utc_now", lambda: fixed_now)
+
+    real_pw = "Correct-Horse-Battery-99!"
+    user, headers = _sign_in_as(client, db_session, password=real_pw)
+    saved_session = client.cookies.get(auth_service.SESSION_COOKIE_NAME)
+    assert saved_session is not None
+
+    # Burn 3 attempts via POST /auth/login on a separate cookie jar / login call,
+    # then restore the signed-in session cookie for PATCH /me.
+    for _ in range(3):
+        bad_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": user.email, "password": "wrong-login-password"},
+            headers=headers,
+        )
+        assert bad_login.status_code == 401
+
+    client.cookies.set(auth_service.SESSION_COOKIE_NAME, saved_session)
+    db_session.refresh(user)
+    assert user.failed_logins == 3
+
+    # 4th failure via PATCH /me -> 422 with fields.current_password and 1 try left.
+    fourth = client.patch(
+        "/api/v1/me",
+        json={
+            "current_password": "wrong-current-password",
+            "new_password": "New-Strong-Password-2026!",
+        },
+        headers=headers,
+    )
+    assert fourth.status_code == 422
+    fourth_body = fourth.json()
+    assert fourth_body["error"]["code"] == "validation_error"
+    assert "1 try left" in fourth_body["error"]["fields"]["current_password"]
+
+    # 5th failure via PATCH /me -> 429 rate_limited with Retry-After: 60.
+    fifth = client.patch(
+        "/api/v1/me",
+        json={
+            "current_password": "wrong-current-password",
+            "new_password": "New-Strong-Password-2026!",
+        },
+        headers=headers,
+    )
+    assert fifth.status_code == 429
+    assert fifth.json()["error"]["code"] == "rate_limited"
+    assert fifth.headers.get("Retry-After") == "60"
+
+    # Subsequent POST /auth/login is immediately locked too.
+    blocked_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": real_pw},
+        headers=headers,
+    )
+    assert blocked_login.status_code == 429
+    assert blocked_login.headers.get("Retry-After") == "60"
+
+
+def test_patch_me_requires_csrf_and_origin(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    _, headers = _sign_in_as(client, db_session)
+
+    missing_origin = client.patch(
+        "/api/v1/me",
+        json={"display_name": "No Origin"},
+        headers={"X-CSRF-Token": headers["X-CSRF-Token"]},
+    )
+    assert missing_origin.status_code == 403
+    assert missing_origin.json()["error"]["code"] == "csrf_failed"
+
+    bad_csrf = client.patch(
+        "/api/v1/me",
+        json={"display_name": "Bad CSRF"},
+        headers={"Origin": "http://localhost:3000", "X-CSRF-Token": "wrong-token"},
+    )
+    assert bad_csrf.status_code == 403
+    assert bad_csrf.json()["error"]["code"] == "csrf_failed"

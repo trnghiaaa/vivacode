@@ -5,11 +5,14 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 import pytest
+from fastapi import Response
 from pydantic import SecretStr, ValidationError
 
+from vivacode.api.deps import set_session_cookie
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.models.users import User
+from vivacode.schemas.auth import Me, UpdateMeRequest
 from vivacode.services.auth import (
     SESSION_TTL_SECONDS,
     UnknownEmailLoginLimiter,
@@ -34,6 +37,7 @@ def _dummy_settings() -> Settings:
         session_secret=SecretStr("unit-session-secret-0123456789abcdef"),
         token_encryption_key=SecretStr("unit-token-key"),
         cron_secret=SecretStr("unit-cron-secret"),
+        frontend_url="http://localhost:3000",
         llm_provider_override="fake",
     )
 
@@ -150,7 +154,10 @@ def test_jwt_decode_rejects_expired_tampered_and_invalid_claims() -> None:
     assert exc_info.value.code == "unauthenticated"
 
 
-def test_settings_cookie_secure_defaults_true_and_accepts_false() -> None:
+def test_settings_cookie_secure_defaults_true_and_accepts_false(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("COOKIE_SECURE", raising=False)
     default_settings = _dummy_settings()
     assert default_settings.cookie_secure is True
 
@@ -160,6 +167,7 @@ def test_settings_cookie_secure_defaults_true_and_accepts_false() -> None:
         session_secret=SecretStr("unit-session-secret"),
         token_encryption_key=SecretStr("unit-token-key"),
         cron_secret=SecretStr("unit-cron-secret"),
+        frontend_url="http://localhost:3000",
         cookie_secure=False,
     )
     assert insecure_settings.cookie_secure is False
@@ -263,3 +271,67 @@ def test_unknown_email_limiter_countdown_expiry_and_oldest_eviction() -> None:
     assert len(limiter._entries) == 3
     assert limiter.record_attempt("b@example.edu", t0 + timedelta(seconds=5)).tries_left == 4
     assert limiter.record_attempt("a@example.edu", t0 + timedelta(seconds=6)).tries_left == 2
+
+
+def test_me_schema_normalizes_missing_notification_prefs_to_true() -> None:
+    user_empty = User(
+        id=uuid.uuid4(),
+        email="lecturer@example.edu",
+        password_hash=None,
+        role="lecturer",
+        display_name="Dr Lan",
+        notification_prefs={},
+    )
+    me_empty = Me.model_validate(user_empty)
+    assert me_empty.notification_prefs.invite_accepted is True
+    assert me_empty.notification_prefs.viva_submitted is True
+
+    user_partial = User(
+        id=uuid.uuid4(),
+        email="tutor@example.edu",
+        password_hash=None,
+        role="tutor",
+        display_name="Tutor An",
+        notification_prefs={"viva_submitted": False},
+    )
+    me_partial = Me.model_validate(user_partial)
+    assert me_partial.notification_prefs.invite_accepted is True
+    assert me_partial.notification_prefs.viva_submitted is False
+
+
+def test_update_me_request_forbids_extra_fields_and_explicit_nulls() -> None:
+    empty = UpdateMeRequest.model_validate({})
+    assert empty.model_fields_set == set()
+
+    with pytest.raises(ValidationError):
+        UpdateMeRequest.model_validate({"role": "lecturer"})
+
+    with pytest.raises(ValidationError):
+        UpdateMeRequest.model_validate({"notification_prefs": {"extra_flag": True}})
+
+    with pytest.raises(ValidationError):
+        UpdateMeRequest.model_validate({"display_name": None})
+
+    with pytest.raises(ValidationError):
+        UpdateMeRequest.model_validate({"notification_prefs": {"invite_accepted": None}})
+
+    with pytest.raises(ValidationError):
+        UpdateMeRequest.model_validate({"notification_prefs": {"invite_accepted": "true"}})
+
+
+def test_set_session_cookie_replaces_prior_session_without_dropping_other_cookies() -> None:
+    cfg = _dummy_settings()
+    response = Response()
+    response.headers["X-Custom"] = "keep-me"
+    response.set_cookie("csrf_token", "csrf-123", path="/", samesite="lax")
+    user_v0 = _make_user(session_version=0)
+    user_v1 = _make_user(session_version=1)
+
+    set_session_cookie(response, user_v0, cfg)
+    set_session_cookie(response, user_v1, cfg)
+
+    set_cookies = response.headers.getlist("set-cookie")
+    assert len(set_cookies) == 2
+    assert set_cookies[0].startswith("csrf_token=csrf-123;")
+    assert set_cookies[1].startswith("vivacode_session=")
+    assert response.headers["X-Custom"] == "keep-me"

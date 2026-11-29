@@ -164,6 +164,76 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Update Me",
+        "description": "Update display name, notification preferences, or password for the signed-in user.",
+        "operationId": "update_me_api_v1_me_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -300,6 +370,9 @@
               "student"
             ],
             "title": "Role"
+          },
+          "notification_prefs": {
+            "$ref": "#/components/schemas/NotificationPrefs"
           }
         },
         "type": "object",
@@ -310,7 +383,105 @@
           "role"
         ],
         "title": "Me",
-        "description": "Signed-in user profile returned by POST /auth/login and GET /me."
+        "description": "Signed-in user profile returned by POST /auth/login, GET /me, and PATCH /me."
+      },
+      "NotificationPrefs": {
+        "properties": {
+          "invite_accepted": {
+            "type": "boolean",
+            "title": "Invite Accepted",
+            "default": true
+          },
+          "viva_submitted": {
+            "type": "boolean",
+            "title": "Viva Submitted",
+            "default": true
+          }
+        },
+        "type": "object",
+        "title": "NotificationPrefs",
+        "description": "Per-user email notification preferences (design section 11)."
+      },
+      "NotificationPrefsUpdate": {
+        "properties": {
+          "invite_accepted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Accepted"
+          },
+          "viva_submitted": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viva Submitted"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "NotificationPrefsUpdate",
+        "description": "Partial update payload for User.notification_prefs."
+      },
+      "UpdateMeRequest": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "current_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Password"
+          },
+          "new_password": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Password"
+          },
+          "notification_prefs": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NotificationPrefsUpdate"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateMeRequest",
+        "description": "Partial account update payload for PATCH /me."
       }
     }
   }

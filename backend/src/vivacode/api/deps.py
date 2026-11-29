@@ -60,7 +60,14 @@ def verify_csrf(
 
 
 def set_session_cookie(response: Response, user: User, settings: Settings) -> None:
-    """Set or renew the vivacode_session HTTP-only JWT cookie."""
+    """Set or renew the vivacode_session HTTP-only JWT cookie without duplicate headers."""
+    session_prefix = f"{auth_service.SESSION_COOKIE_NAME}="
+    existing_cookies = response.headers.getlist("set-cookie")
+    if any(header.startswith(session_prefix) for header in existing_cookies):
+        del response.headers["set-cookie"]
+        for header in existing_cookies:
+            if not header.startswith(session_prefix):
+                response.headers.append("set-cookie", header)
     token = auth_service.create_session_token(user, settings)
     response.set_cookie(
         key=auth_service.SESSION_COOKIE_NAME,

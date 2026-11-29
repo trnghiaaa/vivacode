@@ -16,7 +16,9 @@ from sqlalchemy.orm import Session
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.models.users import USER_ROLES, User
+from vivacode.schemas.auth import UpdateMeRequest
 from vivacode.services.passwords import (
+    PASSWORD_MAX_LENGTH,
     get_dummy_password_hash,
     hash_password,
     is_valid_email,
@@ -253,6 +255,40 @@ def authenticate_session_token(session: Session, token: str, settings: Settings)
     return user
 
 
+def _reserve_user_password_attempt(
+    session: Session,
+    user: User,
+    current_time: datetime,
+    password: str,
+    *,
+    action_label: str,
+) -> tuple[uuid.UUID, int, str | None]:
+    """Reserve a password-verification slot on User and release DB locks before Argon2."""
+    if user.locked_until is not None and user.locked_until > current_time:
+        user_id = user.id
+        remaining = max(1, math.ceil((user.locked_until - current_time).total_seconds()))
+        session.rollback()
+        verify_password(password, get_dummy_password_hash())
+        logger.warning("%s blocked by lockout user_id=%s", action_label, user_id)
+        _raise_already_locked(remaining)
+
+    if user.locked_until is not None:
+        user.failed_logins = 0
+        user.locked_until = None
+
+    # Five consecutive failures trigger a 60 s lock regardless of how long ago they happened;
+    # counters reset only on success or after a lock expires (matching UnknownEmailLoginLimiter).
+    user.failed_logins += 1
+    reserved_count = user.failed_logins
+    if reserved_count >= MAX_FAILED_LOGINS:
+        user.locked_until = current_time + timedelta(seconds=LOCKOUT_SECONDS)
+
+    user_id = user.id
+    stored_hash = user.password_hash
+    session.commit()
+    return user_id, reserved_count, stored_hash
+
+
 def authenticate_login(
     session: Session,
     email: str,
@@ -285,29 +321,13 @@ def authenticate_login(
         logger.info("Failed login attempt: unknown account")
         _raise_failed_attempt(outcome.tries_left)
 
-    if user.locked_until is not None and user.locked_until > current_time:
-        user_id = user.id
-        remaining = max(1, math.ceil((user.locked_until - current_time).total_seconds()))
-        session.rollback()
-        verify_password(password, get_dummy_password_hash())
-        logger.warning("Login blocked by lockout user_id=%s", user_id)
-        _raise_already_locked(remaining)
-
-    if user.locked_until is not None:
-        user.failed_logins = 0
-        user.locked_until = None
-
-    # Five consecutive failures trigger a 60 s lock regardless of how long ago they happened;
-    # counters reset only on successful login or after a lock expires
-    # (matching UnknownEmailLoginLimiter).
-    user.failed_logins += 1
-    reserved_count = user.failed_logins
-    if reserved_count >= MAX_FAILED_LOGINS:
-        user.locked_until = current_time + timedelta(seconds=LOCKOUT_SECONDS)
-
-    user_id = user.id
-    stored_hash = user.password_hash
-    session.commit()
+    user_id, reserved_count, stored_hash = _reserve_user_password_attempt(
+        session,
+        user,
+        current_time,
+        password,
+        action_label="Login",
+    )
 
     # Phase 2: Verify password with no DB connection, row lock, or memory lock held.
     if stored_hash is None:
@@ -351,6 +371,173 @@ def authenticate_login(
     session.commit()
     logger.info("User signed in user_id=%s", user.id)
     return user
+
+
+def _validate_update_me_payload(
+    payload: UpdateMeRequest,
+) -> tuple[str | None, bool, str | None, str | None, dict[str, bool]]:
+    """Validate PATCH /me inputs before touching DB locks or failed_logins counters."""
+    fields: dict[str, str] = {}
+    wants_name = "display_name" in payload.model_fields_set
+    clean_name: str | None = None
+    if wants_name and payload.display_name is not None:
+        clean_name = payload.display_name.strip()
+        if not (1 <= len(clean_name) <= DISPLAY_NAME_MAX_LENGTH):
+            fields["display_name"] = (
+                f"Display name must be 1 to {DISPLAY_NAME_MAX_LENGTH} characters."
+            )
+
+    has_current = "current_password" in payload.model_fields_set
+    has_new = "new_password" in payload.model_fields_set
+    current_password = payload.current_password
+    new_password = payload.new_password
+
+    if has_new and (not has_current or not current_password):
+        fields["current_password"] = "Enter your current password."
+    elif (
+        has_current and current_password is not None and len(current_password) > PASSWORD_MAX_LENGTH
+    ):
+        fields["current_password"] = f"Password must be at most {PASSWORD_MAX_LENGTH} characters."
+
+    if has_current and not has_new:
+        fields["new_password"] = "Enter a new password."
+    elif has_new and new_password is not None:
+        password_err = validate_password_error(new_password)
+        if password_err is not None:
+            fields["new_password"] = password_err
+        elif has_current and current_password == new_password:
+            fields["new_password"] = "Choose a password different from the current one."
+
+    if fields:
+        raise AppError("validation_error", "Invalid account details.", fields=fields)
+
+    prefs_updates: dict[str, bool] = {}
+    if "notification_prefs" in payload.model_fields_set and payload.notification_prefs is not None:
+        for key in payload.notification_prefs.model_fields_set:
+            value = getattr(payload.notification_prefs, key)
+            if isinstance(value, bool):
+                prefs_updates[key] = value
+
+    return clean_name, has_new, current_password, new_password, prefs_updates
+
+
+def _apply_profile_and_prefs(
+    user: User,
+    clean_name: str | None,
+    prefs_updates: dict[str, bool],
+) -> None:
+    if clean_name is not None:
+        user.display_name = clean_name
+    if prefs_updates:
+        merged = dict(user.notification_prefs or {})
+        merged.update(prefs_updates)
+        user.notification_prefs = merged
+
+
+def update_me(
+    session: Session,
+    user_id: uuid.UUID,
+    payload: UpdateMeRequest,
+    *,
+    now: datetime | None = None,
+) -> tuple[User, bool]:
+    """Update display_name, notification_prefs, and/or password for the signed-in user."""
+    clean_name, wants_password, current_password, new_password, prefs_updates = (
+        _validate_update_me_payload(payload)
+    )
+
+    if clean_name is None and not wants_password and not prefs_updates:
+        user = session.get(User, user_id)
+        if user is None:
+            raise AppError("unauthenticated", "Authentication required.")
+        return user, False
+
+    if not wants_password:
+        user = session.execute(
+            select(User)
+            .where(User.id == user_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).scalar_one_or_none()
+        if user is None:
+            session.rollback()
+            raise AppError("unauthenticated", "Authentication required.")
+        _apply_profile_and_prefs(user, clean_name, prefs_updates)
+        session.commit()
+        logger.info("Updated account profile user_id=%s", user.id)
+        return user, False
+
+    assert current_password is not None and new_password is not None
+    # Phase 1: Reserve attempt under row lock using the shared sign-in lockout state.
+    user = session.execute(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if user is None:
+        session.rollback()
+        raise AppError("unauthenticated", "Authentication required.")
+
+    current_time = now if now is not None else _utc_now()
+    locked_user_id, reserved_count, stored_hash = _reserve_user_password_attempt(
+        session,
+        user,
+        current_time,
+        current_password,
+        action_label="Password change",
+    )
+
+    # Phase 2: Verify current password and hash new password with no DB lock held.
+    if stored_hash is None:
+        verify_password(current_password, get_dummy_password_hash())
+        valid = False
+    else:
+        valid = verify_password(current_password, stored_hash)
+
+    if not valid:
+        if reserved_count >= MAX_FAILED_LOGINS:
+            logger.warning("Account locked after failed password change user_id=%s", locked_user_id)
+            _raise_newly_locked()
+        tries_left = MAX_FAILED_LOGINS - reserved_count
+        tries_word = "try" if tries_left == 1 else "tries"
+        logger.info(
+            "Failed password change user_id=%s failed_logins=%d",
+            locked_user_id,
+            reserved_count,
+        )
+        raise AppError(
+            "validation_error",
+            "Invalid password details.",
+            fields={
+                "current_password": (
+                    f"That is not your current password. {tries_left} {tries_word} left "
+                    f"before a {LOCKOUT_SECONDS}-second wait."
+                )
+            },
+        )
+
+    new_hash = hash_password(new_password)
+
+    # Phase 3: Reload under lock, persist password + bumped session_version, reset counters.
+    user = session.execute(
+        select(User)
+        .where(User.id == locked_user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if user is None or user.password_hash != stored_hash:
+        session.rollback()
+        raise AppError("unauthenticated", "Authentication required.")
+
+    user.password_hash = new_hash
+    user.session_version += 1
+    user.failed_logins = 0
+    user.locked_until = None
+    _apply_profile_and_prefs(user, clean_name, prefs_updates)
+    session.commit()
+    logger.info("User changed password user_id=%s", user.id)
+    return user, True
 
 
 def revoke_session(session: Session, token: str | None, settings: Settings) -> None:
