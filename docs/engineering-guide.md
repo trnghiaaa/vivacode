@@ -302,7 +302,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 - **Background jobs:** `jobs/worker.py` starts one thread on app start. It claims queued rows from the `Job` table with `SELECT … FOR UPDATE SKIP LOCKED` every 2 seconds, so it is safe even if two processes run. Each job writes `progress` and a short `log`. Run Uvicorn with **one worker** on Render's free tier.
 - **Scheduled tasks:** `tasks/tick.py` holds the tasks listed in [design section 18](design/12-deployment.md). `POST /api/v1/internal/tick` runs them; GitHub Actions calls it every 15 minutes with the secret in an `X-Cron-Secret` header, and the route returns `404` when it does not match `CRON_SECRET`. Every task must be safe to run twice.
 - **Viva state machine:** all state changes go through `viva/state_machine.py`, which checks that the transition is allowed and raises `conflict` otherwise. Never set `VivaSession.state` anywhere else.
-- **Audit log:** any change to a question, score, decision, author mapping or reset calls `audit.log(...)` in the same transaction.
+- **Audit log:** any change to a question, score, decision, author mapping or reset calls `write_audit(...)` from `vivacode.audit` in the same transaction.
 - **Logging:** standard `logging`, one logger per module (`logging.getLogger(__name__)`). Never log transcripts, code snippets, audio keys, emails or tokens.
 
 ### 4.2 AI calls
@@ -382,6 +382,8 @@ gitGraph
 | `chore` | Tooling, dependencies, CI | `chore/upgrade-next` |
 | `hotfix` | Urgent fix to production, from `main` | `hotfix/upload-timeout` |
 
+Commit messages are one short, plain line that says what changed, with the feature ID in brackets when there is one, for example `add waiting room queue (M19)`. The types above are for branch names only: never start a commit message with a prefix such as `feat:`, `fix(db):` or `docs:`. Split larger work into two or more commits, each with its own short line.
+
 Start a branch and keep it up to date:
 
 ```bash
@@ -399,7 +401,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 - One feature or fix per pull request.
 - Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, what it does against the [project plan](project/project-plan.md) (task, steps done, steps left, differences), screenshots for UI changes, how you tested, and the checklist below.
 - At least **one approval** from another team member, and all CI checks green.
-- Work branches into `dev`: **squash and merge**, with a short message that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
+- Work branches into `dev`: **create a merge commit**, never squash, so `dev` keeps every commit of the branch with its own message. Give the pull request a short title that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
 - `dev` into `main`: **create a merge commit**, never squash. Squashing would give `main` commits that `dev` does not have, and the next `dev` → `main` pull request would show conflicts.
 - Merging `main` back into `dev` after a hotfix: also a merge commit.
 

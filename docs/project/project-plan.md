@@ -106,8 +106,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] ST2 Viva consent (commit 5f7ca5c)
   - [x] ST3 Mic check (commit c467829)
 - [ ] **Frontend Dockerfile** (PBI-03 Docker Compose, CI and code checks). Read: guide 3.2; §18.
-  - [ ] frontend/Dockerfile for the Next.js app
-  - [ ] Pass BACKEND_URL at build time: the /api rewrite is fixed during next build, not at next start
+  - [x] frontend/Dockerfile for the Next.js app (PR #3)
   - [ ] Check the frontend service starts in Compose and reaches the backend
 - [ ] **Connect P1 and L13 to the real backend** (PBI-05 Sign in and roles). Read: guide 6.4.
   - [ ] Run npm run gen:api on the backend's openapi.json
@@ -117,9 +116,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Generated types for invites and reset
   - [ ] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
 - [ ] **Course data model** (PBI-07 Courses, assignments and teams). Read: §11 Courses, assignments and teams; §11 AuditLog.
-  - [ ] Models and migrations: Course, CourseMember, Assignment (settings JSON of §11), Team, TeamMember, GitAlias
-  - [ ] VivaSession and Turn tables with their columns, so the mic check can store a test clip (states come in week 7)
-  - [ ] AuditLog table and a write_audit() helper that writes in the caller's transaction
+  - [x] Models and migrations: Course, CourseMember, Assignment (settings JSON of §11), Team, TeamMember, GitAlias
+  - [x] VivaSession and Turn tables with their columns, so the mic check can store its result (states come in week 7)
+  - [x] AuditLog table and a write_audit() helper that writes in the caller's transaction
   - [ ] Test factories in tests/factories.py
 - [ ] **Course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M2; §10 Student removed; §12 Auth and setup.
   - [ ] GET/POST /courses, GET/PATCH /courses/{id}, GET /courses/{id}/people, POST /courses/{id}/members, DELETE /courses/{id}/members/{userId}
