@@ -48,6 +48,7 @@ DATABASE_URL=
 SESSION_SECRET=
 TOKEN_ENCRYPTION_KEY=
 FRONTEND_URL=
+COOKIE_SECURE=true           # set to false only for local HTTP (e.g. Safari on http://localhost)
 CRON_SECRET=                 # checked by /internal/tick
 SIGNUP_EMAIL_DOMAINS=        # C8 only: allowed university email domains, comma-separated
 

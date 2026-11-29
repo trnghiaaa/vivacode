@@ -11,7 +11,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 - **Auth:** a session cookie, plus an `X-CSRF-Token` header on every request that changes data ([section 15](10-quality-security-privacy.md)).
 - **Times:** ISO 8601 in UTC, for example `2026-11-20T02:00:00Z`; the frontend shows Vietnam time.
 - **Lists:** `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field`; responses include `items`, `total`, `page` and `page_size`.
-- **Errors:** the shared error shape with these codes: `validation_error` (422, with a `fields` object naming each invalid field), `unauthenticated` (401), `not_found` (404, also used instead of 403), `conflict` (409, for example an action that does not fit the viva's current state), `viva_window_closed` (409), `seb_required` (403), `rate_limited` (429), `ai_unavailable` (503), `internal_error` (500, unexpected errors, reported to Sentry). Messages are safe to show to users and never include stack traces or personal data.
+- **Errors:** the shared error shape with these codes: `validation_error` (422, with a `fields` object naming each invalid field), `unauthenticated` (401), `not_found` (404, also used instead of 403), `conflict` (409, for example an action that does not fit the viva's current state), `viva_window_closed` (409), `seb_required` (403), `csrf_failed` (403, missing or mismatched `Origin` or `X-CSRF-Token` on a request that changes data), `rate_limited` (429), `ai_unavailable` (503), `internal_error` (500, unexpected errors, reported to Sentry). Messages are safe to show to users and never include stack traces or personal data.
 - **More error codes:** `file_too_large` (413) for an audio file over 5 MB or a CSV over 1 MB.
 - **Limits:** sign-in pauses for 60 seconds after 5 failures on one account; password reset allows 3 requests per email per hour; invites allow 100 per course per hour. Going over returns `rate_limited`.
 - **Request IDs:** every response carries an `X-Request-ID` header, also written to the logs and to Sentry, so a bug report can name the exact request.
@@ -20,9 +20,9 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/auth/login` | Sign in; sets a secure session cookie |
-| POST | `/auth/logout` | Sign out |
-| GET | `/me` | Current user and role |
+| POST | `/auth/login` | Sign in; sets a secure session cookie and returns `Me` (`id`, `email`, `display_name`, `role`, `notification_prefs`) |
+| POST | `/auth/logout` | Sign out; revokes the session on the server and clears the session cookie |
+| GET | `/me` | Current user profile (`Me`: `id`, `email`, `display_name`, `role`, `notification_prefs`) and renews the sliding session cookie |
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
 | POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
@@ -45,7 +45,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | PUT | `/students/{id}/accommodation?assignment=` | Set extra time, a later viva deadline or text-answer mode (S5), or approve a shorter viva for low contribution (M5) |
 | GET | `/assignments/{id}/seb-config` | Download the Safe Exam Browser configuration (S12) |
 | GET | `/auth/github, /auth/github/callback` | GitHub login for staff (S10) |
-| PATCH | `/me` | Edit display name, password and email preferences (L13); a new password needs `current_password` |
+| PATCH | `/me` | Edit display name, password and `notification_prefs` (L13, any signed-in role); a new password needs `current_password`, shares sign-in lockout, revokes older sessions and re-issues the cookie; returns `Me` |
 | GET | `/courses` | The user's courses with counts (L1) |
 | GET | `/courses/{id}` | Course details with assignments and progress (L2) |
 | GET | `/courses/{id}/people` | Students, tutors and invite status (L3) |

@@ -454,6 +454,7 @@ Every error response has this body:
 | `conflict` | 409 | Action does not fit the current state (for example the viva state) |
 | `viva_window_closed` | 409 | Outside the viva window or grace period |
 | `seb_required` | 403 | Assignment requires Safe Exam Browser and the header check failed |
+| `csrf_failed` | 403 | Missing or mismatched `Origin` or `X-CSRF-Token` on a request that changes data |
 | `rate_limited` | 429 | Too many requests: sign-in (60-second pause after 5 failures), password reset (3 per email per hour), invites (100 per course per hour) |
 | `file_too_large` | 413 | An audio upload over 5 MB or a CSV over 1 MB |
 | `ai_unavailable` | 503 | All AI providers failed after fallback |
