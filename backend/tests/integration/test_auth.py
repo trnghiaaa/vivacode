@@ -1319,7 +1319,8 @@ def test_patch_me_while_locked_allows_profile_and_prefs_but_blocks_password_chan
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fixed_now = datetime(2026, 11, 29, 12, 0, tzinfo=UTC)
+    # Relative to now: the session JWT expiry is checked against the real clock.
+    fixed_now = datetime.now(UTC).replace(microsecond=0)
     monkeypatch.setattr(auth_service, "_utc_now", lambda: fixed_now)
 
     user, headers = _sign_in_as(client, db_session, display_name="Before Lock")
@@ -1434,7 +1435,8 @@ def test_patch_me_wrong_current_password_shares_lockout_with_login(
     db_session: Session,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    fixed_now = datetime(2026, 11, 29, 13, 0, tzinfo=UTC)
+    # Relative to now: the session JWT expiry is checked against the real clock.
+    fixed_now = datetime.now(UTC).replace(microsecond=0)
     monkeypatch.setattr(auth_service, "_utc_now", lambda: fixed_now)
 
     real_pw = "Correct-Horse-Battery-99!"
