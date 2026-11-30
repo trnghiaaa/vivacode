@@ -53,27 +53,27 @@ Each week lists every person's tasks, then the checks that close the week. Every
 #### Team lead
 
 - [ ] **Jira space, sprints and releases** (PBI-01 Team, repo and Jira setup). Read: the sprint goals in this plan; guide 5.4 Releases.
-  - [ ] Create a team-managed Software → Scrum space (not Product discovery) with the key VC
-  - [ ] Space settings → Features: turn on Sprints, Estimation (story points), Releases and Timeline
-  - [ ] Create the epics, stories, tasks and sub-tasks with the copy buttons in the team lead's backlog page
-  - [ ] Create Sprints 1-4 with their goals and dates; drag the stories in
-  - [ ] Create releases v0.1.0 to v1.0.1 with their weeks
+  - [x] Create a team-managed Software → Scrum space (not Product discovery) with the key VC
+  - [x] Space settings → Features: turn on Sprints, Estimation (story points), Releases and Timeline
+  - [x] Create the epics, stories, tasks and sub-tasks with the copy buttons in the team lead's backlog page
+  - [x] Create Sprints 1-4 with their goals and dates; drag the stories in
+  - [x] Create releases v0.1.0 to v1.0.1 with their weeks
   - [ ] Add the lecturer to the space and pin the Definition of Done
 - [ ] **Repo visibility and account list** (PBI-01 Team, repo and Jira setup). Read: §20 open questions; §18 Configuration; §15 Security controls; guide 5.3.
-  - [ ] Check the course rules on sharing project code
-  - [ ] Decide public or private and post the choice in the team chat
-  - [ ] If private: branch protection needs GitHub Pro on the owner's account (free with the Student Developer Pack) or GitHub Team (guide 5.3)
+  - [x] Check the course rules on sharing project code
+  - [x] Decide public or private and post the choice in the team chat
+  - [x] If private: branch protection needs GitHub Pro on the owner's account (free with the Student Developer Pack) or GitHub Team (guide 5.3)
   - [ ] Create a private shared note (not in the repo) with one row per service: owner, sign-in email, where its keys live; share it with the other three
 - [ ] **Questions for the lecturer** (PBI-01 Team, repo and Jira setup). Read: §17 Ethics checklist; §20 Open questions.
   - [ ] Does the pilot need ethics approval, and who signs the consent text? Ask in the first week
   - [ ] Ask the lecturer to review the consent text (ST2) and the privacy notice (P4)
   - [ ] Ask the open questions of §20: turn-by-turn voice, thinking and answer times, resets
   - [ ] Write the answers in the team chat and update §20
-- [ ] **Publish dev and protect branches** (PBI-01 Team, repo and Jira setup). Read: guide 5 Git workflow.
+- [x] **Publish dev and protect branches** (PBI-01 Team, repo and Jira setup). Read: guide 5 Git workflow.
   - [x] Push dev, with the frontend pages (P1-P4, L1-L11, L13, ST1-ST5)
-  - [ ] Make dev the default branch
-  - [ ] Protect main and dev: pull request required, one approval, the ci check once it exists, no force-push, no deletion
-  - [ ] Add the other three as collaborators
+  - [x] Make dev the default branch
+  - [x] Protect main and dev: pull request required, one approval, the ci check once it exists, no force-push, no deletion
+  - [x] Add the other three as collaborators
 - [ ] **Check week 5** (PBI-29 Sprint 1 release (v0.1.0)). Read: plan week 5.
   - [ ] Check each 'Week 5 is done when' line with its owner; unfinished work becomes the first task of week 6
   - [ ] Show the lecturer the board and the burndown
@@ -144,15 +144,15 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Progress, current step and errors saved as the job runs
   - [ ] GET /jobs/{id} and POST /jobs/{id}/retry (up to 3 times; JobProgress already shows Retry)
 - [ ] **Sign-in, session and role checks** (PBI-05 Sign in and roles). Read: §5 M1; §15 Security controls; §12 Auth and setup.
-  - [ ] User table with Argon2 hashes, the 10-character minimum and the common-password list
-  - [ ] POST /auth/login, POST /auth/logout, GET /me, PATCH /me (L13: name, email preferences, new password needs current_password)
-  - [ ] Session cookie vivacode_session: a JWT signed with SESSION_SECRET holding role and exp (the frontend route guard reads both); it outlasts the longest viva plus the grace period, and every viva request renews it
-  - [ ] CSRF double-submit: check X-CSRF-Token against the csrf_token cookie (the frontend client already sends it); role checks in api/deps.py
-  - [ ] create_user command (python -m vivacode.create_user --role lecturer)
+  - [x] User table with Argon2 hashes, the 10-character minimum and the common-password list
+  - [x] POST /auth/login, POST /auth/logout, GET /me, PATCH /me (L13: name, email preferences, new password needs current_password)
+  - [x] Session cookie vivacode_session: a JWT signed with SESSION_SECRET holding role and exp (the frontend route guard reads both); it outlasts the longest viva plus the grace period, and every viva request renews it
+  - [x] CSRF double-submit: check X-CSRF-Token against the csrf_token cookie (the frontend client already sends it); role checks in api/deps.py
+  - [x] create_user command (python -m vivacode.create_user --role lecturer)
   - [ ] Tests: wrong role and another course's data both return 404
-  - [ ] After 5 failures, sign-in pauses for 60 seconds on that account (rate_limited); sessions end after 8 hours without activity, and signing out ends the session on the server
-  - [ ] Check the Origin header on every request that changes data
-  - [ ] Tests from the M1 permission table: each role on every route (each owner adds their own routes)
+  - [x] After 5 failures, sign-in pauses for 60 seconds on that account (rate_limited); sessions end after 8 hours without activity, and signing out ends the session on the server
+  - [x] Check the Origin header on every request that changes data
+  - [x] Tests from the M1 permission table: each role on every route (each owner adds their own routes)
 - [ ] **Invites** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 Invite; §13 P2.
   - [ ] Invite table
   - [ ] POST /courses/{id}/invites, /courses/{id}/staff-invites, /invites/{id}/resend, /invites/{id}/link

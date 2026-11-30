@@ -294,7 +294,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 
 - **Sync, not async.** Endpoints and SQLAlchemy are synchronous (FastAPI runs them in a thread pool). Our slow work is Git and AI calls, which run in background jobs anyway, and sync code is easier to write and debug for the whole team.
 - **Database:** SQLAlchemy 2.0 typed models (`Mapped[...]`), the `psycopg` (v3) driver, one session per request from `get_session`. Services commit; routers never do.
-- **Sign-in and sessions:** passwords are hashed with Argon2 (pwdlib). Signing in sets the `vivacode_session` cookie, holding a JWT signed with `SESSION_SECRET` (PyJWT). The JWT must include `role` (`lecturer`, `tutor` or `student`) and `exp`, because the frontend route guard reads both. The cookie is HTTP-only, Secure and `SameSite=Lax`. Chrome, Edge and Firefox accept Secure cookies on `http://localhost`, so local development works without HTTPS; use one of them for local testing.
+- **Sign-in and sessions:** passwords are hashed with Argon2 (pwdlib). Signing in sets the `vivacode_session` cookie, holding a JWT signed with `SESSION_SECRET` (PyJWT). The JWT must include `role` (`lecturer`, `tutor` or `student`) and `exp`, because the frontend route guard reads both. The cookie is HTTP-only, Secure and `SameSite=Lax`. Chrome, Edge and Firefox accept Secure cookies on `http://localhost`, so local development works without HTTPS; use one of them for local testing. Only for Safari on local HTTP, set `COOKIE_SECURE=false` in `.env`; it must stay `true` everywhere else.
 - **CSRF:** the backend also sets a readable `csrf_token` cookie on any response that lacks it (so `GET /me` on first load provides one). Every request that changes data must send the same value in the `X-CSRF-Token` header, and its `Origin` must be `FRONTEND_URL`. Both checks live in `api/deps.py` and apply to every non-GET route except `/internal/tick`, which uses `CRON_SECRET` instead.
 - **Settings:** every environment variable is a typed field in `config.py`. Code never reads `os.environ` directly.
 - **Errors:** raise `AppError(code, message)` from services. A single handler turns it into the shared error shape and HTTP status (6.1). Unexpected exceptions return `500` with code `internal_error` and are sent to Sentry.
@@ -456,6 +456,7 @@ Every error response has this body:
 | `conflict` | 409 | Action does not fit the current state (for example the viva state) |
 | `viva_window_closed` | 409 | Outside the viva window or grace period |
 | `seb_required` | 403 | Assignment requires Safe Exam Browser and the header check failed |
+| `csrf_failed` | 403 | Missing or mismatched `Origin` or `X-CSRF-Token` on a request that changes data |
 | `rate_limited` | 429 | Too many requests: sign-in (60-second pause after 5 failures), password reset (3 per email per hour), invites (100 per course per hour) |
 | `file_too_large` | 413 | An audio upload over 5 MB or a CSV over 1 MB |
 | `ai_unavailable` | 503 | All AI providers failed after fallback |

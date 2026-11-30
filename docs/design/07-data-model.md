@@ -159,6 +159,7 @@ How to read the tables:
 | `failed_logins` | smallint | no | 0 | Reset to 0 on a successful sign-in |
 | `locked_until` | timestamptz | yes |  | Set for 60 seconds after 5 failed sign-ins (P1) |
 | `last_login_at` | timestamptz | yes |  |  |
+| `session_version` | integer | no | 0 | Incremented on sign-out, password change and password reset, to revoke existing session JWTs |
 
 **`Invite`**
 

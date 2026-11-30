@@ -2,6 +2,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import count
 from typing import Any
 
+from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from vivacode.models import (
@@ -15,8 +16,54 @@ from vivacode.models import (
     User,
     VivaSession,
 )
+from vivacode.services.auth import CSRF_COOKIE_NAME
+from vivacode.services.passwords import hash_password, normalize_email
 
+_user_seq = count(1)
 _seq = count(1)
+
+
+def create_user(
+    session: Session,
+    *,
+    email: str | None = None,
+    password: str | None = "Correct-Horse-Battery-99!",
+    role: str = "lecturer",
+    display_name: str = "Test User",
+    failed_logins: int = 0,
+    locked_until: datetime | None = None,
+    session_version: int = 0,
+) -> User:
+    """Create and persist a User row for tests."""
+    seq = next(_user_seq)
+    resolved_email = normalize_email(email or f"user{seq}@example.edu")
+    user = User(
+        email=resolved_email,
+        password_hash=hash_password(password) if password is not None else None,
+        role=role,
+        display_name=display_name,
+        failed_logins=failed_logins,
+        locked_until=locked_until,
+        session_version=session_version,
+    )
+    session.add(user)
+    session.commit()
+    session.refresh(user)
+    return user
+
+
+def csrf_headers(
+    client: TestClient,
+    *,
+    origin: str = "http://localhost:3000",
+) -> dict[str, str]:
+    """Ensure csrf_token cookie is present on client and return Origin + X-CSRF-Token headers."""
+    token = client.cookies.get(CSRF_COOKIE_NAME)
+    if not token:
+        client.get("/api/v1/health")
+        token = client.cookies.get(CSRF_COOKIE_NAME)
+    assert token, "csrf_token cookie was not set by middleware"
+    return {"Origin": origin, "X-CSRF-Token": token}
 
 
 def _save[T](session: Session, row: T) -> T:
@@ -24,23 +71,6 @@ def _save[T](session: Session, row: T) -> T:
     session.commit()
     session.refresh(row)
     return row
-
-
-def create_user(
-    session: Session,
-    *,
-    email: str | None = None,
-    role: str = "lecturer",
-    display_name: str = "Test User",
-) -> User:
-    """Create a User with no password (sign-in tests set their own)."""
-    n = next(_seq)
-    user = User(
-        email=(email or f"user{n}@example.edu").lower(),
-        role=role,
-        display_name=display_name,
-    )
-    return _save(session, user)
 
 
 def create_course(
@@ -52,7 +82,7 @@ def create_course(
     term: str = "2026B",
     data_mode: str = "demo",
 ) -> Course:
-    owner = owner or create_user(session, role="lecturer")
+    owner = owner or create_user(session, role="lecturer", password=None)
     course = Course(
         name=name,
         code=code or f"ISYS{2100 + next(_seq)}",
@@ -71,7 +101,7 @@ def add_course_member(
     role: str = "student",
     student_number: str | None = None,
 ) -> CourseMember:
-    user = user or create_user(session, role=role)
+    user = user or create_user(session, role=role, password=None)
     member = CourseMember(
         course_id=course.id,
         user_id=user.id,
@@ -127,7 +157,7 @@ def add_team_member(
     user: User | None = None,
 ) -> TeamMember:
     """Add a student to a team; assignment_id is copied from the team."""
-    user = user or create_user(session, role="student")
+    user = user or create_user(session, role="student", password=None)
     member = TeamMember(team_id=team.id, assignment_id=team.assignment_id, user_id=user.id)
     return _save(session, member)
 
@@ -160,7 +190,7 @@ def create_viva_session(
     state: str = "not_open",
 ) -> VivaSession:
     assignment = assignment or create_assignment(session)
-    user = user or create_user(session, role="student")
+    user = user or create_user(session, role="student", password=None)
     viva = VivaSession(
         user_id=user.id,
         assignment_id=assignment.id,

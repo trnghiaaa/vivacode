@@ -24,10 +24,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Login
+         * @description Sign in with email and password and set the session cookie.
+         */
+        post: operations["login_api_v1_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Logout
+         * @description Revoke the current session on the server and clear the session cookie.
+         */
+        post: operations["logout_api_v1_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Me
+         * @description Return the signed-in user's profile and renew the sliding session cookie.
+         */
+        get: operations["read_me_api_v1_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Me
+         * @description Update display name, notification preferences, or password for the signed-in user.
+         */
+        patch: operations["update_me_api_v1_me_patch"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * ErrorDetail
+         * @description Inner error payload matching the shared API error contract.
+         */
+        ErrorDetail: {
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "validation_error" | "unauthenticated" | "not_found" | "conflict" | "viva_window_closed" | "seb_required" | "csrf_failed" | "rate_limited" | "file_too_large" | "ai_unavailable" | "internal_error";
+            /** Message */
+            message: string;
+            /**
+             * Fields
+             * @default null
+             */
+            fields: {
+                [key: string]: string;
+            } | null;
+        };
+        /**
+         * ErrorResponse
+         * @description Shared JSON error envelope returned by all error responses.
+         */
+        ErrorResponse: {
+            error: components["schemas"]["ErrorDetail"];
+        };
         /**
          * HealthResponse
          * @description Health check response schema.
@@ -45,31 +136,74 @@ export interface components {
             database: "ok" | "unreachable";
         };
         /**
-         * ErrorDetail
-         * @description Inner error payload matching the shared API error contract.
+         * LoginRequest
+         * @description Credentials payload for POST /auth/login.
          */
-        ErrorDetail: {
-            /**
-             * Code
-             * @enum {string}
-             */
-            code: "validation_error" | "unauthenticated" | "not_found" | "conflict" | "viva_window_closed" | "seb_required" | "rate_limited" | "file_too_large" | "ai_unavailable" | "internal_error";
-            /** Message */
-            message: string;
-            /**
-             * Fields
-             * @default null
-             */
-            fields: {
-                [key: string]: string;
-            } | null;
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
         };
         /**
-         * ErrorResponse
-         * @description Shared JSON error envelope returned by all error responses.
+         * Me
+         * @description Signed-in user profile returned by POST /auth/login, GET /me, and PATCH /me.
          */
-        ErrorResponse: {
-            error: components["schemas"]["ErrorDetail"];
+        Me: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "lecturer" | "tutor" | "student";
+            notification_prefs?: components["schemas"]["NotificationPrefs"];
+        };
+        /**
+         * NotificationPrefs
+         * @description Per-user email notification preferences (design section 11).
+         */
+        NotificationPrefs: {
+            /**
+             * Invite Accepted
+             * @default true
+             */
+            invite_accepted: boolean;
+            /**
+             * Viva Submitted
+             * @default true
+             */
+            viva_submitted: boolean;
+        };
+        /**
+         * NotificationPrefsUpdate
+         * @description Partial update payload for User.notification_prefs.
+         */
+        NotificationPrefsUpdate: {
+            /** Invite Accepted */
+            invite_accepted?: boolean | null;
+            /** Viva Submitted */
+            viva_submitted?: boolean | null;
+        };
+        /**
+         * UpdateMeRequest
+         * @description Partial account update payload for PATCH /me.
+         */
+        UpdateMeRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Current Password */
+            current_password?: string | null;
+            /** New Password */
+            new_password?: string | null;
+            notification_prefs?: components["schemas"]["NotificationPrefsUpdate"] | null;
         };
     };
     responses: never;
@@ -105,6 +239,182 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    login_api_v1_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    logout_api_v1_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    read_me_api_v1_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_me_api_v1_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
         };
