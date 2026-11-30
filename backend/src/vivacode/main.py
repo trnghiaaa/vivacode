@@ -18,8 +18,10 @@ from vivacode.api import auth, health, me
 from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database
+from vivacode.email import build_mailer
 from vivacode.errors import ErrorResponse, register_exception_handlers, request_id_var
 from vivacode.services.auth import CSRF_COOKIE_NAME
+from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
 
 _app_instance: FastAPI | None = None
@@ -243,6 +245,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=_lifespan,
     )
     application.state.settings = cfg
+    application.state.mailer = build_mailer(cfg)
+    application.state.password_reset_limiter = new_reset_limiter()
 
     # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
     application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)

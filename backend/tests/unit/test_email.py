@@ -1,0 +1,298 @@
+"""Email backends, templates and the Mailer (PBI-06)."""
+
+import json
+import smtplib
+from email.message import EmailMessage
+
+import httpx
+import pytest
+from pydantic import SecretStr
+
+from vivacode.config import Settings
+from vivacode.email import (
+    EmailSendError,
+    Mailer,
+    MemoryBackend,
+    NotConfiguredBackend,
+    OutgoingEmail,
+    ResendBackend,
+    SmtpBackend,
+    build_backend,
+    build_mailer,
+    templates,
+)
+from vivacode.email.backends import RESEND_API_URL
+from vivacode.models.ops import EMAIL_TEMPLATES
+
+FRONTEND = "https://vivacode.example.test/"
+EMAIL = OutgoingEmail(
+    sender="VivaCode <noreply@example.test>",
+    to="student@example.test",
+    subject="Hello",
+    text="Plain body",
+    html="<p>HTML body</p>",
+)
+
+
+def _settings(**overrides: object) -> Settings:
+    values: dict[str, object] = {
+        "database_url": "postgresql+psycopg://u:p@localhost:5432/db",
+        "session_secret": SecretStr("s"),
+        "token_encryption_key": SecretStr("k"),
+        "cron_secret": SecretStr("c"),
+        # Pinned, so SMTP_HOST and friends set by docker-compose.yml do not leak in.
+        "resend_api_key": SecretStr(""),
+        "smtp_host": "",
+        "smtp_port": None,
+        "email_from": "",
+    }
+    values.update(overrides)
+    return Settings(_env_file=None, **values)
+
+
+# ---- templates ----
+
+
+def _all_week5_emails() -> list[templates.RenderedEmail]:
+    return [
+        templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="tok"),
+        templates.student_invite(
+            frontend_url=FRONTEND, token="tok", course_name="ISYS2101", inviter_name="Dr Ha"
+        ),
+        templates.staff_invite(
+            frontend_url=FRONTEND,
+            token="tok",
+            course_name="ISYS2101",
+            inviter_name=None,
+            role="tutor",
+        ),
+        templates.invite_accepted(
+            frontend_url=FRONTEND,
+            recipient_name="Dr Ha",
+            joined_name="Lan",
+            course_name="ISYS2101",
+            course_id="c1",
+        ),
+    ]
+
+
+@pytest.mark.parametrize("email", _all_week5_emails(), ids=lambda e: e.template)
+def test_template_every_email_links_privacy_notice(email: templates.RenderedEmail) -> None:
+    assert email.template in EMAIL_TEMPLATES
+    assert "https://vivacode.example.test/privacy" in email.text
+    assert 'href="https://vivacode.example.test/privacy"' in email.html
+    assert "//privacy" not in email.text
+
+
+def test_template_password_reset_has_link_and_expiry() -> None:
+    email = templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="abc_-1")
+
+    assert "https://vivacode.example.test/reset-password?token=abc_-1" in email.text
+    assert "60 minutes" in email.text
+    assert email.text.startswith("Hello Lan,")
+
+
+def test_template_invite_links_accept_page() -> None:
+    email = templates.student_invite(
+        frontend_url=FRONTEND, token="t0k", course_name="Web Dev", inviter_name=None
+    )
+
+    assert "https://vivacode.example.test/invite/t0k" in email.text
+    assert email.subject == "Join Web Dev on VivaCode"
+    assert "14 days" in email.text
+
+
+def test_template_staff_invite_uses_right_article() -> None:
+    lecturer = templates.staff_invite(
+        frontend_url=FRONTEND, token="t", course_name="C", inviter_name="A", role="lecturer"
+    )
+    assert "as a lecturer" in lecturer.text
+
+
+def test_template_html_escapes_user_text() -> None:
+    email = templates.student_invite(
+        frontend_url=FRONTEND,
+        token="t",
+        course_name="<script>alert(1)</script>",
+        inviter_name='Dr "Ha" & co',
+    )
+
+    assert "<script>" not in email.html
+    assert "&lt;script&gt;" in email.html
+    assert "&amp; co" in email.html
+
+
+# ---- backends ----
+
+
+def test_resend_backend_posts_payload_with_bearer_key() -> None:
+    seen: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        return httpx.Response(200, json={"id": "abc"})
+
+    backend = ResendBackend(
+        api_key="re_test", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    backend.send(EMAIL)
+
+    [request] = seen
+    assert str(request.url) == RESEND_API_URL
+    assert request.headers["Authorization"] == "Bearer re_test"
+    assert json.loads(request.content) == {
+        "from": EMAIL.sender,
+        "to": [EMAIL.to],
+        "subject": "Hello",
+        "text": "Plain body",
+        "html": "<p>HTML body</p>",
+    }
+
+
+def test_resend_backend_error_status_raises_without_address() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(422, json={"message": "Invalid `to` student@example.test"})
+
+    backend = ResendBackend(
+        api_key="re_test", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+    with pytest.raises(EmailSendError) as exc_info:
+        backend.send(EMAIL)
+    assert str(exc_info.value) == "Resend answered HTTP 422"
+
+
+def test_resend_backend_network_error_raises() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("down")
+
+    backend = ResendBackend(
+        api_key="k", client=httpx.Client(transport=httpx.MockTransport(handler))
+    )
+
+    with pytest.raises(EmailSendError, match="ConnectError"):
+        backend.send(EMAIL)
+
+
+class _FakeSMTP:
+    sent: list[EmailMessage] = []
+    connected: list[tuple[str, int]] = []
+    fail = False
+
+    def __init__(self, host: str, port: int, timeout: float) -> None:
+        if _FakeSMTP.fail:
+            raise ConnectionRefusedError("refused")
+        _FakeSMTP.connected.append((host, port))
+
+    def __enter__(self) -> "_FakeSMTP":
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        return None
+
+    def send_message(self, message: EmailMessage) -> None:
+        _FakeSMTP.sent.append(message)
+
+
+@pytest.fixture()
+def fake_smtp(monkeypatch: pytest.MonkeyPatch) -> type[_FakeSMTP]:
+    _FakeSMTP.sent, _FakeSMTP.connected, _FakeSMTP.fail = [], [], False
+    monkeypatch.setattr(smtplib, "SMTP", _FakeSMTP)
+    return _FakeSMTP
+
+
+def test_smtp_backend_sends_text_and_html(fake_smtp: type[_FakeSMTP]) -> None:
+    SmtpBackend(host="mailpit", port=1025).send(EMAIL)
+
+    assert fake_smtp.connected == [("mailpit", 1025)]
+    [message] = fake_smtp.sent
+    assert message["To"] == EMAIL.to
+    assert message["Subject"] == "Hello"
+    kinds = [part.get_content_type() for part in message.iter_parts()]
+    assert kinds == ["text/plain", "text/html"]
+
+
+def test_smtp_backend_connection_error_raises(fake_smtp: type[_FakeSMTP]) -> None:
+    fake_smtp.fail = True
+
+    with pytest.raises(EmailSendError, match="ConnectionRefusedError"):
+        SmtpBackend(host="mailpit").send(EMAIL)
+
+
+def test_not_configured_backend_always_fails() -> None:
+    with pytest.raises(EmailSendError, match="No email service configured"):
+        NotConfiguredBackend().send(EMAIL)
+
+
+def test_build_backend_prefers_resend_then_smtp_then_none() -> None:
+    both = _settings(resend_api_key=SecretStr("re_x"), smtp_host="mailpit", smtp_port=1025)
+    assert isinstance(build_backend(both), ResendBackend)
+
+    smtp = build_backend(_settings(smtp_host="mailpit", smtp_port="1025"))
+    assert isinstance(smtp, SmtpBackend)
+    assert (smtp.host, smtp.port) == ("mailpit", 1025)
+
+    assert isinstance(build_backend(_settings()), NotConfiguredBackend)
+
+
+def test_build_mailer_uses_email_from_or_default() -> None:
+    assert build_mailer(_settings(email_from="VivaCode <noreply@uni.test>")).sender == (
+        "VivaCode <noreply@uni.test>"
+    )
+    assert build_mailer(_settings()).sender == "VivaCode <noreply@localhost>"
+
+
+# ---- Mailer ----
+
+
+class _FakeSession:
+    def __init__(self) -> None:
+        self.added: list[object] = []
+
+    def add(self, row: object) -> None:
+        self.added.append(row)
+
+    def flush(self) -> None:
+        return None
+
+
+def test_mailer_sends_and_records_sent_row() -> None:
+    backend = MemoryBackend()
+    session = _FakeSession()
+    email = templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="t")
+
+    row = Mailer(backend=backend, sender="S <s@example.test>").send(
+        session,  # type: ignore[arg-type]
+        to="lan@example.test",
+        email=email,
+    )
+
+    assert session.added == [row]
+    assert (row.to_email, row.template, row.status, row.error) == (
+        "lan@example.test",
+        "password_reset",
+        "sent",
+        None,
+    )
+    assert backend.outbox[0].sender == "S <s@example.test>"
+
+
+def test_mailer_failure_records_failed_row_with_redacted_error() -> None:
+    backend = MemoryBackend(fail_with="rejected lan@example.test")
+    email = templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="t")
+
+    row = Mailer(backend=backend).send(_FakeSession(), to="lan@example.test", email=email)  # type: ignore[arg-type]
+
+    assert row.status == "failed"
+    assert row.error == "rejected [email]"
+
+
+def test_mailer_unexpected_exception_keeps_only_its_type() -> None:
+    class Broken:
+        def send(self, email: OutgoingEmail) -> None:
+            raise RuntimeError("secret detail lan@example.test")
+
+    email = templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="t")
+    row = Mailer(backend=Broken()).send(_FakeSession(), to="x@example.test", email=email)  # type: ignore[arg-type]
+
+    assert row.error == "RuntimeError"

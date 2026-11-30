@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 
 from vivacode.config import Settings, get_settings
 from vivacode.db import get_session
+from vivacode.email import Mailer, build_mailer
 from vivacode.errors import AppError
 from vivacode.models.users import User
 from vivacode.schemas.auth import UserRole
@@ -21,6 +22,14 @@ def get_app_settings(request: Request) -> Settings:
     if isinstance(settings, Settings):
         return settings
     return get_settings()
+
+
+def get_mailer(request: Request) -> Mailer:
+    """The app's email sender: Resend in production, Mailpit locally (design section 18)."""
+    mailer = getattr(request.app.state, "mailer", None)
+    if isinstance(mailer, Mailer):
+        return mailer
+    return build_mailer(get_app_settings(request))
 
 
 def verify_csrf(
