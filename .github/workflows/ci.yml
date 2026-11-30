@@ -1,0 +1,179 @@
+# CI (engineering guide 10.1; design section 16). Runs on every pull request and
+# on every push to dev and main. Branch protection requires the final "ci" job,
+# which passes only when every other job passed (guide 5.3).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # Every AI call uses the fake provider in CI (guide 4.2).
+  LLM_PROVIDER_OVERRIDE: fake
+  NODE_VERSION: "26"
+  UV_VERSION: "0.13.9" # same as backend/Dockerfile
+
+jobs:
+  hooks:
+    name: Pre-commit hooks and secret scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # gitleaks scans the whole history
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ runner.os }}-${{ hashFiles('.pre-commit-config.yaml') }}
+      - name: Run every hook on every file
+        run: uvx pre-commit run --all-files --show-diff-on-failure
+        env:
+          SKIP: gitleaks # staged-only on commit; the next step scans everything
+      - name: Scan the whole Git history for secrets (gitleaks)
+        run: uvx pre-commit run gitleaks-history --hook-stage manual --all-files
+
+  backend:
+    name: Backend (Ruff, pytest, coverage)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine # same as docker-compose.yml
+        env:
+          POSTGRES_USER: vivacode
+          POSTGRES_PASSWORD: vivacode
+          POSTGRES_DB: vivacode
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U vivacode -d vivacode"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # conftest.py derives the vivacode_test database from this and migrates it.
+      DATABASE_URL: postgresql+psycopg://vivacode:vivacode@127.0.0.1:5432/vivacode
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - name: Install dependencies from uv.lock
+        run: uv sync --locked
+      - name: Ruff
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Migrations have no drift from the models
+        env:
+          SESSION_SECRET: ci-only
+          TOKEN_ENCRYPTION_KEY: ci-only
+          CRON_SECRET: ci-only
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+      - name: pytest
+        run: uv run pytest --cov=vivacode --cov-report=term-missing:skip-covered
+      - name: Coverage gate (80% on analysis, validator and viva code)
+        # Design section 14. Until that code exists there is nothing to measure,
+        # and coverage reports "No data to report": that case passes with a note.
+        run: |
+          set +e
+          out=$(uv run coverage report --fail-under=80 \
+            --include="src/vivacode/analysis/*,src/vivacode/questions/validator.py,src/vivacode/viva/*" 2>&1)
+          status=$?
+          set -e
+          echo "$out"
+          if grep -q "No data to report" <<<"$out"; then
+            echo "::notice title=Coverage gate::No analysis, validator or viva code yet; gate skipped."
+            exit 0
+          fi
+          exit $status
+
+  frontend:
+    name: Frontend (lint, types, tests, build)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: ESLint and design-token check
+        run: npm run lint
+      - name: TypeScript
+        run: npm run typecheck
+      - name: Unit and component tests
+        run: npm test
+      - name: Build
+        run: npm run build
+        env:
+          BACKEND_URL: http://localhost:8000
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  api-types:
+    name: API types up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Export openapi.json from the backend
+        working-directory: backend
+        run: |
+          uv sync --locked
+          uv run python -m vivacode.export_openapi --output ../frontend/src/lib/api/openapi.json
+      - name: Regenerate schema.d.ts
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run gen:api
+      - name: Fail if they differ from what is committed
+        run: |
+          if ! git diff --exit-code -- frontend/src/lib/api/openapi.json frontend/src/lib/api/schema.d.ts; then
+            echo "::error title=API types out of date::Run the two commands in engineering guide 6.4 and commit openapi.json and schema.d.ts."
+            exit 1
+          fi
+
+  ci:
+    name: ci
+    if: always()
+    needs: [hooks, backend, frontend, api-types]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        run: |
+          echo '${{ toJSON(needs) }}'
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" == "true" ]]; then
+            exit 1
+          fi

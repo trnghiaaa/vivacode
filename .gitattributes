@@ -1,0 +1,11 @@
+# Store and check out text files with LF line endings on every OS, so shell
+# scripts work in Docker, generated files (openapi.json, schema.d.ts) compare
+# byte for byte in CI, and fixture repos build with the same commit hashes.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.wav binary
+*.webm binary
+*.woff2 binary
