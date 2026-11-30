@@ -67,14 +67,14 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 ### Security controls
 
-- Passwords hashed with Argon2; session cookies are HTTP-only, Secure and SameSite.
+- Passwords hashed with Argon2; session cookies are HTTP-only, Secure and SameSite. `COOKIE_SECURE=false` drops Secure only for local HTTP testing in Safari; it stays `true` everywhere else ([section 18](12-deployment.md)).
 - Role and course membership checked on every API route, with automated tests.
 - GitHub tokens are read-only, encrypted at rest and never shown again after saving.
 - Repositories are cloned into a temporary folder, never executed, and deleted after analysis. We only read files and Git history.
 - Upload limits: audio files up to 5 MB, of audio types only.
 - Rate limiting on sign-in, password reset and invite routes ([section 12](08-api.md)).
 - Dependabot alerts on vulnerable libraries.
-- Sessions expire after 8 hours without activity, which is longer than any viva plus its grace period; signing out ends the session on the server.
+- Sessions expire after 8 hours without activity, which is longer than any viva plus its grace period; signing out ends every session for that user on the server.
 - Passwords must be at least 10 characters and are checked against a list of common passwords.
 - **One site for the browser:** the frontend calls `/api/...` on its own domain, and Next.js forwards those requests to the backend on Render. Session cookies stay first-party with `SameSite=Lax`, so no cross-site cookie settings are needed.
 - **CSRF protection:** every request that changes data carries a CSRF token that must match a separate cookie (double-submit pattern), and the backend also checks the `Origin` header. This stops other websites from sending requests as a signed-in user.

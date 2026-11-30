@@ -21,7 +21,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | Method | Path | Purpose |
 | --- | --- | --- |
 | POST | `/auth/login` | Sign in; sets a secure session cookie and returns `Me` (`id`, `email`, `display_name`, `role`, `notification_prefs`) |
-| POST | `/auth/logout` | Sign out; revokes the session on the server and clears the session cookie |
+| POST | `/auth/logout` | Sign out; ends every session for this user on the server (on all devices) and clears the session cookie |
 | GET | `/me` | Current user profile (`Me`: `id`, `email`, `display_name`, `role`, `notification_prefs`) and renews the sliding session cookie |
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
