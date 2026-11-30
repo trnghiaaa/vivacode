@@ -1,0 +1,240 @@
+# moved_code (Java): code that moves keeps its author (M4: git blame -w -M -C).
+# - Dung writes four text helpers in App.java.
+# - Em moves slugify and wordCount, unchanged, into a new TextUtils.java (-C).
+# - Em re-indents Dung's truncate from 2 to 4 spaces, a whitespace-only change (-w).
+# Dung still owns all four helpers; Em owns only the code Em wrote.
+name: moved_code
+language: java
+authors:
+  dung:
+    name: Dung Pham
+    emails: [dung.pham@example.test]
+  em:
+    name: Em Vo
+    emails: [em.vo@example.test]
+
+commits:
+  - id: c1
+    author: dung
+    date: "2026-10-03T10:00:00+07:00"
+    message: Add note app with text helpers
+    files:
+      src/main/java/notes/App.java: |
+        package notes;
+
+        import java.util.ArrayList;
+        import java.util.List;
+
+        public class App {
+
+            public static String slugify(String title) {
+                String lower = title.trim().toLowerCase();
+                String dashed = lower.replaceAll("[^a-z0-9]+", "-");
+                String trimmed = dashed.replaceAll("^-+|-+$", "");
+                if (trimmed.isEmpty()) {
+                    return "untitled";
+                }
+                return trimmed;
+            }
+
+            public static int wordCount(String text) {
+                if (text == null || text.isBlank()) {
+                    return 0;
+                }
+                String[] words = text.trim().split("\\s+");
+                int count = 0;
+                for (String word : words) {
+                    if (word.chars().anyMatch(Character::isLetterOrDigit)) {
+                        count++;
+                    }
+                }
+                return count;
+            }
+
+            public static String truncate(String text, int maxLength) {
+              if (maxLength < 4) {
+                throw new IllegalArgumentException("maxLength must be at least 4");
+              }
+              if (text.length() <= maxLength) {
+                return text;
+              }
+              int cut = text.lastIndexOf(' ', maxLength - 3);
+              int end = cut > 0 ? cut : maxLength - 3;
+              return text.substring(0, end) + "...";
+            }
+
+            public static List<String> capitalizeWords(List<String> words) {
+                List<String> result = new ArrayList<>();
+                for (String word : words) {
+                    if (word.isEmpty()) {
+                        result.add(word);
+                        continue;
+                    }
+                    result.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
+                }
+                return result;
+            }
+        }
+
+  - id: c2
+    author: em
+    date: "2026-10-06T15:30:00+07:00"
+    message: Add note report
+    files:
+      src/main/java/notes/Report.java: |
+        package notes;
+
+        import java.util.List;
+        import java.util.Map;
+        import java.util.TreeMap;
+
+        public class Report {
+
+            public static String render(String title, List<String> notes) {
+                StringBuilder out = new StringBuilder();
+                out.append("# ").append(title).append('\n');
+                for (int i = 0; i < notes.size(); i++) {
+                    String note = notes.get(i);
+                    out.append(i + 1).append(". ").append(note.strip()).append('\n');
+                }
+                if (notes.isEmpty()) {
+                    out.append("(no notes yet)\n");
+                }
+                return out.toString();
+            }
+
+            public static Map<String, Integer> summarize(List<String> notes) {
+                Map<String, Integer> lengths = new TreeMap<>();
+                for (String note : notes) {
+                    String key = note.length() > 80 ? "long" : note.length() > 20 ? "medium" : "short";
+                    lengths.merge(key, 1, Integer::sum);
+                }
+                return lengths;
+            }
+        }
+
+  - id: c3
+    author: em
+    date: "2026-10-10T09:45:00+07:00"
+    message: Move slug and word helpers to TextUtils
+    files:
+      src/main/java/notes/TextUtils.java: |
+        package notes;
+
+        public final class TextUtils {
+
+            public static String slugify(String title) {
+                String lower = title.trim().toLowerCase();
+                String dashed = lower.replaceAll("[^a-z0-9]+", "-");
+                String trimmed = dashed.replaceAll("^-+|-+$", "");
+                if (trimmed.isEmpty()) {
+                    return "untitled";
+                }
+                return trimmed;
+            }
+
+            public static int wordCount(String text) {
+                if (text == null || text.isBlank()) {
+                    return 0;
+                }
+                String[] words = text.trim().split("\\s+");
+                int count = 0;
+                for (String word : words) {
+                    if (word.chars().anyMatch(Character::isLetterOrDigit)) {
+                        count++;
+                    }
+                }
+                return count;
+            }
+        }
+      src/main/java/notes/App.java: |
+        package notes;
+
+        import java.util.ArrayList;
+        import java.util.List;
+
+        public class App {
+
+            public static String truncate(String text, int maxLength) {
+              if (maxLength < 4) {
+                throw new IllegalArgumentException("maxLength must be at least 4");
+              }
+              if (text.length() <= maxLength) {
+                return text;
+              }
+              int cut = text.lastIndexOf(' ', maxLength - 3);
+              int end = cut > 0 ? cut : maxLength - 3;
+              return text.substring(0, end) + "...";
+            }
+
+            public static List<String> capitalizeWords(List<String> words) {
+                List<String> result = new ArrayList<>();
+                for (String word : words) {
+                    if (word.isEmpty()) {
+                        result.add(word);
+                        continue;
+                    }
+                    result.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
+                }
+                return result;
+            }
+        }
+
+  - id: c4
+    author: em
+    date: "2026-10-12T20:00:00+07:00"
+    message: Format App.java and add command-line entry point
+    files:
+      src/main/java/notes/App.java: |
+        package notes;
+
+        import java.util.ArrayList;
+        import java.util.List;
+
+        public class App {
+
+            public static String truncate(String text, int maxLength) {
+                if (maxLength < 4) {
+                    throw new IllegalArgumentException("maxLength must be at least 4");
+                }
+                if (text.length() <= maxLength) {
+                    return text;
+                }
+                int cut = text.lastIndexOf(' ', maxLength - 3);
+                int end = cut > 0 ? cut : maxLength - 3;
+                return text.substring(0, end) + "...";
+            }
+
+            public static List<String> capitalizeWords(List<String> words) {
+                List<String> result = new ArrayList<>();
+                for (String word : words) {
+                    if (word.isEmpty()) {
+                        result.add(word);
+                        continue;
+                    }
+                    result.add(Character.toUpperCase(word.charAt(0)) + word.substring(1));
+                }
+                return result;
+            }
+
+            public static List<String> parseArgs(String[] args) {
+                List<String> notes = new ArrayList<>();
+                for (String arg : args) {
+                    if (arg.startsWith("--")) {
+                        continue;
+                    }
+                    notes.add(arg);
+                }
+                return notes;
+            }
+
+            public static String run(String[] args) {
+                List<String> notes = parseArgs(args);
+                List<String> titles = new ArrayList<>();
+                for (String note : notes) {
+                    titles.add(truncate(note, 40));
+                }
+                String heading = TextUtils.slugify(String.join(" ", capitalizeWords(titles)));
+                return Report.render(heading, notes);
+            }
+        }

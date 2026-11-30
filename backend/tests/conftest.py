@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
+from tests.fixtures.build_repos import BuiltRepo, build_all
 
 from vivacode.config import Settings, resolve_env_file
 from vivacode.db import create_db_engine, get_session
@@ -135,6 +136,12 @@ def db_session(db_engine: Engine) -> Generator[Session, None, None]:
         session.close()
         transaction.rollback()
         connection.close()
+
+
+@pytest.fixture(scope="session")
+def fixture_repos(tmp_path_factory: pytest.TempPathFactory) -> dict[str, BuiltRepo]:
+    """The five fixture Git repos (tests/fixtures/repos), built once per session."""
+    return build_all(tmp_path_factory.mktemp("fixture-repos"))
 
 
 @pytest.fixture()

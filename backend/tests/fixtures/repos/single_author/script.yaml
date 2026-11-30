@@ -1,0 +1,333 @@
+# single_author (Java): one student wrote everything.
+# Also holds a Jupyter notebook (read cell by cell) and a VB.NET file, a language
+# with no tree-sitter grammar, so its lines fall back to ~30-line blocks (M4).
+# Library.checkout changes in 3 commits (churn). LibraryTest is a test file.
+name: single_author
+language: java
+authors:
+  an:
+    name: An Nguyen
+    emails: [an.nguyen@example.test]
+
+commits:
+  - id: c1
+    author: an
+    date: "2026-10-01T09:00:00+07:00"
+    message: Add book and library classes
+    files:
+      README.md: |
+        # Library loans
+
+        Small library system for the OOP course project.
+      src/main/java/library/Book.java: |
+        package library;
+
+        public record Book(String isbn, String title, String author) {
+
+            public boolean isClassic(int currentYear, int publishedYear) {
+                int age = currentYear - publishedYear;
+                if (age < 0) {
+                    throw new IllegalArgumentException("published in the future");
+                }
+                return age >= 50;
+            }
+        }
+      src/main/java/library/Library.java: |
+        package library;
+
+        import java.time.LocalDate;
+        import java.util.ArrayList;
+        import java.util.HashMap;
+        import java.util.List;
+        import java.util.Map;
+
+        public class Library {
+            private final List<Book> books = new ArrayList<>();
+            private final Map<String, LocalDate> dueDates = new HashMap<>();
+
+            public void addBook(Book book) {
+                books.add(book);
+            }
+
+            public List<Book> findByAuthor(String author) {
+                return books.stream().filter(b -> b.author().equalsIgnoreCase(author)).toList();
+            }
+
+            public int getBookCount() {
+                return books.size();
+            }
+
+            public LocalDate checkout(String isbn, LocalDate today) {
+                boolean known = books.stream().anyMatch(b -> b.isbn().equals(isbn));
+                if (!known) {
+                    throw new IllegalArgumentException("unknown book");
+                }
+                LocalDate due = today.plusDays(14);
+                dueDates.put(isbn, due);
+                return due;
+            }
+        }
+
+  - id: c2
+    author: an
+    date: "2026-10-05T20:15:00+07:00"
+    message: Add returns and late fees
+    files:
+      src/main/java/library/FeeCalculator.java: |
+        package library;
+
+        public final class FeeCalculator {
+            private static final double DAILY_FEE = 0.5;
+            private static final double MAX_FEE = 20.0;
+
+            public static double lateFee(long daysLate) {
+                if (daysLate <= 0) {
+                    return 0.0;
+                }
+                double fee = daysLate * DAILY_FEE;
+                if (daysLate > 30) {
+                    fee += 5.0;
+                }
+                return Math.min(fee, MAX_FEE);
+            }
+        }
+      src/main/java/library/Library.java: |
+        package library;
+
+        import java.time.LocalDate;
+        import java.time.temporal.ChronoUnit;
+        import java.util.ArrayList;
+        import java.util.HashMap;
+        import java.util.List;
+        import java.util.Map;
+
+        public class Library {
+            private final List<Book> books = new ArrayList<>();
+            private final Map<String, LocalDate> dueDates = new HashMap<>();
+
+            public void addBook(Book book) {
+                books.add(book);
+            }
+
+            public List<Book> findByAuthor(String author) {
+                return books.stream().filter(b -> b.author().equalsIgnoreCase(author)).toList();
+            }
+
+            public int getBookCount() {
+                return books.size();
+            }
+
+            public LocalDate checkout(String isbn, LocalDate today) {
+                if (dueDates.containsKey(isbn)) {
+                    throw new IllegalStateException("already on loan");
+                }
+                boolean known = books.stream().anyMatch(b -> b.isbn().equals(isbn));
+                if (!known) {
+                    throw new IllegalArgumentException("unknown book");
+                }
+                LocalDate due = today.plusDays(14);
+                dueDates.put(isbn, due);
+                return due;
+            }
+
+            public double returnBook(String isbn, LocalDate today) {
+                LocalDate due = dueDates.remove(isbn);
+                if (due == null) {
+                    throw new IllegalStateException("not on loan");
+                }
+                long daysLate = ChronoUnit.DAYS.between(due, today);
+                return FeeCalculator.lateFee(daysLate);
+            }
+        }
+
+  - id: c3
+    author: an
+    date: "2026-10-09T14:40:00+07:00"
+    message: Give staff longer loans and add tests
+    files:
+      src/main/java/library/Library.java: |
+        package library;
+
+        import java.time.LocalDate;
+        import java.time.temporal.ChronoUnit;
+        import java.util.ArrayList;
+        import java.util.HashMap;
+        import java.util.List;
+        import java.util.Map;
+
+        public class Library {
+            private final List<Book> books = new ArrayList<>();
+            private final Map<String, LocalDate> dueDates = new HashMap<>();
+
+            public void addBook(Book book) {
+                books.add(book);
+            }
+
+            public List<Book> findByAuthor(String author) {
+                return books.stream().filter(b -> b.author().equalsIgnoreCase(author)).toList();
+            }
+
+            public int getBookCount() {
+                return books.size();
+            }
+
+            public LocalDate checkout(String isbn, LocalDate today, boolean isStaff) {
+                if (dueDates.containsKey(isbn)) {
+                    throw new IllegalStateException("already on loan");
+                }
+                boolean known = books.stream().anyMatch(b -> b.isbn().equals(isbn));
+                if (!known) {
+                    throw new IllegalArgumentException("unknown book");
+                }
+                int days = isStaff ? 28 : 14;
+                LocalDate due = today.plusDays(days);
+                dueDates.put(isbn, due);
+                return due;
+            }
+
+            public double returnBook(String isbn, LocalDate today) {
+                LocalDate due = dueDates.remove(isbn);
+                if (due == null) {
+                    throw new IllegalStateException("not on loan");
+                }
+                long daysLate = ChronoUnit.DAYS.between(due, today);
+                return FeeCalculator.lateFee(daysLate);
+            }
+        }
+      src/test/java/library/LibraryTest.java: |
+        package library;
+
+        import static org.junit.jupiter.api.Assertions.assertEquals;
+
+        import java.time.LocalDate;
+        import org.junit.jupiter.api.Test;
+
+        class LibraryTest {
+            @Test
+            void checkoutGivesStudentsTwoWeeks() {
+                Library library = new Library();
+                library.addBook(new Book("111", "Dune", "Herbert"));
+                LocalDate due = library.checkout("111", LocalDate.of(2026, 10, 1), false);
+                assertEquals(LocalDate.of(2026, 10, 15), due);
+            }
+
+            @Test
+            void returningOnTimeCostsNothing() {
+                Library library = new Library();
+                library.addBook(new Book("222", "Emma", "Austen"));
+                LocalDate due = library.checkout("222", LocalDate.of(2026, 10, 1), false);
+                assertEquals(0.0, library.returnBook("222", due));
+            }
+        }
+
+  - id: c4
+    author: an
+    date: "2026-10-15T10:05:00+07:00"
+    message: Add loans notebook and legacy report export
+    tag: v1.0
+    files:
+      notebooks/loans_analysis.ipynb: |
+        {
+         "cells": [
+          {
+           "cell_type": "markdown",
+           "metadata": {},
+           "source": [
+            "# Loans per month"
+           ]
+          },
+          {
+           "cell_type": "code",
+           "execution_count": null,
+           "metadata": {},
+           "outputs": [],
+           "source": [
+            "import pandas as pd\n",
+            "loans = pd.read_csv(\"loans.csv\", parse_dates=[\"due\"])"
+           ]
+          },
+          {
+           "cell_type": "code",
+           "execution_count": null,
+           "metadata": {},
+           "outputs": [],
+           "source": [
+            "late = loans[loans[\"returned\"] > loans[\"due\"]]\n",
+            "late_rate = len(late) / len(loans)\n",
+            "print(f\"{late_rate:.1%} of loans came back late\")"
+           ]
+          },
+          {
+           "cell_type": "code",
+           "execution_count": null,
+           "metadata": {},
+           "outputs": [],
+           "source": [
+            "per_month = loans.groupby(loans[\"due\"].dt.month).size()\n",
+            "per_month.plot(kind=\"bar\", title=\"Loans per month\")"
+           ]
+          }
+         ],
+         "metadata": {
+          "kernelspec": {
+           "display_name": "Python 3",
+           "language": "python",
+           "name": "python3"
+          },
+          "language_info": {
+           "name": "python"
+          }
+         },
+         "nbformat": 4,
+         "nbformat_minor": 5
+        }
+      legacy/ReportExport.vb: |
+        Imports System.IO
+        Imports System.Text
+
+        Public Module ReportExport
+
+            Public Function BuildCsvLine(isbn As String, title As String, daysLate As Integer) As String
+                Dim safeTitle As String = title.Replace("""", """""")
+                Dim builder As New StringBuilder()
+                builder.Append(isbn)
+                builder.Append(",""")
+                builder.Append(safeTitle)
+                builder.Append(""",")
+                builder.Append(daysLate.ToString())
+                Return builder.ToString()
+            End Function
+
+            Public Function LateFee(daysLate As Integer) As Decimal
+                If daysLate <= 0 Then
+                    Return 0D
+                End If
+                Dim fee As Decimal = daysLate * 0.5D
+                If daysLate > 30 Then
+                    fee += 5D
+                End If
+                Return Math.Min(fee, 20D)
+            End Function
+
+            Public Sub WriteReport(path As String, rows As List(Of String()))
+                Using writer As New StreamWriter(path, False, Encoding.UTF8)
+                    writer.WriteLine("isbn,title,days_late,fee")
+                    For Each row As String() In rows
+                        Dim daysLate As Integer = Integer.Parse(row(2))
+                        Dim line As String = BuildCsvLine(row(0), row(1), daysLate)
+                        writer.WriteLine(line & "," & LateFee(daysLate).ToString("0.00"))
+                    Next
+                End Using
+            End Sub
+
+            Public Function CountLate(rows As List(Of String())) As Integer
+                Dim total As Integer = 0
+                For Each row As String() In rows
+                    If Integer.Parse(row(2)) > 0 Then
+                        total += 1
+                    End If
+                Next
+                Return total
+            End Function
+
+        End Module
