@@ -126,9 +126,7 @@ def test_get_settings_invalid_smtp_port_hides_submitted_value_and_secrets(
     assert "valid integer" in message.lower()
     assert port_sentinel not in message
     assert secret_sentinel not in message
-    formatted_tb = "".join(
-        traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb)
-    )
+    formatted_tb = "".join(traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb))
     assert port_sentinel not in formatted_tb
     assert secret_sentinel not in formatted_tb
 

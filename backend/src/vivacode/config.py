@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -33,6 +34,7 @@ class Settings(BaseSettings):
     token_encryption_key: SecretStr
     cron_secret: SecretStr
     frontend_url: str = "http://localhost:3000"
+    cookie_secure: bool = True
     signup_email_domains: str = ""
 
     # Storage (Supabase Storage or S3-compatible; empty endpoint uses local disk)
@@ -77,6 +79,44 @@ class Settings(BaseSettings):
         if not value.strip():
             raise ValueError("must not be empty")
         return value
+
+    @field_validator("frontend_url", mode="after")
+    @classmethod
+    def _normalize_frontend_url(cls, value: str) -> str:
+        error_msg = (
+            "FRONTEND_URL must be a valid http:// or https:// origin with a host "
+            "and no path, query, fragment, or wildcard (for example http://localhost:3000)"
+        )
+        cleaned = value.strip()
+        if not cleaned or "?" in cleaned or "#" in cleaned:
+            raise ValueError(error_msg)
+
+        parsed = urlsplit(cleaned)
+        scheme = parsed.scheme.lower()
+        if scheme not in {"http", "https"}:
+            raise ValueError(error_msg)
+        if parsed.username is not None or parsed.password is not None or "@" in parsed.netloc:
+            raise ValueError(error_msg)
+        if parsed.path.rstrip("/"):
+            raise ValueError(error_msg)
+        if parsed.netloc.endswith(":"):
+            raise ValueError(error_msg)
+
+        host = parsed.hostname
+        if not host or "*" in host or any(ch.isspace() for ch in host):
+            raise ValueError(error_msg)
+
+        try:
+            port = parsed.port
+        except ValueError as exc:
+            raise ValueError(error_msg) from exc
+        if port is not None and not (1 <= port <= 65535):
+            raise ValueError(error_msg)
+
+        formatted_host = f"[{host}]" if ":" in host else host
+        if port is not None:
+            return f"{scheme}://{formatted_host}:{port}"
+        return f"{scheme}://{formatted_host}"
 
     @field_validator("session_secret", "token_encryption_key", "cron_secret", mode="after")
     @classmethod
