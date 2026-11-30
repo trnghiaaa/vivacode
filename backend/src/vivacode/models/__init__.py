@@ -1,4 +1,32 @@
 from vivacode.models.base import NAMING_CONVENTION, Base
+from vivacode.models.courses import (
+    COURSE_DATA_MODES,
+    COURSE_MEMBER_ROLES,
+    Assignment,
+    Course,
+    CourseMember,
+    Team,
+    TeamMember,
+)
+from vivacode.models.ops import AuditLog
+from vivacode.models.repos import GitAlias
 from vivacode.models.users import USER_ROLES, User
+from vivacode.models.vivas import Turn, VivaSession
 
-__all__ = ["Base", "NAMING_CONVENTION", "USER_ROLES", "User"]
+__all__ = [
+    "Base",
+    "NAMING_CONVENTION",
+    "USER_ROLES",
+    "User",
+    "COURSE_DATA_MODES",
+    "COURSE_MEMBER_ROLES",
+    "Course",
+    "CourseMember",
+    "Assignment",
+    "Team",
+    "TeamMember",
+    "GitAlias",
+    "VivaSession",
+    "Turn",
+    "AuditLog",
+]

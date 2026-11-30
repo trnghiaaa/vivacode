@@ -23,7 +23,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `HotSpot` | function_id, user_id, score, signals (JSON), late_commit (bool) | Chosen functions per student |
 | `Question` | user_id, assignment_id, hotspot_id, text, type (explain, why, what_if, trace), difficulty (easy, medium, hard), file_path, start_line, end_line, snippet, expected_points (JSON), source (ai, manual), status (pool, selected, dropped), approved_at, first_shown_at (locks edits, M8), show_line (bool, S17), prompt_version, validation_log |  |
 | `Accommodation` | user_id, assignment_id, extra_time_pct, extended_until (later viva deadline), text_mode (bool), short_viva_questions (number, for M5), note | S5 |
-| `VivaSession` | user_id, assignment_id, state, current_question, consent_at, started_at, finished_at, mode (voice, text), seb_used (bool), is_practice, consent_version, attempt, reset_type (technical, second_chance), reset_reason, deadline_override, queue_position, interruptions, active_tab_token, paused_reason (interruptions, technical_problem) | State machine in [section 10](06-viva-state-machine.md) |
+| `VivaSession` | user_id, assignment_id, state, current_question, consent_at, mic check result (tries, transcript, confirmed_at), started_at, finished_at, mode (voice, text), seb_used (bool), is_practice, consent_version, attempt, reset_type (technical, second_chance), reset_reason, deadline_override, queue_position, interruptions, active_tab_token, paused_reason (interruptions, technical_problem) | State machine in [section 10](06-viva-state-machine.md) |
 | `Turn` | session_id, question_id, kind (question, follow_up, answer), text, audio_key, audio_seconds, shown_at, answer_deadline (server clock), speech_start_ms, longest_pause_ms, clicked_line and click_ms (S17), speakers (C9), transcript_marked_inaccurate (bool), started_at | One row per spoken line |
 | `IntegrityEvent` | session_id, turn_id, type (tab_hidden, tab_visible, blur, focus, fullscreen_exit, second_tab, reload, slow_start, long_pause, no_answer, line_miss, short_answer, silent_audio, second_voice, injection, sharing_stopped, technical_problem), at, detail | Raw events from the browser and backend |
 | `Score` | session_id, question_id, criterion, value, evidence_quote, confidence, source (ai, human), note (required for human overrides) | Human overrides are new rows, never edits |
@@ -429,6 +429,9 @@ Index: (`user_id`, `assignment_id`, `status`).
 | `follow_ups_used` | smallint | no | 0 | Check: ≤ the viva limit in settings |
 | `consent_at` | timestamptz | yes |  |  |
 | `consent_version` | text | yes |  | Which consent text was agreed, for example `2026-11-v1` |
+| `mic_check_tries` | smallint | no | 0 | Check: 0–3. Test clips sent on the mic check (ST3); the clip itself is transcribed and not kept |
+| `mic_check_transcript` | text | yes |  | Transcript of the latest test clip, shown on ST3 |
+| `mic_check_confirmed_at` | timestamptz | yes |  | Set when the student confirms the transcript looks right; the viva can then start |
 | `started_at` | timestamptz | yes |  | The Start viva click |
 | `finished_at` | timestamptz | yes |  | Submit, or closed at the end of the grace period |
 | `seb_used` | boolean | no | false | True when the Safe Exam Browser header was present (S12) |

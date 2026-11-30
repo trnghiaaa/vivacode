@@ -106,8 +106,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] ST2 Viva consent (commit 5f7ca5c)
   - [x] ST3 Mic check (commit c467829)
 - [ ] **Frontend Dockerfile** (PBI-03 Docker Compose, CI and code checks). Read: guide 3.2; §18.
-  - [ ] frontend/Dockerfile for the Next.js app
-  - [ ] Pass BACKEND_URL at build time: the /api rewrite is fixed during next build, not at next start
+  - [x] frontend/Dockerfile for the Next.js app (PR #3)
   - [ ] Check the frontend service starts in Compose and reaches the backend
 - [ ] **Connect P1 and L13 to the real backend** (PBI-05 Sign in and roles). Read: guide 6.4.
   - [ ] Run npm run gen:api on the backend's openapi.json
@@ -116,11 +115,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
   - [ ] Generated types for invites and reset
   - [ ] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
-- [ ] **Course data model** (PBI-07 Courses, assignments and teams). Read: §11 Courses, assignments and teams; §11 AuditLog.
-  - [ ] Models and migrations: Course, CourseMember, Assignment (settings JSON of §11), Team, TeamMember, GitAlias
-  - [ ] VivaSession and Turn tables with their columns, so the mic check can store a test clip (states come in week 7)
-  - [ ] AuditLog table and a write_audit() helper that writes in the caller's transaction
-  - [ ] Test factories in tests/factories.py
+- [x] **Course data model** (PBI-07 Courses, assignments and teams). Read: §11 Courses, assignments and teams; §11 AuditLog.
+  - [x] Models and migrations: Course, CourseMember, Assignment (settings JSON of §11), Team, TeamMember, GitAlias
+  - [x] VivaSession and Turn tables with their columns, so the mic check can store its result (states come in week 7)
+  - [x] AuditLog table and a write_audit() helper that writes in the caller's transaction
+  - [x] Test factories in tests/factories.py
 - [ ] **Course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M2; §10 Student removed; §12 Auth and setup.
   - [ ] GET/POST /courses, GET/PATCH /courses/{id}, GET /courses/{id}/people, POST /courses/{id}/members, DELETE /courses/{id}/members/{userId}
   - [ ] POST /courses/{id}/assignments, GET/PATCH /assignments/{id}, POST /assignments/{id}/teams
@@ -130,13 +129,13 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend core
 
-- [ ] **FastAPI app, settings and database** (PBI-02 Backend skeleton). Read: §8 Backend; guide 3.1, 4, 6.1.
+- [x] **FastAPI app, settings and database** (PBI-02 Backend skeleton). Read: §8 Backend; guide 3.1, 4, 6.1.
   - [x] pyproject.toml and uv.lock with FastAPI, SQLAlchemy, psycopg 3, Alembic and pydantic-settings
   - [x] App factory in main.py with the /api/v1 prefix; typed settings in config.py
   - [x] Database session in db.py; alembic.ini and migrations/env.py with a first empty migration
   - [x] Shared error handler and error shape in errors.py (guide 6.1); GET /health
   - [x] export_openapi.py writes frontend/src/lib/api/openapi.json
-  - [ ] backend/Dockerfile
+  - [x] backend/Dockerfile
   - [x] X-Request-ID on every response and in the logs; unexpected errors answer 500 internal_error
   - [x] API docs at /api/v1/docs; CORS allows only FRONTEND_URL; all times stored in UTC
 - [ ] **Job table, worker and routes** (PBI-04 Background jobs). Read: §11 Job; §12 GET /jobs/{id}; guide 4.
@@ -187,8 +186,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
 #### Testing and ops
 
 - [ ] **Docker Compose** (PBI-03 Docker Compose, CI and code checks). Read: §18 Environments, Configuration; guide 1.
-  - [ ] docker-compose.yml: Postgres, Mailpit, backend, frontend
-  - [ ] Check .env.example covers every setting in design section 18
+  - [x] docker-compose.yml: Postgres, Mailpit, backend, frontend
+  - [x] Check .env.example covers every setting in design section 18
   - [ ] Check a fresh clone starts with docker compose up on all 4 laptops
 - [ ] **CI workflow and pre-commit** (PBI-03 Docker Compose, CI and code checks). Read: §16 Testing strategy; guide 5.3, 10.
   - [ ] .github/workflows/ci.yml: Ruff and pytest against a Postgres service
