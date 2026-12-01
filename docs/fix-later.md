@@ -40,6 +40,38 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 - **Change:** refuse the move (409) once the student has questions for the assignment, and set `questions_generated` from the Question table.
 - **Where:** `backend/src/vivacode/services/teams.py`, `move_member()` and `get_team_detail()`.
 
+## CI and tooling
+
+Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
+
+### Coverage gate skips itself until there is code to measure
+
+- **Fix when:** the first analysis, validator or viva module is merged (repo import, PBI-08, or the question pool work).
+- **Now:** the "Coverage gate" step passes with a notice when `coverage report` says "No data to report", because `src/vivacode/analysis/`, `questions/validator.py` and `viva/` don't exist yet. A wrong path would also skip the gate without failing.
+- **Change:** in the first pull request that adds one of them, check that the CI log shows a real percentage for those files. Once all three exist, remove the "No data to report" branch so the gate can't skip silently.
+- **Where:** `.github/workflows/ci.yml`, backend job, "Coverage gate" step.
+
+### Prettier is not a pre-commit hook yet
+
+- **Fix when:** any time; one formatting-only pull request by the Frontend owner, best before more frontend work piles up in week 6.
+- **Now:** engineering guide 10.1 and the design stack table list Prettier, but the frontend has no `.prettierrc`, and turning the hook on now would reformat about 180 frontend files.
+- **Change:** add `frontend/.prettierrc` and a Prettier hook (frontend files only) to `.pre-commit-config.yaml`, run it over every file in that one pull request, then remove the "Prettier is not a hook yet" sentence from guide 10.1.
+- **Where:** `.pre-commit-config.yaml`, `frontend/.prettierrc` (new), `docs/engineering-guide.md` (10.1, the `ci.yml` row).
+
+### CI tool versions don't follow the Dockerfiles
+
+- **Fix when:** any time; low priority.
+- **Now:** CI sets `NODE_VERSION: "26"`, which picks up the newest 26.x, while `frontend/Dockerfile` pins `node:26.13.1-slim`. CI's `UV_VERSION` copies the uv version in `backend/Dockerfile` by hand, and Dependabot updates only the Dockerfiles, so the two drift apart after its first update.
+- **Change:** pin `NODE_VERSION` to the same full version as the frontend Dockerfile, and update `NODE_VERSION` and `UV_VERSION` whenever a Dependabot pull request changes the Dockerfiles (or read both from a file the Dockerfiles also use).
+- **Where:** `.github/workflows/ci.yml`, the top-level `env`.
+
+### pre-commit itself is not pinned in CI
+
+- **Fix when:** any time; low priority.
+- **Now:** the hooks job runs `uvx pre-commit`, so every CI run uses the newest pre-commit release. The hook versions are pinned in `.pre-commit-config.yaml`, but a new pre-commit release could still change behaviour between runs.
+- **Change:** use `uvx pre-commit@<version>` in both hook steps, matching the version the team installs with `uv tool install`.
+- **Where:** `.github/workflows/ci.yml`, hooks job, both `uvx pre-commit` steps.
+
 ## Worth a second look
 
 ### Generated type name for the course list
@@ -57,6 +89,6 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 ### Postgres version must match Supabase
 
 - **Fix when:** the Supabase project is created (week 6, Testing and ops: "Hosting, AI and GitHub accounts", PBI-01).
-- **Now:** local Docker uses `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. The CI workflow (PBI-03) is meant to use the same image as Docker Compose.
+- **Now:** local Docker and CI both use `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. Dependabot is set to skip Postgres major versions, so this check is the only thing that changes it.
 - **Change:** check the Supabase Postgres version (Project Settings → Infrastructure, or `select version();` in the SQL editor). If it isn't 16, change Docker Compose and CI to that version, update the design doc, and have everyone run `docker compose down -v` once, because a version 16 data volume won't start on a newer version.
 - **Where:** `docker-compose.yml` (the `db` image), `.github/workflows/ci.yml` (the `postgres` service image), `docs/design/04-architecture-and-stack.md` (the "PostgreSQL 16" row in the stack table).

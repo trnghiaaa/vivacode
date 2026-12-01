@@ -18,10 +18,6 @@
 
 **Different from the plan or design docs:** <!-- "Nothing", or what changed and why (scope, route, table, owner, week) -->
 
-## Screenshots
-
-<!-- For UI changes: before and after. No real student data. Delete this section if there is no UI change. -->
-
 ## How I tested it
 
 <!-- Tests added, commands run, what you checked by hand. -->

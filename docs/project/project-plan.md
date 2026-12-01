@@ -189,14 +189,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] docker-compose.yml: Postgres, Mailpit, backend, frontend
   - [x] Check .env.example covers every setting in design section 18
   - [ ] Check a fresh clone starts with docker compose up on all 4 laptops
-- [ ] **CI workflow and pre-commit** (PBI-03 Docker Compose, CI and code checks). Read: §16 Testing strategy; guide 5.3, 10.
-  - [ ] .github/workflows/ci.yml: Ruff and pytest against a Postgres service
-  - [ ] Frontend: npm run lint (includes the design-token check), typecheck, test and build
-  - [ ] API types check: npm run gen:api output matches the committed schema
-  - [ ] Fill .pre-commit-config.yaml
-  - [ ] With the lead, make ci a required check on main and dev
-  - [ ] Coverage gate: at least 80% on analysis, the validator and the viva code (pytest-cov)
-  - [ ] gitleaks in pre-commit and CI; turn on Dependabot alerts
+- [x] **CI workflow and pre-commit** (PBI-03 Docker Compose, CI and code checks). Read: §16 Testing strategy; guide 5.3, 10.
+  - [x] .github/workflows/ci.yml: Ruff and pytest against a Postgres service
+  - [x] Frontend: npm run lint (includes the design-token check), typecheck, test and build
+  - [x] API types check: npm run gen:api output matches the committed schema
+  - [x] Fill .pre-commit-config.yaml
+  - [x] With the lead, make ci a required check on main and dev
+  - [x] Coverage gate: at least 80% on analysis, the validator and the viva code (pytest-cov)
+  - [x] gitleaks in pre-commit and CI; turn on Dependabot alerts
 - [ ] **Password reset and email sending** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 PasswordResetToken, EmailLog; §13 P3.
   - [ ] First: the email sender, because invites need it. Mailpit locally (SMTP_HOST, SMTP_PORT), Resend in production; EmailLog row for every email
   - [ ] PasswordResetToken table
@@ -921,4 +921,3 @@ No Could feature is planned, and Sprint 4 has no feature work. C8 (lecturer sign
 - [ ] **C4** Student feedback on questions: Frontend, with Backend AI. Not planned
 - [ ] **C6** Team contribution report: Backend core, with Frontend. Not planned
 - [ ] **C9** Second-voice detection: Backend AI. Not planned
-

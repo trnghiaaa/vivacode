@@ -448,4 +448,3 @@ function QuestionCode({ question }: { question: PoolQuestion }) {
     />
   );
 }
-
