@@ -120,12 +120,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] VivaSession and Turn tables with their columns, so the mic check can store its result (states come in week 7)
   - [x] AuditLog table and a write_audit() helper that writes in the caller's transaction
   - [x] Test factories in tests/factories.py
-- [ ] **Course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M2; §10 Student removed; §12 Auth and setup.
-  - [ ] GET/POST /courses, GET/PATCH /courses/{id}, GET /courses/{id}/people, POST /courses/{id}/members, DELETE /courses/{id}/members/{userId}
-  - [ ] POST /courses/{id}/assignments, GET/PATCH /assignments/{id}, POST /assignments/{id}/teams
-  - [ ] GET /teams/{id}, POST /teams/{id}/members, DELETE /teams/{id}/members/{userId}, POST /teams/{id}/members/{userId}/move
-  - [ ] Removing a student cancels any open viva and calls write_audit()
-  - [ ] Integration tests with role checks (tutor read-only where M1 says so)
+- [x] **Course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M2; §10 Student removed; §12 Auth and setup.
+  - [x] GET/POST /courses, GET/PATCH /courses/{id}, GET /courses/{id}/people, POST /courses/{id}/members, DELETE /courses/{id}/members/{userId}
+  - [x] POST /courses/{id}/assignments, GET/PATCH /assignments/{id}, POST /assignments/{id}/teams
+  - [x] GET /teams/{id}, POST /teams/{id}/members, DELETE /teams/{id}/members/{userId}, POST /teams/{id}/members/{userId}/move
+  - [x] Removing a student cancels any open viva and calls write_audit()
+  - [x] Integration tests with role checks (tutor read-only where M1 says so)
 
 #### Backend core
 

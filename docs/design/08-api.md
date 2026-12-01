@@ -49,7 +49,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/courses` | The user's courses with counts (L1) |
 | GET | `/courses/{id}` | Course details with assignments and progress (L2) |
 | GET | `/courses/{id}/people` | Students, tutors and invite status (L3) |
-| POST | `/courses/{id}/members` | Add one student or tutor |
+| POST | `/courses/{id}/members` | Add one student; tutors and lecturers join through staff invites |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
 | GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18) |

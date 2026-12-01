@@ -14,7 +14,12 @@ How route owners add their routes:
 5. For routes with path parameters or database preconditions, pass `setup=fn` where
    `fn(db_session)` creates the required fixtures and returns a `dict` of path
    parameter values (plus an optional `"json_body"` override).
-6. Call `assert_route_permissions(client, db_session, spec)` in your integration tests
+6. For course-scoped routes, pass `member_setup=fn`, where
+   `fn(db_session, user, params)` runs for each signed-in role's new user with the
+   params `setup` returned, so it can make that user a member of the course.
+   `join_course()` adds them with the course role matching their account role
+   (a lecturer joins as a co-owner). Without it every role would be an outsider and get 404.
+7. Call `assert_route_permissions(client, db_session, spec)` in your integration tests
    (or rely on `test_route_permissions_matrix_enforces_auth_and_roles` which runs all entries).
 """
 
@@ -24,9 +29,18 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from tests.factories import create_user, csrf_headers
+from tests.factories import (
+    add_course_member,
+    add_team_member,
+    create_assignment,
+    create_course,
+    create_team,
+    create_user,
+    csrf_headers,
+)
 
-from vivacode.models.users import USER_ROLES
+from vivacode.models import Course, CourseMember
+from vivacode.models.users import USER_ROLES, User
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -41,6 +55,78 @@ class RoutePermission:
     public: bool = False
     json_body: dict[str, Any] | None = None
     setup: Callable[[Session], dict[str, Any]] | None = None
+    member_setup: Callable[[Session, User, dict[str, Any]], None] | None = None
+
+
+def join_course(course_key: str = "course_id") -> Callable[[Session, User, dict[str, Any]], None]:
+    """A `member_setup` that adds the signed-in user to the course named by
+    `params[course_key]`, with the course role matching their account role."""
+
+    def _join(db_session: Session, user: User, params: dict[str, Any]) -> None:
+        db_session.add(CourseMember(course_id=params[course_key], user_id=user.id, role=user.role))
+        db_session.commit()
+
+    return _join
+
+
+# Setups for the course, assignment and team routes (M2). Each returns the path
+# params plus "course_id", which join_course() reads.
+
+
+def _course(db_session: Session) -> dict[str, Any]:
+    return {"course_id": create_course(db_session).id}
+
+
+def _course_with_student(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    student = add_course_member(db_session, course=course, role="student")
+    return {"course_id": course.id, "user_id": student.user_id}
+
+
+def _assignment(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    return {"course_id": assignment.course_id, "assignment_id": assignment.id}
+
+
+def _team(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    team = create_team(db_session, assignment=assignment)
+    return {"course_id": assignment.course_id, "team_id": team.id}
+
+
+def _team_and_free_student(db_session: Session) -> dict[str, Any]:
+    params = _team(db_session)
+    course = db_session.get(Course, params["course_id"])
+    assert course is not None
+    student = add_course_member(db_session, course=course, role="student")
+    return {**params, "json_body": {"user_id": str(student.user_id)}}
+
+
+def _team_with_member(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    course = db_session.get(Course, assignment.course_id)
+    assert course is not None
+    team = create_team(db_session, assignment=assignment)
+    other = create_team(db_session, assignment=assignment)
+    student = add_course_member(db_session, course=course, role="student")
+    user = db_session.get(User, student.user_id)
+    add_team_member(db_session, team=team, user=user)
+    return {
+        "course_id": course.id,
+        "team_id": team.id,
+        "user_id": student.user_id,
+        "json_body": {"team_id": str(other.id)},
+    }
+
+
+_STAFF = frozenset({"lecturer", "tutor"})
+_LECTURER = frozenset({"lecturer"})
+_ASSIGNMENT_BODY = {
+    "title": "Permission check",
+    "deadline": "2027-01-10T10:00:00Z",
+    "viva_opens_at": "2027-01-11T02:00:00Z",
+    "viva_closes_at": "2027-01-18T10:00:00Z",
+}
 
 
 ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
@@ -85,17 +171,125 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=frozenset({"lecturer", "tutor", "student"}),
         json_body={},
     ),
+    RoutePermission(method="GET", path="/api/v1/courses", allowed_roles=_STAFF),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses",
+        allowed_roles=_LECTURER,
+        json_body={
+            "name": "Permission check",
+            "code": "PERM101",
+            "term": "2026B",
+            "data_mode": "demo",
+        },
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/courses/{course_id}",
+        allowed_roles=_STAFF,
+        setup=_course,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PATCH",
+        path="/api/v1/courses/{course_id}",
+        allowed_roles=_LECTURER,
+        json_body={"name": "Renamed"},
+        setup=_course,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/courses/{course_id}/people",
+        allowed_roles=_STAFF,
+        setup=_course,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/members",
+        allowed_roles=_LECTURER,
+        json_body={"name": "Perm Student", "student_id": "s0000001", "email": "perm@example.edu"},
+        setup=_course,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="DELETE",
+        path="/api/v1/courses/{course_id}/members/{user_id}",
+        allowed_roles=_LECTURER,
+        setup=_course_with_student,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/assignments",
+        allowed_roles=_LECTURER,
+        json_body=_ASSIGNMENT_BODY,
+        setup=_course,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/assignments/{assignment_id}",
+        allowed_roles=_STAFF,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PATCH",
+        path="/api/v1/assignments/{assignment_id}",
+        allowed_roles=_LECTURER,
+        json_body={"title": "Renamed"},
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/assignments/{assignment_id}/teams",
+        allowed_roles=_LECTURER,
+        json_body={"name": "Permission team"},
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/teams/{team_id}",
+        allowed_roles=_STAFF,
+        setup=_team,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/teams/{team_id}/members",
+        allowed_roles=_LECTURER,
+        setup=_team_and_free_student,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="DELETE",
+        path="/api/v1/teams/{team_id}/members/{user_id}",
+        allowed_roles=_LECTURER,
+        setup=_team_with_member,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/teams/{team_id}/members/{user_id}/move",
+        allowed_roles=_LECTURER,
+        setup=_team_with_member,
+        member_setup=join_course(),
+    ),
 )
 
 
 def _resolve_request(
     spec: RoutePermission, db_session: Session
-) -> tuple[str, dict[str, Any] | None]:
+) -> tuple[str, dict[str, Any] | None, dict[str, Any]]:
     if spec.setup is None:
-        return spec.path, spec.json_body
+        return spec.path, spec.json_body, {}
     params = dict(spec.setup(db_session))
     body = params.pop("json_body", spec.json_body)
-    return spec.path.format(**params), body
+    return spec.path.format(**params), body, params
 
 
 def assert_route_permissions(
@@ -107,7 +301,7 @@ def assert_route_permissions(
     if not spec.public and not spec.allowed_roles:
         raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
 
-    resolved_path, body = _resolve_request(spec, db_session)
+    resolved_path, body, params = _resolve_request(spec, db_session)
     is_mutating = spec.method.upper() not in SAFE_METHODS
 
     client.cookies.clear()
@@ -137,6 +331,8 @@ def assert_route_permissions(
     for role in USER_ROLES:
         client.cookies.clear()
         user = create_user(db_session, password=test_password, role=role)
+        if spec.member_setup is not None:
+            spec.member_setup(db_session, user, params)
         login_resp = client.post(
             "/api/v1/auth/login",
             json={"email": user.email, "password": test_password},

@@ -1,6 +1,10 @@
-from typing import Any, Literal
+import uuid
+from datetime import datetime
+from typing import Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+
+from vivacode.schemas.common import CourseRole, Job, Name100, Name200, PatchModel, ProgressCount
 
 QuestionType = Literal["explain", "why", "what_if", "trace"]
 
@@ -82,3 +86,197 @@ class AssignmentSettings(_SettingsModel):
 def default_assignment_settings() -> dict[str, Any]:
     """Return the default settings as stored in the jsonb column."""
     return AssignmentSettings().model_dump(mode="json")
+
+
+class SebSettingsPublic(_SettingsModel):
+    """The Safe Exam Browser settings staff may see: never the quit password hash."""
+
+    required: bool = False
+
+
+class AssignmentSettingsPublic(AssignmentSettings):
+    """Assignment.settings as the API returns it."""
+
+    seb: SebSettingsPublic = Field(default_factory=SebSettingsPublic)  # type: ignore[assignment]
+
+    @classmethod
+    def from_stored(cls, stored: dict[str, Any]) -> "AssignmentSettingsPublic":
+        data = AssignmentSettings.model_validate(stored).model_dump(mode="json")
+        data["seb"].pop("quit_password_hash", None)
+        return cls.model_validate(data)
+
+
+class SebSettingsPatch(PatchModel):
+    required: bool | None = None
+
+
+class AssignmentSettingsPatch(PatchModel):
+    """The settings PATCH /assignments/{id} may change. Each one sent replaces the
+    stored value; nested objects are merged one level deep. The allowed ranges
+    are checked on save (timing rules, M13)."""
+
+    nullable: ClassVar[frozenset[str]] = frozenset({"rubric"})
+
+    thinking_seconds: int | None = None
+    answer_seconds: int | None = None
+    follow_ups_per_question: int | None = None
+    follow_ups_per_viva: int | None = None
+    question_mix: QuestionMix | None = None
+    per_type_timings: dict[QuestionType, TypeTiming] | None = None
+    concurrency_cap: int | None = None
+    slots: SlotSettings | None = None
+    reminders: ReminderSettings | None = None
+    exclude_patterns: list[str] | None = None
+    language: Literal["en", "vi"] | None = None
+    seb: SebSettingsPatch | None = None
+    rubric: Rubric | None = None
+
+
+# Settings that decide how long each student gets. Once a viva has started
+# they are locked, so everyone gets the same rules (L6).
+LOCKED_SETTINGS: frozenset[str] = frozenset(
+    {
+        "thinking_seconds",
+        "answer_seconds",
+        "follow_ups_per_question",
+        "follow_ups_per_viva",
+        "question_mix",
+        "per_type_timings",
+    }
+)
+
+
+class UpdateAssignmentRequest(PatchModel):
+    """PATCH /assignments/{id} (L6). Once a viva has started, the locked settings
+    cannot change and the viva window can only be extended."""
+
+    title: Name200 | None = None
+    deadline: AwareDatetime | None = None
+    viva_opens_at: AwareDatetime | None = None
+    viva_closes_at: AwareDatetime | None = None
+    settings: AssignmentSettingsPatch | None = None
+
+
+PipelineState = Literal["done", "running", "failed", "not_started"]
+
+
+class PipelineSteps(BaseModel):
+    """The steps of a team's pipeline on Assignment overview (L5)."""
+
+    repo_added: PipelineState
+    analysed: PipelineState
+    authors_mapped: PipelineState
+    questions_generated: PipelineState
+    questions_approved: PipelineState
+    vivas_done: PipelineState
+    reviewed: PipelineState
+
+
+class PersonRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class FailedJob(BaseModel):
+    id: uuid.UUID
+    message: str
+
+
+class TeamPipeline(BaseModel):
+    """One team's row on Assignment overview (L5)."""
+
+    id: uuid.UUID
+    name: str
+    members: list[PersonRef]
+    steps: PipelineSteps
+    # The team's vivas: finished of opened.
+    vivas: ProgressCount
+    # Git authors not yet mapped or ignored; they block question generation (M4).
+    unmapped_authors: int
+    failed_job: FailedJob | None
+
+
+class AssignmentStudent(BaseModel):
+    """A student of the course, for Open vivas (L5) and Questions (L9)."""
+
+    id: uuid.UUID
+    name: str
+    team: str | None
+    questions_approved: bool
+    viva_open: bool
+    question_status: Literal["waiting", "generating", "needs_approval", "approved"]
+    questions_selected: int
+
+
+class CourseRef(BaseModel):
+    id: uuid.UUID
+    code: str
+    name: str
+
+
+class AssignmentProgress(BaseModel):
+    """Each step counts against what can be done so far: repos against teams,
+    approved question sets against students in teams, finished vivas against
+    opened ones, reviewed vivas against finished ones."""
+
+    repos_imported: ProgressCount
+    questions_approved: ProgressCount
+    vivas_done: ProgressCount
+    vivas_reviewed: ProgressCount
+
+
+class AssignmentSummary(BaseModel):
+    """An assignment as Course overview (L2) lists it."""
+
+    id: uuid.UUID
+    title: str
+    deadline: datetime
+    viva_opens_at: datetime
+    viva_closes_at: datetime
+    progress: AssignmentProgress
+
+
+class AssignmentDetail(BaseModel):
+    """GET /assignments/{id}: details, the team pipeline and the students (L5)."""
+
+    id: uuid.UUID
+    title: str
+    deadline: datetime
+    viva_opens_at: datetime
+    viva_closes_at: datetime
+    vivas_opened_at: datetime | None
+    course: CourseRef
+    my_role: CourseRole
+    progress: AssignmentProgress
+    teams: list[TeamPipeline]
+    students: list[AssignmentStudent]
+    # The latest question generation job while queued, running or failed.
+    generate_job: Job | None
+    settings: AssignmentSettingsPublic
+    settings_locked_at: datetime | None
+    # How many students have started a viva, for "Timing is locked" (L6).
+    vivas_started: int
+
+
+class AddTeamRequest(BaseModel):
+    """POST /assignments/{id}/teams: one team; members and the repo are set on L7."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: Name100
+
+
+class TeamCreated(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class CreateAssignmentRequest(BaseModel):
+    """POST /courses/{id}/assignments. Settings take their defaults (L6 changes them)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: Name200
+    deadline: AwareDatetime
+    viva_opens_at: AwareDatetime
+    viva_closes_at: AwareDatetime

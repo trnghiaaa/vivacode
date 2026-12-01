@@ -134,10 +134,725 @@ export interface paths {
         patch: operations["update_me_api_v1_me_patch"];
         trace?: never;
     };
+    "/api/v1/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Courses
+         * @description The signed-in person's courses with their counts (L1).
+         */
+        get: operations["list_courses_api_v1_courses_get"];
+        put?: never;
+        /**
+         * Create Course
+         * @description Create a course; the creator becomes its owner.
+         */
+        post: operations["create_course_api_v1_courses_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Course
+         * @description The course with its staff and its assignments with progress (L2).
+         */
+        get: operations["get_course_api_v1_courses__course_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Course
+         * @description Edit name, code, term, data mode and retention date (L4). Owner and co-owners.
+         */
+        patch: operations["update_course_api_v1_courses__course_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get People
+         * @description Students with their invite status, and staff (L3).
+         */
+        get: operations["get_people_api_v1_courses__course_id__people_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Member
+         * @description Add one student, without sending the invite. Staff join through staff invites.
+         */
+        post: operations["add_member_api_v1_courses__course_id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Remove a person from the course; a student's open vivas are cancelled.
+         */
+        delete: operations["remove_member_api_v1_courses__course_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Assignment
+         * @description Create an assignment with the default timings (L2).
+         */
+        post: operations["create_assignment_api_v1_courses__course_id__assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Assignment
+         * @description Details, settings, the team pipeline and the students (L5).
+         */
+        get: operations["get_assignment_api_v1_assignments__assignment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Assignment
+         * @description Edit title, dates and settings (L6). Timings lock once a viva has started.
+         */
+        patch: operations["update_assignment_api_v1_assignments__assignment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignment_id}/teams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Team
+         * @description Add one team (L5).
+         */
+        post: operations["add_team_api_v1_assignments__assignment_id__teams_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Team
+         * @description One team for Team and repo setup (L7).
+         */
+        get: operations["get_team_api_v1_teams__team_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Member
+         * @description Add a course student who is in no team of this assignment yet.
+         */
+        post: operations["add_member_api_v1_teams__team_id__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description Take a student out of the team; their open viva is cancelled.
+         */
+        delete: operations["remove_member_api_v1_teams__team_id__members__user_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/teams/{team_id}/members/{user_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move Member
+         * @description Move a student, with their Git emails, to another team before questions are
+         *     generated (M2).
+         */
+        post: operations["move_member_api_v1_teams__team_id__members__user_id__move_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AddMemberRequest
+         * @description POST /courses/{id}/members: one student. The invite is sent separately;
+         *     tutors and lecturers join through staff invites.
+         */
+        AddMemberRequest: {
+            /**
+             * Role
+             * @default student
+             * @constant
+             */
+            role: "student";
+            /** Name */
+            name: string;
+            /** Student Id */
+            student_id: string;
+            /** Email */
+            email: string;
+        };
+        /**
+         * AddTeamMemberRequest
+         * @description POST /teams/{id}/members: a course student who is in no team of this assignment.
+         */
+        AddTeamMemberRequest: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * AddTeamRequest
+         * @description POST /assignments/{id}/teams: one team; members and the repo are set on L7.
+         */
+        AddTeamRequest: {
+            /** Name */
+            name: string;
+        };
+        /** AssessedCommit */
+        AssessedCommit: {
+            /** Sha */
+            sha: string;
+            /**
+             * Committed At
+             * Format: date-time
+             */
+            committed_at: string;
+        };
+        /**
+         * AssignmentDetail
+         * @description GET /assignments/{id}: details, the team pipeline and the students (L5).
+         */
+        AssignmentDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /**
+             * Viva Opens At
+             * Format: date-time
+             */
+            viva_opens_at: string;
+            /**
+             * Viva Closes At
+             * Format: date-time
+             */
+            viva_closes_at: string;
+            /** Vivas Opened At */
+            vivas_opened_at: string | null;
+            course: components["schemas"]["CourseRef"];
+            /**
+             * My Role
+             * @enum {string}
+             */
+            my_role: "owner" | "co_owner" | "tutor";
+            progress: components["schemas"]["AssignmentProgress"];
+            /** Teams */
+            teams: components["schemas"]["TeamPipeline"][];
+            /** Students */
+            students: components["schemas"]["AssignmentStudent"][];
+            generate_job: components["schemas"]["Job"] | null;
+            settings: components["schemas"]["AssignmentSettingsPublic"];
+            /** Settings Locked At */
+            settings_locked_at: string | null;
+            /** Vivas Started */
+            vivas_started: number;
+        };
+        /**
+         * AssignmentProgress
+         * @description Each step counts against what can be done so far: repos against teams,
+         *     approved question sets against students in teams, finished vivas against
+         *     opened ones, reviewed vivas against finished ones.
+         */
+        AssignmentProgress: {
+            repos_imported: components["schemas"]["ProgressCount"];
+            questions_approved: components["schemas"]["ProgressCount"];
+            vivas_done: components["schemas"]["ProgressCount"];
+            vivas_reviewed: components["schemas"]["ProgressCount"];
+        };
+        /**
+         * AssignmentSettingsPatch
+         * @description The settings PATCH /assignments/{id} may change. Each one sent replaces the
+         *     stored value; nested objects are merged one level deep. The allowed ranges
+         *     are checked on save (timing rules, M13).
+         */
+        AssignmentSettingsPatch: {
+            /** Thinking Seconds */
+            thinking_seconds?: number | null;
+            /** Answer Seconds */
+            answer_seconds?: number | null;
+            /** Follow Ups Per Question */
+            follow_ups_per_question?: number | null;
+            /** Follow Ups Per Viva */
+            follow_ups_per_viva?: number | null;
+            question_mix?: components["schemas"]["QuestionMix"] | null;
+            /** Per Type Timings */
+            per_type_timings?: {
+                [key: string]: components["schemas"]["TypeTiming"];
+            } | null;
+            /** Concurrency Cap */
+            concurrency_cap?: number | null;
+            slots?: components["schemas"]["SlotSettings"] | null;
+            reminders?: components["schemas"]["ReminderSettings"] | null;
+            /** Exclude Patterns */
+            exclude_patterns?: string[] | null;
+            /** Language */
+            language?: ("en" | "vi") | null;
+            seb?: components["schemas"]["SebSettingsPatch"] | null;
+            rubric?: components["schemas"]["Rubric"] | null;
+        };
+        /**
+         * AssignmentSettingsPublic
+         * @description Assignment.settings as the API returns it.
+         */
+        AssignmentSettingsPublic: {
+            /**
+             * Thinking Seconds
+             * @default 10
+             */
+            thinking_seconds: number;
+            /**
+             * Answer Seconds
+             * @default 90
+             */
+            answer_seconds: number;
+            /**
+             * Follow Ups Per Question
+             * @default 2
+             */
+            follow_ups_per_question: number;
+            /**
+             * Follow Ups Per Viva
+             * @default 6
+             */
+            follow_ups_per_viva: number;
+            question_mix?: components["schemas"]["QuestionMix"];
+            /** Per Type Timings */
+            per_type_timings?: {
+                [key: string]: components["schemas"]["TypeTiming"];
+            };
+            /**
+             * Concurrency Cap
+             * @default 4
+             */
+            concurrency_cap: number;
+            slots?: components["schemas"]["SlotSettings"];
+            reminders?: components["schemas"]["ReminderSettings"];
+            /** Exclude Patterns */
+            exclude_patterns?: string[];
+            /**
+             * Language
+             * @default en
+             * @enum {string}
+             */
+            language: "en" | "vi";
+            seb?: components["schemas"]["SebSettingsPublic"];
+            rubric?: components["schemas"]["Rubric"] | null;
+        };
+        /**
+         * AssignmentStudent
+         * @description A student of the course, for Open vivas (L5) and Questions (L9).
+         */
+        AssignmentStudent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Team */
+            team: string | null;
+            /** Questions Approved */
+            questions_approved: boolean;
+            /** Viva Open */
+            viva_open: boolean;
+            /**
+             * Question Status
+             * @enum {string}
+             */
+            question_status: "waiting" | "generating" | "needs_approval" | "approved";
+            /** Questions Selected */
+            questions_selected: number;
+        };
+        /**
+         * AssignmentSummary
+         * @description An assignment as Course overview (L2) lists it.
+         */
+        AssignmentSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /**
+             * Viva Opens At
+             * Format: date-time
+             */
+            viva_opens_at: string;
+            /**
+             * Viva Closes At
+             * Format: date-time
+             */
+            viva_closes_at: string;
+            progress: components["schemas"]["AssignmentProgress"];
+        };
+        /**
+         * CommitChoice
+         * @description Which commit to assess (M3): the last one before the deadline (value null),
+         *     or a named branch, tag or hash.
+         */
+        CommitChoice: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "before_deadline" | "branch" | "tag" | "hash";
+            /** Value */
+            value: string | null;
+        };
+        /**
+         * CourseDetail
+         * @description GET /courses/{id}: the course with its staff (owner first) and its
+         *     assignments (latest deadline first) (L2).
+         */
+        CourseDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Term */
+            term: string;
+            /**
+             * Data Mode
+             * @enum {string}
+             */
+            data_mode: "demo" | "real";
+            /**
+             * My Role
+             * @enum {string}
+             */
+            my_role: "owner" | "co_owner" | "tutor";
+            /**
+             * Retention Until
+             * Format: date
+             */
+            retention_until: string;
+            /** Staff */
+            staff: components["schemas"]["CourseStaffMember"][];
+            /** Assignments */
+            assignments: components["schemas"]["AssignmentSummary"][];
+        };
+        /**
+         * CoursePeople
+         * @description GET /courses/{id}/people: students by name, and staff with the owner first.
+         */
+        CoursePeople: {
+            /** Students */
+            students: components["schemas"]["CourseStudent"][];
+            /** Staff */
+            staff: components["schemas"]["CourseStaffEntry"][];
+        };
+        /** CourseRef */
+        CourseRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * CourseStaffEntry
+         * @description A lecturer or tutor on People and invites (L3).
+         */
+        CourseStaffEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string | null;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "co_owner" | "tutor";
+            /**
+             * Invite Status
+             * @enum {string}
+             */
+            invite_status: "sent" | "joined";
+            /** Invite Id */
+            invite_id: string | null;
+            /** Invite Sent At */
+            invite_sent_at: string | null;
+        };
+        /**
+         * CourseStaffMember
+         * @description A lecturer or tutor of a course, for the line under the course title (L2).
+         */
+        CourseStaffMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "co_owner" | "tutor";
+        };
+        /**
+         * CourseStudent
+         * @description A student on People and invites (L3).
+         */
+        CourseStudent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Student Id */
+            student_id: string;
+            /** Email */
+            email: string;
+            /** Team */
+            team: string | null;
+            /**
+             * Invite Status
+             * @enum {string}
+             */
+            invite_status: "not_sent" | "sent" | "joined";
+            /** Invite Id */
+            invite_id: string | null;
+            /** Invite Sent At */
+            invite_sent_at: string | null;
+        };
+        /**
+         * CourseSummary
+         * @description One item of GET /courses: a course with the counts Courses (L1) shows.
+         */
+        CourseSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Term */
+            term: string;
+            /**
+             * Data Mode
+             * @enum {string}
+             */
+            data_mode: "demo" | "real";
+            /**
+             * My Role
+             * @enum {string}
+             */
+            my_role: "owner" | "co_owner" | "tutor";
+            /** Student Count */
+            student_count: number;
+            /** Assignment Count */
+            assignment_count: number;
+            /** Vivas To Review */
+            vivas_to_review: number;
+        };
+        /**
+         * CreateAssignmentRequest
+         * @description POST /courses/{id}/assignments. Settings take their defaults (L6 changes them).
+         */
+        CreateAssignmentRequest: {
+            /** Title */
+            title: string;
+            /**
+             * Deadline
+             * Format: date-time
+             */
+            deadline: string;
+            /**
+             * Viva Opens At
+             * Format: date-time
+             */
+            viva_opens_at: string;
+            /**
+             * Viva Closes At
+             * Format: date-time
+             */
+            viva_closes_at: string;
+        };
+        /**
+         * CreateCourseRequest
+         * @description POST /courses. The creator becomes the owner; the retention date defaults.
+         */
+        CreateCourseRequest: {
+            /** Name */
+            name: string;
+            /** Code */
+            code: string;
+            /** Term */
+            term: string;
+            /**
+             * Data Mode
+             * @enum {string}
+             */
+            data_mode: "demo" | "real";
+        };
         /**
          * ErrorDetail
          * @description Inner error payload matching the shared API error contract.
@@ -165,6 +880,16 @@ export interface components {
         ErrorResponse: {
             error: components["schemas"]["ErrorDetail"];
         };
+        /** FailedJob */
+        FailedJob: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Message */
+            message: string;
+        };
         /**
          * HealthResponse
          * @description Health check response schema.
@@ -180,6 +905,40 @@ export interface components {
              * @enum {string}
              */
             database: "ok" | "unreachable";
+        };
+        /**
+         * Job
+         * @description A background job as GET /jobs/{id} returns it (engineering guide 6.3).
+         */
+        Job: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "import" | "generate" | "top_up" | "score" | "export";
+            /**
+             * Target Id
+             * Format: uuid
+             */
+            target_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "queued" | "running" | "done" | "failed";
+            /** Progress */
+            progress: number;
+            /** Current Step */
+            current_step: string | null;
+            /** Steps */
+            steps: string[];
+            /** Error */
+            error: string | null;
         };
         /**
          * LoginRequest
@@ -213,6 +972,17 @@ export interface components {
             notification_prefs?: components["schemas"]["NotificationPrefs"];
         };
         /**
+         * MoveTeamMemberRequest
+         * @description POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment.
+         */
+        MoveTeamMemberRequest: {
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+        };
+        /**
          * NotificationPrefs
          * @description Per-user email notification preferences (design section 11).
          */
@@ -238,6 +1008,17 @@ export interface components {
             /** Viva Submitted */
             viva_submitted?: boolean | null;
         };
+        /** Page[CourseSummary] */
+        Page_CourseSummary_: {
+            /** Items */
+            items: components["schemas"]["CourseSummary"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+        };
         /**
          * PasswordResetConfirm
          * @description Payload for POST /auth/password-reset/confirm (P3 step 2), with the emailed token.
@@ -255,6 +1036,325 @@ export interface components {
         PasswordResetRequest: {
             /** Email */
             email: string;
+        };
+        /** PersonRef */
+        PersonRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * PipelineSteps
+         * @description The steps of a team's pipeline on Assignment overview (L5).
+         */
+        PipelineSteps: {
+            /**
+             * Repo Added
+             * @enum {string}
+             */
+            repo_added: "done" | "running" | "failed" | "not_started";
+            /**
+             * Analysed
+             * @enum {string}
+             */
+            analysed: "done" | "running" | "failed" | "not_started";
+            /**
+             * Authors Mapped
+             * @enum {string}
+             */
+            authors_mapped: "done" | "running" | "failed" | "not_started";
+            /**
+             * Questions Generated
+             * @enum {string}
+             */
+            questions_generated: "done" | "running" | "failed" | "not_started";
+            /**
+             * Questions Approved
+             * @enum {string}
+             */
+            questions_approved: "done" | "running" | "failed" | "not_started";
+            /**
+             * Vivas Done
+             * @enum {string}
+             */
+            vivas_done: "done" | "running" | "failed" | "not_started";
+            /**
+             * Reviewed
+             * @enum {string}
+             */
+            reviewed: "done" | "running" | "failed" | "not_started";
+        };
+        /**
+         * ProgressCount
+         * @description How many of how many are done.
+         */
+        ProgressCount: {
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+        };
+        /** QuestionMix */
+        QuestionMix: {
+            /**
+             * Explain
+             * @default 2
+             */
+            explain: number;
+            /**
+             * Why
+             * @default 3
+             */
+            why: number;
+            /**
+             * What If
+             * @default 2
+             */
+            what_if: number;
+            /**
+             * Trace
+             * @default 1
+             */
+            trace: number;
+        };
+        /** ReminderSettings */
+        ReminderSettings: {
+            /**
+             * Enabled
+             * @default true
+             */
+            enabled: boolean;
+            /** Hours Before Close */
+            hours_before_close?: number[];
+        };
+        /**
+         * RepositoryInfo
+         * @description A team's repository (L7). The token itself never comes back, only whether
+         *     one is saved.
+         */
+        RepositoryInfo: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Has Token */
+            has_token: boolean;
+            commit: components["schemas"]["CommitChoice"];
+            assessed: components["schemas"]["AssessedCommit"] | null;
+            /** Template Commit */
+            template_commit: string | null;
+            /** Exclude Patterns */
+            exclude_patterns: string[];
+            /** Vivaignore */
+            vivaignore: string[];
+            /** Imported At */
+            imported_at: string | null;
+        };
+        /** Rubric */
+        Rubric: {
+            /** Criteria */
+            criteria: components["schemas"]["RubricCriterion"][];
+        };
+        /** RubricCriterion */
+        RubricCriterion: {
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /** Levels */
+            levels: string[];
+        };
+        /** SebSettingsPatch */
+        SebSettingsPatch: {
+            /** Required */
+            required?: boolean | null;
+        };
+        /**
+         * SebSettingsPublic
+         * @description The Safe Exam Browser settings staff may see: never the quit password hash.
+         */
+        SebSettingsPublic: {
+            /**
+             * Required
+             * @default false
+             */
+            required: boolean;
+        };
+        /** SlotSettings */
+        SlotSettings: {
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /**
+             * Slot Minutes
+             * @default 30
+             */
+            slot_minutes: number;
+            /**
+             * Slots Per Day
+             * @default 8
+             */
+            slots_per_day: number;
+        };
+        /** TeamAssignment */
+        TeamAssignment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+            /** Exclude Patterns */
+            exclude_patterns: string[];
+        };
+        /** TeamCourse */
+        TeamCourse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+        };
+        /** TeamCreated */
+        TeamCreated: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * TeamDetail
+         * @description GET /teams/{id}: Team and repo setup (L7). `available` are course students
+         *     in no team of this assignment yet; `other_teams` are where a member can move.
+         *     Moving is allowed until questions are generated (M2); re-importing, until a
+         *     member starts a viva.
+         */
+        TeamDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * My Role
+             * @enum {string}
+             */
+            my_role: "owner" | "co_owner" | "tutor";
+            course: components["schemas"]["TeamCourse"];
+            assignment: components["schemas"]["TeamAssignment"];
+            /** Members */
+            members: components["schemas"]["TeamMemberOut"][];
+            /** Available */
+            available: components["schemas"]["TeamMemberOut"][];
+            /** Other Teams */
+            other_teams: components["schemas"]["TeamRef"][];
+            repository: components["schemas"]["RepositoryInfo"] | null;
+            import_job: components["schemas"]["Job"] | null;
+            /** Questions Generated */
+            questions_generated: boolean;
+            /** Viva Started */
+            viva_started: boolean;
+        };
+        /**
+         * TeamMemberOut
+         * @description A student as Team and repo setup (L7) lists them.
+         */
+        TeamMemberOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Student Id */
+            student_id: string;
+        };
+        /**
+         * TeamPipeline
+         * @description One team's row on Assignment overview (L5).
+         */
+        TeamPipeline: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Members */
+            members: components["schemas"]["PersonRef"][];
+            steps: components["schemas"]["PipelineSteps"];
+            vivas: components["schemas"]["ProgressCount"];
+            /** Unmapped Authors */
+            unmapped_authors: number;
+            failed_job: components["schemas"]["FailedJob"] | null;
+        };
+        /** TeamRef */
+        TeamRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** TypeTiming */
+        TypeTiming: {
+            /** Thinking Seconds */
+            thinking_seconds: number;
+            /** Answer Seconds */
+            answer_seconds: number;
+        };
+        /**
+         * UpdateAssignmentRequest
+         * @description PATCH /assignments/{id} (L6). Once a viva has started, the locked settings
+         *     cannot change and the viva window can only be extended.
+         */
+        UpdateAssignmentRequest: {
+            /** Title */
+            title?: string | null;
+            /** Deadline */
+            deadline?: string | null;
+            /** Viva Opens At */
+            viva_opens_at?: string | null;
+            /** Viva Closes At */
+            viva_closes_at?: string | null;
+            settings?: components["schemas"]["AssignmentSettingsPatch"] | null;
+        };
+        /**
+         * UpdateCourseRequest
+         * @description PATCH /courses/{id}: Course settings (L4).
+         */
+        UpdateCourseRequest: {
+            /** Name */
+            name?: string | null;
+            /** Code */
+            code?: string | null;
+            /** Term */
+            term?: string | null;
+            /** Data Mode */
+            data_mode?: ("demo" | "real") | null;
+            /** Retention Until */
+            retention_until?: string | null;
         };
         /**
          * UpdateMeRequest
@@ -572,6 +1672,948 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_courses_api_v1_courses_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                sort?: "name" | "-name" | "code" | "-code" | "term" | "-term" | "created_at" | "-created_at";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Page_CourseSummary_"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_course_api_v1_courses_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_course_api_v1_courses__course_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_course_api_v1_courses__course_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCourseRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_people_api_v1_courses__course_id__people_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoursePeople"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_member_api_v1_courses__course_id__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseStudent"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_courses__course_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_assignment_api_v1_courses__course_id__assignments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentSummary"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_assignment_api_v1_assignments__assignment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_assignment_api_v1_assignments__assignment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAssignmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssignmentDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_team_api_v1_assignments__assignment_id__teams_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTeamRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamCreated"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_team_api_v1_teams__team_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_member_api_v1_teams__team_id__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddTeamMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_teams__team_id__members__user_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    move_member_api_v1_teams__team_id__members__user_id__move_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveTeamMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
