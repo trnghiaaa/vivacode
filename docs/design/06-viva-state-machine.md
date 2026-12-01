@@ -48,7 +48,7 @@ A follow-up goes back through "Question shown" like any question, so it gets the
 
 Dashed boxes happen only sometimes: **Waiting**, when the concurrency cap is full (M19); and **Reset**, when the lecturer reopens a viva (M20).
 
-**Stored state values:** `not_open`, `ready`, `consent`, `mic_check`, `waiting`, `question_shown`, `thinking`, `recording`, `transcribing`, `deciding`, `interrupted`, `paused`, `scoring`, `submitted`, `reviewed`, `reset`, `expired`, plus `declined` when the student does not consent, and cancelled when the student is removed from the course or team. A request that does not fit the current state is refused with a `conflict` error.
+**Stored state values:** `not_open`, `ready`, `consent`, `mic_check`, `waiting`, `question_shown`, `thinking`, `recording`, `transcribing`, `deciding`, `interrupted`, `paused`, `scoring`, `submitted`, `reviewed`, `reset`, `expired`, plus `declined` when the student does not consent, and cancelled when the student is removed from the course or team. A viva counts as open in any state before scoring, and when declined. A request that does not fit the current state is refused with a `conflict` error.
 
 ### Rules outside the main flow
 
