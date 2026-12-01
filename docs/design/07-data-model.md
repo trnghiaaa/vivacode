@@ -565,7 +565,7 @@ The latest row by `decided_at` is the current decision. Index: (`session_id`, `d
 | `current_step` | text | yes |  | Shown by JobProgress, for example "Mapping authors" |
 | `log` | text | no | `''` | Short lines appended as the job runs |
 | `error` | text | yes |  | Plain message when `failed` |
-| `attempts` | smallint | no | 0 | A failed job can be retried up to 3 times |
+| `attempts` | smallint | no | 0 | Retries used so far (0 on the initial run); a failed job can be retried up to 3 times, each creating a new job row with `attempts + 1` |
 | `started_at` | timestamptz | yes |  |  |
 | `finished_at` | timestamptz | yes |  |  |
 

@@ -66,7 +66,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, instruction-like comments, low contribution |
 | PATCH, DELETE | `/slots/{id}` | Move or cancel a slot; booked students are emailed and can rebook first (S13) |
 | GET | `/invites/{token}` | The invite's course, inviter and email for P2, or that it has expired or been used |
-| POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times) |
+| POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times); creates and returns a new queued job |
 | POST | `/assignments/{id}/slots` | Create the slots from the slot settings (S13) |
 | POST | `/courses/{id}/transfer-ownership` | Make a co-owner the course owner (L4) |
 

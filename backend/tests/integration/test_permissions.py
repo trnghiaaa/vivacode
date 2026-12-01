@@ -1,15 +1,24 @@
+import uuid
 from typing import Annotated
 
+import pytest
 from fastapi import Depends, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
-from tests.permissions import ROUTE_PERMISSIONS, RoutePermission, assert_route_permissions
+from tests.factories import create_course
+from tests.permissions import (
+    ROUTE_PERMISSIONS,
+    RoutePermission,
+    assert_route_permissions,
+    join_course,
+)
 
-from vivacode.api.deps import require_lecturer, require_staff, require_student
+from vivacode.api.deps import DbSession, require_lecturer, require_staff, require_student
 from vivacode.config import Settings
 from vivacode.main import create_app
 from vivacode.models.users import User
+from vivacode.services import courses as courses_service
 
 _HTTP_METHODS = frozenset({"get", "post", "put", "patch", "delete"})
 
@@ -112,3 +121,53 @@ def test_assert_route_permissions_enforces_restricted_roles(
         db_session,
         RoutePermission("GET", "/_test/perm/student-only", allowed_roles=frozenset({"student"})),
     )
+
+
+def test_assert_route_permissions_enforces_cross_course_isolation(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    app = client.app
+    assert isinstance(app, FastAPI)
+
+    @app.get("/_test/perm/courses/{course_id}/scoped")
+    def _scoped_course_route(
+        course_id: uuid.UUID,
+        user: Annotated[User, Depends(require_staff)],
+        session: DbSession,
+    ) -> dict[str, bool]:
+        courses_service.get_course(session, user, course_id, "read")
+        return {"ok": True}
+
+    @app.get("/_test/perm/courses/{course_id}/leaking")
+    def _leaking_course_route(
+        course_id: uuid.UUID,
+        user: Annotated[User, Depends(require_staff)],
+    ) -> dict[str, bool]:
+        _ = (course_id, user)
+        return {"ok": True}
+
+    assert_route_permissions(
+        client,
+        db_session,
+        RoutePermission(
+            "GET",
+            "/_test/perm/courses/{course_id}/scoped",
+            allowed_roles=frozenset({"lecturer", "tutor"}),
+            setup=lambda s: {"course_id": create_course(s).id},
+            member_setup=join_course(),
+        ),
+    )
+
+    with pytest.raises(AssertionError, match="Another course's"):
+        assert_route_permissions(
+            client,
+            db_session,
+            RoutePermission(
+                "GET",
+                "/_test/perm/courses/{course_id}/leaking",
+                allowed_roles=frozenset({"lecturer", "tutor"}),
+                setup=lambda s: {"course_id": create_course(s).id},
+                member_setup=join_course(),
+            ),
+        )

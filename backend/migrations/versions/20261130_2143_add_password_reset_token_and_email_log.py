@@ -3,7 +3,7 @@
 Week 5, Testing and ops (PBI-06): P3 reset links and a row for every email sent.
 
 Revision ID: 970dda05b322
-Revises: 7bd1a10c17be
+Revises: eeab6ef1ce14
 Create Date: 2026-11-30 21:43:45.019947+00:00
 """
 
@@ -13,7 +13,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "970dda05b322"
-down_revision: str | Sequence[str] | None = "7bd1a10c17be"
+down_revision: str | Sequence[str] | None = "eeab6ef1ce14"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

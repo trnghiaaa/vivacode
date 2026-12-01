@@ -1,0 +1,67 @@
+# Weekly dependency update pull requests into dev (engineering guide 3, 10.1).
+# Security alerts are a repo setting: Settings > Code security > Dependabot
+# alerts and Dependabot security updates (the team lead or repo owner turns them on).
+# Minor and patch updates are grouped into one pull request per ecosystem.
+# Major updates are skipped until the project ends: they rarely help in the time
+# we have and can break the build (TypeScript 7 broke openapi-typescript). The
+# Security tab still shows vulnerable packages; upgrade by hand when one needs
+# a major version, or when the team decides to.
+version: 2
+updates:
+  - package-ecosystem: uv
+    directory: /backend
+    target-branch: dev
+    schedule: {interval: weekly, day: monday, time: "07:00", timezone: Asia/Ho_Chi_Minh}
+    open-pull-requests-limit: 5
+    groups:
+      backend-minor:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      # pyproject.toml pins sqlalchemy to 2.0.x (<2.1); keep Dependabot within it.
+      - dependency-name: sqlalchemy
+        update-types: ["version-update:semver-minor"]
+
+  - package-ecosystem: npm
+    directory: /frontend
+    target-branch: dev
+    schedule: {interval: weekly, day: monday, time: "07:00", timezone: Asia/Ho_Chi_Minh}
+    open-pull-requests-limit: 5
+    groups:
+      frontend-minor:
+        update-types: [minor, patch]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule: {interval: monthly}
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Image upgrades to a new major version (Postgres, Node) or a new Python
+  # version are a team decision, not a Dependabot pull request: Postgres must
+  # match Supabase (docs/fix-later.md), and a new Postgres major won't start on
+  # an old data volume. Python 3.12 -> 3.13 counts as a minor update, hence the
+  # second rule.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    target-branch: dev
+    schedule: {interval: monthly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: python
+        update-types: ["version-update:semver-minor"]
+
+  - package-ecosystem: docker-compose
+    directory: /
+    target-branch: dev
+    schedule: {interval: monthly}
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]

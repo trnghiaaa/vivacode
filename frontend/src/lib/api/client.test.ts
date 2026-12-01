@@ -40,6 +40,45 @@ describe("apiRequest", () => {
     expect(patchHeaders["Content-Type"]).toBe("application/json");
   });
 
+  it("gets a CSRF cookie first when the browser has none, as on a fresh Sign in page", async () => {
+    document.cookie = "csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    fetchMock.mockImplementation(async (input) => {
+      // The backend sets the cookie on any response.
+      if (String(input) === "/api/v1/health") document.cookie = "csrf_token=fresh-token; path=/";
+      return jsonResponse({ ok: true });
+    });
+
+    await apiRequest("/auth/login", { method: "POST", body: { email: "a@b.cd", password: "x" } });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/v1/health", "/api/v1/auth/login"]);
+    const headers = fetchMock.mock.calls[1]![1]!.headers as Record<string, string>;
+    expect(headers["X-CSRF-Token"]).toBe("fresh-token");
+  });
+
+  it("does not fetch a CSRF cookie for reads, or when it already has one", async () => {
+    fetchMock.mockImplementation(async () => jsonResponse({ ok: true }));
+
+    await apiRequest("/me");
+    await apiRequest("/auth/logout", { method: "POST" });
+
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/v1/me", "/api/v1/auth/logout"]);
+  });
+
+  it("still sends the request when the CSRF cookie cannot be fetched", async () => {
+    document.cookie = "csrf_token=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/";
+    fetchMock.mockImplementation(async (input) => {
+      if (String(input) === "/api/v1/health") throw new TypeError("Failed to fetch");
+      return jsonResponse(
+        { error: { code: "csrf_failed", message: "Session security check failed." } },
+        { status: 403 },
+      );
+    });
+
+    const error = await caught(apiRequest("/auth/login", { method: "POST", body: {} }));
+    expect(error.code).toBe("csrf_failed");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("sends a FormData as it is, leaving its Content-Type to the browser", async () => {
     fetchMock.mockImplementation(async () => jsonResponse({ ok: true }));
     const form = new FormData();
