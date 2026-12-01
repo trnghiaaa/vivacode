@@ -1,4 +1,5 @@
 import logging
+import re
 import uuid
 from contextvars import ContextVar
 from typing import Literal
@@ -13,6 +14,37 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 logger = logging.getLogger(__name__)
 
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
+
+_EMAIL_RE = re.compile(
+    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,254}@(?:[A-Za-z0-9-]{1,63}\.){1,16}[A-Za-z]{2,63}"
+)
+_DETAIL_RE = re.compile(r"(?im)DETAIL:[^\r\n]{0,4096}")
+_URL_CREDS_RE = re.compile(r"([A-Za-z][A-Za-z0-9+.-]{0,31}://)([^\s/@]{1,512})@")
+_AUTH_HEADER_RE = re.compile(
+    r"(?i)(\bauthorization['\"]?\s{0,8}[:=]\s{0,8}['\"]?)"
+    r"(?:(?:bearer|basic|token)\s{1,8})?[^\s,;\"'\r\n]{1,1024}"
+)
+_BEARER_RE = re.compile(r"(?i)(\bbearer\s{1,8})[^\s,;\"'\r\n]{1,1024}")
+_GITHUB_TOKEN_RE = re.compile(
+    r"\b(?:gh[pous]_[A-Za-z0-9_]{1,255}|github_pat_[A-Za-z0-9_]{1,255})\b"
+)
+_SECRET_KV_RE = re.compile(
+    r"(?i)(\b[A-Za-z0-9_.-]{0,64}(?:token|secret|password)[A-Za-z0-9_.-]{0,64}"
+    r"\s{0,8}[=:]\s{0,8})"
+    r"(?:\"[^\r\n\"]{0,1024}\"|'[^\r\n']{0,1024}'|[^\s,;\"'\r\n]{1,1024})"
+)
+
+
+def redact_sensitive_text(text: str) -> str:
+    """Mask DB details, URL credentials, tokens, secrets, and emails in log text."""
+    text = _DETAIL_RE.sub("DETAIL: [REDACTED]", text)
+    text = _URL_CREDS_RE.sub(r"\1[REDACTED]@", text)
+    text = _AUTH_HEADER_RE.sub(r"\1[REDACTED]", text)
+    text = _BEARER_RE.sub(r"\1[REDACTED]", text)
+    text = _GITHUB_TOKEN_RE.sub("[REDACTED_TOKEN]", text)
+    text = _SECRET_KV_RE.sub(r"\1[REDACTED]", text)
+    return _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
+
 
 ErrorCode = Literal[
     "validation_error",

@@ -2,11 +2,80 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, Index, Text, Uuid, func
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    Text,
+    Uuid,
+    func,
+)
+from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from vivacode.models.base import Base
+
+JOB_TYPES: tuple[str, ...] = ("import", "generate", "top_up", "score", "export")
+JOB_STATUSES: tuple[str, ...] = ("queued", "running", "done", "failed")
+
+
+class Job(Base):
+    """Background work polled by the frontend and claimed by JobWorker."""
+
+    __tablename__ = "job"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('import', 'generate', 'top_up', 'score', 'export')",
+            name="type",
+        ),
+        CheckConstraint(
+            "status IN ('queued', 'running', 'done', 'failed')",
+            name="status",
+        ),
+        CheckConstraint("progress >= 0 AND progress <= 100", name="progress"),
+        CheckConstraint("attempts >= 0", name="attempts"),
+        Index(None, "status", "created_at"),
+        Index(None, "type", "target_id", "created_at"),
+    )
+
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    target_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    course_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("course.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    status: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="queued",
+        server_default=sql_text("'queued'"),
+    )
+    progress: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        default=0,
+        server_default=sql_text("0"),
+    )
+    current_step: Mapped[str | None] = mapped_column(Text, nullable=True)
+    log: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="",
+        server_default=sql_text("''"),
+    )
+    error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    attempts: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        default=0,
+        server_default=sql_text("0"),
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class AuditLog(Base):

@@ -1,3 +1,4 @@
+import uuid
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from typing import Any
@@ -10,6 +11,7 @@ from vivacode.models import (
     Course,
     CourseMember,
     GitAlias,
+    Job,
     Team,
     TeamMember,
     Turn,
@@ -232,3 +234,35 @@ def create_turn(
         reply_to_turn_id=reply_to.id if reply_to else None,
     )
     return _save(session, turn)
+
+
+def create_job(
+    session: Session,
+    *,
+    course: Course | None = None,
+    job_type: str = "import",
+    target_id: uuid.UUID | None = None,
+    status: str = "queued",
+    progress: int = 0,
+    current_step: str | None = None,
+    log: str = "",
+    error: str | None = None,
+    attempts: int = 0,
+    started_at: datetime | None = None,
+    finished_at: datetime | None = None,
+) -> Job:
+    course = course or create_course(session)
+    job = Job(
+        type=job_type,
+        target_id=target_id or uuid.uuid4(),
+        course_id=course.id,
+        status=status,
+        progress=progress,
+        current_step=current_step,
+        log=log,
+        error=error,
+        attempts=attempts,
+        started_at=started_at,
+        finished_at=finished_at,
+    )
+    return _save(session, job)
