@@ -1,0 +1,336 @@
+"""Assignments and their teams (M2, L5, L6)."""
+
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from pydantic import ValidationError
+from sqlalchemy import distinct, func, select
+from sqlalchemy.orm import Session
+
+from vivacode.errors import AppError
+from vivacode.models import (
+    Assignment,
+    Course,
+    CourseMember,
+    GitAlias,
+    Team,
+    TeamMember,
+    User,
+    VivaSession,
+)
+from vivacode.schemas.assignments import (
+    LOCKED_SETTINGS,
+    AddTeamRequest,
+    AssignmentDetail,
+    AssignmentSettings,
+    AssignmentSettingsPublic,
+    AssignmentStudent,
+    AssignmentSummary,
+    CourseRef,
+    CreateAssignmentRequest,
+    PersonRef,
+    PipelineSteps,
+    TeamCreated,
+    TeamPipeline,
+    UpdateAssignmentRequest,
+)
+from vivacode.schemas.common import CourseRole, ProgressCount
+from vivacode.services.courses import (
+    DONE_STATES,
+    NOT_OPENED_STATES,
+    Access,
+    assignment_progress,
+    assignment_summaries,
+    get_course,
+    require_course_access,
+)
+
+# Settings objects whose keys are merged one level deep on PATCH. Everything else,
+# per_type_timings included, is replaced by the value sent.
+_MERGED_SETTINGS: frozenset[str] = frozenset({"question_mix", "slots", "reminders", "seb"})
+
+
+def get_assignment(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+    access: Access,
+) -> tuple[Assignment, Course, CourseRole]:
+    assignment = session.get(Assignment, assignment_id)
+    if assignment is None:
+        raise AppError("not_found", "Not found.")
+    course, role = require_course_access(
+        session, user, session.get(Course, assignment.course_id), access
+    )
+    return assignment, course, role
+
+
+def _check_window(opens_at: datetime, closes_at: datetime) -> None:
+    if opens_at >= closes_at:
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={"viva_closes_at": "The viva window must close after it opens."},
+        )
+
+
+def create_assignment(
+    session: Session,
+    user: User,
+    course_id: uuid.UUID,
+    payload: CreateAssignmentRequest,
+) -> AssignmentSummary:
+    """Create an assignment with the default settings (design section 6)."""
+    course, _ = get_course(session, user, course_id, "write")
+    _check_window(payload.viva_opens_at, payload.viva_closes_at)
+    assignment = Assignment(
+        course_id=course.id,
+        title=payload.title,
+        deadline=payload.deadline.astimezone(UTC),
+        viva_opens_at=payload.viva_opens_at.astimezone(UTC),
+        viva_closes_at=payload.viva_closes_at.astimezone(UTC),
+    )
+    session.add(assignment)
+    session.commit()
+    return assignment_summaries(session, [assignment])[0]
+
+
+# Detail -----------------------------------------------------------------------------------
+
+_NOT_STARTED_STEPS = PipelineSteps(
+    repo_added="not_started",
+    analysed="not_started",
+    authors_mapped="not_started",
+    questions_generated="not_started",
+    questions_approved="not_started",
+    vivas_done="not_started",
+    reviewed="not_started",
+)
+
+
+def _team_viva_counts(
+    session: Session, assignment_id: uuid.UUID, done: bool
+) -> dict[uuid.UUID, int]:
+    """Members per team with an opened (or, with `done`, a finished) viva."""
+    condition = (
+        VivaSession.state.in_(DONE_STATES) if done else VivaSession.state.not_in(NOT_OPENED_STATES)
+    )
+    rows = session.execute(
+        select(TeamMember.team_id, func.count(distinct(VivaSession.user_id)))
+        .join(
+            VivaSession,
+            (VivaSession.user_id == TeamMember.user_id)
+            & (VivaSession.assignment_id == TeamMember.assignment_id),
+        )
+        .where(TeamMember.assignment_id == assignment_id, condition)
+        .group_by(TeamMember.team_id)
+    ).all()
+    return {team_id: count for team_id, count in rows}
+
+
+def assignment_detail(
+    session: Session,
+    assignment: Assignment,
+    course: Course,
+    my_role: CourseRole,
+) -> AssignmentDetail:
+    """The assignment with its team pipeline and students (L5).
+
+    The repository, question and job parts of the pipeline stay "not started"
+    until those tables exist.
+    """
+    teams = session.scalars(
+        select(Team).where(Team.assignment_id == assignment.id).order_by(Team.name)
+    ).all()
+    member_rows = session.execute(
+        select(TeamMember.team_id, User.id, User.display_name)
+        .join(User, User.id == TeamMember.user_id)
+        .where(TeamMember.assignment_id == assignment.id)
+        .order_by(func.lower(User.display_name), User.email)
+    ).all()
+    members_by_team: dict[uuid.UUID, list[PersonRef]] = {}
+    team_name_by_user: dict[uuid.UUID, str] = {}
+    team_names = {team.id: team.name for team in teams}
+    for team_id, user_id, name in member_rows:
+        members_by_team.setdefault(team_id, []).append(PersonRef(id=user_id, name=name))
+        team_name_by_user[user_id] = team_names[team_id]
+
+    unmapped = dict(
+        session.execute(
+            select(GitAlias.team_id, func.count())
+            .where(
+                GitAlias.team_id.in_(team_names.keys()),
+                GitAlias.user_id.is_(None),
+                GitAlias.ignored.is_(False),
+            )
+            .group_by(GitAlias.team_id)
+        ).all()
+    )
+    opened = _team_viva_counts(session, assignment.id, done=False)
+    done = _team_viva_counts(session, assignment.id, done=True)
+
+    students = session.execute(
+        select(User.id, User.display_name)
+        .join(CourseMember, CourseMember.user_id == User.id)
+        .where(CourseMember.course_id == course.id, CourseMember.role == "student")
+        .order_by(func.lower(User.display_name), User.email)
+    ).all()
+    open_vivas = set(
+        session.scalars(
+            select(VivaSession.user_id).where(
+                VivaSession.assignment_id == assignment.id,
+                VivaSession.state.not_in(NOT_OPENED_STATES),
+            )
+        )
+    )
+    vivas_started = (
+        session.scalar(
+            select(func.count(distinct(VivaSession.user_id))).where(
+                VivaSession.assignment_id == assignment.id,
+                VivaSession.started_at.is_not(None),
+            )
+        )
+        or 0
+    )
+
+    return AssignmentDetail(
+        id=assignment.id,
+        title=assignment.title,
+        deadline=assignment.deadline,
+        viva_opens_at=assignment.viva_opens_at,
+        viva_closes_at=assignment.viva_closes_at,
+        vivas_opened_at=assignment.vivas_opened_at,
+        course=CourseRef(id=course.id, code=course.code, name=course.name),
+        my_role=my_role,
+        progress=assignment_progress(session, [assignment.id])[assignment.id],
+        teams=[
+            TeamPipeline(
+                id=team.id,
+                name=team.name,
+                members=members_by_team.get(team.id, []),
+                steps=_NOT_STARTED_STEPS,
+                vivas=ProgressCount(done=done.get(team.id, 0), total=opened.get(team.id, 0)),
+                unmapped_authors=unmapped.get(team.id, 0),
+                failed_job=None,
+            )
+            for team in teams
+        ],
+        students=[
+            AssignmentStudent(
+                id=student_id,
+                name=name,
+                team=team_name_by_user.get(student_id),
+                questions_approved=False,
+                viva_open=student_id in open_vivas,
+                question_status="waiting",
+                questions_selected=0,
+            )
+            for student_id, name in students
+        ],
+        generate_job=None,
+        settings=AssignmentSettingsPublic.from_stored(assignment.settings),
+        settings_locked_at=assignment.settings_locked_at,
+        vivas_started=vivas_started,
+    )
+
+
+def get_assignment_detail(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+) -> AssignmentDetail:
+    assignment, course, role = get_assignment(session, user, assignment_id, "read")
+    return assignment_detail(session, assignment, course, role)
+
+
+# Update -----------------------------------------------------------------------------------
+
+
+def _merge_settings(stored: dict[str, Any], changes: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(stored)
+    for key, value in changes.items():
+        if key in _MERGED_SETTINGS and isinstance(merged.get(key), dict):
+            merged[key] = {**merged[key], **value}
+        else:
+            merged[key] = value
+    try:
+        return AssignmentSettings.model_validate(merged).model_dump(mode="json")
+    except ValidationError as exc:
+        fields: dict[str, str] = {}
+        for err in exc.errors():
+            key = ".".join(["settings", *(str(part) for part in err["loc"])])
+            fields.setdefault(key, err["msg"])
+        raise AppError("validation_error", "Invalid request.", fields=fields) from exc
+
+
+def update_assignment(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+    payload: UpdateAssignmentRequest,
+) -> AssignmentDetail:
+    """Change the title, dates or settings (L6).
+
+    Once a student has started a viva (settings_locked_at), the timing settings
+    are locked and the viva window can only be extended, so everyone gets the
+    same rules.
+    """
+    assignment, course, role = get_assignment(session, user, assignment_id, "write")
+    changes = payload.model_dump(exclude_unset=True, exclude={"settings"})
+    for field in ("deadline", "viva_opens_at", "viva_closes_at"):
+        if field in changes:
+            changes[field] = changes[field].astimezone(UTC)
+
+    opens_at = changes.get("viva_opens_at", assignment.viva_opens_at)
+    closes_at = changes.get("viva_closes_at", assignment.viva_closes_at)
+    _check_window(opens_at, closes_at)
+
+    new_settings: dict[str, Any] | None = None
+    if payload.settings is not None:
+        new_settings = _merge_settings(
+            assignment.settings,
+            payload.settings.model_dump(mode="json", exclude_unset=True),
+        )
+
+    if assignment.settings_locked_at is not None:
+        if opens_at > assignment.viva_opens_at or closes_at < assignment.viva_closes_at:
+            raise AppError(
+                "conflict",
+                "A student has started a viva, so the viva window can only be extended.",
+            )
+        old_settings = AssignmentSettings.model_validate(assignment.settings).model_dump(
+            mode="json"
+        )
+        if new_settings is not None and any(
+            new_settings[key] != old_settings[key] for key in LOCKED_SETTINGS
+        ):
+            raise AppError(
+                "conflict",
+                "A student has started a viva, so the timings and question mix are locked.",
+            )
+
+    for field, value in changes.items():
+        setattr(assignment, field, value)
+    if new_settings is not None:
+        assignment.settings = new_settings
+    session.commit()
+    return assignment_detail(session, assignment, course, role)
+
+
+def add_team(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+    payload: AddTeamRequest,
+) -> TeamCreated:
+    assignment, _, _ = get_assignment(session, user, assignment_id, "write")
+    taken = session.scalar(
+        select(Team.id).where(Team.assignment_id == assignment.id, Team.name == payload.name)
+    )
+    if taken is not None:
+        raise AppError("conflict", f"{payload.name} already exists in {assignment.title}.")
+    team = Team(assignment_id=assignment.id, name=payload.name)
+    session.add(team)
+    session.commit()
+    return TeamCreated(id=team.id, name=team.name)

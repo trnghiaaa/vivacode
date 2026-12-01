@@ -235,10 +235,2323 @@
           }
         }
       }
+    },
+    "/api/v1/courses": {
+      "get": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "List Courses",
+        "description": "The signed-in person's courses with their counts (L1).",
+        "operationId": "list_courses_api_v1_courses_get",
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Page Size"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "name",
+                "-name",
+                "code",
+                "-code",
+                "term",
+                "-term",
+                "created_at",
+                "-created_at"
+              ],
+              "type": "string",
+              "default": "-created_at",
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page_CourseSummary_"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Create Course",
+        "description": "Create a course; the creator becomes its owner.",
+        "operationId": "create_course_api_v1_courses_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCourseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}": {
+      "get": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Get Course",
+        "description": "The course with its staff and its assignments with progress (L2).",
+        "operationId": "get_course_api_v1_courses__course_id__get",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Update Course",
+        "description": "Edit name, code, term, data mode and retention date (L4). Owner and co-owners.",
+        "operationId": "update_course_api_v1_courses__course_id__patch",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCourseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/people": {
+      "get": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Get People",
+        "description": "Students with their invite status, and staff (L3).",
+        "operationId": "get_people_api_v1_courses__course_id__people_get",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoursePeople"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/members": {
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Add Member",
+        "description": "Add one student, without sending the invite. Staff join through staff invites.",
+        "operationId": "add_member_api_v1_courses__course_id__members_post",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseStudent"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/members/{user_id}": {
+      "delete": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Remove Member",
+        "description": "Remove a person from the course; a student's open vivas are cancelled.",
+        "operationId": "remove_member_api_v1_courses__course_id__members__user_id__delete",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/assignments": {
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Create Assignment",
+        "description": "Create an assignment with the default timings (L2).",
+        "operationId": "create_assignment_api_v1_courses__course_id__assignments_post",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAssignmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentSummary"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments/{assignment_id}": {
+      "get": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Get Assignment",
+        "description": "Details, settings, the team pipeline and the students (L5).",
+        "operationId": "get_assignment_api_v1_assignments__assignment_id__get",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Update Assignment",
+        "description": "Edit title, dates and settings (L6). Timings lock once a viva has started.",
+        "operationId": "update_assignment_api_v1_assignments__assignment_id__patch",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAssignmentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments/{assignment_id}/teams": {
+      "post": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Add Team",
+        "description": "Add one team (L5).",
+        "operationId": "add_team_api_v1_assignments__assignment_id__teams_post",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTeamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teams/{team_id}": {
+      "get": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Get Team",
+        "description": "One team for Team and repo setup (L7).",
+        "operationId": "get_team_api_v1_teams__team_id__get",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teams/{team_id}/members": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Add Member",
+        "description": "Add a course student who is in no team of this assignment yet.",
+        "operationId": "add_member_api_v1_teams__team_id__members_post",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTeamMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teams/{team_id}/members/{user_id}": {
+      "delete": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Remove Member",
+        "description": "Take a student out of the team; their open viva is cancelled.",
+        "operationId": "remove_member_api_v1_teams__team_id__members__user_id__delete",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/teams/{team_id}/members/{user_id}/move": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Move Member",
+        "description": "Move a student, with their Git emails, to another team before questions are\ngenerated (M2).",
+        "operationId": "move_member_api_v1_teams__team_id__members__user_id__move_post",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveTeamMemberRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AddMemberRequest": {
+        "properties": {
+          "role": {
+            "type": "string",
+            "const": "student",
+            "title": "Role",
+            "default": "student"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "student_id": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Student Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "student_id",
+          "email"
+        ],
+        "title": "AddMemberRequest",
+        "description": "POST /courses/{id}/members: one student. The invite is sent separately;\ntutors and lecturers join through staff invites."
+      },
+      "AddTeamMemberRequest": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "user_id"
+        ],
+        "title": "AddTeamMemberRequest",
+        "description": "POST /teams/{id}/members: a course student who is in no team of this assignment."
+      },
+      "AddTeamRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "title": "AddTeamRequest",
+        "description": "POST /assignments/{id}/teams: one team; members and the repo are set on L7."
+      },
+      "AssessedCommit": {
+        "properties": {
+          "sha": {
+            "type": "string",
+            "title": "Sha"
+          },
+          "committed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Committed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sha",
+          "committed_at"
+        ],
+        "title": "AssessedCommit"
+      },
+      "AssignmentDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deadline"
+          },
+          "viva_opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Viva Opens At"
+          },
+          "viva_closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Viva Closes At"
+          },
+          "vivas_opened_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vivas Opened At"
+          },
+          "course": {
+            "$ref": "#/components/schemas/CourseRef"
+          },
+          "my_role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "co_owner",
+              "tutor"
+            ],
+            "title": "My Role"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/AssignmentProgress"
+          },
+          "teams": {
+            "items": {
+              "$ref": "#/components/schemas/TeamPipeline"
+            },
+            "type": "array",
+            "title": "Teams"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentStudent"
+            },
+            "type": "array",
+            "title": "Students"
+          },
+          "generate_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AssignmentSettingsPublic"
+          },
+          "settings_locked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Settings Locked At"
+          },
+          "vivas_started": {
+            "type": "integer",
+            "title": "Vivas Started"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "deadline",
+          "viva_opens_at",
+          "viva_closes_at",
+          "vivas_opened_at",
+          "course",
+          "my_role",
+          "progress",
+          "teams",
+          "students",
+          "generate_job",
+          "settings",
+          "settings_locked_at",
+          "vivas_started"
+        ],
+        "title": "AssignmentDetail",
+        "description": "GET /assignments/{id}: details, the team pipeline and the students (L5)."
+      },
+      "AssignmentProgress": {
+        "properties": {
+          "repos_imported": {
+            "$ref": "#/components/schemas/ProgressCount"
+          },
+          "questions_approved": {
+            "$ref": "#/components/schemas/ProgressCount"
+          },
+          "vivas_done": {
+            "$ref": "#/components/schemas/ProgressCount"
+          },
+          "vivas_reviewed": {
+            "$ref": "#/components/schemas/ProgressCount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repos_imported",
+          "questions_approved",
+          "vivas_done",
+          "vivas_reviewed"
+        ],
+        "title": "AssignmentProgress",
+        "description": "Each step counts against what can be done so far: repos against teams,\napproved question sets against students in teams, finished vivas against\nopened ones, reviewed vivas against finished ones."
+      },
+      "AssignmentSettingsPatch": {
+        "properties": {
+          "thinking_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thinking Seconds"
+          },
+          "answer_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Seconds"
+          },
+          "follow_ups_per_question": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Ups Per Question"
+          },
+          "follow_ups_per_viva": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Follow Ups Per Viva"
+          },
+          "question_mix": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/QuestionMix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "per_type_timings": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/TypeTiming"
+                },
+                "propertyNames": {
+                  "enum": [
+                    "explain",
+                    "why",
+                    "what_if",
+                    "trace"
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Type Timings"
+          },
+          "concurrency_cap": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concurrency Cap"
+          },
+          "slots": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SlotSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reminders": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReminderSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "exclude_patterns": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Patterns"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en",
+                  "vi"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "seb": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SebSettingsPatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rubric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rubric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AssignmentSettingsPatch",
+        "description": "The settings PATCH /assignments/{id} may change. Each one sent replaces the\nstored value; nested objects are merged one level deep. The allowed ranges\nare checked on save (timing rules, M13)."
+      },
+      "AssignmentSettingsPublic": {
+        "properties": {
+          "thinking_seconds": {
+            "type": "integer",
+            "title": "Thinking Seconds",
+            "default": 10
+          },
+          "answer_seconds": {
+            "type": "integer",
+            "title": "Answer Seconds",
+            "default": 90
+          },
+          "follow_ups_per_question": {
+            "type": "integer",
+            "title": "Follow Ups Per Question",
+            "default": 2
+          },
+          "follow_ups_per_viva": {
+            "type": "integer",
+            "title": "Follow Ups Per Viva",
+            "default": 6
+          },
+          "question_mix": {
+            "$ref": "#/components/schemas/QuestionMix"
+          },
+          "per_type_timings": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TypeTiming"
+            },
+            "propertyNames": {
+              "enum": [
+                "explain",
+                "why",
+                "what_if",
+                "trace"
+              ]
+            },
+            "type": "object",
+            "title": "Per Type Timings"
+          },
+          "concurrency_cap": {
+            "type": "integer",
+            "title": "Concurrency Cap",
+            "default": 4
+          },
+          "slots": {
+            "$ref": "#/components/schemas/SlotSettings"
+          },
+          "reminders": {
+            "$ref": "#/components/schemas/ReminderSettings"
+          },
+          "exclude_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Patterns"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en",
+              "vi"
+            ],
+            "title": "Language",
+            "default": "en"
+          },
+          "seb": {
+            "$ref": "#/components/schemas/SebSettingsPublic"
+          },
+          "rubric": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Rubric"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AssignmentSettingsPublic",
+        "description": "Assignment.settings as the API returns it."
+      },
+      "AssignmentStudent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "questions_approved": {
+            "type": "boolean",
+            "title": "Questions Approved"
+          },
+          "viva_open": {
+            "type": "boolean",
+            "title": "Viva Open"
+          },
+          "question_status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "generating",
+              "needs_approval",
+              "approved"
+            ],
+            "title": "Question Status"
+          },
+          "questions_selected": {
+            "type": "integer",
+            "title": "Questions Selected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "team",
+          "questions_approved",
+          "viva_open",
+          "question_status",
+          "questions_selected"
+        ],
+        "title": "AssignmentStudent",
+        "description": "A student of the course, for Open vivas (L5) and Questions (L9)."
+      },
+      "AssignmentSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deadline"
+          },
+          "viva_opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Viva Opens At"
+          },
+          "viva_closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Viva Closes At"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/AssignmentProgress"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "deadline",
+          "viva_opens_at",
+          "viva_closes_at",
+          "progress"
+        ],
+        "title": "AssignmentSummary",
+        "description": "An assignment as Course overview (L2) lists it."
+      },
+      "CommitChoice": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "before_deadline",
+              "branch",
+              "tag",
+              "hash"
+            ],
+            "title": "Kind"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "title": "CommitChoice",
+        "description": "Which commit to assess (M3): the last one before the deadline (value null),\nor a named branch, tag or hash."
+      },
+      "CourseDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "demo",
+              "real"
+            ],
+            "title": "Data Mode"
+          },
+          "my_role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "co_owner",
+              "tutor"
+            ],
+            "title": "My Role"
+          },
+          "retention_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Retention Until"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/CourseStaffMember"
+            },
+            "type": "array",
+            "title": "Staff"
+          },
+          "assignments": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentSummary"
+            },
+            "type": "array",
+            "title": "Assignments"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "term",
+          "data_mode",
+          "my_role",
+          "retention_until",
+          "staff",
+          "assignments"
+        ],
+        "title": "CourseDetail",
+        "description": "GET /courses/{id}: the course with its staff (owner first) and its\nassignments (latest deadline first) (L2)."
+      },
+      "CoursePeople": {
+        "properties": {
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/CourseStudent"
+            },
+            "type": "array",
+            "title": "Students"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/CourseStaffEntry"
+            },
+            "type": "array",
+            "title": "Staff"
+          }
+        },
+        "type": "object",
+        "required": [
+          "students",
+          "staff"
+        ],
+        "title": "CoursePeople",
+        "description": "GET /courses/{id}/people: students by name, and staff with the owner first."
+      },
+      "CourseRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "CourseRef"
+      },
+      "CourseStaffEntry": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "co_owner",
+              "tutor"
+            ],
+            "title": "Role"
+          },
+          "invite_status": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "joined"
+            ],
+            "title": "Invite Status"
+          },
+          "invite_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Id"
+          },
+          "invite_sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Sent At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "email",
+          "role",
+          "invite_status",
+          "invite_id",
+          "invite_sent_at"
+        ],
+        "title": "CourseStaffEntry",
+        "description": "A lecturer or tutor on People and invites (L3)."
+      },
+      "CourseStaffMember": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "co_owner",
+              "tutor"
+            ],
+            "title": "Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "role"
+        ],
+        "title": "CourseStaffMember",
+        "description": "A lecturer or tutor of a course, for the line under the course title (L2)."
+      },
+      "CourseStudent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "student_id": {
+            "type": "string",
+            "title": "Student Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "invite_status": {
+            "type": "string",
+            "enum": [
+              "not_sent",
+              "sent",
+              "joined"
+            ],
+            "title": "Invite Status"
+          },
+          "invite_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Id"
+          },
+          "invite_sent_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invite Sent At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "student_id",
+          "email",
+          "team",
+          "invite_status",
+          "invite_id",
+          "invite_sent_at"
+        ],
+        "title": "CourseStudent",
+        "description": "A student on People and invites (L3)."
+      },
+      "CourseSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "term": {
+            "type": "string",
+            "title": "Term"
+          },
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "demo",
+              "real"
+            ],
+            "title": "Data Mode"
+          },
+          "my_role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "co_owner",
+              "tutor"
+            ],
+            "title": "My Role"
+          },
+          "student_count": {
+            "type": "integer",
+            "title": "Student Count"
+          },
+          "assignment_count": {
+            "type": "integer",
+            "title": "Assignment Count"
+          },
+          "vivas_to_review": {
+            "type": "integer",
+            "title": "Vivas To Review"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "term",
+          "data_mode",
+          "my_role",
+          "student_count",
+          "assignment_count",
+          "vivas_to_review"
+        ],
+        "title": "CourseSummary",
+        "description": "One item of GET /courses: a course with the counts Courses (L1) shows."
+      },
+      "CreateAssignmentRequest": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Deadline"
+          },
+          "viva_opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Viva Opens At"
+          },
+          "viva_closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Viva Closes At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "title",
+          "deadline",
+          "viva_opens_at",
+          "viva_closes_at"
+        ],
+        "title": "CreateAssignmentRequest",
+        "description": "POST /courses/{id}/assignments. Settings take their defaults (L6 changes them)."
+      },
+      "CreateCourseRequest": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "term": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Term"
+          },
+          "data_mode": {
+            "type": "string",
+            "enum": [
+              "demo",
+              "real"
+            ],
+            "title": "Data Mode"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "code",
+          "term",
+          "data_mode"
+        ],
+        "title": "CreateCourseRequest",
+        "description": "POST /courses. The creator becomes the owner; the retention date defaults."
+      },
       "ErrorDetail": {
         "description": "Inner error payload matching the shared API error contract.",
         "properties": {
@@ -299,6 +2612,25 @@
         "title": "ErrorResponse",
         "type": "object"
       },
+      "FailedJob": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "message"
+        ],
+        "title": "FailedJob"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -325,6 +2657,87 @@
         ],
         "title": "HealthResponse",
         "description": "Health check response schema."
+      },
+      "Job": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "import",
+              "generate",
+              "top_up",
+              "score",
+              "export"
+            ],
+            "title": "Type"
+          },
+          "target_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Target Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "progress": {
+            "type": "integer",
+            "title": "Progress"
+          },
+          "current_step": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Step"
+          },
+          "steps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Steps"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "target_id",
+          "status",
+          "progress",
+          "current_step",
+          "steps",
+          "error"
+        ],
+        "title": "Job",
+        "description": "A background job as GET /jobs/{id} returns it (engineering guide 6.3)."
       },
       "LoginRequest": {
         "properties": {
@@ -385,6 +2798,22 @@
         "title": "Me",
         "description": "Signed-in user profile returned by POST /auth/login, GET /me, and PATCH /me."
       },
+      "MoveTeamMemberRequest": {
+        "properties": {
+          "team_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Team Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "team_id"
+        ],
+        "title": "MoveTeamMemberRequest",
+        "description": "POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment."
+      },
       "NotificationPrefs": {
         "properties": {
           "invite_accepted": {
@@ -431,6 +2860,800 @@
         "type": "object",
         "title": "NotificationPrefsUpdate",
         "description": "Partial update payload for User.notification_prefs."
+      },
+      "Page_CourseSummary_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CourseSummary"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "Page[CourseSummary]"
+      },
+      "PersonRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "PersonRef"
+      },
+      "PipelineSteps": {
+        "properties": {
+          "repo_added": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Repo Added"
+          },
+          "analysed": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Analysed"
+          },
+          "authors_mapped": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Authors Mapped"
+          },
+          "questions_generated": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Questions Generated"
+          },
+          "questions_approved": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Questions Approved"
+          },
+          "vivas_done": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Vivas Done"
+          },
+          "reviewed": {
+            "type": "string",
+            "enum": [
+              "done",
+              "running",
+              "failed",
+              "not_started"
+            ],
+            "title": "Reviewed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "repo_added",
+          "analysed",
+          "authors_mapped",
+          "questions_generated",
+          "questions_approved",
+          "vivas_done",
+          "reviewed"
+        ],
+        "title": "PipelineSteps",
+        "description": "The steps of a team's pipeline on Assignment overview (L5)."
+      },
+      "ProgressCount": {
+        "properties": {
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "done",
+          "total"
+        ],
+        "title": "ProgressCount",
+        "description": "How many of how many are done."
+      },
+      "QuestionMix": {
+        "properties": {
+          "explain": {
+            "type": "integer",
+            "title": "Explain",
+            "default": 2
+          },
+          "why": {
+            "type": "integer",
+            "title": "Why",
+            "default": 3
+          },
+          "what_if": {
+            "type": "integer",
+            "title": "What If",
+            "default": 2
+          },
+          "trace": {
+            "type": "integer",
+            "title": "Trace",
+            "default": 1
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuestionMix"
+      },
+      "ReminderSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
+          },
+          "hours_before_close": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Hours Before Close"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReminderSettings"
+      },
+      "RepositoryInfo": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "has_token": {
+            "type": "boolean",
+            "title": "Has Token"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/CommitChoice"
+          },
+          "assessed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssessedCommit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Commit"
+          },
+          "exclude_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Patterns"
+          },
+          "vivaignore": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Vivaignore"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "has_token",
+          "commit",
+          "assessed",
+          "template_commit",
+          "exclude_patterns",
+          "vivaignore",
+          "imported_at"
+        ],
+        "title": "RepositoryInfo",
+        "description": "A team's repository (L7). The token itself never comes back, only whether\none is saved."
+      },
+      "Rubric": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/RubricCriterion"
+            },
+            "type": "array",
+            "title": "Criteria"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "criteria"
+        ],
+        "title": "Rubric"
+      },
+      "RubricCriterion": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "levels": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Levels"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key",
+          "name",
+          "levels"
+        ],
+        "title": "RubricCriterion"
+      },
+      "SebSettingsPatch": {
+        "properties": {
+          "required": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SebSettingsPatch"
+      },
+      "SebSettingsPublic": {
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "title": "Required",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SebSettingsPublic",
+        "description": "The Safe Exam Browser settings staff may see: never the quit password hash."
+      },
+      "SlotSettings": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": false
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "title": "Slot Minutes",
+            "default": 30
+          },
+          "slots_per_day": {
+            "type": "integer",
+            "title": "Slots Per Day",
+            "default": 8
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SlotSettings"
+      },
+      "TeamAssignment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "exclude_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Patterns"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "exclude_patterns"
+        ],
+        "title": "TeamAssignment"
+      },
+      "TeamCourse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code"
+        ],
+        "title": "TeamCourse"
+      },
+      "TeamCreated": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TeamCreated"
+      },
+      "TeamDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "my_role": {
+            "type": "string",
+            "enum": [
+              "owner",
+              "co_owner",
+              "tutor"
+            ],
+            "title": "My Role"
+          },
+          "course": {
+            "$ref": "#/components/schemas/TeamCourse"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/TeamAssignment"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "available": {
+            "items": {
+              "$ref": "#/components/schemas/TeamMemberOut"
+            },
+            "type": "array",
+            "title": "Available"
+          },
+          "other_teams": {
+            "items": {
+              "$ref": "#/components/schemas/TeamRef"
+            },
+            "type": "array",
+            "title": "Other Teams"
+          },
+          "repository": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RepositoryInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "import_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions_generated": {
+            "type": "boolean",
+            "title": "Questions Generated"
+          },
+          "viva_started": {
+            "type": "boolean",
+            "title": "Viva Started"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "my_role",
+          "course",
+          "assignment",
+          "members",
+          "available",
+          "other_teams",
+          "repository",
+          "import_job",
+          "questions_generated",
+          "viva_started"
+        ],
+        "title": "TeamDetail",
+        "description": "GET /teams/{id}: Team and repo setup (L7). `available` are course students\nin no team of this assignment yet; `other_teams` are where a member can move.\nMoving is allowed until questions are generated (M2); re-importing, until a\nmember starts a viva."
+      },
+      "TeamMemberOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "student_id": {
+            "type": "string",
+            "title": "Student Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "student_id"
+        ],
+        "title": "TeamMemberOut",
+        "description": "A student as Team and repo setup (L7) lists them."
+      },
+      "TeamPipeline": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/PersonRef"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "steps": {
+            "$ref": "#/components/schemas/PipelineSteps"
+          },
+          "vivas": {
+            "$ref": "#/components/schemas/ProgressCount"
+          },
+          "unmapped_authors": {
+            "type": "integer",
+            "title": "Unmapped Authors"
+          },
+          "failed_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FailedJob"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "members",
+          "steps",
+          "vivas",
+          "unmapped_authors",
+          "failed_job"
+        ],
+        "title": "TeamPipeline",
+        "description": "One team's row on Assignment overview (L5)."
+      },
+      "TeamRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "TeamRef"
+      },
+      "TypeTiming": {
+        "properties": {
+          "thinking_seconds": {
+            "type": "integer",
+            "title": "Thinking Seconds"
+          },
+          "answer_seconds": {
+            "type": "integer",
+            "title": "Answer Seconds"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "thinking_seconds",
+          "answer_seconds"
+        ],
+        "title": "TypeTiming"
+      },
+      "UpdateAssignmentRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deadline"
+          },
+          "viva_opens_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viva Opens At"
+          },
+          "viva_closes_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Viva Closes At"
+          },
+          "settings": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssignmentSettingsPatch"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateAssignmentRequest",
+        "description": "PATCH /assignments/{id} (L6). Once a viva has started, the locked settings\ncannot change and the viva window can only be extended."
+      },
+      "UpdateCourseRequest": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
+          "term": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Term"
+          },
+          "data_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "demo",
+                  "real"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Data Mode"
+          },
+          "retention_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Until"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "UpdateCourseRequest",
+        "description": "PATCH /courses/{id}: Course settings (L4)."
       },
       "UpdateMeRequest": {
         "properties": {

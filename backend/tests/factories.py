@@ -66,6 +66,21 @@ def csrf_headers(
     return {"Origin": origin, "X-CSRF-Token": token}
 
 
+def sign_in(
+    client: TestClient,
+    user: User,
+    password: str = "Correct-Horse-Battery-99!",
+) -> None:
+    """Sign the client in as `user` (created with create_user's default password)."""
+    client.cookies.clear()
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": user.email, "password": password},
+        headers=csrf_headers(client),
+    )
+    assert response.status_code == 200, response.text
+
+
 def _save[T](session: Session, row: T) -> T:
     session.add(row)
     session.commit()
