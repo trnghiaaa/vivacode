@@ -8,9 +8,16 @@ from vivacode.models.courses import (
     Team,
     TeamMember,
 )
-from vivacode.models.ops import JOB_STATUSES, JOB_TYPES, AuditLog, Job
+from vivacode.models.ops import (
+    EMAIL_TEMPLATES,
+    JOB_STATUSES,
+    JOB_TYPES,
+    AuditLog,
+    EmailLog,
+    Job,
+)
 from vivacode.models.repos import GitAlias
-from vivacode.models.users import USER_ROLES, User
+from vivacode.models.users import USER_ROLES, PasswordResetToken, User
 from vivacode.models.vivas import Turn, VivaSession
 
 __all__ = [
@@ -29,6 +36,9 @@ __all__ = [
     "VivaSession",
     "Turn",
     "AuditLog",
+    "EMAIL_TEMPLATES",
+    "EmailLog",
+    "PasswordResetToken",
     "JOB_TYPES",
     "JOB_STATUSES",
     "Job",
