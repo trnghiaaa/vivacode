@@ -1,4 +1,4 @@
-FROM python:3.12-slim AS base
+FROM python:3.15-slim AS base
 
 # git is required at runtime to clone student repos and run git blame (M3/M4).
 RUN apt-get update \
