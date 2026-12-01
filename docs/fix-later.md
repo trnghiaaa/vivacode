@@ -72,6 +72,13 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 - **Change:** use `uvx pre-commit@<version>` in both hook steps, matching the version the team installs with `uv tool install`.
 - **Where:** `.github/workflows/ci.yml`, hooks job, both `uvx pre-commit` steps.
 
+### next dev writes an untracked frontend/AGENTS.md
+
+- **Fix when:** any time; one small frontend pull request.
+- **Now:** since Next.js 16.4, `npm run dev` creates `frontend/AGENTS.md` (a block of notes about the Next.js version) and adds it back whenever it is deleted. It shows up as untracked in everyone's `git status`, and someone will commit it by accident.
+- **Change:** either turn it off with `agentRules: false` in `next.config.ts`, or add `AGENTS.md` to `frontend/.gitignore`. Turning it off is simpler.
+- **Where:** `frontend/next.config.ts`, or `frontend/.gitignore`.
+
 ## Background jobs
 
 Added with the job table and worker (PBI-04, week 5).
@@ -110,6 +117,13 @@ Added with the job table and worker (PBI-04, week 5).
 - **Found:** PBI-07, week 5.
 - **What:** the docstring in `api/deps.py` had planned a `require_course_member` dependency for course-scoped routes. Instead, routes check course access in the service with `services.courses.require_course_access`, because assignment and team routes have no course id in their path. The docstring now says so.
 - **Option:** tell Backend core, so later routes (questions, vivas, review) use the same helper.
+
+### Pages loaded only on the server don't renew the session
+
+- **Found:** PBI-05, connecting P1 and L13 to the backend, week 5.
+- **What:** `GET /me` renews the 8-hour sliding session cookie, but server components call it through `serverGet()`, which drops the backend's `Set-Cookie`. Only calls from the browser renew the session. Most pages also load data in the browser, so this rarely matters, but someone who only opens server-loaded pages, such as Account, is signed out 8 hours after their last browser call.
+- **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
+- **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
 
 ### Postgres version must match Supabase
 
