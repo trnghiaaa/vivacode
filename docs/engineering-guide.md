@@ -36,11 +36,11 @@ Follow the logs with `docker compose logs -f backend frontend`.
 
 | Setting | Local value | Why |
 | --- | --- | --- |
-| `DATABASE_URL` | `postgresql+psycopg://vivacode:vivacode@db:5432/vivacode` | The `db` service in Docker Compose (use `localhost` instead of `db` outside Docker) |
+| `DATABASE_URL` | `postgresql+psycopg://vivacode:vivacode@db:5432/vivacode` | The `db` service in Docker Compose (use `127.0.0.1` instead of `db` outside Docker: on Windows `localhost` can resolve to IPv6 first and hang, because Compose binds only to `127.0.0.1`) |
 | `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET` | Generate each with the command below | Any random value works locally; never reuse production values |
 | `FRONTEND_URL` | `http://localhost:3000` | Links in emails and the CORS rule |
 | `LLM_PROVIDER_OVERRIDE` | `fake` | Every AI call uses the fake provider: free, offline and repeatable. Clear it only when you need real answers |
-| `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` | Emails go to Mailpit instead of real inboxes (`localhost` outside Docker) |
+| `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` | Emails go to Mailpit instead of real inboxes (`127.0.0.1` outside Docker) |
 | `EMAIL_FROM` | `VivaCode <noreply@localhost>` | Sender shown in Mailpit |
 | `STORAGE_*` | Empty | Empty `STORAGE_ENDPOINT` stores audio on local disk in `backend/.data/audio/` (ignored by Git) |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `GITHUB_API_TOKEN` | Your own keys, only when needed | The fake provider and local fixture repos need none of them |
@@ -97,7 +97,7 @@ uv run alembic upgrade head
 uv run uvicorn vivacode.main:app --reload --port 8000
 ```
 
-Set `DATABASE_URL` and `SMTP_HOST` in `.env` to `localhost` instead of the Docker service names when you do this.
+Set `DATABASE_URL` and `SMTP_HOST` in `.env` to `127.0.0.1` instead of the Docker service names when you do this. Running `uv run pytest` outside Docker works the same way: it reads `DATABASE_URL` and creates its own `vivacode_test` database.
 
 ---
 
@@ -665,7 +665,7 @@ Rules:
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (Ruff, Prettier, gitleaks…), ESLint and the design-token check (`npm run lint`), TypeScript check, backend tests with a Postgres service container and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build |
+| `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (file hygiene, Ruff, gitleaks on the whole history), ESLint and the design-token check (`npm run lint`), TypeScript check, backend tests with a Postgres service container, a migration drift check and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build. Its last job, `ci`, passes only when every other job passed; branch protection requires that one check. Prettier is not a hook yet: adding it would reformat about 180 frontend files, so the Frontend owner adds it with a `.prettierrc` in one formatting-only pull request |
 | `e2e.yml` | Every push to `dev` and `main`, and every pull request into `main` | Builds the stack with Docker Compose and runs Playwright with the fake microphone and fake AI |
 | `prompt-tests.yml` | Manual (`workflow_dispatch`) | promptfoo with real keys from Actions secrets |
 | `tick.yml` | Every 15 minutes (`cron`) | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header set to the `CRON_SECRET` secret |
