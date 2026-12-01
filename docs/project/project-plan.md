@@ -108,10 +108,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Frontend Dockerfile** (PBI-03 Docker Compose, CI and code checks). Read: guide 3.2; §18.
   - [x] frontend/Dockerfile for the Next.js app (PR #3)
   - [ ] Check the frontend service starts in Compose and reaches the backend
-- [ ] **Connect P1 and L13 to the real backend** (PBI-05 Sign in and roles). Read: guide 6.4.
-  - [ ] Run npm run gen:api on the backend's openapi.json
-  - [ ] Replace the hand-written Me and account types in lib/api/types.ts with the generated ones
-  - [ ] Check sign-in, role redirect, wait after 5 failures and the Account page against the real backend
+- [x] **Connect P1 and L13 to the real backend** (PBI-05 Sign in and roles). Read: guide 6.4.
+  - [x] Run npm run gen:api on the backend's openapi.json
+  - [x] Replace the hand-written Me and account types in lib/api/types.ts with the generated ones
+  - [x] Check sign-in, role redirect, wait after 5 failures and the Account page against the real backend
 - [ ] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
   - [ ] Generated types for invites and reset
   - [ ] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
