@@ -36,6 +36,7 @@ from tests.factories import (
     add_team_member,
     create_assignment,
     create_course,
+    create_job,
     create_team,
     create_user,
     csrf_headers,
@@ -119,6 +120,25 @@ def _team_with_member(db_session: Session) -> dict[str, Any]:
         "user_id": student.user_id,
         "json_body": {"team_id": str(other.id)},
     }
+
+
+def _job(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    job = create_job(db_session, course=course)
+    return {"course_id": course.id, "job_id": job.id}
+
+
+def _failed_import_job(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    job = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        status="failed",
+        current_step="cloning",
+        error="Clone failed.",
+    )
+    return {"course_id": course.id, "job_id": job.id}
 
 
 _STAFF = frozenset({"lecturer", "tutor"})
@@ -265,6 +285,20 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/teams/{team_id}/members/{user_id}/move",
         allowed_roles=_LECTURER,
         setup=_team_with_member,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/jobs/{job_id}",
+        allowed_roles=_STAFF,
+        setup=_job,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/jobs/{job_id}/retry",
+        allowed_roles=_LECTURER,
+        setup=_failed_import_job,
         member_setup=join_course(),
     ),
 )
