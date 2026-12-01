@@ -1,13 +1,13 @@
 import secrets
 from collections.abc import Callable
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import Depends, Request, Response
 from sqlalchemy.orm import Session
 
 from vivacode.config import Settings, get_settings
 from vivacode.db import get_session
-from vivacode.errors import AppError
+from vivacode.errors import AppError, ErrorResponse
 from vivacode.models.users import User
 from vivacode.schemas.auth import UserRole
 from vivacode.services import auth as auth_service
@@ -113,12 +113,10 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:
     """Require an authenticated user whose role is in allowed_roles, else 404.
 
-    In M2, course-scoped routes will add a sibling dependency
-    `require_course_member(*allowed_course_roles)` that depends on `CurrentUser`,
-    `get_session`, and `course_id`, delegates membership lookup to
-    `services/courses.py`, and raises `AppError("not_found", "Not found.")`
-    when the course does not exist, the user is not a member, or their course
-    role is not permitted.
+    This checks the account's role only. Course-scoped routes also check the
+    user's role in that course, in the service, with
+    `services.courses.require_course_access`, which raises not_found when the
+    user is not staff of the course or is a tutor asking to change something.
     """
 
     def _check_role(current_user: CurrentUser) -> User:
@@ -132,3 +130,19 @@ def require_roles(*allowed_roles: UserRole) -> Callable[..., User]:
 require_lecturer = require_roles("lecturer")
 require_staff = require_roles("lecturer", "tutor")
 require_student = require_roles("student")
+
+StaffUser = Annotated[User, Depends(require_staff)]
+LecturerUser = Annotated[User, Depends(require_lecturer)]
+DbSession = Annotated[Session, Depends(get_session)]
+
+# The error responses documented in OpenAPI for routes that read or change data.
+READ_ERRORS: dict[int | str, dict[str, Any]] = {
+    401: {"model": ErrorResponse},
+    404: {"model": ErrorResponse},
+}
+WRITE_ERRORS: dict[int | str, dict[str, Any]] = {
+    **READ_ERRORS,
+    403: {"model": ErrorResponse},
+    409: {"model": ErrorResponse},
+    422: {"model": ErrorResponse},
+}
