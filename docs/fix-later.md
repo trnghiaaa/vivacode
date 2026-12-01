@@ -53,3 +53,10 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 - **Found:** PBI-07, week 5.
 - **What:** the docstring in `api/deps.py` had planned a `require_course_member` dependency for course-scoped routes. Instead, routes check course access in the service with `services.courses.require_course_access`, because assignment and team routes have no course id in their path. The docstring now says so.
 - **Option:** tell Backend core, so later routes (questions, vivas, review) use the same helper.
+
+### Postgres version must match Supabase
+
+- **Fix when:** the Supabase project is created (week 6, Testing and ops: "Hosting, AI and GitHub accounts", PBI-01).
+- **Now:** local Docker uses `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. The CI workflow (PBI-03) is meant to use the same image as Docker Compose.
+- **Change:** check the Supabase Postgres version (Project Settings → Infrastructure, or `select version();` in the SQL editor). If it isn't 16, change Docker Compose and CI to that version, update the design doc, and have everyone run `docker compose down -v` once, because a version 16 data volume won't start on a newer version.
+- **Where:** `docker-compose.yml` (the `db` image), `.github/workflows/ci.yml` (the `postgres` service image), `docs/design/04-architecture-and-stack.md` (the "PostgreSQL 16" row in the stack table).
