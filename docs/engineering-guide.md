@@ -160,6 +160,8 @@ vivacode/
 ├── docs/
 │   ├── design/                   # project design docs (the "what")
 │   ├── engineering-guide.md      # this file (the "how")
+│   ├── bug.md                    # known bugs not fixed yet (see 5.2)
+│   ├── fix-later.md              # placeholders and decisions to revisit (see 5.2)
 │   ├── lecturer-guide.md
 │   ├── student-guide.md
 │   └── deployment-guide.md
@@ -399,6 +401,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 ### 5.2 Pull requests
 
 - One feature or fix per pull request.
+- If your pull request leaves a placeholder (a value faked until a table or route exists), a temporary rule or a decision worth a second look, add an entry to [`docs/fix-later.md`](fix-later.md) in the same pull request, and remove the entry in the one that fixes it. A bug you find but don't fix goes in [`docs/bug.md`](bug.md).
 - Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, what it does against the [project plan](project/project-plan.md) (task, steps done, steps left, differences), screenshots for UI changes, how you tested, and the checklist below.
 - At least **one approval** from another team member, and all CI checks green.
 - Work branches into `dev`: **create a merge commit**, never squash, so `dev` keeps every commit of the branch with its own message. Give the pull request a short title that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
