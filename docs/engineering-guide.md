@@ -301,7 +301,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 - **Settings:** every environment variable is a typed field in `config.py`. Code never reads `os.environ` directly.
 - **Errors:** raise `AppError(code, message)` from services. A single handler turns it into the shared error shape and HTTP status (6.1). Unexpected exceptions return `500` with code `internal_error` and are sent to Sentry.
 - **Time:** always `datetime.now(UTC)`; database columns are `timestamptz`. Convert to Vietnam time only in the frontend.
-- **Background jobs:** `jobs/worker.py` starts one thread on app start. It claims queued rows from the `Job` table with `SELECT … FOR UPDATE SKIP LOCKED` every 2 seconds, so it is safe even if two processes run. Each job writes `progress` and a short `log`. Run Uvicorn with **one worker** on Render's free tier.
+- **Background jobs:** `jobs/worker.py` starts one thread on app start. It claims queued rows from the `Job` table with `SELECT … FOR UPDATE SKIP LOCKED` every 2 seconds, so two processes never take the same job. On startup it marks any job left `running` as failed, so it assumes **one** backend instance: run Uvicorn with **one worker** on Render's free tier. Each job writes `progress` and a short `log`. Handlers must set their own timeouts on Git and AI calls, because one stuck job blocks the worker.
 - **Scheduled tasks:** `tasks/tick.py` holds the tasks listed in [design section 18](design/12-deployment.md). `POST /api/v1/internal/tick` runs them; GitHub Actions calls it every 15 minutes with the secret in an `X-Cron-Secret` header, and the route returns `404` when it does not match `CRON_SECRET`. Every task must be safe to run twice.
 - **Viva state machine:** all state changes go through `viva/state_machine.py`, which checks that the transition is allowed and raises `conflict` otherwise. Never set `VivaSession.state` anywhere else.
 - **Audit log:** any change to a question, score, decision, author mapping or reset calls `write_audit(...)` from `vivacode.audit` in the same transaction.
@@ -633,7 +633,7 @@ docker compose exec backend coverage report --fail-under=80 \
 Rules:
 
 - Never edit a migration that is already on `dev` or `main`. Write a new one.
-- If two branches both add migrations, Alembic reports "multiple heads". Fix with `alembic merge heads -m "merge"` on your branch.
+- If another migration reached `dev` after you branched, your migration and that one both follow the same parent, and `alembic upgrade head` fails with "multiple heads". Git does not show this as a conflict, and CI may have tested your pull request against an older `dev`. So before a pull request with a migration merges, merge `dev` into it and run `alembic heads`. If it lists two, change your own migration's `down_revision` to the revision that came from `dev`, then run `alembic upgrade head` again. Reviewers check this too.
 - Fixed value lists (role, status, state, type) are text columns with a check constraint ([design section 11](design/07-data-model.md)). Adding a value means a migration that updates the constraint.
 - Production runs `alembic upgrade head` on every deploy, so a broken migration breaks the deploy. Test on a fresh database first.
 

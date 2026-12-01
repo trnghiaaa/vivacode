@@ -72,6 +72,31 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 - **Change:** use `uvx pre-commit@<version>` in both hook steps, matching the version the team installs with `uv tool install`.
 - **Where:** `.github/workflows/ci.yml`, hooks job, both `uvx pre-commit` steps.
 
+## Background jobs
+
+Added with the job table and worker (PBI-04, week 5).
+
+### A job marked failed on restart can flip back to done
+
+- **Fix when:** before the first real job handler merges (the import job, PBI-08, Backend core).
+- **Now:** `_mark_done()` and `_mark_failed()` update the job whatever its status. During a Render deploy the old and new instances can run together for a short time: the new one's startup recovery marks the old one's running job `failed`, and the old one then overwrites it to `done`. If a lecturer retries in between, the job runs twice.
+- **Change:** update the job only while its status is still `running` (for example an `UPDATE … WHERE id = :id AND status = 'running'`), and add a test that a job already marked failed stays failed.
+- **Where:** `backend/src/vivacode/jobs/worker.py`, `_mark_done()` and `_mark_failed()`.
+
+### Startup recovery assumes one backend instance
+
+- **Fix when:** only if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** on start, `recover_running_jobs()` marks every `running` job as failed, assuming it was left behind by a crash. A second instance would fail jobs the first is still running. Guide 4.1 says to run one instance.
+- **Change:** add a heartbeat: running jobs update a timestamp regularly, and recovery fails only jobs whose timestamp is older than a set limit, checked on a timer rather than only at startup.
+- **Where:** `backend/src/vivacode/jobs/worker.py`, `recover_running_jobs()` and `_run_loop()`; `JobContext` in `backend/src/vivacode/jobs/handlers.py`.
+
+### Import job steps: three or four?
+
+- **Fix when:** before the import handler is written (PBI-08).
+- **Now:** the backend lists three import steps (`cloning`, `mapping`, `picking_hot_spots`). Design 02-features (M3) lists four, with "running git blame", and the frontend already has a `blame` label ("Running git blame"). Design 09-frontend (L7) lists three. `JobContext.set_step()` refuses any step not in the list.
+- **Change:** decide three or four steps, then make the backend list, the frontend labels and both design lines agree.
+- **Where:** `backend/src/vivacode/jobs/handlers.py` (`JOB_STEPS`), `frontend/messages/en.json` (`job.stepNames`), `docs/design/02-features.md` (M3), `docs/design/09-frontend.md` (L7, Part 3).
+
 ## Worth a second look
 
 ### Generated type name for the course list
