@@ -35,7 +35,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/repositories/{id}/authorship` | Authorship map per file and function (L8). With `file=<path>` it returns that file's code, each line's author and its functions |
 | POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor |
 | POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed) |
-| POST | `/auth/password-reset/confirm` | Set a new password from the link |
+| POST | `/auth/password-reset/confirm` | Set a new password from the link; uses up every open link of the account and ends all its sessions |
 | GET | `/health` | Health check for Render and the uptime monitor |
 | PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date |
 | DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4) |

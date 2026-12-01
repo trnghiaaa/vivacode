@@ -17,6 +17,7 @@ from vivacode.api import assignments, auth, courses, health, jobs, me, teams
 from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database
+from vivacode.email import build_mailer
 from vivacode.errors import (
     ErrorResponse,
     redact_sensitive_text,
@@ -25,6 +26,7 @@ from vivacode.errors import (
 )
 from vivacode.jobs.worker import JobWorker
 from vivacode.services.auth import CSRF_COOKIE_NAME
+from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
 
 _app_instance: FastAPI | None = None
@@ -247,6 +249,8 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
         lifespan=_lifespan,
     )
     application.state.settings = cfg
+    application.state.mailer = build_mailer(cfg)
+    application.state.password_reset_limiter = new_reset_limiter()
     application.state.start_worker = start_worker
     application.state.job_worker = None
 

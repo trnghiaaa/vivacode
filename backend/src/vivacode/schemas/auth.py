@@ -96,3 +96,25 @@ class Me(BaseModel):
                 viva_submitted=True if viva_submitted is None else bool(viva_submitted),
             )
         return value
+
+
+class PasswordResetRequest(BaseModel):
+    """Payload for POST /auth/password-reset (P3 step 1)."""
+
+    email: str = Field(max_length=320)
+
+    @field_validator("email", mode="after")
+    @classmethod
+    def _valid_email(cls, value: str) -> str:
+        if not is_valid_email(value):
+            raise ValueError("Enter an email address like name@example.edu.")
+        return normalize_email(value)
+
+
+class PasswordResetConfirm(BaseModel):
+    """Payload for POST /auth/password-reset/confirm (P3 step 2), with the emailed token."""
+
+    token: str = Field(min_length=1, max_length=200)
+    # The length and common-password rules run in the service, with the same
+    # messages as every other route that sets a password.
+    new_password: str = Field(max_length=PASSWORD_MAX_LENGTH * 4)

@@ -1,0 +1,170 @@
+"""Email text for each email in design section 5, "Emails the system sends".
+
+Each function returns the subject, a plain-text body and an HTML body. Every
+email ends with a link to the privacy notice (P4). Names and course titles come
+from users, so the HTML version escapes them.
+
+Week 5 has the emails sign-in needs: password reset, the two invites and
+"invite accepted". The owner of each later email adds its function here and its
+name to `EMAIL_TEMPLATES` in `models/ops.py`.
+"""
+
+from dataclasses import dataclass
+from html import escape
+
+INVITE_VALID_DAYS = 14
+RESET_VALID_MINUTES = 60
+
+
+@dataclass(frozen=True)
+class RenderedEmail:
+    template: str
+    subject: str
+    text: str
+    html: str
+
+
+def _base(frontend_url: str) -> str:
+    return frontend_url.rstrip("/")
+
+
+def _render(
+    *,
+    template: str,
+    frontend_url: str,
+    subject: str,
+    greeting: str,
+    paragraphs: list[str],
+    button_label: str | None = None,
+    button_url: str | None = None,
+    after_button: list[str] | None = None,
+) -> RenderedEmail:
+    privacy_url = f"{_base(frontend_url)}/privacy"
+    after = after_button or []
+
+    text_parts = [greeting, *paragraphs]
+    if button_url:
+        text_parts.append(f"{button_label}: {button_url}")
+    text_parts.extend(after)
+    text_parts.append(f"VivaCode. How we use your data: {privacy_url}")
+    text = "\n\n".join(text_parts) + "\n"
+
+    html_parts = [f"<p>{escape(greeting)}</p>"]
+    html_parts.extend(f"<p>{escape(p)}</p>" for p in paragraphs)
+    if button_url:
+        html_parts.append(
+            f'<p><a href="{escape(button_url, quote=True)}" '
+            'style="display:inline-block;padding:10px 16px;border-radius:6px;'
+            'background:#1f4fd1;color:#ffffff;text-decoration:none;font-weight:600">'
+            f"{escape(button_label or '')}</a></p>"
+            f'<p style="font-size:13px;color:#555555">Or copy this link: '
+            f"{escape(button_url)}</p>"
+        )
+    html_parts.extend(f"<p>{escape(p)}</p>" for p in after)
+    html_parts.append(
+        '<hr style="border:none;border-top:1px solid #dddddd">'
+        f'<p style="font-size:13px;color:#555555">VivaCode. '
+        f'<a href="{escape(privacy_url, quote=True)}">How we use your data</a></p>'
+    )
+    html = (
+        '<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;'
+        'font-size:15px;line-height:1.5;color:#1a1a1a;max-width:560px">'
+        + "".join(html_parts)
+        + "</body></html>"
+    )
+    return RenderedEmail(template=template, subject=subject, text=text, html=html)
+
+
+def password_reset(*, frontend_url: str, display_name: str, token: str) -> RenderedEmail:
+    """P3: link to choose a new password. Valid for 1 hour, single use."""
+    url = f"{_base(frontend_url)}/reset-password?token={token}"
+    return _render(
+        template="password_reset",
+        frontend_url=frontend_url,
+        subject="Reset your VivaCode password",
+        greeting=f"Hello {display_name},",
+        paragraphs=[
+            "Someone asked to reset the password for your VivaCode account. "
+            f"The link works once, for {RESET_VALID_MINUTES} minutes.",
+        ],
+        button_label="Choose a new password",
+        button_url=url,
+        after_button=[
+            "If you did not ask for this, ignore this email. Your password stays the same.",
+        ],
+    )
+
+
+def student_invite(
+    *,
+    frontend_url: str,
+    token: str,
+    course_name: str,
+    inviter_name: str | None,
+) -> RenderedEmail:
+    """M1: a lecturer invites a student to a course (P2)."""
+    url = f"{_base(frontend_url)}/invite/{token}"
+    who = inviter_name or "Your lecturer"
+    return _render(
+        template="student_invite",
+        frontend_url=frontend_url,
+        subject=f"Join {course_name} on VivaCode",
+        greeting="Hello,",
+        paragraphs=[
+            f"{who} invited you to {course_name} on VivaCode, where you will take a "
+            "short spoken viva about the code you wrote for your team project.",
+            f"The link works once and expires in {INVITE_VALID_DAYS} days.",
+        ],
+        button_label="Accept the invite",
+        button_url=url,
+        after_button=["If you were not expecting this, you can ignore this email."],
+    )
+
+
+def staff_invite(
+    *,
+    frontend_url: str,
+    token: str,
+    course_name: str,
+    inviter_name: str | None,
+    role: str,
+) -> RenderedEmail:
+    """M1: a lecturer invites a tutor or another lecturer to a course (P2)."""
+    url = f"{_base(frontend_url)}/invite/{token}"
+    who = inviter_name or "A lecturer"
+    article = "an" if role[:1].lower() in "aeiou" else "a"
+    return _render(
+        template="staff_invite",
+        frontend_url=frontend_url,
+        subject=f"Help run {course_name} on VivaCode",
+        greeting="Hello,",
+        paragraphs=[
+            f"{who} invited you to join {course_name} on VivaCode as {article} {role}.",
+            f"The link works once and expires in {INVITE_VALID_DAYS} days.",
+        ],
+        button_label="Accept the invite",
+        button_url=url,
+        after_button=["If you were not expecting this, you can ignore this email."],
+    )
+
+
+def invite_accepted(
+    *,
+    frontend_url: str,
+    recipient_name: str,
+    joined_name: str,
+    course_name: str,
+    course_id: str,
+) -> RenderedEmail:
+    """M1: tells the lecturer someone joined; sent only if switched on in L13."""
+    url = f"{_base(frontend_url)}/courses/{course_id}/people"
+    return _render(
+        template="invite_accepted",
+        frontend_url=frontend_url,
+        subject=f"{joined_name} joined {course_name}",
+        greeting=f"Hello {recipient_name},",
+        paragraphs=[f"{joined_name} accepted your invite and joined {course_name}."],
+        button_label="Open People and invites",
+        button_url=url,
+        after_button=["You can turn these emails off in Account."],
+    )

@@ -169,6 +169,20 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         public=True,
     ),
     RoutePermission(
+        method="POST",
+        path="/api/v1/auth/password-reset",
+        public=True,
+        json_body={"email": "nobody@example.edu"},
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/auth/password-reset/confirm",
+        public=True,
+        # A made-up token answers not_found by design, which this table treats as
+        # blocked, so send an empty one: validation_error proves the route is open.
+        json_body={"token": "", "new_password": "x"},
+    ),
+    RoutePermission(
         method="GET",
         path="/api/v1/me",
         allowed_roles=frozenset({"lecturer", "tutor", "student"}),

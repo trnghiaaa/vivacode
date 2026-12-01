@@ -197,12 +197,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] With the lead, make ci a required check on main and dev
   - [x] Coverage gate: at least 80% on analysis, the validator and the viva code (pytest-cov)
   - [x] gitleaks in pre-commit and CI; turn on Dependabot alerts
-- [ ] **Password reset and email sending** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 PasswordResetToken, EmailLog; §13 P3.
-  - [ ] First: the email sender, because invites need it. Mailpit locally (SMTP_HOST, SMTP_PORT), Resend in production; EmailLog row for every email
-  - [ ] PasswordResetToken table
-  - [ ] POST /auth/password-reset (always OK) and /auth/password-reset/confirm
-  - [ ] Password reset email
-  - [ ] Limit: 3 resets per email per hour (rate_limited); every email links to the privacy notice
+- [x] **Password reset and email sending** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 PasswordResetToken, EmailLog; §13 P3.
+  - [x] First: the email sender, because invites need it. Mailpit locally (SMTP_HOST, SMTP_PORT), Resend in production; EmailLog row for every email
+  - [x] PasswordResetToken table
+  - [x] POST /auth/password-reset (always OK) and /auth/password-reset/confirm
+  - [x] Password reset email
+  - [x] Limit: 3 resets per email per hour (rate_limited); every email links to the privacy notice
 - [ ] **Fixture repos** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Fixture repos; §5 M4, M5.
   - [ ] tests/fixtures/build_repos.py builds a repo from a script.yaml of commits
   - [ ] The 5 scripts: single author, even split, moved code, squashed merge, late large commit (3 Java, 2 JavaScript with HTML and CSS)
