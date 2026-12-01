@@ -49,13 +49,15 @@ function useFailure() {
     const apiError = error instanceof ApiError ? error : null;
     return {
       tone: "error",
+      // A wrong current password 5 times shares the sign-in wait: the server's
+      // message says how long ("Please wait 60 seconds").
       message:
         apiError?.code === "network_error"
           ? tErrors("network_error")
-          : apiError?.code === "rate_limited"
-            ? tErrors("rate_limited")
-            : apiError?.hasServerMessage
-              ? apiError.message
+          : apiError?.hasServerMessage
+            ? apiError.message
+            : apiError?.code === "rate_limited"
+              ? tErrors("rate_limited")
               : tErrors("internal_error"),
       requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
     };

@@ -1,5 +1,4 @@
 import logging
-import re
 import secrets
 import time
 import traceback
@@ -14,27 +13,22 @@ from fastapi.openapi.utils import get_openapi
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from vivacode.api import assignments, auth, courses, health, me, teams
+from vivacode.api import assignments, auth, courses, health, jobs, me, teams
 from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database
-from vivacode.errors import ErrorResponse, register_exception_handlers, request_id_var
+from vivacode.errors import (
+    ErrorResponse,
+    redact_sensitive_text,
+    register_exception_handlers,
+    request_id_var,
+)
+from vivacode.jobs.worker import JobWorker
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.passwords import get_dummy_password_hash
 
 _app_instance: FastAPI | None = None
 access_logger = logging.getLogger("vivacode.access")
-
-_EMAIL_RE = re.compile(
-    r"(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,254}@(?:[A-Za-z0-9-]{1,63}\.){1,16}[A-Za-z]{2,63}"
-)
-_DETAIL_RE = re.compile(r"(?im)DETAIL:[^\r\n]*")
-
-
-def redact_sensitive_text(text: str) -> str:
-    """Mask email-like strings and PostgreSQL DETAIL lines in log text."""
-    text = _DETAIL_RE.sub("DETAIL: [REDACTED]", text)
-    return _EMAIL_RE.sub("[REDACTED_EMAIL]", text)
 
 
 class RequestIDLogFilter(logging.Filter):
@@ -222,13 +216,23 @@ class RequestIDMiddleware:
 
 
 @asynccontextmanager
-async def _lifespan(_application: FastAPI) -> AsyncIterator[None]:
-    """Warm expensive startup caches before serving requests."""
+async def _lifespan(application: FastAPI) -> AsyncIterator[None]:
+    """Warm expensive startup caches and optionally run the background job worker."""
     get_dummy_password_hash()
-    yield
+    worker: JobWorker | None = None
+    if getattr(application.state, "start_worker", False):
+        worker = JobWorker()
+        application.state.job_worker = worker
+        worker.start()
+    try:
+        yield
+    finally:
+        if worker is not None:
+            worker.stop(timeout=5.0)
+            application.state.job_worker = None
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, start_worker: bool = False) -> FastAPI:
     """Create and configure the FastAPI application."""
     configure_logging()
     cfg = settings or get_settings()
@@ -243,6 +247,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=_lifespan,
     )
     application.state.settings = cfg
+    application.state.start_worker = start_worker
+    application.state.job_worker = None
 
     # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
     application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)
@@ -273,6 +279,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     api_v1.include_router(courses.router)
     api_v1.include_router(assignments.router)
     api_v1.include_router(teams.router)
+    api_v1.include_router(jobs.router)
     application.include_router(api_v1)
 
     def custom_openapi() -> dict[str, Any]:
@@ -327,6 +334,6 @@ def __getattr__(name: str) -> FastAPI:
     global _app_instance
     if name == "app":
         if _app_instance is None:
-            _app_instance = create_app()
+            _app_instance = create_app(start_worker=True)
         return _app_instance
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

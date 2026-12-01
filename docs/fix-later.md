@@ -40,6 +40,70 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 - **Change:** refuse the move (409) once the student has questions for the assignment, and set `questions_generated` from the Question table.
 - **Where:** `backend/src/vivacode/services/teams.py`, `move_member()` and `get_team_detail()`.
 
+## CI and tooling
+
+Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
+
+### Coverage gate skips itself until there is code to measure
+
+- **Fix when:** the first analysis, validator or viva module is merged (repo import, PBI-08, or the question pool work).
+- **Now:** the "Coverage gate" step passes with a notice when `coverage report` says "No data to report", because `src/vivacode/analysis/`, `questions/validator.py` and `viva/` don't exist yet. A wrong path would also skip the gate without failing.
+- **Change:** in the first pull request that adds one of them, check that the CI log shows a real percentage for those files. Once all three exist, remove the "No data to report" branch so the gate can't skip silently.
+- **Where:** `.github/workflows/ci.yml`, backend job, "Coverage gate" step.
+
+### Prettier is not a pre-commit hook yet
+
+- **Fix when:** any time; one formatting-only pull request by the Frontend owner, best before more frontend work piles up in week 6.
+- **Now:** engineering guide 10.1 and the design stack table list Prettier, but the frontend has no `.prettierrc`, and turning the hook on now would reformat about 180 frontend files.
+- **Change:** add `frontend/.prettierrc` and a Prettier hook (frontend files only) to `.pre-commit-config.yaml`, run it over every file in that one pull request, then remove the "Prettier is not a hook yet" sentence from guide 10.1.
+- **Where:** `.pre-commit-config.yaml`, `frontend/.prettierrc` (new), `docs/engineering-guide.md` (10.1, the `ci.yml` row).
+
+### CI tool versions don't follow the Dockerfiles
+
+- **Fix when:** any time; low priority.
+- **Now:** CI sets `NODE_VERSION: "26"`, which picks up the newest 26.x, while `frontend/Dockerfile` pins `node:26.13.1-slim`. CI's `UV_VERSION` copies the uv version in `backend/Dockerfile` by hand, and Dependabot updates only the Dockerfiles, so the two drift apart after its first update.
+- **Change:** pin `NODE_VERSION` to the same full version as the frontend Dockerfile, and update `NODE_VERSION` and `UV_VERSION` whenever a Dependabot pull request changes the Dockerfiles (or read both from a file the Dockerfiles also use).
+- **Where:** `.github/workflows/ci.yml`, the top-level `env`.
+
+### pre-commit itself is not pinned in CI
+
+- **Fix when:** any time; low priority.
+- **Now:** the hooks job runs `uvx pre-commit`, so every CI run uses the newest pre-commit release. The hook versions are pinned in `.pre-commit-config.yaml`, but a new pre-commit release could still change behaviour between runs.
+- **Change:** use `uvx pre-commit@<version>` in both hook steps, matching the version the team installs with `uv tool install`.
+- **Where:** `.github/workflows/ci.yml`, hooks job, both `uvx pre-commit` steps.
+
+### next dev writes an untracked frontend/AGENTS.md
+
+- **Fix when:** any time; one small frontend pull request.
+- **Now:** since Next.js 16.4, `npm run dev` creates `frontend/AGENTS.md` (a block of notes about the Next.js version) and adds it back whenever it is deleted. It shows up as untracked in everyone's `git status`, and someone will commit it by accident.
+- **Change:** either turn it off with `agentRules: false` in `next.config.ts`, or add `AGENTS.md` to `frontend/.gitignore`. Turning it off is simpler.
+- **Where:** `frontend/next.config.ts`, or `frontend/.gitignore`.
+
+## Background jobs
+
+Added with the job table and worker (PBI-04, week 5).
+
+### A job marked failed on restart can flip back to done
+
+- **Fix when:** before the first real job handler merges (the import job, PBI-08, Backend core).
+- **Now:** `_mark_done()` and `_mark_failed()` update the job whatever its status. During a Render deploy the old and new instances can run together for a short time: the new one's startup recovery marks the old one's running job `failed`, and the old one then overwrites it to `done`. If a lecturer retries in between, the job runs twice.
+- **Change:** update the job only while its status is still `running` (for example an `UPDATE … WHERE id = :id AND status = 'running'`), and add a test that a job already marked failed stays failed.
+- **Where:** `backend/src/vivacode/jobs/worker.py`, `_mark_done()` and `_mark_failed()`.
+
+### Startup recovery assumes one backend instance
+
+- **Fix when:** only if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** on start, `recover_running_jobs()` marks every `running` job as failed, assuming it was left behind by a crash. A second instance would fail jobs the first is still running. Guide 4.1 says to run one instance.
+- **Change:** add a heartbeat: running jobs update a timestamp regularly, and recovery fails only jobs whose timestamp is older than a set limit, checked on a timer rather than only at startup.
+- **Where:** `backend/src/vivacode/jobs/worker.py`, `recover_running_jobs()` and `_run_loop()`; `JobContext` in `backend/src/vivacode/jobs/handlers.py`.
+
+### Import job steps: three or four?
+
+- **Fix when:** before the import handler is written (PBI-08).
+- **Now:** the backend lists three import steps (`cloning`, `mapping`, `picking_hot_spots`). Design 02-features (M3) lists four, with "running git blame", and the frontend already has a `blame` label ("Running git blame"). Design 09-frontend (L7) lists three. `JobContext.set_step()` refuses any step not in the list.
+- **Change:** decide three or four steps, then make the backend list, the frontend labels and both design lines agree.
+- **Where:** `backend/src/vivacode/jobs/handlers.py` (`JOB_STEPS`), `frontend/messages/en.json` (`job.stepNames`), `docs/design/02-features.md` (M3), `docs/design/09-frontend.md` (L7, Part 3).
+
 ## Worth a second look
 
 ### Generated type name for the course list
@@ -54,9 +118,16 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 - **What:** the docstring in `api/deps.py` had planned a `require_course_member` dependency for course-scoped routes. Instead, routes check course access in the service with `services.courses.require_course_access`, because assignment and team routes have no course id in their path. The docstring now says so.
 - **Option:** tell Backend core, so later routes (questions, vivas, review) use the same helper.
 
+### Pages loaded only on the server don't renew the session
+
+- **Found:** PBI-05, connecting P1 and L13 to the backend, week 5.
+- **What:** `GET /me` renews the 8-hour sliding session cookie, but server components call it through `serverGet()`, which drops the backend's `Set-Cookie`. Only calls from the browser renew the session. Most pages also load data in the browser, so this rarely matters, but someone who only opens server-loaded pages, such as Account, is signed out 8 hours after their last browser call.
+- **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
+- **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
+
 ### Postgres version must match Supabase
 
 - **Fix when:** the Supabase project is created (week 6, Testing and ops: "Hosting, AI and GitHub accounts", PBI-01).
-- **Now:** local Docker uses `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. The CI workflow (PBI-03) is meant to use the same image as Docker Compose.
+- **Now:** local Docker and CI both use `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. Dependabot is set to skip Postgres major versions, so this check is the only thing that changes it.
 - **Change:** check the Supabase Postgres version (Project Settings → Infrastructure, or `select version();` in the SQL editor). If it isn't 16, change Docker Compose and CI to that version, update the design doc, and have everyone run `docker compose down -v` once, because a version 16 data volume won't start on a newer version.
 - **Where:** `docker-compose.yml` (the `db` image), `.github/workflows/ci.yml` (the `postgres` service image), `docs/design/04-architecture-and-stack.md` (the "PostgreSQL 16" row in the stack table).

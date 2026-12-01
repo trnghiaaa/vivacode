@@ -145,6 +145,23 @@ describe("Password", () => {
     expect(screen.getByLabelText("Current password")).toHaveFocus();
     expect(screen.getByLabelText("Current password")).toHaveAttribute("aria-invalid", "true");
   });
+
+  it("shows how long to wait after too many wrong current passwords", async () => {
+    backend(() =>
+      jsonResponse(
+        { error: { code: "rate_limited", message: "Too many tries. Please wait 60 seconds before trying again." } },
+        { status: 429, headers: { "Retry-After": "60" } },
+      ),
+    );
+    renderWithProviders(<AccountView me={LECTURER} />);
+    const user = userEvent.setup();
+
+    await fill(user, "wrong password", "new password 22");
+
+    expect(await within(section("Password")).findByRole("alert")).toHaveTextContent(
+      "Too many tries. Please wait 60 seconds before trying again.",
+    );
+  });
 });
 
 describe("Email me when", () => {

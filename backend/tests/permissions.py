@@ -19,6 +19,8 @@ How route owners add their routes:
    params `setup` returned, so it can make that user a member of the course.
    `join_course()` adds them with the course role matching their account role
    (a lecturer joins as a co-owner). Without it every role would be an outsider and get 404.
+   When `member_setup` is set, `assert_route_permissions` also checks that a user in each
+   allowed role belonging to another course receives 404 `not_found`.
 7. Call `assert_route_permissions(client, db_session, spec)` in your integration tests
    (or rely on `test_route_permissions_matrix_enforces_auth_and_roles` which runs all entries).
 """
@@ -34,6 +36,7 @@ from tests.factories import (
     add_team_member,
     create_assignment,
     create_course,
+    create_job,
     create_team,
     create_user,
     csrf_headers,
@@ -117,6 +120,25 @@ def _team_with_member(db_session: Session) -> dict[str, Any]:
         "user_id": student.user_id,
         "json_body": {"team_id": str(other.id)},
     }
+
+
+def _job(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    job = create_job(db_session, course=course)
+    return {"course_id": course.id, "job_id": job.id}
+
+
+def _failed_import_job(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    job = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        status="failed",
+        current_step="cloning",
+        error="Clone failed.",
+    )
+    return {"course_id": course.id, "job_id": job.id}
 
 
 _STAFF = frozenset({"lecturer", "tutor"})
@@ -265,6 +287,20 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_team_with_member,
         member_setup=join_course(),
     ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/jobs/{job_id}",
+        allowed_roles=_STAFF,
+        setup=_job,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/jobs/{job_id}/retry",
+        allowed_roles=_LECTURER,
+        setup=_failed_import_job,
+        member_setup=join_course(),
+    ),
 )
 
 
@@ -283,7 +319,8 @@ def assert_route_permissions(
     db_session: Session,
     spec: RoutePermission,
 ) -> None:
-    """Assert unauthenticated (401), disallowed-role (404), and allowed-role behavior."""
+    """Assert unauthenticated (401), cross-course outsider (404), disallowed-role (404),
+    and allowed-role behavior."""
     if not spec.public and not spec.allowed_roles:
         raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
 
@@ -314,6 +351,31 @@ def assert_route_permissions(
     assert unauth_resp.json()["error"]["code"] == "unauthenticated"
 
     test_password = "Correct-Horse-Battery-99!"
+    if spec.member_setup is not None:
+        other_course = create_course(db_session)
+        for role in sorted(spec.allowed_roles):
+            client.cookies.clear()
+            outsider = create_user(db_session, password=test_password, role=role)
+            add_course_member(db_session, course=other_course, user=outsider, role=role)
+            login_resp = client.post(
+                "/api/v1/auth/login",
+                json={"email": outsider.email, "password": test_password},
+                headers=csrf_headers(client),
+            )
+            assert login_resp.status_code == 200
+
+            req_headers = csrf_headers(client) if is_mutating else {}
+            resp = client.request(
+                spec.method,
+                resolved_path,
+                json=body,
+                headers=req_headers,
+            )
+            assert resp.status_code == 404, (
+                f"Another course's {role!r} on {spec.method} {spec.path} got {resp.status_code}"
+            )
+            assert resp.json()["error"]["code"] == "not_found"
+
     for role in USER_ROLES:
         client.cookies.clear()
         user = create_user(db_session, password=test_password, role=role)

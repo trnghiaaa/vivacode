@@ -21,6 +21,7 @@ export type ApiErrorCode =
   | "conflict"
   | "viva_window_closed"
   | "seb_required"
+  | "csrf_failed"
   | "rate_limited"
   | "file_too_large"
   | "ai_unavailable"
@@ -131,6 +132,24 @@ export function fileForm(file: File, fields: Record<string, string> = {}): FormD
   return form;
 }
 
+/**
+ * The CSRF token, fetched first when the browser has none yet. The backend sets
+ * the cookie on any response, but a public page (Sign in, Accept invite, Reset
+ * password) makes no API call before its first POST, which would then fail with
+ * `csrf_failed`. GET /health is the cheapest call that sets it.
+ */
+async function csrfToken(signal?: AbortSignal): Promise<string | null> {
+  const existing = readCookie("csrf_token");
+  if (existing) return existing;
+  try {
+    await fetch(`${API_BASE}/health`, { credentials: "same-origin", cache: "no-store", signal });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    // Send the request anyway: it fails with an error the page already shows.
+  }
+  return readCookie("csrf_token");
+}
+
 /** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
 export async function apiRequest<T>(
   path: string,
@@ -141,7 +160,7 @@ export async function apiRequest<T>(
   // The browser sets a FormData's Content-Type itself, with its boundary.
   if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
   if (!SAFE_METHODS.has(method)) {
-    const csrf = readCookie("csrf_token");
+    const csrf = await csrfToken(signal);
     if (csrf) headers["X-CSRF-Token"] = csrf;
   }
 

@@ -1,44 +1,35 @@
 /*
- * API shapes, written by hand until the backend publishes openapi.json.
- *
- * When it does, run `npm run gen:api` (engineering guide 6.4) and replace each
- * type here with its generated one from schema.d.ts, for example
+ * API shapes. The first group comes from the backend's openapi.json through
+ * schema.d.ts (engineering guide 6.4); the rest are still written by hand until
+ * their routes are on dev, then each is replaced the same way, for example
  *   export type Me = components["schemas"]["Me"];
  * Field names stay in snake_case, exactly as the API sends them (guide 3.3).
  */
 
-export type Role = "lecturer" | "tutor" | "student";
+import type { components } from "@/lib/api/schema";
 
-/** GET /me, and the body POST /auth/login answers with (design section 12). */
-export type Me = {
-  id: string;
-  email: string;
-  display_name: string;
-  role: Role;
-  /** Which emails this person gets (L13). A missing key, or a missing object, counts as true. */
-  notification_prefs?: NotificationPrefs;
-};
+type Schemas = components["schemas"];
 
-/** User.notification_prefs (design section 11, JSON shapes). */
-export type NotificationPrefs = {
-  invite_accepted?: boolean;
-  viva_submitted?: boolean;
-};
+// Generated: sign-in and account (P1, L13).
+
+/** GET /me, and the body POST /auth/login and PATCH /me answer with (design section 12). */
+export type Me = Schemas["Me"];
+
+export type Role = Me["role"];
+
+/** User.notification_prefs (design section 11). The server fills in a missing key as true. */
+export type NotificationPrefs = Schemas["NotificationPrefs"];
 
 /**
  * PATCH /me (L13). Each section of Account sends only its own fields; a new
- * password needs the current one.
+ * password needs the current one. The server refuses null for any field.
  */
-export type UpdateMeRequest =
-  | { display_name: string }
-  | { current_password: string; new_password: string }
-  | { notification_prefs: Required<NotificationPrefs> };
+export type UpdateMeRequest = Schemas["UpdateMeRequest"];
 
 /** POST /auth/login */
-export type LoginRequest = {
-  email: string;
-  password: string;
-};
+export type LoginRequest = Schemas["LoginRequest"];
+
+// Written by hand until their routes are on dev.
 
 /**
  * GET /invites/{token}: what Accept invite (P2) shows. `status` says whether

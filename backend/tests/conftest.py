@@ -39,7 +39,8 @@ class _TestDbConfig(BaseSettings):
         extra="ignore",
     )
 
-    database_url: str = "postgresql+psycopg://vivacode:vivacode@localhost:5432/vivacode"
+    # 127.0.0.1, not localhost: on Windows localhost may try IPv6 first and hang.
+    database_url: str = "postgresql+psycopg://vivacode:vivacode@127.0.0.1:5432/vivacode"
 
 
 def _derive_test_database_url(raw_url: str) -> URL:

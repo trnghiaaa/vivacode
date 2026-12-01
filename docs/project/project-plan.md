@@ -108,10 +108,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Frontend Dockerfile** (PBI-03 Docker Compose, CI and code checks). Read: guide 3.2; §18.
   - [x] frontend/Dockerfile for the Next.js app (PR #3)
   - [ ] Check the frontend service starts in Compose and reaches the backend
-- [ ] **Connect P1 and L13 to the real backend** (PBI-05 Sign in and roles). Read: guide 6.4.
-  - [ ] Run npm run gen:api on the backend's openapi.json
-  - [ ] Replace the hand-written Me and account types in lib/api/types.ts with the generated ones
-  - [ ] Check sign-in, role redirect, wait after 5 failures and the Account page against the real backend
+- [x] **Connect P1 and L13 to the real backend** (PBI-05 Sign in and roles). Read: guide 6.4.
+  - [x] Run npm run gen:api on the backend's openapi.json
+  - [x] Replace the hand-written Me and account types in lib/api/types.ts with the generated ones
+  - [x] Check sign-in, role redirect, wait after 5 failures and the Account page against the real backend
 - [ ] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
   - [ ] Generated types for invites and reset
   - [ ] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
@@ -138,18 +138,18 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] backend/Dockerfile
   - [x] X-Request-ID on every response and in the logs; unexpected errors answer 500 internal_error
   - [x] API docs at /api/v1/docs; CORS allows only FRONTEND_URL; all times stored in UTC
-- [ ] **Job table, worker and routes** (PBI-04 Background jobs). Read: §11 Job; §12 GET /jobs/{id}; guide 4.
-  - [ ] Job table and migration
-  - [ ] A worker thread that picks up queued jobs one at a time
-  - [ ] Progress, current step and errors saved as the job runs
-  - [ ] GET /jobs/{id} and POST /jobs/{id}/retry (up to 3 times; JobProgress already shows Retry)
-- [ ] **Sign-in, session and role checks** (PBI-05 Sign in and roles). Read: §5 M1; §15 Security controls; §12 Auth and setup.
+- [x] **Job table, worker and routes** (PBI-04 Background jobs). Read: §11 Job; §12 GET /jobs/{id}; guide 4.
+  - [x] Job table and migration
+  - [x] A worker thread that picks up queued jobs one at a time
+  - [x] Progress, current step and errors saved as the job runs
+  - [x] GET /jobs/{id} and POST /jobs/{id}/retry (up to 3 times; JobProgress already shows Retry)
+- [x] **Sign-in, session and role checks** (PBI-05 Sign in and roles). Read: §5 M1; §15 Security controls; §12 Auth and setup.
   - [x] User table with Argon2 hashes, the 10-character minimum and the common-password list
   - [x] POST /auth/login, POST /auth/logout, GET /me, PATCH /me (L13: name, email preferences, new password needs current_password)
   - [x] Session cookie vivacode_session: a JWT signed with SESSION_SECRET holding role and exp (the frontend route guard reads both); it outlasts the longest viva plus the grace period, and every viva request renews it
   - [x] CSRF double-submit: check X-CSRF-Token against the csrf_token cookie (the frontend client already sends it); role checks in api/deps.py
   - [x] create_user command (python -m vivacode.create_user --role lecturer)
-  - [ ] Tests: wrong role and another course's data both return 404
+  - [x] Tests: wrong role and another course's data both return 404
   - [x] After 5 failures, sign-in pauses for 60 seconds on that account (rate_limited); sessions end after 8 hours without activity, and signing out ends the session on the server
   - [x] Check the Origin header on every request that changes data
   - [x] Tests from the M1 permission table: each role on every route (each owner adds their own routes)
@@ -189,14 +189,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] docker-compose.yml: Postgres, Mailpit, backend, frontend
   - [x] Check .env.example covers every setting in design section 18
   - [ ] Check a fresh clone starts with docker compose up on all 4 laptops
-- [ ] **CI workflow and pre-commit** (PBI-03 Docker Compose, CI and code checks). Read: §16 Testing strategy; guide 5.3, 10.
-  - [ ] .github/workflows/ci.yml: Ruff and pytest against a Postgres service
-  - [ ] Frontend: npm run lint (includes the design-token check), typecheck, test and build
-  - [ ] API types check: npm run gen:api output matches the committed schema
-  - [ ] Fill .pre-commit-config.yaml
-  - [ ] With the lead, make ci a required check on main and dev
-  - [ ] Coverage gate: at least 80% on analysis, the validator and the viva code (pytest-cov)
-  - [ ] gitleaks in pre-commit and CI; turn on Dependabot alerts
+- [x] **CI workflow and pre-commit** (PBI-03 Docker Compose, CI and code checks). Read: §16 Testing strategy; guide 5.3, 10.
+  - [x] .github/workflows/ci.yml: Ruff and pytest against a Postgres service
+  - [x] Frontend: npm run lint (includes the design-token check), typecheck, test and build
+  - [x] API types check: npm run gen:api output matches the committed schema
+  - [x] Fill .pre-commit-config.yaml
+  - [x] With the lead, make ci a required check on main and dev
+  - [x] Coverage gate: at least 80% on analysis, the validator and the viva code (pytest-cov)
+  - [x] gitleaks in pre-commit and CI; turn on Dependabot alerts
 - [ ] **Password reset and email sending** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 PasswordResetToken, EmailLog; §13 P3.
   - [ ] First: the email sender, because invites need it. Mailpit locally (SMTP_HOST, SMTP_PORT), Resend in production; EmailLog row for every email
   - [ ] PasswordResetToken table
@@ -921,4 +921,3 @@ No Could feature is planned, and Sprint 4 has no feature work. C8 (lecturer sign
 - [ ] **C4** Student feedback on questions: Frontend, with Backend AI. Not planned
 - [ ] **C6** Team contribution report: Backend core, with Frontend. Not planned
 - [ ] **C9** Second-voice detection: Backend AI. Not planned
-
