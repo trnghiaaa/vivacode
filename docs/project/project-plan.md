@@ -138,11 +138,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] backend/Dockerfile
   - [x] X-Request-ID on every response and in the logs; unexpected errors answer 500 internal_error
   - [x] API docs at /api/v1/docs; CORS allows only FRONTEND_URL; all times stored in UTC
-- [ ] **Job table, worker and routes** (PBI-04 Background jobs). Read: §11 Job; §12 GET /jobs/{id}; guide 4.
-  - [ ] Job table and migration
-  - [ ] A worker thread that picks up queued jobs one at a time
-  - [ ] Progress, current step and errors saved as the job runs
-  - [ ] GET /jobs/{id} and POST /jobs/{id}/retry (up to 3 times; JobProgress already shows Retry)
+- [x] **Job table, worker and routes** (PBI-04 Background jobs). Read: §11 Job; §12 GET /jobs/{id}; guide 4.
+  - [x] Job table and migration
+  - [x] A worker thread that picks up queued jobs one at a time
+  - [x] Progress, current step and errors saved as the job runs
+  - [x] GET /jobs/{id} and POST /jobs/{id}/retry (up to 3 times; JobProgress already shows Retry)
 - [x] **Sign-in, session and role checks** (PBI-05 Sign in and roles). Read: §5 M1; §15 Security controls; §12 Auth and setup.
   - [x] User table with Argon2 hashes, the 10-character minimum and the common-password list
   - [x] POST /auth/login, POST /auth/logout, GET /me, PATCH /me (L13: name, email preferences, new password needs current_password)
