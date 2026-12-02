@@ -27,7 +27,7 @@ import { signInPathFor } from "@/lib/auth/routes";
  * server sets it 6 months ahead and it can be changed in Course settings (L4).
  */
 
-/** Course.name is 1 to 200 characters (design section 11); code and term 1 to 50, as the backend checks (ShortText). */
+/** Course.name is 1 to 200 characters, code and term 1 to 50 (design section 11). */
 const NAME_MAX = 200;
 const SHORT_MAX = 50;
 
