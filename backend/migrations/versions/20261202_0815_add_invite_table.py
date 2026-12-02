@@ -1,4 +1,3 @@
-
 """add invite table
 
 Revision ID: ecd39c60d989
