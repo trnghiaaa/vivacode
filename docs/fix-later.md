@@ -6,13 +6,6 @@ Things that work for now but must be revisited: placeholder values that wait for
 
 Added with the course, assignment and team routes (PBI-07, week 5). Each spot has a short comment in the code.
 
-### Invite status on People (L3)
-
-- **Fix when:** the Invite table and invite routes are merged (PBI-06, Backend core).
-- **Now:** `invite_status` is `joined` if the account has a password and `not_sent` otherwise; `invite_id` and `invite_sent_at` are always null. Staff are always `joined`, and staff invited but not yet accepted don't appear.
-- **Change:** read the latest Invite row for each person, so `sent` appears and the invite id and date are filled in; list pending staff invites in `staff`.
-- **Where:** `backend/src/vivacode/services/courses.py`, `_course_student()` and `get_people()`.
-
 ### Repository and import job on Team and repo setup (L7)
 
 - **Fix when:** the Repository and Job tables are merged (PBI-08 and PBI-04, Backend core).
@@ -121,13 +114,6 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Now:** the limit of 3 reset requests per email per hour is counted in the backend process. With one instance that is enough; a restart clears the counts, which at worst allows a few extra emails.
 - **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
 - **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
-
-### Password reset works for accounts that never accepted an invite
-
-- **Fix when:** the invite routes are merged (PBI-06, Invites, Backend core).
-- **Now:** a student added from a CSV has an account with no password. Password reset sends them a link anyway, and setting a password through it lets them sign in without accepting their invite. Only the owner of the email can do this, so it is not a security hole, but it skips whatever accepting an invite records (the invite's status, the "invite accepted" email to the lecturer).
-- **Option:** keep it and have reset also mark the open invite accepted, or send no reset link to accounts without a password (still answering 204) and leave joining to the invite link.
-- **Where:** `backend/src/vivacode/services/password_reset.py`, `request_password_reset()`; the invite accept route when it exists.
 
 ## Worth a second look
 

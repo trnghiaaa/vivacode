@@ -153,12 +153,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] After 5 failures, sign-in pauses for 60 seconds on that account (rate_limited); sessions end after 8 hours without activity, and signing out ends the session on the server
   - [x] Check the Origin header on every request that changes data
   - [x] Tests from the M1 permission table: each role on every route (each owner adds their own routes)
-- [ ] **Invites** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 Invite; §13 P2.
-  - [ ] Invite table
-  - [ ] POST /courses/{id}/invites, /courses/{id}/staff-invites, /invites/{id}/resend, /invites/{id}/link
-  - [ ] GET /invites/{token} (course, inviter, email, or expired or used) and POST /invites/{token}/accept
-  - [ ] Emails: student invite, staff invite, invite accepted (through Testing and ops's email sender)
-  - [ ] Limit: 100 invites per course per hour (rate_limited)
+- [x] **Invites** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 Invite; §13 P2.
+  - [x] Invite table
+  - [x] POST /courses/{id}/invites, /courses/{id}/staff-invites, /invites/{id}/resend, /invites/{id}/link
+  - [x] GET /invites/{token} (course, inviter, email, or expired or used) and POST /invites/{token}/accept
+  - [x] Emails: student invite, staff invite, invite accepted (through Testing and ops's email sender)
+  - [x] Limit: 100 invites per course per hour (rate_limited)
 
 #### Backend AI
 
