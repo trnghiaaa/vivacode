@@ -272,3 +272,19 @@ def test_reset_confirm_weak_password_is_validation_error_and_keeps_link(
     assert fragment in error["fields"]["new_password"]
     # The link still works, so the user can try a better password.
     assert _post(client, CONFIRM, {"token": token, "new_password": NEW_PASSWORD}).status_code == 204
+
+
+def test_request_password_reset_unaccepted_account_without_password_returns_204_and_sends_nothing(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    user = create_user(db_session, email="stub@example.edu", password=None, role="student")
+
+    response = _post(client, RESET, {"email": user.email})
+
+    assert response.status_code == 204
+    assert outbox.outbox == []
+    assert (
+        db_session.scalar(select(PasswordResetToken).where(PasswordResetToken.user_id == user.id))
+        is None
+    )
+    assert db_session.scalar(select(EmailLog).where(EmailLog.to_email == user.email)) is None

@@ -448,7 +448,7 @@ def test_access_log_logs_route_template_and_hides_path_params_and_query(
     app = create_app(settings=_dummy_settings())
     router = APIRouter(prefix="/api/v1")
 
-    @router.get("/invites/{token}")
+    @router.get("/_test/invites/{token}")
     def _invite_preview(token: str) -> dict[str, bool]:
         return {"ok": bool(token)}
 
@@ -459,7 +459,7 @@ def test_access_log_logs_route_template_and_hides_path_params_and_query(
         caplog.at_level(logging.WARNING, logger="httpx"),
         caplog.at_level(logging.INFO, logger="vivacode"),
     ):
-        response = client.get("/api/v1/invites/SECRET-TOKEN-123?next=secret-query")
+        response = client.get("/api/v1/_test/invites/SECRET-TOKEN-123?next=secret-query")
 
     assert response.status_code == 200
     request_id = response.headers.get("X-Request-ID")
@@ -469,7 +469,7 @@ def test_access_log_logs_route_template_and_hides_path_params_and_query(
     assert len(access_records) == 1
     msg = access_records[0].getMessage()
     assert "GET" in msg
-    assert "/api/v1/invites/{token}" in msg
+    assert "/api/v1/_test/invites/{token}" in msg
     assert "200" in msg
     assert "ms" in msg
     assert f"request_id={request_id}" in msg
