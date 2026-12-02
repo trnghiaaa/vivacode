@@ -13,7 +13,7 @@ from fastapi.openapi.utils import get_openapi
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from vivacode.api import assignments, auth, courses, health, jobs, me, teams
+from vivacode.api import assignments, auth, courses, health, invites, jobs, me, teams
 from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database
@@ -280,6 +280,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(health.router)
     api_v1.include_router(auth.router)
     api_v1.include_router(me.router)
+    api_v1.include_router(invites.router)
     api_v1.include_router(courses.router)
     api_v1.include_router(assignments.router)
     api_v1.include_router(teams.router)
