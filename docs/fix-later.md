@@ -129,6 +129,52 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Option:** keep it and have reset also mark the open invite accepted, or send no reset link to accounts without a password (still answering 204) and leave joining to the invite link.
 - **Where:** `backend/src/vivacode/services/password_reset.py`, `request_password_reset()`; the invite accept route when it exists.
 
+## Fixture repos
+
+Added with the fixture repos (PBI-12, week 5). Each `expected.yaml` holds the answers the analysis must match exactly, so the decisions below are baked into the tests until Backend core confirms or changes them. The fixtures' README lists the first three under "Decisions the fixtures make".
+
+### Can best-effort blocks be hot spots?
+
+- **Fix when:** before the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16).
+- **Now:** design M5 doesn't say whether a 30-line block from a language with no grammar can be a hot spot. `single_author/expected.yaml` lists `legacy/ReportExport.vb#block` under `allowed_extra`, so the fixture passes either way.
+- **Change:** decide yes or no and record it in design M5 (and remove the open question in design section 20). Then move the block into `required` or drop `allowed_extra` from `single_author/expected.yaml`.
+- **Where:** `backend/tests/fixtures/repos/single_author/expected.yaml` (`hotspots.an`), `docs/design/02-features.md` (M5), `docs/design/13-risks-and-open-questions.md` (section 20).
+
+### "Top 4–6 hot spots" means every candidate when a student has 4–6
+
+- **Fix when:** before the hot-spot scoring merges (week 7, PBI-16). The week 6 generation job also starts from these expected hot spots.
+- **Now:** design M5 says "the top 4–6 per student" without saying how many of 4–6 to pick. The fixtures read it as "all of them when a student owns 4–6 candidates", so each expected set is exact and doesn't depend on the weights. Lan, Giang and Hoa have 5 candidates and Minh has 6, so a picker that always takes 4 fails `late_large_commit` and `squashed_merge`, and one that always takes 5 fails `late_large_commit`.
+- **Change:** Backend core decides the rule (for example "all candidates up to 6, at least 4"), records it in design M5 (and removes the open question in design section 20), and the fixtures are adjusted if the rule differs.
+- **Where:** `backend/tests/fixtures/repos/*/expected.yaml` (`hotspots`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make"), `docs/design/02-features.md` (M5).
+
+### A function's lines run from its signature to its closing brace
+
+- **Fix when:** the authorship analysis merges (week 6, Backend core: "Authorship analysis", PBI-15).
+- **Now:** every `start_line` and `end_line` in the fixtures covers the signature line to the closing brace. Annotations, decorators and comments above a function are not part of it, and the fixtures avoid them, so nothing yet tests that case. tree-sitter's Java `method_declaration` node includes annotations by default, so the analysis may count them.
+- **Change:** Backend core confirms the rule. If annotations should count, change the README rule. Either way, add one annotated Java method (for example an `@Override`) to a fixture so the case is tested.
+- **Where:** `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make"), `backend/tests/fixtures/repos/*/expected.yaml` (`functions`), the function grouping in the authorship analysis.
+
+### Low contribution is decided at analysis time in the fixtures
+
+- **Fix when:** before the hot-spot scoring merges (week 7, PBI-16, step "Low-contribution rule and flag").
+- **Now:** design M5 raises Low contribution when fewer than 8 valid questions can be built, which is only known after question generation and validation. The fixtures raise it in the analysis when a student owns no candidate functions (Khanh in `squashed_merge`). `test_fixture_hotspots_are_owned_candidates_in_two_files()` also assumes the hot spots are exactly the owned candidates. It ignores M5's fallback to shared functions where the student wrote at least 30%, and it passes only because no fixture has a student with fewer than 4 owned candidates and a 30% share in a shared function.
+- **Change:** decide where the flag is raised: by the picker when a student has fewer than 4 candidates even after the fallback, by the validator when fewer than 8 questions survive, or both. Update the fixtures and the design M5 wording to match. Add a student who needs the 30% fallback (for example, give `even_split`'s Binh only 3 owned candidates; he has 44% of the shared `Cart.total`), and make the test include shared functions where a student with fewer than 4 owned candidates has 30% or more.
+- **Where:** `backend/tests/unit/test_fixture_repos.py`, `test_fixture_hotspots_are_owned_candidates_in_two_files()`; `backend/tests/fixtures/repos/squashed_merge/expected.yaml` (`analysis_flags`); `docs/design/02-features.md` (M5).
+
+### No fixture has a forged `--author` commit
+
+- **Fix when:** before the commit checks are written (week 9, Backend core: "Commit and comment checks", PBI-30).
+- **Now:** every commit in every fixture has `mismatch: false`. Design section 16 (Security row) expects the fixture repos to show that forged `--author` commits get flagged, and the commit checks need one to test against.
+- **Change:** add a commit whose author is one student and whose committer is a teammate (not GitHub), for example a `c5` in `even_split` with author Chi and committer Binh, with `mismatch: true` in `expected.yaml`. Also add a test in `test_fixture_repos.py` that a commit with `mismatch: true` has an author email that differs from its committer email and a committer that isn't GitHub.
+- **Where:** `backend/tests/fixtures/repos/even_split/script.yaml` and `expected.yaml` (`commits`), `backend/tests/unit/test_fixture_repos.py`.
+
+### Fixture GitHub logins may be real accounts
+
+- **Fix when:** before the noreply matching is written (week 9, Backend core: "GitHub noreply matching", PBI-30).
+- **Now:** the scripts use plain logins (`binhtran`, `chile-dev`, `giangho`, `hoadang`, `khanhbui` and others) and the noreply ID `81234567`, which may belong to real GitHub users. Nothing calls the GitHub API with them yet.
+- **Change:** rename them to logins that are clearly fake, such as `fixture-binh`, and update the matching noreply email (`<id>+<login>@users.noreply.github.com`) in both `script.yaml` and `expected.yaml`. The noreply matching tests must mock the GitHub API and never call it with fixture data.
+- **Where:** `backend/tests/fixtures/repos/*/script.yaml` (`authors`), `backend/tests/fixtures/repos/even_split/expected.yaml` (`authors.binh`).
+
 ## Worth a second look
 
 ### Course access check lives in the service, not a dependency

@@ -384,8 +384,6 @@ gitGraph
 | `chore` | Tooling, dependencies, CI | `chore/upgrade-next` |
 | `hotfix` | Urgent fix to production, from `main` | `hotfix/upload-timeout` |
 
-Commit messages are one short, plain line that says what changed, with the feature ID in brackets when there is one, for example `add waiting room queue (M19)`. The types above are for branch names only: never start a commit message with a prefix such as `feat:`, `fix(db):` or `docs:`. Split larger work into two or more commits, each with its own short line.
-
 Start a branch and keep it up to date:
 
 ```bash

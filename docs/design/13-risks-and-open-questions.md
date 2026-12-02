@@ -40,6 +40,8 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [ ] Does the university treat voice recordings as sensitive data with extra rules?
 - [ ] Which Gemini Flash model is on the free tier when we start? Pin its exact name in configuration.
 - [ ] Which Java versions and JavaScript styles (plain scripts, Node, React) appear in the pilot repos?
+- [ ] How many hot spots does the picker choose when a student has 4–6 candidates: all of them, or a fixed number (M5)? The fixture repos currently expect all of them.
+- [ ] Can a 30-line block from a best-effort language be a hot spot, or only functions found with a grammar (M5)? The fixture repos accept either answer for now.
 - [ ] Do Vertex AI's current terms confirm that prompts are not used for training? Does Gemini on Vertex need the trial upgraded to pay-as-you-go first?
 - [ ] Does the lecturer want Safe Exam Browser required (S12), and do any students use Linux? (S12 is not planned for this version, so this only matters if it is picked up later.)
 - [ ] Is one appeal note per viva enough, and who answers it: the reviewer or the course owner?
