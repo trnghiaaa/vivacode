@@ -456,7 +456,8 @@
       "nameRequired": "Enter the student's name.",
       "studentIdRequired": "Enter the student ID.",
       "emailRequired": "Enter the student's email address.",
-      "emailInvalid": "Enter an email address like name@example.edu."
+      "emailInvalid": "Enter an email address like name@example.edu.",
+      "tooLong": "Use at most {max} characters."
     },
     "importForm": {
       "title": "Import students from CSV",

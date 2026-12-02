@@ -23,6 +23,10 @@ import { signInPathFor } from "@/lib/auth/routes";
 
 const FIELDS = ["name", "student_id", "email"] as const;
 
+/** A student's name is 1 to 100 characters (design section 11), their student ID 1 to 50, as the backend checks. */
+const NAME_MAX = 100;
+const STUDENT_ID_MAX = 50;
+
 type FormError = { message: string; requestId?: string | null };
 
 export function AddStudentForm({
@@ -41,8 +45,16 @@ export function AddStudentForm({
   const schema = useMemo(
     () =>
       z.object({
-        name: z.string().trim().min(1, t("nameRequired")),
-        student_id: z.string().trim().min(1, t("studentIdRequired")),
+        name: z
+          .string()
+          .trim()
+          .min(1, t("nameRequired"))
+          .max(NAME_MAX, t("tooLong", { max: NAME_MAX })),
+        student_id: z
+          .string()
+          .trim()
+          .min(1, t("studentIdRequired"))
+          .max(STUDENT_ID_MAX, t("tooLong", { max: STUDENT_ID_MAX })),
         email: z.string().trim().min(1, t("emailRequired")).pipe(z.email(t("emailInvalid"))),
       }),
     [t],

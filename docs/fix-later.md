@@ -131,12 +131,6 @@ Added with password reset and email sending (PBI-06, week 5).
 
 ## Worth a second look
 
-### Generated type name for the course list
-
-- **Found:** PBI-07, week 5.
-- **What:** `GET /courses` returns `Page[CourseSummary]`, which FastAPI names `Page_CourseSummary_` in `openapi.json` and `schema.d.ts`. It works, but the name is awkward to use in the frontend.
-- **Option:** keep it, or add a named subclass (for example `class CoursePage(Page[CourseSummary])`) before the frontend starts using the generated types in week 6.
-
 ### Course access check lives in the service, not a dependency
 
 - **Found:** PBI-07, week 5.
@@ -149,6 +143,13 @@ Added with password reset and email sending (PBI-06, week 5).
 - **What:** `GET /me` renews the 8-hour sliding session cookie, but server components call it through `serverGet()`, which drops the backend's `Set-Cookie`. Only calls from the browser renew the session. Most pages also load data in the browser, so this rarely matters, but someone who only opens server-loaded pages, such as Account, is signed out 8 hours after their last browser call.
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
+
+### API times follow the database's time zone
+
+- **Found:** PBI-07, connecting L1-L5 and L7 to the backend, week 6.
+- **What:** the backend returns `timestamptz` values with the offset of the Postgres session, so a database whose time zone isn't UTC sends `2027-03-10T23:59:00+07:00` instead of the UTC the design asks for (design section 12, Times). The instant is the same and the frontend shows it correctly. Docker's `postgres:16-alpine` and Supabase run in UTC, so it only shows on a local Postgres outside Docker (for example one installed on Windows, which takes the system time zone).
+- **Option:** set the session time zone on every connection, for example `connect_args={"options": "-c timezone=UTC"}` in `create_db_engine()`, and add a test that a returned time ends in `Z` or `+00:00`. Tell Backend core first, since it owns `db.py`.
+- **Where:** `backend/src/vivacode/db.py`, `create_db_engine()`.
 
 ### Postgres version must match Supabase
 

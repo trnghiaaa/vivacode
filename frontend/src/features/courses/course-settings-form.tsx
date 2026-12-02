@@ -28,8 +28,9 @@ import { vietnamToday } from "@/lib/time";
  * (design section 9). Switching the other way needs no warning.
  */
 
-/** Course.name is 1 to 200 characters (design section 11). */
+/** Course.name is 1 to 200 characters (design section 11); code and term 1 to 50, as the backend checks (ShortText). */
 const NAME_MAX = 200;
+const SHORT_MAX = 50;
 const DATA_MODES: readonly DataMode[] = ["real", "demo"];
 const FIELDS = ["name", "code", "term", "data_mode", "retention_until"] as const;
 
@@ -53,8 +54,16 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
           .trim()
           .min(1, t("form.nameRequired"))
           .max(NAME_MAX, t("form.tooLong", { max: NAME_MAX })),
-        code: z.string().trim().min(1, t("form.codeRequired")),
-        term: z.string().trim().min(1, t("form.termRequired")),
+        code: z
+          .string()
+          .trim()
+          .min(1, t("form.codeRequired"))
+          .max(SHORT_MAX, t("form.tooLong", { max: SHORT_MAX })),
+        term: z
+          .string()
+          .trim()
+          .min(1, t("form.termRequired"))
+          .max(SHORT_MAX, t("form.tooLong", { max: SHORT_MAX })),
         data_mode: z.enum(DATA_MODES),
         retention_until: z
           .string()

@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -325,6 +325,23 @@ describe("Add a student", () => {
     });
     expect(screen.queryByRole("region", { name: "Add a student" })).not.toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole("button", { name: "Add a student" })).toHaveFocus());
+  });
+
+  it("keeps the name to 100 characters and the student ID to 50, as the server does", async () => {
+    backend({});
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Add a student" }));
+    const panel = screen.getByRole("region", { name: "Add a student" });
+    fireEvent.input(within(panel).getByLabelText("Name"), { target: { value: "N".repeat(101) } });
+    fireEvent.input(within(panel).getByLabelText("Student ID"), { target: { value: "S".repeat(51) } });
+    fireEvent.input(within(panel).getByLabelText("Email"), { target: { value: "s3900008@student.example.edu" } });
+    await user.click(within(panel).getByRole("button", { name: "Add student" }));
+
+    expect(await within(panel).findByText("Use at most 100 characters.")).toBeInTheDocument();
+    expect(within(panel).getByText("Use at most 50 characters.")).toBeInTheDocument();
+    expect(calls("POST", "/courses/c1/members")).toHaveLength(0);
   });
 
   it("shows the server's message when the student is already in the course", async () => {

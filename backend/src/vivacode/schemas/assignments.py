@@ -97,6 +97,11 @@ class SebSettingsPublic(_SettingsModel):
 class AssignmentSettingsPublic(AssignmentSettings):
     """Assignment.settings as the API returns it."""
 
+    # Every field is always sent, so openapi.json marks them all required,
+    # including those with a default factory (otherwise the generated types
+    # make them optional).
+    model_config = ConfigDict(extra="forbid", json_schema_serialization_defaults_required=True)
+
     seb: SebSettingsPublic = Field(default_factory=SebSettingsPublic)  # type: ignore[assignment]
 
     @classmethod
