@@ -104,6 +104,31 @@ Added with the job table and worker (PBI-04, week 5).
 - **Change:** decide three or four steps, then make the backend list, the frontend labels and both design lines agree.
 - **Where:** `backend/src/vivacode/jobs/handlers.py` (`JOB_STEPS`), `frontend/messages/en.json` (`job.stepNames`), `docs/design/02-features.md` (M3), `docs/design/09-frontend.md` (L7, Part 3).
 
+## Password reset and email
+
+Added with password reset and email sending (PBI-06, week 5).
+
+### Reset response time shows whether an account exists
+
+- **Fix when:** before the first live version (week 8).
+- **Now:** for a real account, `POST /auth/password-reset` waits while the email is handed to Resend or Mailpit, often a few hundred milliseconds; for an unknown email it returns almost at once. Timing the request tells someone which emails have accounts, although the route always answers 204. Sign-in already prevents this kind of leak by checking a dummy password hash for unknown emails.
+- **Change:** save the reset token and commit, then send the email after the response (for example with FastAPI `BackgroundTasks` and its own database session for the `EmailLog` row), so both cases return in about the same time. Add a test that the route answers before the email is sent.
+- **Where:** `backend/src/vivacode/services/password_reset.py`, `request_password_reset()`, and `backend/src/vivacode/api/auth.py`, `request_password_reset()`.
+
+### Reset limit lives in memory
+
+- **Fix when:** together with "Startup recovery assumes one backend instance" above, if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** the limit of 3 reset requests per email per hour is counted in the backend process. With one instance that is enough; a restart clears the counts, which at worst allows a few extra emails.
+- **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
+- **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
+
+### Password reset works for accounts that never accepted an invite
+
+- **Fix when:** the invite routes are merged (PBI-06, Invites, Backend core).
+- **Now:** a student added from a CSV has an account with no password. Password reset sends them a link anyway, and setting a password through it lets them sign in without accepting their invite. Only the owner of the email can do this, so it is not a security hole, but it skips whatever accepting an invite records (the invite's status, the "invite accepted" email to the lecturer).
+- **Option:** keep it and have reset also mark the open invite accepted, or send no reset link to accounts without a password (still answering 204) and leave joining to the invite link.
+- **Where:** `backend/src/vivacode/services/password_reset.py`, `request_password_reset()`; the invite accept route when it exists.
+
 ## Worth a second look
 
 ### Generated type name for the course list
