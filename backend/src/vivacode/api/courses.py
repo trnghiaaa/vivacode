@@ -1,9 +1,16 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Response
 
-from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, LecturerUser, StaffUser
+from vivacode.api.deps import (
+    READ_ERRORS,
+    WRITE_ERRORS,
+    DbSession,
+    LecturerUser,
+    MailerDep,
+    StaffUser,
+)
 from vivacode.errors import ErrorResponse
 from vivacode.schemas.assignments import AssignmentSummary, CreateAssignmentRequest
 from vivacode.schemas.common import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, Page
@@ -17,8 +24,14 @@ from vivacode.schemas.courses import (
     CreateCourseRequest,
     UpdateCourseRequest,
 )
+from vivacode.schemas.invites import (
+    SendInvitesRequest,
+    SendInvitesResponse,
+    StaffInviteRequest,
+)
 from vivacode.services import assignments as assignment_service
 from vivacode.services import courses as course_service
+from vivacode.services import invites as invite_service
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -97,6 +110,40 @@ def remove_member(
 ) -> None:
     """Remove a person from the course; a student's open vivas are cancelled."""
     course_service.remove_member(session, user, course_id, user_id)
+
+
+@router.post(
+    "/{course_id}/invites",
+    response_model=SendInvitesResponse,
+    responses={**WRITE_ERRORS, 429: {"model": ErrorResponse}},
+)
+def send_invites(
+    course_id: uuid.UUID,
+    payload: SendInvitesRequest,
+    user: StaffUser,
+    session: DbSession,
+    mailer: MailerDep,
+) -> SendInvitesResponse:
+    """Create or rotate student invites and email them (L3)."""
+    return invite_service.send_student_invites(session, mailer, user, course_id, payload)
+
+
+@router.post(
+    "/{course_id}/staff-invites",
+    status_code=201,
+    response_class=Response,
+    responses={**WRITE_ERRORS, 429: {"model": ErrorResponse}},
+)
+def invite_staff(
+    course_id: uuid.UUID,
+    payload: StaffInviteRequest,
+    user: StaffUser,
+    session: DbSession,
+    mailer: MailerDep,
+) -> Response:
+    """Invite another lecturer (co-owner) or a tutor to the course (L3)."""
+    invite_service.create_staff_invite(session, mailer, user, course_id, payload)
+    return Response(status_code=201)
 
 
 @router.post(
