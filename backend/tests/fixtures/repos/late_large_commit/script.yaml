@@ -1,0 +1,478 @@
+# late_large_commit (JavaScript, HTML, CSS). Deadline 2026-11-20T17:00:00Z
+# (midnight in Vietnam). "Late" = changed in the 48 hours before the deadline,
+# in a commit of 100 or more lines (M5).
+# - c1: Lan's large first commit, a month early: not late.
+# - c4: Minh's 100+ line scoring commit, 26 hours before the deadline: late.
+# - c5: Lan's 1-line fix inside the window: too small to count as late.
+# - c6: after the deadline, so "last commit before the deadline" is c5 (M3).
+name: late_large_commit
+language: javascript
+deadline: "2026-11-20T17:00:00Z"
+authors:
+  lan:
+    name: Lan Phan
+    emails: [lan.phan@example.test]
+  minh:
+    name: Minh Do
+    emails: [minh.do@example.test]
+
+commits:
+  - id: c1
+    author: lan
+    date: "2026-10-05T14:00:00+07:00"
+    message: Build quiz page
+    files:
+      README.md: |
+        # Java basics quiz
+
+        Practice quiz for first-year students.
+      index.html: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>Java Quiz</title>
+          <link rel="stylesheet" href="css/quiz.css">
+        </head>
+        <body>
+          <main>
+            <h1>Java basics quiz</h1>
+            <p id="timer"></p>
+            <section id="quiz"></section>
+            <button id="next" type="button">Next</button>
+          </main>
+          <script src="js/quiz.js"></script>
+          <script>
+            function initQuiz(questions, seconds) {
+              state.questions = questions;
+              state.index = 0;
+              state.answers = [];
+              document.getElementById("next").onclick = nextQuestion;
+              renderQuestion(questions[0], document.getElementById("quiz"));
+              return questions.length;
+            }
+          </script>
+        </body>
+        </html>
+      js/quiz.js: |
+        const state = { questions: [], index: 0, answers: [] };
+
+        function renderQuestion(question, container) {
+          container.innerHTML = "";
+          const title = document.createElement("h2");
+          title.textContent = question.text;
+          container.appendChild(title);
+          for (let i = 0; i < question.options.length; i++) {
+            const label = document.createElement("label");
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "answer";
+            input.value = String(i);
+            label.appendChild(input);
+            label.append(" " + question.options[i]);
+            container.appendChild(label);
+          }
+        }
+
+        function checkAnswer(question, choice) {
+          if (choice === null || choice === undefined) {
+            return { correct: false, skipped: true };
+          }
+          const correct = Number(choice) === question.answer;
+          return { correct: correct, skipped: false };
+        }
+
+        function nextQuestion() {
+          const picked = document.querySelector("input[name=answer]:checked");
+          const question = state.questions[state.index];
+          state.answers.push(checkAnswer(question, picked ? picked.value : null));
+          state.index += 1;
+          if (state.index < state.questions.length) {
+            renderQuestion(state.questions[state.index], document.getElementById("quiz"));
+          } else {
+            document.getElementById("quiz").hidden = true;
+          }
+        }
+      css/quiz.css: |
+        body {
+          font-family: system-ui, sans-serif;
+          background: #f6f7f9;
+          color: #1d1d1f;
+          margin: 0;
+        }
+
+        main {
+          max-width: 640px;
+          margin: 40px auto;
+          padding: 24px;
+          background: white;
+          border-radius: 12px;
+          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        #timer {
+          font-variant-numeric: tabular-nums;
+          font-weight: 600;
+          text-align: right;
+        }
+
+        #quiz label {
+          display: block;
+          padding: 8px 12px;
+          margin: 6px 0;
+          border: 1px solid #d0d5dd;
+          border-radius: 8px;
+          cursor: pointer;
+        }
+
+        #quiz label:hover {
+          background: #eef4ff;
+        }
+
+        #next {
+          margin-top: 16px;
+          padding: 10px 20px;
+          border: none;
+          border-radius: 8px;
+          background: #1f4fd1;
+          color: white;
+          font-size: 16px;
+        }
+
+  - id: c2
+    author: minh
+    date: "2026-10-12T21:30:00+07:00"
+    message: Add countdown timer
+    files:
+      js/timer.js: |
+        const timer = { left: 0, handle: null, element: null, onDone: null };
+
+        function formatTime(totalSeconds) {
+          const safe = Math.max(0, Math.floor(totalSeconds));
+          const minutes = Math.floor(safe / 60);
+          const seconds = safe % 60;
+          const padded = seconds < 10 ? "0" + seconds : String(seconds);
+          return minutes + ":" + padded;
+        }
+
+        function tickTimer() {
+          timer.left -= 1;
+          timer.element.textContent = formatTime(timer.left);
+          if (timer.left <= 0) {
+            clearInterval(timer.handle);
+            timer.onDone();
+          }
+        }
+
+        function startTimer(seconds, element, onDone) {
+          if (timer.handle !== null) {
+            clearInterval(timer.handle);
+          }
+          timer.left = seconds;
+          timer.element = element;
+          timer.onDone = onDone;
+          element.textContent = formatTime(seconds);
+          timer.handle = setInterval(tickTimer, 1000);
+        }
+      index.html: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>Java Quiz</title>
+          <link rel="stylesheet" href="css/quiz.css">
+        </head>
+        <body>
+          <main>
+            <h1>Java basics quiz</h1>
+            <p id="timer"></p>
+            <section id="quiz"></section>
+            <button id="next" type="button">Next</button>
+          </main>
+          <script src="js/quiz.js"></script>
+          <script src="js/timer.js"></script>
+          <script>
+            function initQuiz(questions, seconds) {
+              state.questions = questions;
+              state.index = 0;
+              state.answers = [];
+              document.getElementById("next").onclick = nextQuestion;
+              renderQuestion(questions[0], document.getElementById("quiz"));
+              return questions.length;
+            }
+          </script>
+        </body>
+        </html>
+
+  - id: c3
+    author: lan
+    date: "2026-11-01T10:15:00+07:00"
+    message: Shuffle questions with a seed
+    files:
+      js/quiz.js: |
+        const state = { questions: [], index: 0, answers: [] };
+
+        function renderQuestion(question, container) {
+          container.innerHTML = "";
+          const title = document.createElement("h2");
+          title.textContent = question.text;
+          container.appendChild(title);
+          for (let i = 0; i < question.options.length; i++) {
+            const label = document.createElement("label");
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "answer";
+            input.value = String(i);
+            label.appendChild(input);
+            label.append(" " + question.options[i]);
+            container.appendChild(label);
+          }
+        }
+
+        function checkAnswer(question, choice) {
+          if (choice === null || choice === undefined) {
+            return { correct: false, skipped: true };
+          }
+          const correct = Number(choice) === question.answer;
+          return { correct: correct, skipped: false };
+        }
+
+        function nextQuestion() {
+          const picked = document.querySelector("input[name=answer]:checked");
+          const question = state.questions[state.index];
+          state.answers.push(checkAnswer(question, picked ? picked.value : null));
+          state.index += 1;
+          if (state.index < state.questions.length) {
+            renderQuestion(state.questions[state.index], document.getElementById("quiz"));
+          } else {
+            document.getElementById("quiz").hidden = true;
+          }
+        }
+
+        function shuffle(items, seed) {
+          const result = items.slice();
+          let r = seed;
+          for (let i = result.length - 1; i > 0; i--) {
+            r = (r * 9301 + 49297) % 233280;
+            const j = Math.floor((r / 233280) * (i + 1));
+            const tmp = result[i];
+            result[i] = result[j];
+            result[j] = tmp;
+          }
+          return result;
+        }
+
+  - id: c4
+    author: minh
+    date: "2026-11-19T22:00:00+07:00"
+    message: Add scoring, grades and results page
+    files:
+      js/scoring.js: |
+        const GRADE_BANDS = [
+          { min: 85, grade: "HD" },
+          { min: 75, grade: "DI" },
+          { min: 65, grade: "CR" },
+          { min: 50, grade: "PA" },
+          { min: 0, grade: "NN" },
+        ];
+
+        function scoreAnswers(answers, weights) {
+          let earned = 0;
+          let possible = 0;
+          let skipped = 0;
+          for (let i = 0; i < answers.length; i++) {
+            const weight = weights && weights[i] ? weights[i] : 1;
+            possible += weight;
+            if (answers[i].skipped) {
+              skipped += 1;
+              continue;
+            }
+            if (answers[i].correct) {
+              earned += weight;
+            }
+          }
+          const percent = possible === 0 ? 0 : Math.round((earned / possible) * 100);
+          return { earned: earned, possible: possible, skipped: skipped, percent: percent };
+        }
+
+        function gradeFor(percent) {
+          if (!Number.isFinite(percent)) {
+            throw new Error("percent must be a number");
+          }
+          const clamped = Math.min(100, Math.max(0, percent));
+          for (const band of GRADE_BANDS) {
+            if (clamped >= band.min) {
+              return band.grade;
+            }
+          }
+          return "NN";
+        }
+
+        function renderResults(score, container) {
+          container.innerHTML = "";
+          const heading = document.createElement("h2");
+          heading.textContent = "Your result: " + score.percent + "% (" + gradeFor(score.percent) + ")";
+          container.appendChild(heading);
+          const detail = document.createElement("p");
+          detail.textContent = score.earned + " of " + score.possible + " points";
+          container.appendChild(detail);
+          if (score.skipped > 0) {
+            const warning = document.createElement("p");
+            warning.className = "skipped-warning";
+            warning.textContent = score.skipped + " question(s) skipped";
+            container.appendChild(warning);
+          }
+          const grade = gradeFor(score.percent);
+          container.dataset.grade = grade;
+          container.classList.toggle("passed", grade !== "NN");
+          container.classList.toggle("failed", grade === "NN");
+          container.hidden = false;
+        }
+      css/results.css: |
+        #results {
+          margin-top: 24px;
+          padding: 20px;
+          border-radius: 12px;
+          border: 2px solid #d0d5dd;
+        }
+
+        #results h2 {
+          margin: 0 0 8px;
+          font-size: 22px;
+        }
+
+        #results.passed {
+          border-color: #12b76a;
+          background: #ecfdf3;
+        }
+
+        #results.failed {
+          border-color: #f04438;
+          background: #fef3f2;
+        }
+
+        #results .skipped-warning {
+          color: #b54708;
+          font-weight: 600;
+        }
+
+        #results[data-grade="HD"] h2,
+        #results[data-grade="DI"] h2 {
+          color: #027a48;
+        }
+
+        #results[data-grade="NN"] h2 {
+          color: #b42318;
+        }
+
+        @media (max-width: 480px) {
+          #results {
+            padding: 12px;
+          }
+
+          #results h2 {
+            font-size: 18px;
+          }
+        }
+      index.html: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>Java Quiz</title>
+          <link rel="stylesheet" href="css/quiz.css">
+          <link rel="stylesheet" href="css/results.css">
+        </head>
+        <body>
+          <main>
+            <h1>Java basics quiz</h1>
+            <p id="timer"></p>
+            <section id="quiz"></section>
+            <section id="results" hidden></section>
+            <button id="next" type="button">Next</button>
+          </main>
+          <script src="js/quiz.js"></script>
+          <script src="js/timer.js"></script>
+          <script src="js/scoring.js"></script>
+          <script>
+            function initQuiz(questions, seconds) {
+              state.questions = questions;
+              state.index = 0;
+              state.answers = [];
+              document.getElementById("next").onclick = nextQuestion;
+              renderQuestion(questions[0], document.getElementById("quiz"));
+              return questions.length;
+            }
+          </script>
+        </body>
+        </html>
+
+  - id: c5
+    author: lan
+    date: "2026-11-20T16:30:00+07:00"
+    message: Treat an empty choice as skipped
+    files:
+      js/quiz.js: |
+        const state = { questions: [], index: 0, answers: [] };
+
+        function renderQuestion(question, container) {
+          container.innerHTML = "";
+          const title = document.createElement("h2");
+          title.textContent = question.text;
+          container.appendChild(title);
+          for (let i = 0; i < question.options.length; i++) {
+            const label = document.createElement("label");
+            const input = document.createElement("input");
+            input.type = "radio";
+            input.name = "answer";
+            input.value = String(i);
+            label.appendChild(input);
+            label.append(" " + question.options[i]);
+            container.appendChild(label);
+          }
+        }
+
+        function checkAnswer(question, choice) {
+          if (choice === null || choice === undefined || choice === "") {
+            return { correct: false, skipped: true };
+          }
+          const correct = Number(choice) === question.answer;
+          return { correct: correct, skipped: false };
+        }
+
+        function nextQuestion() {
+          const picked = document.querySelector("input[name=answer]:checked");
+          const question = state.questions[state.index];
+          state.answers.push(checkAnswer(question, picked ? picked.value : null));
+          state.index += 1;
+          if (state.index < state.questions.length) {
+            renderQuestion(state.questions[state.index], document.getElementById("quiz"));
+          } else {
+            document.getElementById("quiz").hidden = true;
+          }
+        }
+
+        function shuffle(items, seed) {
+          const result = items.slice();
+          let r = seed;
+          for (let i = result.length - 1; i > 0; i--) {
+            r = (r * 9301 + 49297) % 233280;
+            const j = Math.floor((r / 233280) * (i + 1));
+            const tmp = result[i];
+            result[i] = result[j];
+            result[j] = tmp;
+          }
+          return result;
+        }
+
+  - id: c6
+    author: lan
+    date: "2026-11-21T10:00:00+07:00"
+    message: Add how-to-run notes (after the deadline)
+    files:
+      README.md: |
+        # Java basics quiz
+
+        Practice quiz for first-year students.
+
+        Open index.html in a browser; no build step needed.

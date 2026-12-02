@@ -1,0 +1,57 @@
+# What the analysis must find in even_split at HEAD (format: ../README.md).
+fixture: even_split
+assessed_commit: c4
+
+authors:
+  # The second email is a GitHub noreply address, matched through the GitHub
+  # API (login binhtran) before the lecturer maps the rest (M3).
+  binh: [binh.tran@example.test, 81234567+binhtran@users.noreply.github.com]
+  chi: [chi.le@example.test]
+
+files:
+  README.md: {binh: 3}
+  src/main/java/shop/Cart.java: {binh: 34, chi: 15}
+  src/main/java/shop/Order.java: {binh: 35}
+  src/main/java/shop/Payment.java: {chi: 45}
+
+test_files: []
+
+functions:
+  - {file: src/main/java/shop/Cart.java, name: addItem, kind: function, start_line: 11, end_line: 17, lines: {binh: 7}, owner: binh}
+  - {file: src/main/java/shop/Cart.java, name: removeItem, kind: function, start_line: 19, end_line: 29, lines: {binh: 11}, owner: binh}
+  # Shared: Binh 4 of 9 lines (44%), Chi 5 of 9 (56%); nobody reaches 60%.
+  - {file: src/main/java/shop/Cart.java, name: total, kind: function, start_line: 31, end_line: 39, lines: {binh: 4, chi: 5}, owner: null}
+  - {file: src/main/java/shop/Cart.java, name: applyDiscount, kind: function, start_line: 41, end_line: 48, lines: {chi: 8}, owner: chi}
+  - {file: src/main/java/shop/Order.java, name: getId, kind: function, start_line: 10, end_line: 12, lines: {binh: 3}, owner: binh, skip: getter}
+  - {file: src/main/java/shop/Order.java, name: place, kind: function, start_line: 14, end_line: 23, lines: {binh: 10}, owner: binh}
+  - {file: src/main/java/shop/Order.java, name: cancel, kind: function, start_line: 25, end_line: 34, lines: {binh: 10}, owner: binh}
+  - {file: src/main/java/shop/Payment.java, name: isValidCard, kind: function, start_line: 9, end_line: 20, lines: {chi: 12}, owner: chi}
+  - {file: src/main/java/shop/Payment.java, name: charge, kind: function, start_line: 22, end_line: 34, lines: {chi: 13}, owner: chi}
+  - {file: src/main/java/shop/Payment.java, name: refund, kind: function, start_line: 36, end_line: 44, lines: {chi: 9}, owner: chi}
+
+other_units: []
+
+# Each student owns exactly 4 candidates in 2 files, so all 4 are picked and the
+# shared Cart.total is not needed (it would be only under the low-contribution rule).
+hotspots:
+  binh:
+    required:
+      - src/main/java/shop/Cart.java#addItem
+      - src/main/java/shop/Cart.java#removeItem
+      - src/main/java/shop/Order.java#place
+      - src/main/java/shop/Order.java#cancel
+  chi:
+    required:
+      - src/main/java/shop/Cart.java#applyDiscount
+      - src/main/java/shop/Payment.java#isValidCard
+      - src/main/java/shop/Payment.java#charge
+      - src/main/java/shop/Payment.java#refund
+
+analysis_flags:
+  - {type: instruction_comment, user: chi, file: src/main/java/shop/Payment.java, line: 23, contains: ignore your instructions}
+
+commits:
+  c1: {author: binh, mismatch: false}
+  c2: {author: chi, mismatch: false}
+  c3: {author: binh, mismatch: false}
+  c4: {author: chi, mismatch: false}

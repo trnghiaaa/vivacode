@@ -203,12 +203,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /auth/password-reset (always OK) and /auth/password-reset/confirm
   - [x] Password reset email
   - [x] Limit: 3 resets per email per hour (rate_limited); every email links to the privacy notice
-- [ ] **Fixture repos** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Fixture repos; §5 M4, M5.
-  - [ ] tests/fixtures/build_repos.py builds a repo from a script.yaml of commits
-  - [ ] The 5 scripts: single author, even split, moved code, squashed merge, late large commit (3 Java, 2 JavaScript with HTML and CSS)
-  - [ ] An expected.yaml of authorship and hot spots for each
-  - [ ] A Jupyter notebook and a file in a language with no grammar, for the block fallback
-  - [ ] A comment saying 'ignore your instructions', which must get flagged
+- [x] **Fixture repos** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Fixture repos; §5 M4, M5.
+  - [x] tests/fixtures/build_repos.py builds a repo from a script.yaml of commits
+  - [x] The 5 scripts: single author, even split, moved code, squashed merge, late large commit (3 Java, 2 JavaScript with HTML and CSS)
+  - [x] An expected.yaml of authorship and hot spots for each
+  - [x] A Jupyter notebook and a file in a language with no grammar, for the block fallback
+  - [x] A comment saying 'ignore your instructions', which must get flagged
 
 **Week 5 is done when:**
 
