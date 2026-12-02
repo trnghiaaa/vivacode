@@ -6,10 +6,10 @@ import { apiRequest, type ApiError } from "@/lib/api/client";
 import type {
   AssignmentSummary,
   CourseDetail,
+  CourseList,
   CourseSummary,
   CreateAssignmentRequest,
   CreateCourseRequest,
-  Page,
 } from "@/lib/api/types";
 
 /*
@@ -27,9 +27,9 @@ const COURSES_PATH = "/courses?page_size=100";
 
 /** GET /courses: the signed-in person's courses with their counts (L1). */
 export function useCourses() {
-  return useQuery<Page<CourseSummary>, ApiError>({
+  return useQuery<CourseList, ApiError>({
     queryKey: coursesQueryKey,
-    queryFn: ({ signal }) => apiRequest<Page<CourseSummary>>(COURSES_PATH, { signal }),
+    queryFn: ({ signal }) => apiRequest<CourseList>(COURSES_PATH, { signal }),
   });
 }
 

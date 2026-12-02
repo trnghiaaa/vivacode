@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AssignmentSettingsView } from "@/features/assignments/assignment-settings";
 import type { AssignmentDetail, TimingEstimate } from "@/lib/api/types";
+import { assignmentSettings } from "@/test/assignment-settings";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -35,15 +36,7 @@ const A2: AssignmentDetail = {
   teams: [],
   students: [],
   generate_job: null,
-  settings: {
-    thinking_seconds: 10,
-    answer_seconds: 90,
-    follow_ups_per_question: 2,
-    follow_ups_per_viva: 6,
-    question_mix: { explain: 2, why: 3, what_if: 2, trace: 1 },
-    concurrency_cap: 4,
-    exclude_patterns: ["node_modules/", "build/"],
-  },
+  settings: assignmentSettings({ exclude_patterns: ["node_modules/", "build/"] }),
   settings_locked_at: null,
   vivas_started: 0,
 };

@@ -238,9 +238,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] L8 Authorship map (commit 06a095b)
 - [x] **UI: L6 Assignment settings** (PBI-19 Answer time limits and settings).
   - [x] L6 Assignment settings (commit 650a466)
-- [ ] **Connect L1-L5 and the L7 members panel** (PBI-07 Courses, assignments and teams). Read: guide 6.4.
-  - [ ] Generated types for courses, people, assignments and teams
-  - [ ] Check every page and dialog against the real routes; fix any difference in 08-api.md first
+- [x] **Connect L1-L5 and the L7 members panel** (PBI-07 Courses, assignments and teams). Read: guide 6.4.
+  - [x] Generated types for courses, people, assignments and teams
+  - [x] Check every page and dialog against the real routes; fix any difference in 08-api.md first
 - [ ] **Connect the L7 repository panel** (PBI-08 Repository import). Read: guide 6.4.
   - [ ] Generated types for the repository and job
   - [ ] Check save, masked token, commit picker, exclude patterns, progress, error and retry against the real job

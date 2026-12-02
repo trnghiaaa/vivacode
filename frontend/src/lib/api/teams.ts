@@ -5,7 +5,15 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignmentQueryKey } from "@/lib/api/assignments";
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
-import type { GitAuthor, Job, SaveAuthorsRequest, SaveRepositoryRequest, TeamDetail } from "@/lib/api/types";
+import type {
+  AddTeamMemberRequest,
+  GitAuthor,
+  Job,
+  MoveTeamMemberRequest,
+  SaveAuthorsRequest,
+  SaveRepositoryRequest,
+  TeamDetail,
+} from "@/lib/api/types";
 
 /*
  * Team and repo setup hooks (L7, design section 12). Every change refreshes
@@ -44,7 +52,10 @@ type TeamRef = { id: string; assignmentId: string };
 export function useAddMember(team: TeamRef) {
   const refresh = useRefreshTeam(team);
   return useMutation<void, ApiError, string>({
-    mutationFn: (userId) => apiRequest<void>(`${teamPath(team.id)}/members`, { method: "POST", body: { user_id: userId } }),
+    mutationFn: (userId) => apiRequest<void>(`${teamPath(team.id)}/members`, {
+        method: "POST",
+        body: { user_id: userId } satisfies AddTeamMemberRequest,
+      }),
     onSuccess: refresh,
   });
 }
@@ -66,7 +77,7 @@ export function useMoveMember(team: TeamRef) {
     mutationFn: ({ userId, teamId }) =>
       apiRequest<void>(`${teamPath(team.id)}/members/${encodeURIComponent(userId)}/move`, {
         method: "POST",
-        body: { team_id: teamId },
+        body: { team_id: teamId } satisfies MoveTeamMemberRequest,
       }),
     onSuccess: refresh,
   });

@@ -27,8 +27,9 @@ import { signInPathFor } from "@/lib/auth/routes";
  * server sets it 6 months ahead and it can be changed in Course settings (L4).
  */
 
-/** Course.name is 1 to 200 characters (design section 11). */
+/** Course.name is 1 to 200 characters, code and term 1 to 50 (design section 11). */
 const NAME_MAX = 200;
+const SHORT_MAX = 50;
 
 const DATA_MODES: readonly DataMode[] = ["real", "demo"];
 
@@ -49,8 +50,16 @@ export function NewCourseForm({ onCreated }: { onCreated: (course: CourseSummary
           .trim()
           .min(1, t("form.nameRequired"))
           .max(NAME_MAX, t("form.tooLong", { max: NAME_MAX })),
-        code: z.string().trim().min(1, t("form.codeRequired")),
-        term: z.string().trim().min(1, t("form.termRequired")),
+        code: z
+          .string()
+          .trim()
+          .min(1, t("form.codeRequired"))
+          .max(SHORT_MAX, t("form.tooLong", { max: SHORT_MAX })),
+        term: z
+          .string()
+          .trim()
+          .min(1, t("form.termRequired"))
+          .max(SHORT_MAX, t("form.tooLong", { max: SHORT_MAX })),
         data_mode: z.enum(DATA_MODES),
       }),
     [t],

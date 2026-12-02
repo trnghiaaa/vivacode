@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -170,6 +170,21 @@ describe("New course", () => {
     expect(await screen.findByText("Enter the course name.")).toBeInTheDocument();
     expect(screen.getByText("Enter the course code, like ISYS2101.")).toBeInTheDocument();
     expect(screen.getByText("Enter the term, like 2027A.")).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+  });
+
+  it("keeps the code and term to 50 characters, as the server does", async () => {
+    backend({ lists: [() => page([ISYS])] });
+    renderWithProviders(<CoursesView canCreate />);
+    const user = await openPanel();
+    const panel = screen.getByRole("region", { name: "New course" });
+
+    fireEvent.input(within(panel).getByLabelText("Name"), { target: { value: "Software Engineering Project" } });
+    fireEvent.input(within(panel).getByLabelText("Code"), { target: { value: "C".repeat(51) } });
+    fireEvent.input(within(panel).getByLabelText("Term"), { target: { value: "T".repeat(51) } });
+    await user.click(within(panel).getByRole("button", { name: "Create course" }));
+
+    expect(await within(panel).findAllByText("Use at most 50 characters.")).toHaveLength(2);
     expect(fetchMock.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
   });
 

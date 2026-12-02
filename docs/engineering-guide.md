@@ -565,7 +565,7 @@ docker compose exec -T backend python -m vivacode.export_openapi > frontend/src/
 cd frontend && npm run gen:api
 ```
 
-`-T` matters: without it Docker adds terminal characters to the output and the JSON file breaks. `export_openapi` prints only the JSON (no log lines). In `package.json`, `gen:api` is `openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts`.
+`-T` matters: without it Docker adds terminal characters to the output and the JSON file breaks. `export_openapi` prints only the JSON (no log lines). Outside Docker, run `uv run python -m vivacode.export_openapi --output ../frontend/src/lib/api/openapi.json` from `backend/` instead of redirecting: on Windows a redirect writes CRLF line endings, so the file no longer matches what CI generates. In `package.json`, `gen:api` is `openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts`.
 
 Commit both files. CI regenerates them and fails if they differ from what is committed, so the frontend can never silently fall behind the backend.
 
