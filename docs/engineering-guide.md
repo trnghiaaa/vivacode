@@ -310,7 +310,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 ### 4.2 AI calls
 
 - Call AI only through `ai.router.complete(task, messages, schema)` and `ai.router.transcribe(audio, language)`. Tasks are `question_generation`, `follow_up_decision` and `scoring`.
-- The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs every call in `LLMCall`.
+- The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs each attempt's task, provider, model, usage, latency and outcome in `LLMCall` (never prompt or response content).
 - Pass a Pydantic model as `schema` to get validated output. Never parse AI JSON by hand.
 - Everything sent to a provider goes through `ai/redaction.py` first (names, emails, Git author details, secrets).
 - `LLM_PROVIDER_OVERRIDE=fake` makes every call use `ai/fake.py`. Set it in your local `.env` (1.2); CI and the test suite always set it.

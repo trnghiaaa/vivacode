@@ -8,6 +8,7 @@ from vivacode.models.courses import (
     Team,
     TeamMember,
 )
+from vivacode.models.llm_calls import LLMCall
 from vivacode.models.ops import (
     EMAIL_TEMPLATES,
     JOB_STATUSES,
@@ -42,4 +43,5 @@ __all__ = [
     "JOB_TYPES",
     "JOB_STATUSES",
     "Job",
+    "LLMCall",
 ]
