@@ -13,7 +13,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 - **Lists:** `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field`; responses include `items`, `total`, `page` and `page_size`.
 - **Errors:** the shared error shape with these codes: `validation_error` (422, with a `fields` object naming each invalid field), `unauthenticated` (401), `not_found` (404, also used instead of 403), `conflict` (409, for example an action that does not fit the viva's current state), `viva_window_closed` (409), `seb_required` (403), `csrf_failed` (403, missing or mismatched `Origin` or `X-CSRF-Token` on a request that changes data), `rate_limited` (429), `ai_unavailable` (503), `internal_error` (500, unexpected errors, reported to Sentry). Messages are safe to show to users and never include stack traces or personal data.
 - **More error codes:** `file_too_large` (413) for an audio file over 5 MB or a CSV over 1 MB.
-- **Limits:** sign-in pauses for 60 seconds after 5 failures on one account; password reset allows 3 requests per email per hour; invites allow 100 per course per hour. Going over returns `rate_limited`.
+- **Limits:** sign-in pauses for 60 seconds after 5 failures on one account; password reset allows 3 requests per email per hour; invites allow 100 emailed invites per course per hour (copying an invite link does not count). Going over returns `rate_limited`.
 - **Request IDs:** every response carries an `X-Request-ID` header, also written to the logs and to Sentry, so a bug report can name the exact request.
 
 ### Auth and setup (lecturer, tutor)
@@ -26,7 +26,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
 | POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
-| POST | `/courses/{id}/invites` | Create and email student invites |
+| POST | `/courses/{id}/invites` | Create and email student invites; students who have already joined are skipped, and the response says how many were sent |
 | POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job. Refused with conflict once a team member has started a viva |
 | GET | `/jobs/{id}` | Job status and progress (polled every 2 s) |
@@ -34,7 +34,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | PUT | `/repositories/{id}/authors` | Save email-to-student mapping |
 | GET | `/repositories/{id}/authorship` | Authorship map per file and function (L8). With `file=<path>` it returns that file's code, each line's author and its functions |
 | POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor |
-| POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed) |
+| POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed); an account with no password yet gets no email, because it joins through its invite |
 | POST | `/auth/password-reset/confirm` | Set a new password from the link; uses up every open link of the account and ends all its sessions |
 | GET | `/health` | Health check for Render and the uptime monitor |
 | PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date |
@@ -65,7 +65,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/repositories/{id}/hotspots` | Hot spots per student with their signals (L8) |
 | GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, instruction-like comments, low contribution |
 | PATCH, DELETE | `/slots/{id}` | Move or cancel a slot; booked students are emailed and can rebook first (S13) |
-| GET | `/invites/{token}` | The invite's course, inviter and email for P2, or that it has expired or been used |
+| GET | `/invites/{token}` | The invite's course, inviter and email for P2, and whether the email already has an account; or that it has expired or been used, without the email |
 | POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times); creates and returns a new queued job |
 | POST | `/assignments/{id}/slots` | Create the slots from the slot settings (S13) |
 | POST | `/courses/{id}/transfer-ownership` | Make a co-owner the course owner (L4) |
@@ -90,7 +90,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/invites/{token}/accept` | Join a course: set a password, or join in one click if the account already exists |
+| POST | `/invites/{token}/accept` | Join a course: set a name and password, or, if the account already exists, enter its password to sign in and join |
 | GET | `/vivas/current?assignment=` | The student's session and its state |
 | GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date, the consent text version, the mic check (its sentence, tries left, last transcript and whether it was confirmed), and the timings for the start screen. Never scores or flags |
 | POST | `/vivas/{id}/consent` | Record consent |

@@ -115,7 +115,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 - **Shows:** course name, inviting lecturer, the invited email (read-only), name field, password and confirm fields, short privacy note with a link to the full consent text.
 - **Actions:** create account and join the course.
-- **States:** expired or used link shows a message and asks the student to contact the lecturer. If the invited email already has an account, the page asks them to sign in and then joins the course in one click.
+- **States:** expired or used link shows a message and asks the student to contact the lecturer. If the invited email already has an account, the page asks only for that account's password, then signs them in and joins the course in one step.
 
 #### P3 · Reset password
 

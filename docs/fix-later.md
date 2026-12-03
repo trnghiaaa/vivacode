@@ -115,6 +115,45 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
 - **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
 
+## Invites
+
+Added with invites (PBI-06, week 5).
+
+### "Send all invites" fails for more than 100 students
+
+- **Fix when:** before a course with more than 100 students uses the app; at the latest before the first live version (week 8).
+- **Now:** `POST /courses/{id}/invites` refuses the whole batch with `rate_limited` when it would go over 100 invites in the hour. People (L3) sends every not-sent student in one request, so a course that imports 101 or more students can never use "Send invites". With no earlier invites in the hour, the answer says `Retry-After: 1`, but every retry fails the same way. The `Retry-After` from the oldest recent invite can also be too short when the batch needs more than one slot to free up.
+- **Change:** send up to the quota left this hour and return the real `sent` count, leaving the rest as `not_sent` (People already shows the count), or have People send in batches of up to the quota. Only answer `rate_limited` when no slot is left, with a `Retry-After` for when the next slot frees. Add a test with more than 100 students.
+- **Where:** `backend/src/vivacode/services/invites.py`, `_reserve_course_invite_quota()` and `send_student_invites()`; `frontend/src/features/courses/people-view.tsx`, `sendAll()`.
+
+### In-flight invite count lives in memory
+
+- **Fix when:** together with "Startup recovery assumes one backend instance" above, if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** the 100 per course per hour limit counts `EmailLog` rows, plus invites committed but not yet emailed, which are kept in a dictionary in the backend process (`_in_flight_invites`). With one instance that is enough; a second instance wouldn't see the first one's in-flight invites, so both together could go slightly over 100.
+- **Change:** count in-flight invites in the database instead, for example by writing the `EmailLog` row as `pending` before sending and updating it after, so the count is the `EmailLog` rows alone.
+- **Where:** `backend/src/vivacode/services/invites.py`, `_reserve_course_invite_quota()`, `_release_in_flight()` and `_deliver_emails()`.
+
+### Students who already have an account are never told they were added
+
+- **Fix when:** decide before the first live version (week 8), since that is when students have accounts from more than one course.
+- **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
+- **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
+- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()` and the CSV import; `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
+
+### A tutor account can accept a co-owner invite
+
+- **Fix when:** before the first live version (week 8).
+- **Now:** a lecturer can invite any email as a co-owner (`role: lecturer`). If that email belongs to a tutor account, accepting makes them a lecturer member of the course, so they can do everything a co-owner can there, but their account stays a tutor, so routes that need a lecturer account (such as creating a course) still refuse them.
+- **Option:** refuse the invite for a tutor account (409, like a staff invite to a student account), or upgrade the account to lecturer when they accept. Refusing is simpler; the lecturer can invite them as a tutor instead.
+- **Where:** `backend/src/vivacode/services/invites.py`, `create_staff_invite()` and `_check_role_compatibility()`.
+
+### Small tidy-ups in the invite code
+
+- **Fix when:** any time; low priority, next time someone changes these files.
+- **Now:** `verify_user_password_with_lockout()` always returns `(hash, None)`, so the `updated_hash` branch in `accept_invite()` never runs (the function already saves the updated hash itself). `pin_sent_at=now is not None` in `_deliver_emails()` is a test hook in production code. The `ix_invite_course_id` index is not needed, because `ix_invite_course_id_email` starts with `course_id`.
+- **Change:** return only the hash and remove the dead branch; set `sent_at` in the tests instead of in the service; drop `index=True` on `Invite.course_id` with a migration.
+- **Where:** `backend/src/vivacode/services/auth.py`, `verify_user_password_with_lockout()`; `backend/src/vivacode/services/invites.py`, `accept_invite()` and `_deliver_emails()`; `backend/src/vivacode/models/users.py`, `Invite`.
+
 ## Fixture repos
 
 Added with the fixture repos (PBI-12, week 5). Each `expected.yaml` holds the answers the analysis must match exactly, so the decisions below are baked into the tests until Backend core confirms or changes them. The fixtures' README lists the first three under "Decisions the fixtures make".
