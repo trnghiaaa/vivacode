@@ -1,0 +1,354 @@
+# squashed_merge (JavaScript, HTML, CSS)
+# - Hoa's cart pull request is squash-merged on GitHub: one commit whose author
+#   is Hoa and whose committer is GitHub. Blame credits Hoa; the integrity check
+#   labels it a squash merge, never a mismatch (M4).
+# - Giang's showBanner is JavaScript inside a <script> tag in index.html (M4).
+# - Khanh wrote only HTML markup and CSS: no functions, so a Low contribution
+#   flag (M5). tests/cart.test.js is a test file.
+name: squashed_merge
+language: javascript
+authors:
+  giang:
+    name: Giang Ho
+    emails: [giang.ho@example.test]
+    github_login: giangho
+  hoa:
+    name: Hoa Dang
+    emails: [hoa.dang@example.test]
+    github_login: hoadang
+  khanh:
+    name: Khanh Bui
+    emails: [khanh.bui@example.test]
+    github_login: khanhbui
+
+commits:
+  - id: c1
+    author: giang
+    date: "2026-10-02T09:20:00+07:00"
+    message: Add product list page
+    files:
+      index.html: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <title>Campus Shop</title>
+        </head>
+        <body>
+          <div id="banner" hidden></div>
+          <ul id="products"></ul>
+          <script src="js/app.js"></script>
+          <script>
+            function showBanner(message, kind) {
+              const banner = document.getElementById("banner");
+              banner.textContent = message;
+              banner.className = kind === "error" ? "banner banner-error" : "banner";
+              banner.hidden = false;
+              banner.dataset.kind = kind;
+            }
+          </script>
+        </body>
+        </html>
+      js/app.js: |
+        const products = [];
+
+        function formatPrice(cents) {
+          return (cents / 100).toFixed(2) + " ₫k";
+        }
+
+        function renderProducts(list) {
+          const root = document.getElementById("products");
+          root.innerHTML = "";
+          for (const product of list) {
+            const item = document.createElement("li");
+            item.dataset.id = product.id;
+            item.textContent = product.name + " " + formatPrice(product.priceCents);
+            if (product.stock === 0) {
+              item.classList.add("sold-out");
+            }
+            root.appendChild(item);
+          }
+        }
+
+        function filterProducts(list, query, maxPriceCents) {
+          const needle = query.trim().toLowerCase();
+          const result = [];
+          for (const product of list) {
+            const matches = needle === "" || product.name.toLowerCase().includes(needle);
+            const affordable = maxPriceCents == null || product.priceCents <= maxPriceCents;
+            if (matches && affordable) {
+              result.push(product);
+            }
+          }
+          return result;
+        }
+
+  - id: c2
+    author: khanh
+    date: "2026-10-04T18:00:00+07:00"
+    message: Style the shop and add header
+    files:
+      css/styles.css: |
+        :root {
+          --brand: #0b6e4f;
+          --danger: #b42318;
+          --radius: 8px;
+        }
+
+        body {
+          font-family: system-ui, sans-serif;
+          margin: 0;
+          color: #1d1d1f;
+        }
+
+        .site-header {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 12px 24px;
+          background: var(--brand);
+          color: white;
+        }
+
+        #products {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+          gap: 16px;
+          padding: 24px;
+          list-style: none;
+        }
+
+        #products li {
+          border: 1px solid #ddd;
+          border-radius: var(--radius);
+          padding: 12px;
+        }
+
+        .sold-out {
+          opacity: 0.5;
+        }
+
+        .banner {
+          padding: 8px 24px;
+          background: #e8f5ee;
+        }
+
+        .banner-error {
+          background: #fdecea;
+          color: var(--danger);
+        }
+      index.html: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Campus Shop</title>
+          <link rel="stylesheet" href="css/styles.css">
+        </head>
+        <body>
+          <header class="site-header">
+            <h1>Campus Shop</h1>
+            <nav><a href="#products">Products</a> · <a href="#cart">Cart</a></nav>
+          </header>
+          <div id="banner" hidden></div>
+          <ul id="products"></ul>
+          <script src="js/app.js"></script>
+          <script>
+            function showBanner(message, kind) {
+              const banner = document.getElementById("banner");
+              banner.textContent = message;
+              banner.className = kind === "error" ? "banner banner-error" : "banner";
+              banner.hidden = false;
+              banner.dataset.kind = kind;
+            }
+          </script>
+        </body>
+        </html>
+
+  - id: c3
+    author: hoa
+    committer:
+      name: GitHub
+      email: noreply@github.com
+    date: "2026-10-08T23:05:00+07:00"
+    message: |
+      Add shopping cart (#4)
+
+      * Add cart module
+
+      * Fix rounding in cart total
+
+      * Save cart to localStorage
+    files:
+      js/cart.js: |
+        const cart = new Map();
+
+        function addToCart(product, quantity) {
+          if (!Number.isInteger(quantity) || quantity <= 0) {
+            throw new Error("Quantity must be a positive whole number");
+          }
+          const current = cart.get(product.id) || { product: product, quantity: 0 };
+          const wanted = current.quantity + quantity;
+          if (wanted > product.stock) {
+            throw new Error("Only " + product.stock + " left in stock");
+          }
+          cart.set(product.id, { product: product, quantity: wanted });
+          return wanted;
+        }
+
+        function removeFromCart(productId, quantity) {
+          const current = cart.get(productId);
+          if (!current) {
+            return 0;
+          }
+          const left = current.quantity - quantity;
+          if (left <= 0) {
+            cart.delete(productId);
+            return 0;
+          }
+          cart.set(productId, { product: current.product, quantity: left });
+          return left;
+        }
+
+        function cartTotal(discountPercent) {
+          let totalCents = 0;
+          for (const line of cart.values()) {
+            totalCents += line.product.priceCents * line.quantity;
+          }
+          const discount = Math.round((totalCents * (discountPercent || 0)) / 100);
+          return Math.max(totalCents - discount, 0);
+        }
+      js/cart-storage.js: |
+        const STORAGE_KEY = "campus-shop-cart";
+
+        function saveCart(cartMap) {
+          const lines = [];
+          for (const [id, line] of cartMap.entries()) {
+            lines.push({ id: id, quantity: line.quantity });
+          }
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(lines));
+          return lines.length;
+        }
+
+        function loadCart(productsById) {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          const restored = new Map();
+          if (!raw) {
+            return restored;
+          }
+          for (const line of JSON.parse(raw)) {
+            const product = productsById[line.id];
+            if (product && line.quantity > 0) {
+              restored.set(line.id, { product: product, quantity: line.quantity });
+            }
+          }
+          return restored;
+        }
+      tests/cart.test.js: |
+        const assert = require("node:assert");
+        const { test } = require("node:test");
+
+        test("adding twice adds up", function () {
+          const pen = { id: "p1", priceCents: 1500, stock: 5 };
+          addToCart(pen, 2);
+          assert.strictEqual(addToCart(pen, 1), 3);
+        });
+
+        test("total applies the discount", function () {
+          assert.strictEqual(cartTotal(10), 4050);
+        });
+
+  - id: c4
+    author: giang
+    date: "2026-10-12T11:40:00+07:00"
+    message: Sort products and load cart scripts
+    files:
+      js/app.js: |
+        const products = [];
+
+        function formatPrice(cents) {
+          return (cents / 100).toFixed(2) + " ₫k";
+        }
+
+        function renderProducts(list) {
+          const root = document.getElementById("products");
+          root.innerHTML = "";
+          for (const product of list) {
+            const item = document.createElement("li");
+            item.dataset.id = product.id;
+            item.textContent = product.name + " " + formatPrice(product.priceCents);
+            if (product.stock === 0) {
+              item.classList.add("sold-out");
+            }
+            root.appendChild(item);
+          }
+        }
+
+        function filterProducts(list, query, maxPriceCents) {
+          const needle = query.trim().toLowerCase();
+          const result = [];
+          for (const product of list) {
+            const matches = needle === "" || product.name.toLowerCase().includes(needle);
+            const affordable = maxPriceCents == null || product.priceCents <= maxPriceCents;
+            if (matches && affordable) {
+              result.push(product);
+            }
+          }
+          return result;
+        }
+
+        function sortValue(product, key) {
+          switch (key) {
+            case "price":
+              return product.priceCents;
+            case "stock":
+              return -product.stock;
+            default:
+              return product.name.toLowerCase();
+          }
+        }
+
+        function sortProducts(list, key) {
+          const sorted = list.slice();
+          for (let i = 1; i < sorted.length; i++) {
+            const item = sorted[i];
+            let j = i - 1;
+            while (j >= 0 && sortValue(sorted[j], key) > sortValue(item, key)) {
+              sorted[j + 1] = sorted[j];
+              j--;
+            }
+            sorted[j + 1] = item;
+          }
+          return sorted;
+        }
+      index.html: |
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>Campus Shop</title>
+          <link rel="stylesheet" href="css/styles.css">
+        </head>
+        <body>
+          <header class="site-header">
+            <h1>Campus Shop</h1>
+            <nav><a href="#products">Products</a> · <a href="#cart">Cart</a></nav>
+          </header>
+          <div id="banner" hidden></div>
+          <ul id="products"></ul>
+          <script src="js/app.js"></script>
+          <script src="js/cart.js"></script>
+          <script src="js/cart-storage.js"></script>
+          <script>
+            function showBanner(message, kind) {
+              const banner = document.getElementById("banner");
+              banner.textContent = message;
+              banner.className = kind === "error" ? "banner banner-error" : "banner";
+              banner.hidden = false;
+              banner.dataset.kind = kind;
+            }
+          </script>
+        </body>
+        </html>

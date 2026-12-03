@@ -1,0 +1,65 @@
+# What the analysis must find in squashed_merge at HEAD (format: ../README.md).
+fixture: squashed_merge
+assessed_commit: c4
+
+authors:
+  giang: [giang.ho@example.test]
+  hoa: [hoa.dang@example.test]
+  khanh: [khanh.bui@example.test]
+
+files:
+  css/styles.css: {khanh: 48}
+  index.html: {giang: 23, khanh: 6}
+  js/app.js: {giang: 57}
+  js/cart-storage.js: {hoa: 25}
+  js/cart.js: {hoa: 37}
+  tests/cart.test.js: {hoa: 12}
+
+test_files:
+  - tests/cart.test.js
+
+functions:
+  # JavaScript inside a <script> tag in HTML (M4).
+  - {file: index.html, name: showBanner, kind: function, start_line: 20, end_line: 26, lines: {giang: 7}, owner: giang}
+  - {file: js/app.js, name: formatPrice, kind: function, start_line: 3, end_line: 5, lines: {giang: 3}, owner: giang, skip: short}
+  - {file: js/app.js, name: renderProducts, kind: function, start_line: 7, end_line: 19, lines: {giang: 13}, owner: giang}
+  - {file: js/app.js, name: filterProducts, kind: function, start_line: 21, end_line: 32, lines: {giang: 12}, owner: giang}
+  - {file: js/app.js, name: sortValue, kind: function, start_line: 34, end_line: 43, lines: {giang: 10}, owner: giang}
+  - {file: js/app.js, name: sortProducts, kind: function, start_line: 45, end_line: 57, lines: {giang: 13}, owner: giang}
+  # Squash-merged on GitHub: the author is Hoa, so Hoa owns them.
+  - {file: js/cart-storage.js, name: saveCart, kind: function, start_line: 3, end_line: 10, lines: {hoa: 8}, owner: hoa}
+  - {file: js/cart-storage.js, name: loadCart, kind: function, start_line: 12, end_line: 25, lines: {hoa: 14}, owner: hoa}
+  - {file: js/cart.js, name: addToCart, kind: function, start_line: 3, end_line: 14, lines: {hoa: 12}, owner: hoa}
+  - {file: js/cart.js, name: removeFromCart, kind: function, start_line: 16, end_line: 28, lines: {hoa: 13}, owner: hoa}
+  - {file: js/cart.js, name: cartTotal, kind: function, start_line: 30, end_line: 37, lines: {hoa: 8}, owner: hoa}
+
+other_units: []
+
+hotspots:
+  giang:
+    required:
+      - index.html#showBanner
+      - js/app.js#renderProducts
+      - js/app.js#filterProducts
+      - js/app.js#sortValue
+      - js/app.js#sortProducts
+  hoa:
+    required:
+      - js/cart-storage.js#saveCart
+      - js/cart-storage.js#loadCart
+      - js/cart.js#addToCart
+      - js/cart.js#removeFromCart
+      - js/cart.js#cartTotal
+  # Only HTML markup and CSS, no functions and no shared ones to fall back on.
+  khanh:
+    required: []
+
+analysis_flags:
+  - {type: low_contribution, user: khanh}
+
+commits:
+  c1: {author: giang, mismatch: false}
+  c2: {author: khanh, mismatch: false}
+  # Author Hoa, committer GitHub: labelled as a squash merge, not flagged.
+  c3: {author: hoa, mismatch: false, squash_merge: true}
+  c4: {author: giang, mismatch: false}

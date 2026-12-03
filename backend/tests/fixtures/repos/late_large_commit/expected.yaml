@@ -1,0 +1,67 @@
+# What the analysis must find in late_large_commit (format: ../README.md).
+fixture: late_large_commit
+# The lecturer picks "last commit before the deadline" (M3): c5, not HEAD (c6).
+commit_ref: before_deadline
+assessed_commit: c5
+deadline: "2026-11-20T17:00:00Z"
+# Commits of 100+ lines in the 48 hours before the deadline (M5).
+late_large_commits: [c4]
+
+authors:
+  lan: [lan.phan@example.test]
+  minh: [minh.do@example.test]
+
+# At the assessed commit c5 (README.md changes only after the deadline).
+files:
+  README.md: {lan: 3}
+  css/quiz.css: {lan: 44}
+  css/results.css: {minh: 45}
+  index.html: {lan: 27, minh: 4}
+  js/quiz.js: {lan: 51}
+  js/scoring.js: {minh: 60}
+  js/timer.js: {minh: 29}
+
+test_files: []
+
+functions:
+  - {file: index.html, name: initQuiz, kind: function, start_line: 21, end_line: 28, lines: {lan: 8}, owner: lan}
+  - {file: js/quiz.js, name: renderQuestion, kind: function, start_line: 3, end_line: 18, lines: {lan: 16}, owner: lan}
+  # Changed inside the 48 hours, but by a 2-line commit: not a late large commit.
+  - {file: js/quiz.js, name: checkAnswer, kind: function, start_line: 20, end_line: 26, lines: {lan: 7}, owner: lan, late_commit: false}
+  - {file: js/quiz.js, name: nextQuestion, kind: function, start_line: 28, end_line: 38, lines: {lan: 11}, owner: lan}
+  - {file: js/quiz.js, name: shuffle, kind: function, start_line: 40, end_line: 51, lines: {lan: 12}, owner: lan}
+  - {file: js/scoring.js, name: scoreAnswers, kind: function, start_line: 9, end_line: 26, lines: {minh: 18}, owner: minh, late_commit: true}
+  - {file: js/scoring.js, name: gradeFor, kind: function, start_line: 28, end_line: 39, lines: {minh: 12}, owner: minh, late_commit: true}
+  - {file: js/scoring.js, name: renderResults, kind: function, start_line: 41, end_line: 60, lines: {minh: 20}, owner: minh, late_commit: true}
+  - {file: js/timer.js, name: formatTime, kind: function, start_line: 3, end_line: 9, lines: {minh: 7}, owner: minh}
+  - {file: js/timer.js, name: tickTimer, kind: function, start_line: 11, end_line: 18, lines: {minh: 8}, owner: minh}
+  - {file: js/timer.js, name: startTimer, kind: function, start_line: 20, end_line: 29, lines: {minh: 10}, owner: minh}
+
+other_units: []
+
+hotspots:
+  lan:
+    required:
+      - index.html#initQuiz
+      - js/quiz.js#renderQuestion
+      - js/quiz.js#checkAnswer
+      - js/quiz.js#nextQuestion
+      - js/quiz.js#shuffle
+  minh:
+    required:
+      - js/scoring.js#scoreAnswers
+      - js/scoring.js#gradeFor
+      - js/scoring.js#renderResults
+      - js/timer.js#formatTime
+      - js/timer.js#tickTimer
+      - js/timer.js#startTimer
+
+analysis_flags: []
+
+commits:
+  c1: {author: lan, mismatch: false}
+  c2: {author: minh, mismatch: false}
+  c3: {author: lan, mismatch: false}
+  c4: {author: minh, mismatch: false}
+  c5: {author: lan, mismatch: false}
+  c6: {author: lan, mismatch: false}

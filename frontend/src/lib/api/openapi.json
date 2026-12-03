@@ -2787,6 +2787,21 @@
         },
         "additionalProperties": false,
         "type": "object",
+        "required": [
+          "thinking_seconds",
+          "answer_seconds",
+          "follow_ups_per_question",
+          "follow_ups_per_viva",
+          "question_mix",
+          "per_type_timings",
+          "concurrency_cap",
+          "slots",
+          "reminders",
+          "exclude_patterns",
+          "language",
+          "seb",
+          "rubric"
+        ],
         "title": "AssignmentSettingsPublic",
         "description": "Assignment.settings as the API returns it."
       },

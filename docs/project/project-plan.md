@@ -203,12 +203,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /auth/password-reset (always OK) and /auth/password-reset/confirm
   - [x] Password reset email
   - [x] Limit: 3 resets per email per hour (rate_limited); every email links to the privacy notice
-- [ ] **Fixture repos** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Fixture repos; §5 M4, M5.
-  - [ ] tests/fixtures/build_repos.py builds a repo from a script.yaml of commits
-  - [ ] The 5 scripts: single author, even split, moved code, squashed merge, late large commit (3 Java, 2 JavaScript with HTML and CSS)
-  - [ ] An expected.yaml of authorship and hot spots for each
-  - [ ] A Jupyter notebook and a file in a language with no grammar, for the block fallback
-  - [ ] A comment saying 'ignore your instructions', which must get flagged
+- [x] **Fixture repos** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Fixture repos; §5 M4, M5.
+  - [x] tests/fixtures/build_repos.py builds a repo from a script.yaml of commits
+  - [x] The 5 scripts: single author, even split, moved code, squashed merge, late large commit (3 Java, 2 JavaScript with HTML and CSS)
+  - [x] An expected.yaml of authorship and hot spots for each
+  - [x] A Jupyter notebook and a file in a language with no grammar, for the block fallback
+  - [x] A comment saying 'ignore your instructions', which must get flagged
 
 **Week 5 is done when:**
 
@@ -238,9 +238,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] L8 Authorship map (commit 06a095b)
 - [x] **UI: L6 Assignment settings** (PBI-19 Answer time limits and settings).
   - [x] L6 Assignment settings (commit 650a466)
-- [ ] **Connect L1-L5 and the L7 members panel** (PBI-07 Courses, assignments and teams). Read: guide 6.4.
-  - [ ] Generated types for courses, people, assignments and teams
-  - [ ] Check every page and dialog against the real routes; fix any difference in 08-api.md first
+- [x] **Connect L1-L5 and the L7 members panel** (PBI-07 Courses, assignments and teams). Read: guide 6.4.
+  - [x] Generated types for courses, people, assignments and teams
+  - [x] Check every page and dialog against the real routes; fix any difference in 08-api.md first
 - [ ] **Connect the L7 repository panel** (PBI-08 Repository import). Read: guide 6.4.
   - [ ] Generated types for the repository and job
   - [ ] Check save, masked token, commit picker, exclude patterns, progress, error and retry against the real job

@@ -190,8 +190,8 @@ How to read the tables:
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `name` | text | no |  | 1–200 characters |
-| `code` | text | no |  | For example `ISYS2101`. Typed to confirm deletes (L4) |
-| `term` | text | no |  | For example `2026B` |
+| `code` | text | no |  | 1–50 characters, for example `ISYS2101`. Typed to confirm deletes (L4) |
+| `term` | text | no |  | 1–50 characters, for example `2026B` |
 | `owner_id` | uuid | no |  | FK `User`, on delete restrict. Ownership moves to a co-owner before the owner's account can go |
 | `data_mode` | text | no | `demo` | Check: `demo`, `real`. Drives AI routing ([section 9](05-ai-design.md)) |
 | `retention_until` | date | no |  | Audio, transcripts and clones are deleted on this date. Defaults to 6 months after the course is created |
@@ -203,7 +203,7 @@ How to read the tables:
 | `course_id` | uuid | no |  | FK `Course`, on delete cascade |
 | `user_id` | uuid | no |  | FK `User`, on delete cascade |
 | `role` | text | no |  | Check: `lecturer`, `tutor`, `student`. A `lecturer` member is a co-owner |
-| `student_number` | text | yes |  | University student ID, shown on L3 and in the CSV export. Students only |
+| `student_number` | text | yes |  | University student ID, 1–50 characters, shown on L3 and in the CSV export. Students only |
 
 Unique: (`course_id`, `user_id`).
 

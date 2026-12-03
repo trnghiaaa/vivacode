@@ -139,6 +139,19 @@ describe("Course and data", () => {
     expect(calls("PATCH", "/courses/c1")).toHaveLength(0);
   });
 
+  it("keeps the code and term to 50 characters, as the server does", async () => {
+    backend({});
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    fireEvent.input(await screen.findByLabelText("Code"), { target: { value: "C".repeat(51) } });
+    fireEvent.input(screen.getByLabelText("Term"), { target: { value: "T".repeat(51) } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findAllByText("Use at most 50 characters.")).toHaveLength(2);
+    expect(calls("PATCH", "/courses/c1")).toHaveLength(0);
+  });
+
   it("still saves a course already past its retention date, if the date is left alone", async () => {
     const past = { ...COURSE, retention_until: "2020-01-01" };
     backend({

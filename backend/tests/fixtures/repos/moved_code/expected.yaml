@@ -1,0 +1,50 @@
+# What the analysis must find in moved_code at HEAD (format: ../README.md).
+fixture: moved_code
+assessed_commit: c4
+
+authors:
+  dung: [dung.pham@example.test]
+  em: [em.vo@example.test]
+
+files:
+  # TextUtils.java was created by Em, but its two methods were moved from
+  # App.java unchanged, so git blame -C credits them to Dung.
+  src/main/java/notes/App.java: {dung: 31, em: 21}
+  src/main/java/notes/Report.java: {em: 30}
+  src/main/java/notes/TextUtils.java: {dung: 24, em: 4}
+
+test_files: []
+
+functions:
+  - {file: src/main/java/notes/App.java, name: truncate, kind: function, start_line: 8, end_line: 18, lines: {dung: 11}, owner: dung}  # re-indented by Em (-w)
+  - {file: src/main/java/notes/App.java, name: capitalizeWords, kind: function, start_line: 20, end_line: 30, lines: {dung: 11}, owner: dung}
+  - {file: src/main/java/notes/App.java, name: parseArgs, kind: function, start_line: 32, end_line: 41, lines: {em: 10}, owner: em}
+  - {file: src/main/java/notes/App.java, name: run, kind: function, start_line: 43, end_line: 51, lines: {em: 9}, owner: em}
+  - {file: src/main/java/notes/Report.java, name: render, kind: function, start_line: 9, end_line: 20, lines: {em: 12}, owner: em}
+  - {file: src/main/java/notes/Report.java, name: summarize, kind: function, start_line: 22, end_line: 29, lines: {em: 8}, owner: em}
+  - {file: src/main/java/notes/TextUtils.java, name: slugify, kind: function, start_line: 5, end_line: 13, lines: {dung: 9}, owner: dung}  # moved by Em (-C)
+  - {file: src/main/java/notes/TextUtils.java, name: wordCount, kind: function, start_line: 15, end_line: 27, lines: {dung: 13}, owner: dung}  # moved by Em (-C)
+
+other_units: []
+
+hotspots:
+  dung:
+    required:
+      - src/main/java/notes/App.java#truncate
+      - src/main/java/notes/App.java#capitalizeWords
+      - src/main/java/notes/TextUtils.java#slugify
+      - src/main/java/notes/TextUtils.java#wordCount
+  em:
+    required:
+      - src/main/java/notes/App.java#parseArgs
+      - src/main/java/notes/App.java#run
+      - src/main/java/notes/Report.java#render
+      - src/main/java/notes/Report.java#summarize
+
+analysis_flags: []
+
+commits:
+  c1: {author: dung, mismatch: false}
+  c2: {author: em, mismatch: false}
+  c3: {author: em, mismatch: false}
+  c4: {author: em, mismatch: false}

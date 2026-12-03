@@ -724,9 +724,9 @@ export interface components {
              * @default 6
              */
             follow_ups_per_viva: number;
-            question_mix?: components["schemas"]["QuestionMix"];
+            question_mix: components["schemas"]["QuestionMix"];
             /** Per Type Timings */
-            per_type_timings?: {
+            per_type_timings: {
                 [key: string]: components["schemas"]["TypeTiming"];
             };
             /**
@@ -734,18 +734,18 @@ export interface components {
              * @default 4
              */
             concurrency_cap: number;
-            slots?: components["schemas"]["SlotSettings"];
-            reminders?: components["schemas"]["ReminderSettings"];
+            slots: components["schemas"]["SlotSettings"];
+            reminders: components["schemas"]["ReminderSettings"];
             /** Exclude Patterns */
-            exclude_patterns?: string[];
+            exclude_patterns: string[];
             /**
              * Language
              * @default en
              * @enum {string}
              */
             language: "en" | "vi";
-            seb?: components["schemas"]["SebSettingsPublic"];
-            rubric?: components["schemas"]["Rubric"] | null;
+            seb: components["schemas"]["SebSettingsPublic"];
+            rubric: components["schemas"]["Rubric"] | null;
         };
         /**
          * AssignmentStudent

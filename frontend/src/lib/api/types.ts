@@ -29,6 +29,147 @@ export type UpdateMeRequest = Schemas["UpdateMeRequest"];
 /** POST /auth/login */
 export type LoginRequest = Schemas["LoginRequest"];
 
+// Generated: courses, people, assignments and teams (L1-L5, L7 members).
+
+/** GET /courses: the signed-in person's courses, in the list shape of engineering guide 6.2. */
+export type CourseList = Schemas["Page_CourseSummary_"];
+
+/** One item of GET /courses: a course with the counts Courses (L1) shows. POST /courses answers with one. */
+export type CourseSummary = Schemas["CourseSummary"];
+
+/** A course's data mode, which decides which AI services see its data (design section 9). */
+export type DataMode = CourseSummary["data_mode"];
+
+/**
+ * The signed-in person's place in a course. A lecturer member is the owner or
+ * a co-owner (M1); a tutor reviews within the course.
+ */
+export type CourseRole = CourseSummary["my_role"];
+
+/** POST /courses. The creator becomes the owner; the retention date defaults on the server. */
+export type CreateCourseRequest = Schemas["CreateCourseRequest"];
+
+/** A lecturer or tutor of a course, for the line under the course title (L2). */
+export type CourseStaffMember = Schemas["CourseStaffMember"];
+
+/** One step of an assignment's progress: how many of how many are done. */
+export type ProgressCount = Schemas["ProgressCount"];
+
+/**
+ * An assignment as Course overview (L2) lists it. Times are UTC ISO strings.
+ * Each progress step counts against what can be done so far: repos against
+ * teams, approved question sets against students, finished vivas against
+ * opened ones, reviewed vivas against finished ones.
+ */
+export type AssignmentSummary = Schemas["AssignmentSummary"];
+
+/**
+ * GET /courses/{id}: the course with its staff (owner first) and assignments
+ * (latest deadline first) (L2). PATCH /courses/{id} answers with it too.
+ * `retention_until` is a date ("2027-05-31").
+ */
+export type CourseDetail = Schemas["CourseDetail"];
+
+/** PATCH /courses/{id}: Course settings (L4). Lecturers only (M1); only the fields sent change. */
+export type UpdateCourseRequest = Schemas["UpdateCourseRequest"];
+
+/**
+ * POST /courses/{id}/assignments. Times are UTC ISO strings. Timings, limits
+ * and the rest of the settings take their defaults (design section 6) and are
+ * changed in Assignment settings (L6).
+ */
+export type CreateAssignmentRequest = Schemas["CreateAssignmentRequest"];
+
+/** A student on People and invites (L3). `invite_id` is set once an invite has been sent. */
+export type CourseStudent = Schemas["CourseStudent"];
+
+/** Where an invite stands (L3): not sent yet, sent and waiting, or accepted. */
+export type InviteStatus = CourseStudent["invite_status"];
+
+/**
+ * A lecturer or tutor on People and invites (L3). Someone invited who has not
+ * accepted yet has no name, and their invite is still "sent".
+ */
+export type CourseStaffEntry = Schemas["CourseStaffEntry"];
+
+/** GET /courses/{id}/people: students by name, and staff with the owner first. */
+export type CoursePeople = Schemas["CoursePeople"];
+
+/** POST /courses/{id}/members, for one student. The invite is sent separately. */
+export type AddStudentRequest = Schemas["AddMemberRequest"];
+
+/**
+ * GET /jobs/{id} (engineering guide 6.3), polled every 2 seconds. `steps` is
+ * the job type's fixed list; `current_step` is one of them. On `failed`,
+ * `error` is a message that is safe to show.
+ */
+export type Job = Schemas["Job"];
+
+/** The steps of a team's pipeline on Assignment overview (L5, design section 13). */
+export type PipelineStepKey = keyof Schemas["PipelineSteps"];
+export type PipelineState = Schemas["PipelineSteps"][PipelineStepKey];
+
+/**
+ * One team's row on Assignment overview (L5). `unmapped_authors` block
+ * question generation (M4); `failed_job` is the team's last import or
+ * generation job when it failed, with its safe message and its id for Retry.
+ */
+export type TeamPipeline = Schemas["TeamPipeline"];
+
+/**
+ * A student of the assignment, for Open vivas (L5) and Questions (L9).
+ * `question_status` says where their questions stand: waiting for the repo
+ * import or generation, generating, waiting for approval, or approved.
+ */
+export type AssignmentStudent = Schemas["AssignmentStudent"];
+
+/** The question types and how many of each a viva asks; they add up to 8 (M6). */
+export type QuestionMix = Schemas["QuestionMix"];
+
+/**
+ * Assignment.settings as the API returns it (design section 11, JSON shapes).
+ * Ranges: thinking 0-30 s, answer 45-120 s, follow-ups 0-2 per question and
+ * 0-6 per viva, concurrency cap 1-20.
+ */
+export type AssignmentSettings = Schemas["AssignmentSettingsPublic"];
+
+/**
+ * GET /assignments/{id}: details, the team pipeline and the students (L5).
+ * Times are UTC ISO strings. `generate_job` is the latest question generation
+ * job while it is queued, running or failed. `settings_locked_at` is set when
+ * the first student starts a viva; timing changes are refused after it.
+ */
+export type AssignmentDetail = Schemas["AssignmentDetail"];
+
+/**
+ * PATCH /assignments/{id} (L6). The settings sent are merged into the stored
+ * ones. Once a viva has started, timings and the mix are refused and the
+ * window may only be extended (design section 13).
+ */
+export type UpdateAssignmentRequest = Schemas["UpdateAssignmentRequest"];
+
+/** POST /assignments/{id}/teams: add one team; members and the repo are set on Team and repo setup (L7). */
+export type AddTeamRequest = Schemas["AddTeamRequest"];
+export type TeamCreated = Schemas["TeamCreated"];
+
+/** A student as Team and repo setup (L7) lists them. */
+export type TeamMember = Schemas["TeamMemberOut"];
+
+/**
+ * GET /teams/{id}: Team and repo setup (L7). `available` are course students
+ * in no team of this assignment yet; `other_teams` are where a member can
+ * move. Moving is allowed until questions are generated (M2); re-importing,
+ * until a member starts a viva (design section 13). `repository` never
+ * includes the token.
+ */
+export type TeamDetail = Schemas["TeamDetail"];
+
+/** POST /teams/{id}/members: a course student who is in no team of this assignment. */
+export type AddTeamMemberRequest = Schemas["AddTeamMemberRequest"];
+
+/** POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment (M2). */
+export type MoveTeamMemberRequest = Schemas["MoveTeamMemberRequest"];
+
 // Written by hand until their routes are on dev.
 
 /**
@@ -64,144 +205,16 @@ export type PasswordResetConfirm = {
   new_password: string;
 };
 
-/** Every list endpoint answers in this shape (engineering guide 6.2). */
+/**
+ * Every list endpoint answers in this shape (engineering guide 6.2). Lists
+ * whose routes are on dev use their generated type instead, for example
+ * `CourseList`; the audit log still uses this one.
+ */
 export type Page<T> = {
   items: T[];
   total: number;
   page: number;
   page_size: number;
-};
-
-/** A course's data mode, which decides which AI services see its data (design section 9). */
-export type DataMode = "demo" | "real";
-
-/**
- * The signed-in person's place in a course. A lecturer member is the owner or
- * a co-owner (M1); a tutor reviews within the course.
- */
-export type CourseRole = "owner" | "co_owner" | "tutor";
-
-/** One item of GET /courses: a course with the counts Courses (L1) shows. */
-export type CourseSummary = {
-  id: string;
-  code: string;
-  name: string;
-  term: string;
-  data_mode: DataMode;
-  my_role: CourseRole;
-  student_count: number;
-  assignment_count: number;
-  /** Submitted vivas that no one has recorded a decision on yet. */
-  vivas_to_review: number;
-};
-
-/** POST /courses. The creator becomes the owner; the retention date defaults on the server. */
-export type CreateCourseRequest = {
-  name: string;
-  code: string;
-  term: string;
-  data_mode: DataMode;
-};
-
-/** A lecturer or tutor of a course, for the line under the course title (L2). */
-export type CourseStaffMember = {
-  id: string;
-  display_name: string;
-  role: CourseRole;
-};
-
-/** One step of an assignment's progress: how many of how many are done. */
-export type ProgressCount = { done: number; total: number };
-
-/**
- * An assignment as Course overview (L2) lists it. Times are UTC ISO strings.
- * Each progress step counts against what can be done so far: repos against
- * teams, approved question sets against students, finished vivas against
- * opened ones, reviewed vivas against finished ones.
- */
-export type AssignmentSummary = {
-  id: string;
-  title: string;
-  deadline: string;
-  viva_opens_at: string;
-  viva_closes_at: string;
-  progress: {
-    repos_imported: ProgressCount;
-    questions_approved: ProgressCount;
-    vivas_done: ProgressCount;
-    vivas_reviewed: ProgressCount;
-  };
-};
-
-/** GET /courses/{id}: the course with its staff and assignments, newest deadline first (L2). */
-export type CourseDetail = {
-  id: string;
-  code: string;
-  name: string;
-  term: string;
-  data_mode: DataMode;
-  my_role: CourseRole;
-  /** When audio, transcripts and repository copies are deleted: a date ("2027-05-31"), Vietnam time. */
-  retention_until: string;
-  staff: CourseStaffMember[];
-  assignments: AssignmentSummary[];
-};
-
-/**
- * POST /courses/{id}/assignments. Times are UTC ISO strings. Timings, limits
- * and the rest of the settings take their defaults (design section 6) and are
- * changed in Assignment settings (L6).
- */
-export type CreateAssignmentRequest = {
-  title: string;
-  deadline: string;
-  viva_opens_at: string;
-  viva_closes_at: string;
-};
-
-/** Where an invite stands (L3): not sent yet, sent and waiting, or accepted. */
-export type InviteStatus = "not_sent" | "sent" | "joined";
-
-/** A student on People and invites (L3). `invite_id` is set once an invite has been sent. */
-export type CourseStudent = {
-  id: string;
-  name: string;
-  student_id: string;
-  email: string;
-  /** The student's team in the course's newest assignment, if it has teams. */
-  team: string | null;
-  invite_status: InviteStatus;
-  invite_id: string | null;
-  /** When the latest invite was sent, UTC. */
-  invite_sent_at: string | null;
-};
-
-/**
- * A lecturer or tutor on People and invites (L3). Someone invited who has not
- * accepted yet has no name, and their invite is still "sent".
- */
-export type CourseStaffEntry = {
-  id: string;
-  display_name: string | null;
-  email: string;
-  role: CourseRole;
-  invite_status: "sent" | "joined";
-  invite_id: string | null;
-  invite_sent_at: string | null;
-};
-
-/** GET /courses/{id}/people: students by name, and staff with the owner first. */
-export type CoursePeople = {
-  students: CourseStudent[];
-  staff: CourseStaffEntry[];
-};
-
-/** POST /courses/{id}/members, for one student. The invite is sent separately. */
-export type AddStudentRequest = {
-  role: "student";
-  name: string;
-  student_id: string;
-  email: string;
 };
 
 /** POST /courses/{id}/invites: email invites to these students. */
@@ -233,16 +246,6 @@ export type StudentImportPreview = { rows: StudentImportRow[] };
 /** POST /courses/{id}/students/import: what was saved. */
 export type StudentImportResult = { added: number; updated: number; skipped: number };
 
-/** PATCH /courses/{id}: Course settings (L4). Lecturers only (M1). */
-export type UpdateCourseRequest = {
-  name: string;
-  code: string;
-  term: string;
-  data_mode: DataMode;
-  /** "2027-05-31" */
-  retention_until: string;
-};
-
 /** POST /courses/{id}/transfer-ownership: the new owner must be a co-owner. The old owner stays a co-owner. */
 export type TransferOwnershipRequest = { user_id: string };
 
@@ -262,121 +265,6 @@ export type AuditEntry = {
   summary: string;
 };
 
-/**
- * GET /jobs/{id} (engineering guide 6.3), polled every 2 seconds. `steps` is
- * the job type's fixed list; `current_step` is one of them. On `failed`,
- * `error` is a message that is safe to show.
- */
-export type Job = {
-  id: string;
-  type: "import" | "generate" | "top_up" | "score" | "export";
-  target_id: string;
-  status: "queued" | "running" | "done" | "failed";
-  progress: number;
-  current_step: string | null;
-  steps: string[];
-  error: string | null;
-};
-
-/** The steps of a team's pipeline on Assignment overview (L5, design section 13). */
-export type PipelineStepKey =
-  | "repo_added"
-  | "analysed"
-  | "authors_mapped"
-  | "questions_generated"
-  | "questions_approved"
-  | "vivas_done"
-  | "reviewed";
-export type PipelineState = "done" | "running" | "failed" | "not_started";
-
-/** One team's row on Assignment overview (L5). */
-export type TeamPipeline = {
-  id: string;
-  name: string;
-  members: { id: string; name: string }[];
-  steps: Record<PipelineStepKey, PipelineState>;
-  /** The team's vivas: finished of opened. */
-  vivas: ProgressCount;
-  /** Git authors not yet mapped to a member or ignored; they block question generation (M4). */
-  unmapped_authors: number;
-  /** The team's last import or generation job, when it failed: its safe message, and its id for Retry. */
-  failed_job: { id: string; message: string } | null;
-};
-
-/** A student of the assignment, for Open vivas (L5). */
-export type AssignmentStudent = {
-  id: string;
-  name: string;
-  team: string | null;
-  /** 8 questions that fit the mix are selected and approved, or a shorter viva is approved (M5, M8). */
-  questions_approved: boolean;
-  /** The student's viva is open: they have been sent the "Vivas are open" email. */
-  viva_open: boolean;
-  /**
-   * Where their questions stand, for Questions (L9): waiting for the repo
-   * import or generation, generating, waiting for approval, or approved.
-   */
-  question_status: "waiting" | "generating" | "needs_approval" | "approved";
-  /** How many questions are selected (8 for a full viva). */
-  questions_selected: number;
-};
-
-/**
- * GET /assignments/{id}: details, the team pipeline and the students (L5).
- * Times are UTC ISO strings. `generate_job` is the latest question
- * generation job while it is queued, running or failed.
- */
-export type AssignmentDetail = {
-  id: string;
-  title: string;
-  deadline: string;
-  viva_opens_at: string;
-  viva_closes_at: string;
-  vivas_opened_at: string | null;
-  course: { id: string; code: string; name: string };
-  my_role: CourseRole;
-  progress: AssignmentSummary["progress"];
-  teams: TeamPipeline[];
-  students: AssignmentStudent[];
-  generate_job: Job | null;
-  settings: AssignmentSettings;
-  /** Set when the first student starts a viva; timing changes are refused after it (design section 11). */
-  settings_locked_at: string | null;
-  /** How many students have started a viva, for "Timing is locked" (L6). */
-  vivas_started: number;
-};
-
-/** The question types and how many of each a viva asks; they add up to 8 (M6). */
-export type QuestionMix = { explain: number; why: number; what_if: number; trace: number };
-
-/**
- * The parts of Assignment.settings the 20 core features use (design section
- * 11, JSON shapes). Ranges: thinking 0–30 s, answer 45–120 s, follow-ups
- * 0–2 per question and 0–6 per viva, concurrency cap 1–20.
- */
-export type AssignmentSettings = {
-  thinking_seconds: number;
-  answer_seconds: number;
-  follow_ups_per_question: number;
-  follow_ups_per_viva: number;
-  question_mix: QuestionMix;
-  concurrency_cap: number;
-  exclude_patterns: string[];
-};
-
-/**
- * PATCH /assignments/{id} (L6). The settings sent are merged into the
- * stored ones. Once a viva has started, timings and the mix are left out and
- * the window may only be extended (design section 13).
- */
-export type UpdateAssignmentRequest = {
-  title: string;
-  deadline: string;
-  viva_opens_at: string;
-  viva_closes_at: string;
-  settings: Partial<AssignmentSettings>;
-};
-
 /** GET /assignments/{id}/timing-estimate for given timings: what they lead to (L6, design section 6). */
 export type TimingEstimate = {
   standard_minutes: number;
@@ -386,10 +274,6 @@ export type TimingEstimate = {
   /** One question or follow-up in the longest viva: read aloud, think, answer, save. */
   turn_seconds: number;
 };
-
-/** POST /assignments/{id}/teams: add one team; members and the repo are set on Team and repo setup (L7). */
-export type AddTeamRequest = { name: string };
-export type TeamCreated = { id: string; name: string };
 
 /** One row of a teams CSV as the server read it (design section 5, CSV files: `team`, `email`). */
 export type TeamImportRow = {
@@ -416,9 +300,6 @@ export type TeamImportResult = { teams_created: number; students_placed: number;
 export type OpenVivasRequest = { student_ids: string[] };
 export type OpenVivasResponse = { opened: number };
 
-/** A student as Team and repo setup (L7) lists them. */
-export type TeamMember = { id: string; name: string; student_id: string };
-
 /** Which commit to assess (M3): the last one before the deadline, or a named branch, tag or hash. */
 export type CommitChoice =
   | { kind: "before_deadline"; value: null }
@@ -439,28 +320,6 @@ export type RepositoryInfo = {
   /** Paths the repo's own .vivaignore adds, read at import. */
   vivaignore: string[];
   imported_at: string | null;
-};
-
-/**
- * GET /teams/{id}: Team and repo setup (L7). `available` are course students
- * in no team of this assignment yet; `other_teams` are where a member can
- * move. Moving is allowed until questions are generated (M2); re-importing,
- * until a member starts a viva (design section 13).
- */
-export type TeamDetail = {
-  id: string;
-  name: string;
-  my_role: CourseRole;
-  course: { id: string; code: string };
-  assignment: { id: string; title: string; exclude_patterns: string[] };
-  members: TeamMember[];
-  available: TeamMember[];
-  other_teams: { id: string; name: string }[];
-  repository: RepositoryInfo | null;
-  /** The latest import job, while queued, running or failed, or the last done one. */
-  import_job: Job | null;
-  questions_generated: boolean;
-  viva_started: boolean;
 };
 
 /** POST /teams/{id}/repository: save the repository and start an import job. Leave `token` out to keep the saved one. */
