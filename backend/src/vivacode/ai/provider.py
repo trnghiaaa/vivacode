@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol, TypeAlias
+from typing import Protocol
 
 from pydantic import BaseModel
 
-Task: TypeAlias = str
-Message: TypeAlias = dict[str, str]
+type Task = str
+type Message = dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,7 @@ class LLMResult:
     tokens_in: int | None = None
     tokens_out: int | None = None
     parsed: BaseModel | None = None
+    prompt_version: str | None = None
 
 
 @dataclass(frozen=True)
@@ -57,4 +58,10 @@ class LLMProvider(Protocol):
         model: str | None = None,
     ) -> LLMResult: ...
 
-    def transcribe(self, audio: bytes, language: str) -> Transcript: ...
+    def transcribe(
+        self,
+        audio: bytes,
+        language: str,
+        *,
+        model: str | None = None,
+    ) -> Transcript: ...

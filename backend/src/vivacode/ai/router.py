@@ -1,8 +1,8 @@
 import logging
 import time
 from collections.abc import Callable, Mapping
+from contextlib import suppress
 from dataclasses import dataclass, replace
-from typing import TypeAlias
 from uuid import UUID
 
 import httpx
@@ -23,7 +23,7 @@ class Route:
     model: str | None
 
 
-RouteTable: TypeAlias = Mapping[str, Mapping[str, tuple[Route, ...]]]
+type RouteTable = Mapping[str, Mapping[str, tuple[Route, ...]]]
 
 
 ROUTING_TABLE: RouteTable = {
@@ -104,6 +104,7 @@ class LLMRouter:
         *,
         course_id: UUID | None = None,
         data_mode: str | None = None,
+        prompt_version: str | None = None,
     ) -> LLMResult:
         mode = self._resolve_data_mode(course_id, data_mode)
         settings = self.settings or get_settings()
@@ -134,6 +135,7 @@ class LLMRouter:
                         result,
                         model=result.model or model or "",
                         parsed=parsed,
+                        prompt_version=result.prompt_version or prompt_version,
                     )
                 except (
                     ProviderError,
@@ -148,6 +150,7 @@ class LLMRouter:
                         provider=route.provider,
                         model=model,
                         course_id=course_id,
+                        prompt_version=prompt_version,
                         latency_ms=latency_ms,
                         success=False,
                         error=self._safe_error_label(exc),
@@ -169,6 +172,7 @@ class LLMRouter:
                     provider=route.provider,
                     model=result.model,
                     course_id=course_id,
+                    prompt_version=result.prompt_version,
                     tokens_in=result.tokens_in,
                     tokens_out=result.tokens_out,
                     latency_ms=latency_ms,
@@ -200,6 +204,7 @@ class LLMRouter:
         provider: str,
         model: str | None,
         course_id: UUID | None,
+        prompt_version: str | None,
         latency_ms: int,
         success: bool,
         tokens_in: int | None = None,
@@ -212,6 +217,7 @@ class LLMRouter:
                 provider=provider,
                 model=model or "",
                 course_id=course_id,
+                prompt_version=prompt_version,
                 tokens_in=tokens_in,
                 tokens_out=tokens_out,
                 latency_ms=latency_ms,
@@ -228,10 +234,8 @@ class LLMRouter:
         if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
             retry_after = exc.response.headers.get("Retry-After")
             if retry_after is not None:
-                try:
+                with suppress(ValueError):
                     return max(0.0, min(float(retry_after), 30.0))
-                except ValueError:
-                    pass
         return default
 
     @staticmethod

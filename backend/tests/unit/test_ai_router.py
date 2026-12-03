@@ -65,15 +65,18 @@ def test_retries_once_then_uses_fallback(
         [{"role": "user", "content": "Answer"}],
         Answer,
         data_mode="demo",
+        prompt_version="v2",
     )
 
     assert result.parsed == Answer(answer="fallback")
+    assert result.prompt_version == "v2"
     assert len(primary.calls) == 2
     assert len(fallback.calls) == 1
     rows = [call.args[0] for call in session.add.call_args_list]
     assert all(isinstance(row, LLMCall) for row in rows)
     assert [row.success for row in rows] == [False, False, True]
     assert [row.provider for row in rows] == ["groq", "groq", "gemini"]
+    assert [row.prompt_version for row in rows] == ["v2", "v2", "v2"]
     assert rows[0].error
     assert "timed out" not in (rows[0].error or "")
 
@@ -127,7 +130,8 @@ def test_fake_provider_has_deterministic_answers() -> None:
     provider = FakeProvider()
     answer = provider.complete("question_generation", [])
 
-    assert json.loads(answer.content)["questions"][0]["text"] == "What is the purpose of this change?"
+    question = json.loads(answer.content)["questions"][0]["text"]
+    assert question == "What is the purpose of this change?"
     assert provider.complete("follow_up_decision", []).content == (
         '{"action": "next", "reason": "The answer addresses the question.", "follow_up_text": ""}'
     )

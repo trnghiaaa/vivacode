@@ -64,5 +64,11 @@ class FakeProvider:
         parsed = schema.model_validate_json(content) if schema is not None else None
         return LLMResult(content=content, model=selected_model, parsed=parsed)
 
-    def transcribe(self, audio: bytes, language: str) -> Transcript:
+    def transcribe(
+        self,
+        audio: bytes,
+        language: str,
+        *,
+        model: str | None = None,
+    ) -> Transcript:
         return Transcript(text=self.transcript)

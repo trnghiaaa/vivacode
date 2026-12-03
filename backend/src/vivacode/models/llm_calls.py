@@ -1,6 +1,6 @@
 import uuid
 
-from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, Text, Uuid
+from sqlalchemy import Boolean, CheckConstraint, ForeignKey, Index, Integer, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from vivacode.models.base import Base
@@ -20,6 +20,7 @@ class LLMCall(Base):
     task: Mapped[str] = mapped_column(Text, nullable=False)
     provider: Mapped[str] = mapped_column(Text, nullable=False)
     model: Mapped[str] = mapped_column(Text, nullable=False)
+    prompt_version: Mapped[str | None] = mapped_column(Text, nullable=True)
     course_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("course.id", ondelete="CASCADE"),
         nullable=True,

@@ -169,13 +169,13 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] LLMCall table and a row for every call
   - [x] Routing follows the course's data mode (demo or real): real-student courses never use the free Gemini key
   - [x] Tests: a 429, a timeout and invalid JSON each retry once and then use the fallback; all providers down gives ai_unavailable
-- [ ] **Groq and Gemini providers and prompt loader** (PBI-09 AI provider layer). Read: §9 Provider routing, Prompts; §8 AI services.
-  - [ ] Groq and Gemini through the OpenAI-compatible client (ai/openai_compatible.py)
-  - [ ] Model names from settings (GROQ_CHAT_MODEL, GEMINI_MODEL and so on), never hard-coded
-  - [ ] Optional Vertex AI behind VERTEX_ENABLED (ai/vertex.py)
-  - [ ] Prompt loader for backend/prompts/&lt;task>.v&lt;N>.md
-  - [ ] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
-  - [ ] The prompt version is stored with every output
+- [x] **Groq and Gemini providers and prompt loader** (PBI-09 AI provider layer). Read: §9 Provider routing, Prompts; §8 AI services.
+  - [x] Groq and Gemini through the OpenAI-compatible client (ai/openai_compatible.py)
+  - [x] Model names from settings (GROQ_CHAT_MODEL, GEMINI_MODEL and so on), never hard-coded
+  - [x] Optional Vertex AI behind VERTEX_ENABLED (ai/vertex.py)
+  - [x] Prompt loader for backend/prompts/&lt;task>.v&lt;N>.md
+  - [x] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
+  - [x] The prompt version is stored with every output
 - [ ] **Transcription and mic-check routes** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §9; §12 mic-check.
   - [ ] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
   - [ ] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
