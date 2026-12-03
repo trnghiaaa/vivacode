@@ -58,7 +58,7 @@ def request_password_reset(
         )
 
     user = session.scalar(select(User).where(User.email == normalized))
-    if user is None:
+    if user is None or user.password_hash is None:
         return
 
     token = secrets.token_urlsafe(32)

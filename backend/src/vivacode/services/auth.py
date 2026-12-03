@@ -289,6 +289,84 @@ def _reserve_user_password_attempt(
     return user_id, reserved_count, stored_hash
 
 
+def verify_user_password_with_lockout(
+    session: Session,
+    user_id: uuid.UUID,
+    password: str,
+    *,
+    action_label: str,
+    now: datetime | None = None,
+) -> tuple[str | None, str | None]:
+    """Verify a user's password with shared lockout tracking and no DB locks during Argon2.
+
+    On success, resets `failed_logins` and `locked_until` (and applies any `updated_hash`)
+    in a short transaction before returning `(effective_hash, None)` so the caller can
+    re-check `user.password_hash == effective_hash` after reacquiring row locks.
+    """
+    user = session.execute(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if user is None:
+        session.rollback()
+        verify_password(password, get_dummy_password_hash())
+        raise AppError("unauthenticated", "Authentication required.")
+
+    current_time = now if now is not None else _utc_now()
+    locked_user_id, reserved_count, stored_hash = _reserve_user_password_attempt(
+        session,
+        user,
+        current_time,
+        password,
+        action_label=action_label,
+    )
+
+    if stored_hash is None:
+        verify_password(password, get_dummy_password_hash())
+        valid, updated_hash = False, None
+    else:
+        valid, updated_hash = verify_and_update_password(password, stored_hash)
+
+    if not valid:
+        if reserved_count >= MAX_FAILED_LOGINS:
+            logger.warning(
+                "Account locked after failed %s user_id=%s", action_label.lower(), locked_user_id
+            )
+            _raise_newly_locked()
+        tries_left = MAX_FAILED_LOGINS - reserved_count
+        logger.info(
+            "Failed %s user_id=%s failed_logins=%d",
+            action_label.lower(),
+            locked_user_id,
+            reserved_count,
+        )
+        _raise_failed_attempt(tries_left)
+
+    user = session.execute(
+        select(User)
+        .where(User.id == locked_user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if user is None:
+        session.rollback()
+        raise AppError("unauthenticated", "Authentication required.")
+    if user.password_hash != stored_hash:
+        session.rollback()
+        raise AppError("unauthenticated", "That password does not match this account.")
+
+    effective_hash = stored_hash
+    if updated_hash is not None:
+        user.password_hash = updated_hash
+        effective_hash = updated_hash
+    user.failed_logins = 0
+    user.locked_until = None
+    session.commit()
+    return effective_hash, None
+
+
 def authenticate_login(
     session: Session,
     email: str,

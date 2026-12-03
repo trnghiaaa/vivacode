@@ -11,6 +11,7 @@ from vivacode.models import (
     Course,
     CourseMember,
     GitAlias,
+    Invite,
     Job,
     Team,
     TeamMember,
@@ -19,6 +20,7 @@ from vivacode.models import (
     VivaSession,
 )
 from vivacode.services.auth import CSRF_COOKIE_NAME
+from vivacode.services.password_reset import hash_token
 from vivacode.services.passwords import hash_password, normalize_email
 
 _user_seq = count(1)
@@ -266,3 +268,36 @@ def create_job(
         finished_at=finished_at,
     )
     return _save(session, job)
+
+
+def create_invite(
+    session: Session,
+    *,
+    course: Course | None = None,
+    email: str | None = None,
+    role: str = "student",
+    invited_by: User | None = None,
+    raw_token: str | None = None,
+    expires_at: datetime | None = None,
+    used_at: datetime | None = None,
+    accepted_user: User | None = None,
+) -> tuple[Invite, str]:
+    """Create an Invite row and return `(invite, raw_token)`."""
+    course = course or create_course(session)
+    seq = next(_seq)
+    resolved_email = normalize_email(email or f"invited{seq}@example.edu")
+    token = raw_token or f"invite-token-{seq}-{uuid.uuid4().hex}"
+    now = datetime.now(UTC)
+    invite = Invite(
+        course_id=course.id,
+        email=resolved_email,
+        role=role,
+        token_hash=hash_token(token),
+        invited_by=invited_by.id if invited_by is not None else course.owner_id,
+        expires_at=expires_at or (now + timedelta(days=14)),
+        used_at=used_at,
+        accepted_user_id=accepted_user.id if accepted_user is not None else None,
+        created_at=now,
+        updated_at=now,
+    )
+    return _save(session, invite), token

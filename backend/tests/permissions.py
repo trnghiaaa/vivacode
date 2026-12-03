@@ -25,6 +25,7 @@ How route owners add their routes:
    (or rely on `test_route_permissions_matrix_enforces_auth_and_roles` which runs all entries).
 """
 
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -36,6 +37,7 @@ from tests.factories import (
     add_team_member,
     create_assignment,
     create_course,
+    create_invite,
     create_job,
     create_team,
     create_user,
@@ -139,6 +141,34 @@ def _failed_import_job(db_session: Session) -> dict[str, Any]:
         error="Clone failed.",
     )
     return {"course_id": course.id, "job_id": job.id}
+
+
+def _course_and_stub_student(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    student = add_course_member(db_session, course=course, role="student")
+    return {"course_id": course.id, "json_body": {"student_ids": [str(student.user_id)]}}
+
+
+def _course_and_staff_invite_body(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    return {
+        "course_id": course.id,
+        "json_body": {"email": f"perm-staff-{uuid.uuid4().hex[:8]}@example.edu", "role": "tutor"},
+    }
+
+
+def _invite(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    invite, raw_token = create_invite(db_session, course=course, role="student")
+    return {
+        "course_id": course.id,
+        "invite_id": invite.id,
+        "token": raw_token,
+        "json_body": {
+            "display_name": "Perm Invited",
+            "password": "Correct-Horse-Battery-99!",
+        },
+    }
 
 
 _STAFF = frozenset({"lecturer", "tutor"})
@@ -313,6 +343,46 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/jobs/{job_id}/retry",
         allowed_roles=_LECTURER,
         setup=_failed_import_job,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/invites",
+        allowed_roles=_LECTURER,
+        setup=_course_and_stub_student,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/staff-invites",
+        allowed_roles=_LECTURER,
+        setup=_course_and_staff_invite_body,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/invites/{token}",
+        public=True,
+        setup=_invite,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/invites/{token}/accept",
+        public=True,
+        setup=_invite,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/invites/{invite_id}/resend",
+        allowed_roles=_LECTURER,
+        setup=_invite,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/invites/{invite_id}/link",
+        allowed_roles=_LECTURER,
+        setup=_invite,
         member_setup=join_course(),
     ),
 )

@@ -18,6 +18,7 @@ from vivacode.models import (
     Assignment,
     Course,
     CourseMember,
+    Invite,
     Team,
     TeamMember,
     User,
@@ -35,6 +36,7 @@ from vivacode.schemas.courses import (
     CourseStudent,
     CourseSummary,
     CreateCourseRequest,
+    InviteStatus,
     UpdateCourseRequest,
 )
 from vivacode.viva import state_machine
@@ -379,17 +381,38 @@ def _teams_in_newest_assignment(session: Session, course: Course) -> dict[uuid.U
     return {user_id: name for user_id, name in rows}
 
 
-def _course_student(user: User, member: CourseMember, team: str | None) -> CourseStudent:
-    # Until invites are stored, an account that has set a password has joined.
+def _course_student(
+    user: User,
+    member: CourseMember,
+    team: str | None,
+    latest_invite: Invite | None = None,
+) -> CourseStudent:
+    invite_status: InviteStatus
+    invite_id: uuid.UUID | None
+    invite_sent_at = None
+    if user.password_hash is not None and (
+        latest_invite is None or latest_invite.used_at is not None
+    ):
+        invite_status = "joined"
+        invite_id = latest_invite.id if latest_invite is not None else None
+        invite_sent_at = latest_invite.updated_at if latest_invite is not None else None
+    elif latest_invite is not None and latest_invite.used_at is None:
+        invite_status = "sent"
+        invite_id = latest_invite.id
+        invite_sent_at = latest_invite.updated_at
+    else:
+        invite_status = "not_sent"
+        invite_id = None
+
     return CourseStudent(
         id=user.id,
         name=user.display_name,
         student_id=member.student_number or "",
         email=user.email,
         team=team,
-        invite_status="joined" if user.password_hash else "not_sent",
-        invite_id=None,
-        invite_sent_at=None,
+        invite_status=invite_status,
+        invite_id=invite_id,
+        invite_sent_at=invite_sent_at,
     )
 
 
@@ -403,20 +426,55 @@ def get_people(session: Session, user: User, course_id: uuid.UUID) -> CoursePeop
         .where(CourseMember.course_id == course.id, CourseMember.role == "student")
         .order_by(func.lower(User.display_name), User.email)
     ).all()
+
+    course_invites = session.scalars(
+        select(Invite)
+        .where(Invite.course_id == course.id)
+        .order_by(Invite.updated_at.desc(), Invite.created_at.desc(), Invite.id.desc())
+    ).all()
+    student_invites: dict[str, Invite] = {}
+    pending_staff_invites: dict[str, Invite] = {}
+    for inv in course_invites:
+        if inv.role == "student":
+            student_invites.setdefault(inv.email, inv)
+        elif inv.role in STAFF_MEMBER_ROLES and inv.used_at is None:
+            pending_staff_invites.setdefault(inv.email, inv)
+
+    joined_staff = _staff(session, course)
+    joined_staff_emails = {staff_user.email for staff_user, _ in joined_staff}
+    staff_entries = [
+        CourseStaffEntry(
+            id=staff_user.id,
+            display_name=staff_user.display_name,
+            email=staff_user.email,
+            role=role,
+            invite_status="joined",
+            invite_id=None,
+            invite_sent_at=None,
+        )
+        for staff_user, role in joined_staff
+    ]
+    pending_staff_entries = [
+        CourseStaffEntry(
+            id=inv.id,
+            display_name=None,
+            email=inv.email,
+            role="co_owner" if inv.role == "lecturer" else "tutor",
+            invite_status="sent",
+            invite_id=inv.id,
+            invite_sent_at=inv.updated_at,
+        )
+        for inv in pending_staff_invites.values()
+        if inv.email not in joined_staff_emails
+    ]
+    pending_staff_entries.sort(key=lambda entry: (_ROLE_ORDER[entry.role], entry.email))
+
     return CoursePeople(
-        students=[_course_student(u, m, teams.get(u.id)) for u, m in students],
-        staff=[
-            CourseStaffEntry(
-                id=staff_user.id,
-                display_name=staff_user.display_name,
-                email=staff_user.email,
-                role=role,
-                invite_status="joined",
-                invite_id=None,
-                invite_sent_at=None,
-            )
-            for staff_user, role in _staff(session, course)
+        students=[
+            _course_student(u, m, teams.get(u.id), student_invites.get(u.email))
+            for u, m in students
         ],
+        staff=[*staff_entries, *pending_staff_entries],
     )
 
 
@@ -543,6 +601,16 @@ def remove_member(
             user_id=member_user_id,
             assignment_ids=assignment_ids,
             reason="removed_from_course",
+        )
+
+    member_user = session.get(User, member_user_id)
+    if member_user is not None:
+        session.execute(
+            delete(Invite).where(
+                Invite.course_id == course.id,
+                Invite.email == member_user.email,
+                Invite.used_at.is_(None),
+            )
         )
 
     write_audit(

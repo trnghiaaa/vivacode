@@ -17,6 +17,7 @@ from vivacode.config import Settings, resolve_env_file
 from vivacode.db import create_db_engine, get_session
 from vivacode.main import create_app
 from vivacode.services.auth import reset_unknown_login_limiter
+from vivacode.services.invites import reset_in_flight_invites
 
 _DB_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 _ALLOWED_TEST_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "db", "postgres"})
@@ -73,12 +74,14 @@ def _ensure_database_exists(test_url: URL) -> None:
 
 @pytest.fixture(autouse=True)
 def _reset_unknown_login_limiter() -> Generator[None, None, None]:
-    """Ensure the in-memory unknown-email login limiter starts and ends clean per test."""
+    """Ensure in-memory login/invite state starts and ends clean per test."""
     reset_unknown_login_limiter()
+    reset_in_flight_invites()
     try:
         yield
     finally:
         reset_unknown_login_limiter()
+        reset_in_flight_invites()
 
 
 @pytest.fixture(scope="session")

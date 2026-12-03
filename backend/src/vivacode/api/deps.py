@@ -143,6 +143,7 @@ require_student = require_roles("student")
 StaffUser = Annotated[User, Depends(require_staff)]
 LecturerUser = Annotated[User, Depends(require_lecturer)]
 DbSession = Annotated[Session, Depends(get_session)]
+MailerDep = Annotated[Mailer, Depends(get_mailer)]
 
 # The error responses documented in OpenAPI for routes that read or change data.
 READ_ERRORS: dict[int | str, dict[str, Any]] = {

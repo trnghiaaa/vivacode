@@ -17,14 +17,16 @@ from vivacode.models.ops import (
     Job,
 )
 from vivacode.models.repos import GitAlias
-from vivacode.models.users import USER_ROLES, PasswordResetToken, User
+from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
 from vivacode.models.vivas import Turn, VivaSession
 
 __all__ = [
     "Base",
     "NAMING_CONVENTION",
     "USER_ROLES",
+    "INVITE_ROLES",
     "User",
+    "Invite",
     "COURSE_DATA_MODES",
     "COURSE_MEMBER_ROLES",
     "Course",
