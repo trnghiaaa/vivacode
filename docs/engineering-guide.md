@@ -415,6 +415,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 - [ ] Design docs updated if behaviour changed
 - [ ] Steps done here are ticked in `docs/project/project-plan.md`, and the task too if this finishes its last step
 - [ ] New pages pass the axe checks
+- [ ] AI changes: "AI evidence" filled in from a real-model run on demo data
 - [ ] No secrets, real student data or personal data in code, tests, logs or screenshots
 
 ### 5.3 Protecting `main` and `dev`
