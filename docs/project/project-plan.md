@@ -263,8 +263,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Unit tests for the ranges and every derived value
   - [x] The viva window can be extended at any time, but shortened only before any student has started; question_mix must add up to 8
   - [x] Tests at the edges of each window, in UTC and Vietnam time
-- [ ] **Connect L6** (PBI-19 Answer time limits and settings). Read: guide 6.4.
-  - [ ] Check the live estimate and the lock against the real backend
+- [x] **Connect L6** (PBI-19 Answer time limits and settings). Read: guide 6.4.
+  - [x] Check the live estimate and the lock against the real backend
 
 #### Backend core
 

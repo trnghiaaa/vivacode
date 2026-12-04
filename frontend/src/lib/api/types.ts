@@ -260,15 +260,14 @@ export type AuditEntry = {
   summary: string;
 };
 
-/** GET /assignments/{id}/timing-estimate for given timings: what they lead to (L6, design section 6). */
-export type TimingEstimate = {
-  standard_minutes: number;
-  longest_minutes: number;
-  grace_minutes: number;
-  suggested_cap: number;
-  /** One question or follow-up in the longest viva: read aloud, think, answer, save. */
-  turn_seconds: number;
-};
+/**
+ * GET /assignments/{id}/timing-estimate for given timings: what they lead to
+ * (L6, design section 6). `turn_seconds` is one question or follow-up in the
+ * longest viva (read aloud, think, answer, save); `follow_ups` is how many
+ * follow-ups that viva counts, which the per-question limit can make fewer
+ * than the per-viva limit.
+ */
+export type TimingEstimate = Schemas["TimingEstimate"];
 
 /** One row of a teams CSV as the server read it (design section 5, CSV files: `team`, `email`). */
 export type TeamImportRow = {

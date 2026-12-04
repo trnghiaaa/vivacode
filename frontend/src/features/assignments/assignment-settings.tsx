@@ -33,7 +33,8 @@ import { formatDateTime, utcToVietnamInput, vietnamInputToUtc } from "@/lib/time
  * - Capacity: vivas at the same time (M19), with the suggested cap.
  * - Excluded paths (M3), and the standard rubric (M15) for reference.
  * - Beside the form, a live estimate from the server of what the timings
- *   lead to: standard and longest viva, grace period, suggested cap.
+ *   lead to: standard and longest viva, slot length, grace period and
+ *   suggested cap (design section 6).
  *
  * Not here, as they are beyond the 20 core features: language (S2), times
  * per question type (S16), slot booking (S13), Safe Exam Browser (S12),
@@ -64,6 +65,10 @@ const SERVER_FIELDS = {
   "settings.answer_seconds": "answer",
   "settings.follow_ups_per_question": "perQuestion",
   "settings.follow_ups_per_viva": "perViva",
+  "settings.question_mix.explain": "explain",
+  "settings.question_mix.why": "why",
+  "settings.question_mix.what_if": "what_if",
+  "settings.question_mix.trace": "trace",
   "settings.concurrency_cap": "cap",
   "settings.exclude_patterns": "exclude",
 } as const;
@@ -268,10 +273,18 @@ function SettingsForm({ assignment }: { assignment: AssignmentDetail }) {
           case "validation_error": {
             const named = (Object.keys(SERVER_FIELDS) as (keyof typeof SERVER_FIELDS)[]).filter((key) => error.fields[key]);
             for (const key of named) setError(SERVER_FIELDS[key], { message: error.fields[key] });
-            if (named.length === 0) {
-              setFormError({ message: error.hasServerMessage ? error.message : tErrors("internal_error") });
-            } else {
+            // The mix total belongs to the whole mix, not one count.
+            const mixTotalError = error.fields["settings.question_mix"];
+            if (mixTotalError) setMixError(mixTotalError);
+            if (named.length > 0) {
               setFocus(SERVER_FIELDS[named[0]!]);
+            } else if (mixTotalError) {
+              setFocus("explain");
+            } else {
+              // A field this form does not show (for example the slot length, while
+              // slot booking is on): its own message says what to change.
+              const other = Object.values(error.fields)[0];
+              setFormError({ message: other ?? (error.hasServerMessage ? error.message : tErrors("internal_error")) });
             }
             break;
           }
@@ -424,24 +437,19 @@ function SettingsForm({ assignment }: { assignment: AssignmentDetail }) {
         </div>
       </form>
 
-      <LiveEstimate estimate={estimate} followUps={estimateInput?.follow_ups_per_viva ?? null} />
+      <LiveEstimate estimate={estimate} waiting={estimateInput === null} />
     </div>
   );
 }
 
-function LiveEstimate({
-  estimate,
-  followUps,
-}: {
-  estimate: ReturnType<typeof useTimingEstimate>;
-  followUps: number | null;
-}) {
+function LiveEstimate({ estimate, waiting }: { estimate: ReturnType<typeof useTimingEstimate>; waiting: boolean }) {
   const t = useTranslations("assignmentSettings.estimate");
   const data = estimate.data;
   const rows = data
     ? [
         { label: t("standard"), value: data.standard_minutes, unit: t("minutes") },
         { label: t("longest"), value: data.longest_minutes, unit: t("minutes") },
+        { label: t("slot"), value: data.slot_minutes, unit: t("minutes") },
         { label: t("grace"), value: data.grace_minutes, unit: t("minutes") },
         { label: t("cap"), value: data.suggested_cap, unit: t("vivas") },
       ]
@@ -450,7 +458,7 @@ function LiveEstimate({
   return (
     <aside aria-label={t("label")} className="mt-9 flex-none lg:sticky lg:top-6 lg:w-[280px]">
       <div className="border-b border-ink pb-2 font-semibold">{t("title")}</div>
-      {followUps === null ? (
+      {waiting ? (
         <p className="m-0 mt-3 text-13 text-ink-muted">{t("waiting")}</p>
       ) : estimate.isError && !data ? (
         <p className="m-0 mt-3 text-13 text-ink-muted">{t("error")}</p>
@@ -469,7 +477,7 @@ function LiveEstimate({
           </dl>
           {data ? (
             <p className="m-0 mt-3 text-13 text-ink-muted">
-              {t("note", { followUps, seconds: data.turn_seconds })}
+              {t("note", { followUps: data.follow_ups, seconds: data.turn_seconds })}
             </p>
           ) : null}
         </>
