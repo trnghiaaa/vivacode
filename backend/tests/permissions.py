@@ -288,6 +288,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="GET",
+        path="/api/v1/assignments/{assignment_id}/timing-estimate",
+        allowed_roles=_STAFF,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
         method="PATCH",
         path="/api/v1/assignments/{assignment_id}",
         allowed_roles=_LECTURER,

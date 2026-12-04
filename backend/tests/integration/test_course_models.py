@@ -98,10 +98,8 @@ def test_assignment_settings_default_to_design_values(db_session: Session) -> No
     assert assignment.settings["thinking_seconds"] == 10
     assert assignment.settings["answer_seconds"] == 90
     assert sum(assignment.settings["question_mix"].values()) == 8
-    assert assignment.settings["per_type_timings"]["trace"] == {
-        "thinking_seconds": 20,
-        "answer_seconds": 120,
-    }
+    # Per-type timings (S16) are optional, so none are set by default.
+    assert assignment.settings["per_type_timings"] == {}
     assert assignment.vivas_opened_at is None
     assert assignment.settings_locked_at is None
 

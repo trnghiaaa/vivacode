@@ -406,6 +406,27 @@ export interface paths {
         patch: operations["update_assignment_api_v1_assignments__assignment_id__patch"];
         trace?: never;
     };
+    "/api/v1/assignments/{assignment_id}/timing-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timing Estimate
+         * @description Viva length, slot length, grace period and suggested cap for the timings
+         *     given (L6 live estimate). Out-of-range timings return validation_error.
+         */
+        get: operations["get_timing_estimate_api_v1_assignments__assignment_id__timing_estimate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignments/{assignment_id}/teams": {
         parameters: {
             query?: never;
@@ -683,7 +704,7 @@ export interface components {
             follow_ups_per_question?: number | null;
             /** Follow Ups Per Viva */
             follow_ups_per_viva?: number | null;
-            question_mix?: components["schemas"]["QuestionMix"] | null;
+            question_mix?: components["schemas"]["QuestionMixPatch"] | null;
             /** Per Type Timings */
             per_type_timings?: {
                 [key: string]: components["schemas"]["TypeTiming"];
@@ -1319,7 +1340,11 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** QuestionMix */
+        /**
+         * QuestionMix
+         * @description Questions per type in each viva. The counts must add up to 8, which
+         *     AssignmentSettings checks after a PATCH has been merged in.
+         */
         QuestionMix: {
             /**
              * Explain
@@ -1341,6 +1366,21 @@ export interface components {
              * @default 1
              */
             trace: number;
+        };
+        /**
+         * QuestionMixPatch
+         * @description Counts to change; the others keep their stored value. The merged mix
+         *     must add up to 8.
+         */
+        QuestionMixPatch: {
+            /** Explain */
+            explain?: number | null;
+            /** Why */
+            why?: number | null;
+            /** What If */
+            what_if?: number | null;
+            /** Trace */
+            trace?: number | null;
         };
         /** ReminderSettings */
         ReminderSettings: {
@@ -1566,6 +1606,26 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /**
+         * TimingEstimate
+         * @description What the given timings lead to (design section 6 table; L6 live estimate).
+         */
+        TimingEstimate: {
+            /** Standard Minutes */
+            standard_minutes: number;
+            /** Longest Minutes */
+            longest_minutes: number;
+            /** Slot Minutes */
+            slot_minutes: number;
+            /** Grace Minutes */
+            grace_minutes: number;
+            /** Suggested Cap */
+            suggested_cap: number;
+            /** Turn Seconds */
+            turn_seconds: number;
+            /** Follow Ups */
+            follow_ups: number;
         };
         /** TypeTiming */
         TypeTiming: {
@@ -2949,6 +3009,60 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_timing_estimate_api_v1_assignments__assignment_id__timing_estimate_get: {
+        parameters: {
+            query?: {
+                thinking_seconds?: number | null;
+                answer_seconds?: number | null;
+                follow_ups_per_question?: number | null;
+                follow_ups_per_viva?: number | null;
+            };
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimingEstimate"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

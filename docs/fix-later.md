@@ -200,6 +200,38 @@ Added with the fixture repos (PBI-12, week 5). Each `expected.yaml` holds the an
 - **Change:** rename them to logins that are clearly fake, such as `fixture-binh`, and update the matching noreply email (`<id>+<login>@users.noreply.github.com`) in both `script.yaml` and `expected.yaml`. The noreply matching tests must mock the GitHub API and never call it with fixture data.
 - **Where:** `backend/tests/fixtures/repos/*/script.yaml` (`authors`), `backend/tests/fixtures/repos/even_split/expected.yaml` (`authors.binh`).
 
+## Timing rules
+
+Added with the timing rules and estimate (PBI-19, week 6).
+
+### The viva start route must lock the settings
+
+- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/start`).
+- **Now:** `PATCH /assignments/{id}` refuses timing and question mix changes, and shortening the window, once `Assignment.settings_locked_at` is set, but nothing sets it yet. Until a viva can start, nothing needs locking.
+- **Change:** when the first student starts a viva, set `settings_locked_at` in the same transaction, after loading the assignment with `get_assignment(..., for_update=True)` (or `session.get(Assignment, id, with_for_update=True)`), as `update_assignment()` already does. Then a settings change and the first start can't interleave. Add a test that starting a viva sets it once and later starts leave it unchanged.
+- **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/assignments.py`, `get_assignment()`.
+
+### Extra time counts as 0 in the grace period
+
+- **Fix when:** the `Accommodation` table is merged (week 7, Frontend: "Question routes", `PUT /students/{id}/accommodation`). If S5 extra time stays unplanned, keep 0 and close this entry.
+- **Now:** design section 6 says the grace period is the longest viva with the largest extra time among the assignment's students, plus 15 minutes. `timing_estimate()` passes `max_extra_time_pct=0`, so the grace period ignores extra time.
+- **Change:** pass the largest `Accommodation.extra_time_pct` for the assignment (0 when there is none). Use the same value wherever the grace period decides when a started viva is closed (the "Viva not finished" scheduled task).
+- **Where:** `backend/src/vivacode/services/assignments.py`, `timing_estimate()`; `backend/src/vivacode/viva/timing.py`, `grace_minutes()`.
+
+### Suggested cap uses estimated token numbers
+
+- **Fix when:** after the load test (week 9, Testing and ops: "Locust run", PBI-55), or once the AI usage page (S9) shows real tokens per follow-up call.
+- **Now:** the suggested cap assumes an 8,000 tokens-per-minute limit (the low end in design M19), about 1,875 tokens per follow-up call (15,000 tokens over 8 calls, design section 9), one call per turn, and uses half the limit as headroom. Those numbers give 4 with the default timings, as the design says, but nobody has measured them.
+- **Change:** set `PROVIDER_TOKENS_PER_MINUTE`, `TOKENS_PER_FOLLOW_UP_CALL` and the headroom share from the load test or S9 numbers, and update the expected caps in `tests/unit/test_timing.py`. If the cap should follow the provider in use (Vertex AI allows far more), read the limit from config instead.
+- **Where:** `backend/src/vivacode/viva/timing.py`, the constants above `suggested_cap()`.
+
+### Per-type timings (S16) are not in the estimate
+
+- **Fix when:** only if S16 (time per question type) is built; it is not planned.
+- **Now:** the estimate and every derived value use the main thinking and answer times for every turn. `per_type_timings` is stored and locked like the other timings, and is empty by default.
+- **Change:** work out each question's turn from its type's timings (follow-ups use the timing of the question they follow), using the stored `question_mix` to count types, in `longest_viva_seconds()`. Let the estimate route take per-type timings too.
+- **Where:** `backend/src/vivacode/viva/timing.py`, `turn_seconds()` and `longest_viva_seconds()`; `backend/src/vivacode/services/assignments.py`, `timing_estimate()`.
+
 ## Worth a second look
 
 ### Course access check lives in the service, not a dependency

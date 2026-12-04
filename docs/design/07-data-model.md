@@ -629,7 +629,7 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
   "follow_ups_per_question": 2,
   "follow_ups_per_viva": 6,
   "question_mix": {"explain": 2, "why": 3, "what_if": 2, "trace": 1},
-  "per_type_timings": {"trace": {"thinking_seconds": 20, "answer_seconds": 120}},
+  "per_type_timings": {},
   "concurrency_cap": 4,
   "slots": {"enabled": false, "slot_minutes": 30, "slots_per_day": 8},
   "reminders": {"enabled": true, "hours_before_close": [48, 24]},
@@ -640,8 +640,8 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 }
 ```
 
-- Ranges: `thinking_seconds` 0–30, `answer_seconds` 45–120, `follow_ups_per_question` 0–2, `follow_ups_per_viva` 0–6, `concurrency_cap` 1–20, `slot_minutes` from the longest viva up to 120. `question_mix` must add up to 8.
-- `per_type_timings` (S16) is optional per type; a missing type uses the main timings.
+- Ranges: `thinking_seconds` 0–30, `answer_seconds` 45–120, `follow_ups_per_question` 0–2, `follow_ups_per_viva` 0–6, `concurrency_cap` 1–20, `slot_minutes` 5–120. While slot booking is on, `slot_minutes` must also be at least the slot length from [section 6](03-voice-and-integrity.md) (the longest viva rounded up to the next 5 minutes); while it is off, changing the timings never fails because of it. Each `question_mix` count is 0–8 and the counts must add up to 8. An invalid value returns `validation_error` naming the field, for example `settings.answer_seconds`.
+- `per_type_timings` (S16) is optional per type and empty by default; a missing type uses the main timings. An entry uses the same ranges, for example `{"trace": {"thinking_seconds": 20, "answer_seconds": 120}}`.
 - `language` is `en` or `vi` (S2).
 - `rubric` is `null` for the standard rubric in M15, or a custom one (S14): `{"criteria": [{"key": "understanding", "name": "Understanding", "levels": ["…", "…", "…", "…"]}]}` with exactly 4 levels (0–3) per criterion.
 

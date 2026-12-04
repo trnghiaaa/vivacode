@@ -255,14 +255,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
   - [ ] Generated types for authors and authorship
   - [ ] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data
-- [ ] **Timing rules and estimate** (PBI-19 Answer time limits and settings). Read: §6 timing table; §5 M13; §12 timing-estimate.
-  - [ ] Allowed ranges validated on save: thinking time 10 s by default (0-30 s), answer time 90 s by default (45-120 s); the PDF said thinking time is off by default, but the design docs say 10 s
-  - [ ] Derived values from the §6 timing table
-  - [ ] GET /assignments/{id}/timing-estimate
-  - [ ] Settings lock once any student starts
-  - [ ] Unit tests for the ranges and every derived value
-  - [ ] The viva window can be extended at any time, but shortened only before any student has started; question_mix must add up to 8
-  - [ ] Tests at the edges of each window, in UTC and Vietnam time
+- [x] **Timing rules and estimate** (PBI-19 Answer time limits and settings). Read: §6 timing table; §1 M13 (specified in §6); §12 timing-estimate.
+  - [x] Allowed ranges validated on save: thinking time 10 s by default (0-30 s), answer time 90 s by default (45-120 s); the PDF said thinking time is off by default, but the design docs say 10 s
+  - [x] Derived values from the §6 timing table
+  - [x] GET /assignments/{id}/timing-estimate
+  - [x] Settings lock once any student starts
+  - [x] Unit tests for the ranges and every derived value
+  - [x] The viva window can be extended at any time, but shortened only before any student has started; question_mix must add up to 8
+  - [x] Tests at the edges of each window, in UTC and Vietnam time
 - [ ] **Connect L6** (PBI-19 Answer time limits and settings). Read: guide 6.4.
   - [ ] Check the live estimate and the lock against the real backend
 
