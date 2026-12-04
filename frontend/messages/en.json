@@ -800,6 +800,7 @@
       "label": "Live estimate",
       "standard": "Standard viva",
       "longest": "Longest viva",
+      "slot": "Slot length",
       "grace": "Grace period",
       "cap": "Suggested cap",
       "minutes": "min",
