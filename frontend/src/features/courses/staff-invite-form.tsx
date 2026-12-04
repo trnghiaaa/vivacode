@@ -89,7 +89,8 @@ export function StaffInviteForm({
             setFormError({ message: tErrors("network_error") });
             break;
           case "rate_limited":
-            setFormError({ message: tErrors("rate_limited") });
+            // The course's hourly invite limit; the server's message names it.
+            setFormError({ message: error.hasServerMessage ? error.message : tErrors("rate_limited") });
             break;
           default:
             // For example a conflict: "Tutor 1 is already in ISYS2101."

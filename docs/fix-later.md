@@ -119,12 +119,12 @@ Added with password reset and email sending (PBI-06, week 5).
 
 Added with invites (PBI-06, week 5).
 
-### "Send all invites" fails for more than 100 students
+### "Send invites" fails whole when the hour's quota is partly used
 
 - **Fix when:** before a course with more than 100 students uses the app; at the latest before the first live version (week 8).
-- **Now:** `POST /courses/{id}/invites` refuses the whole batch with `rate_limited` when it would go over 100 invites in the hour. People (L3) sends every not-sent student in one request, so a course that imports 101 or more students can never use "Send invites". With no earlier invites in the hour, the answer says `Retry-After: 1`, but every retry fails the same way. The `Retry-After` from the oldest recent invite can also be too short when the batch needs more than one slot to free up.
-- **Change:** send up to the quota left this hour and return the real `sent` count, leaving the rest as `not_sent` (People already shows the count), or have People send in batches of up to the quota. Only answer `rate_limited` when no slot is left, with a `Retry-After` for when the next slot frees. Add a test with more than 100 students.
-- **Where:** `backend/src/vivacode/services/invites.py`, `_reserve_course_invite_quota()` and `send_student_invites()`; `frontend/src/features/courses/people-view.tsx`, `sendAll()`.
+- **Now:** `POST /courses/{id}/invites` refuses the whole batch with `rate_limited` when it would go over 100 invites in the hour, and takes at most 200 student IDs per request. People (L3) now sends at most 100 students per click (`INVITES_PER_SEND` in `sendAll()`) and says how many are left, so a course with more than 100 students can send its invites over several hours. But if any invite was sent in the last hour, a click of 100 is still refused whole, even though most of it would fit. With no earlier invites in the hour, the answer says `Retry-After: 1`, and the `Retry-After` from the oldest recent invite can be too short when the batch needs more than one slot to free up.
+- **Change:** send up to the quota left this hour and return the real `sent` count, leaving the rest as `not_sent` (People already shows the count and the number left). Only answer `rate_limited` when no slot is left, with a `Retry-After` for when the next slot frees. Add a test with more than 100 students. The frontend needs no change for this.
+- **Where:** `backend/src/vivacode/services/invites.py`, `_reserve_course_invite_quota()` and `send_student_invites()`.
 
 ### In-flight invite count lives in memory
 

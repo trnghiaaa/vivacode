@@ -45,6 +45,13 @@ import { formatDate, formatShortDate } from "@/lib/time";
  * - The result of a row action shows as one message above its table.
  */
 
+/**
+ * "Send invites" sends at most this many at once: the course's limit is 100
+ * emailed invites per hour (design section 12, Limits), and a request over it
+ * is refused whole. The rest are sent with the next click.
+ */
+export const INVITES_PER_SEND = 100;
+
 type Section = "students" | "staff";
 type Message = { section: Section; tone: "info" | "error"; content: React.ReactNode; requestId?: string | null };
 type Removing = { id: string; name: string; section: Section };
@@ -136,13 +143,15 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
       return;
     }
     const apiError = error instanceof ApiError ? error : null;
+    // The server's own message is safe to show (guide 6.1) and says more, for
+    // example "Too many invites sent for this course" for the hourly limit.
     const content =
       apiError?.code === "network_error"
         ? tErrors("network_error")
-        : apiError?.code === "rate_limited"
-          ? tErrors("rate_limited")
-          : apiError?.hasServerMessage
-            ? apiError.message
+        : apiError?.hasServerMessage
+          ? apiError.message
+          : apiError?.code === "rate_limited"
+            ? tErrors("rate_limited")
             : tErrors("internal_error");
     setMessage({
       section,
@@ -200,10 +209,15 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
       }
     });
 
+  const sendBatch = notSent.slice(0, INVITES_PER_SEND);
+
   const sendAll = () =>
     run("send:all", "students", async () => {
-      const result = await sendInvites.mutateAsync({ student_ids: notSent.map((s) => s.id) });
-      return t("done.invitesSent", { count: result.sent });
+      const result = await sendInvites.mutateAsync({ student_ids: sendBatch.map((s) => s.id) });
+      const left = notSent.length - sendBatch.length;
+      return left > 0
+        ? t("done.invitesSentSome", { count: result.sent, left })
+        : t("done.invitesSent", { count: result.sent });
     });
 
   async function confirmRemove() {
@@ -239,7 +253,7 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
       ) : null}
       {notSent.length > 0 ? (
         <Button onClick={() => void sendAll()} disabled={pending !== null}>
-          {pending === "send:all" ? t("students.sendingInvites") : t("students.sendInvites", { count: notSent.length })}
+          {pending === "send:all" ? t("students.sendingInvites") : t("students.sendInvites", { count: sendBatch.length })}
         </Button>
       ) : null}
     </>

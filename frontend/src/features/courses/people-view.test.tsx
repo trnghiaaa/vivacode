@@ -237,17 +237,51 @@ describe("Invites", () => {
   });
 
   it("shows the server's reason when invites cannot be sent", async () => {
+    const message = "Too many invites sent for this course. Please wait before sending more.";
     backend({
       routes: {
         "POST /courses/c1/invites": () =>
-          jsonResponse({ error: { code: "rate_limited", message: "x" } }, { status: 429 }),
+          jsonResponse({ error: { code: "rate_limited", message } }, { status: 429, headers: { "Retry-After": "600" } }),
       },
     });
     renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
     const user = userEvent.setup();
 
     await user.click(await screen.findByRole("button", { name: "Send 1 invite" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  });
+
+  it("says to wait when a limit comes back without a message", async () => {
+    backend({
+      routes: { "POST /courses/c1/invites": () => new Response(null, { status: 429 }) },
+    });
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Send 1 invite" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries. Wait a moment, then try again.");
+  });
+
+  it("sends at most 100 invites at once and says how many are left", async () => {
+    const many = Array.from({ length: 123 }, (_, i) =>
+      student(`x${i}`, { invite_status: "not_sent", invite_id: null, invite_sent_at: null }),
+    );
+    backend({
+      people: [() => jsonResponse({ ...PEOPLE, students: many })],
+      routes: { "POST /courses/c1/invites": () => jsonResponse({ sent: 100 }) },
+    });
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Send 100 invites" }));
+
+    expect(
+      await screen.findByText(
+        "100 invites sent. 23 students still need an invite. A course can send 100 invites an hour, so send the rest later.",
+      ),
+    ).toBeInTheDocument();
+    const body = JSON.parse(calls("POST", "/courses/c1/invites")[0]![1]!.body as string) as { student_ids: string[] };
+    expect(body.student_ids).toEqual(many.slice(0, 100).map((s) => s.id));
   });
 });
 
