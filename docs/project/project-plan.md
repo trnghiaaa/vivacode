@@ -112,9 +112,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Run npm run gen:api on the backend's openapi.json
   - [x] Replace the hand-written Me and account types in lib/api/types.ts with the generated ones
   - [x] Check sign-in, role redirect, wait after 5 failures and the Account page against the real backend
-- [ ] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
-  - [ ] Generated types for invites and reset
-  - [ ] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
+- [x] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
+  - [x] Generated types for invites and reset
+  - [x] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
 - [x] **Course data model** (PBI-07 Courses, assignments and teams). Read: §11 Courses, assignments and teams; §11 AuditLog.
   - [x] Models and migrations: Course, CourseMember, Assignment (settings JSON of §11), Team, TeamMember, GitAlias
   - [x] VivaSession and Turn tables with their columns, so the mic check can store its result (states come in week 7)

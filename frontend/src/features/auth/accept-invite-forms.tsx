@@ -36,6 +36,7 @@ function useAcceptErrorHandler<T extends FieldValues>(
   fieldsByApiName: Record<string, Path<T>>,
 ) {
   const t = useTranslations("invite");
+  const tSignIn = useTranslations("signIn");
   const tErrors = useTranslations("apiErrors");
 
   return (error: unknown, onWrongPassword: () => void): FormError | null => {
@@ -50,10 +51,22 @@ function useAcceptErrorHandler<T extends FieldValues>(
         onWrongPassword();
         return { message: error.hasServerMessage ? error.message : t("wrongPassword") };
       case "not_found":
-      case "conflict":
         return { message: t("goneDuringSubmit") };
+      case "conflict":
+        // Not only a link that expired or was used meanwhile: also an invite
+        // for the other kind of account, or an account made in another tab.
+        // The server's message says which.
+        return { message: error.hasServerMessage ? error.message : t("goneDuringSubmit") };
       case "rate_limited":
-        return { message: tErrors("rate_limited") };
+        // Five wrong passwords on the account: wait, as on Sign in.
+        return {
+          message:
+            error.retryAfterSeconds !== null
+              ? tSignIn("waiting", { seconds: error.retryAfterSeconds })
+              : error.hasServerMessage
+                ? error.message
+                : tErrors("rate_limited"),
+        };
       case "network_error":
         return { message: tErrors("network_error") };
       default:

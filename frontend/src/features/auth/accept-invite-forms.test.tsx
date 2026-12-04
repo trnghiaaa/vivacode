@@ -97,11 +97,21 @@ describe("NewAccountForm", () => {
   });
 
   it("says when the invite stopped working while the form was open", async () => {
-    fetchMock.mockResolvedValue(jsonResponse({ error: { code: "conflict", message: "x" } }, { status: 409 }));
+    fetchMock.mockResolvedValue(jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 }));
     renderWithProviders(<NewAccountForm token="tok" email={EMAIL} role="student" />);
     await fill("Minh", "long enough pass", "long enough pass");
 
     expect(await screen.findByRole("alert")).toHaveTextContent("This invite link stopped working.");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("shows the server's reason for a conflict, such as an account made in another tab", async () => {
+    const message = "An account with this email already exists. Reload this page to sign in.";
+    fetchMock.mockResolvedValue(jsonResponse({ error: { code: "conflict", message } }, { status: 409 }));
+    renderWithProviders(<NewAccountForm token="tok" email={EMAIL} role="student" />);
+    await fill("Minh", "long enough pass", "long enough pass");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(router.replace).not.toHaveBeenCalled();
   });
 });
@@ -138,5 +148,28 @@ describe("ExistingAccountForm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("That password does not match this account.");
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.getByRole("link", { name: "Forgot password?" })).toHaveAttribute("href", "/reset-password");
+  });
+
+  it("says how long to wait after too many wrong passwords", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(
+        { error: { code: "rate_limited", message: "Too many tries. Please wait 60 seconds before trying again." } },
+        { status: 429, headers: { "Retry-After": "60" } },
+      ),
+    );
+    renderWithProviders(<ExistingAccountForm token="tok" email={EMAIL} />);
+    await submit("wrong password");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many tries. You can try again in 60 seconds.");
+  });
+
+  it("shows why a staff invite cannot join a student account", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { code: "conflict", message: "This invite is for a staff account." } }, { status: 409 }),
+    );
+    renderWithProviders(<ExistingAccountForm token="tok" email={EMAIL} />);
+    await submit("my password");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("This invite is for a staff account.");
   });
 });
