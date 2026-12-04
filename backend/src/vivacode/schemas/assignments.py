@@ -1,10 +1,22 @@
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, ClassVar, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    GetCoreSchemaHandler,
+    GetJsonSchemaHandler,
+    field_validator,
+)
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import PydanticCustomError, core_schema
 
 from vivacode.schemas.common import CourseRole, Job, Name100, Name200, PatchModel, ProgressCount
+from vivacode.viva import timing
 
 QuestionType = Literal["explain", "why", "what_if", "trace"]
 
@@ -18,25 +30,68 @@ DEFAULT_EXCLUDE_PATTERNS: tuple[str, ...] = (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _Range:
+    """An int that must lie in [low, high], refused with the guide 6.1 message
+    ("Must be between 45 and 120."), and shown as minimum and maximum in openapi.json."""
+
+    low: int
+    high: int
+
+    def _check(self, value: int) -> int:
+        if not self.low <= value <= self.high:
+            raise PydanticCustomError(
+                "out_of_range",
+                "Must be between {low} and {high}.",
+                {"low": self.low, "high": self.high},
+            )
+        return value
+
+    def __get_pydantic_core_schema__(
+        self, source: Any, handler: GetCoreSchemaHandler
+    ) -> core_schema.CoreSchema:
+        return core_schema.no_info_after_validator_function(self._check, handler(source))
+
+    def __get_pydantic_json_schema__(
+        self, schema: core_schema.CoreSchema, handler: GetJsonSchemaHandler
+    ) -> JsonSchemaValue:
+        json_schema = handler(schema)
+        json_schema.update(minimum=self.low, maximum=self.high)
+        return json_schema
+
+
+# Allowed ranges (design section 6; section 11, Assignment.settings), checked on save.
+ThinkingSeconds = Annotated[int, _Range(*timing.THINKING_SECONDS_RANGE)]
+AnswerSeconds = Annotated[int, _Range(*timing.ANSWER_SECONDS_RANGE)]
+FollowUpsPerQuestion = Annotated[int, _Range(*timing.FOLLOW_UPS_PER_QUESTION_RANGE)]
+FollowUpsPerViva = Annotated[int, _Range(*timing.FOLLOW_UPS_PER_VIVA_RANGE)]
+MixCount = Annotated[int, _Range(*timing.QUESTION_MIX_COUNT_RANGE)]
+ConcurrencyCap = Annotated[int, _Range(*timing.CONCURRENCY_CAP_RANGE)]
+SlotMinutes = Annotated[int, _Range(*timing.SLOT_MINUTES_RANGE)]
+
+
 class _SettingsModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
 class QuestionMix(_SettingsModel):
-    explain: int = 2
-    why: int = 3
-    what_if: int = 2
-    trace: int = 1
+    """Questions per type in each viva. The counts must add up to 8, which
+    AssignmentSettings checks after a PATCH has been merged in."""
+
+    explain: MixCount = 2
+    why: MixCount = 3
+    what_if: MixCount = 2
+    trace: MixCount = 1
 
 
 class TypeTiming(_SettingsModel):
-    thinking_seconds: int
-    answer_seconds: int
+    thinking_seconds: ThinkingSeconds
+    answer_seconds: AnswerSeconds
 
 
 class SlotSettings(_SettingsModel):
     enabled: bool = False
-    slot_minutes: int = 30
+    slot_minutes: SlotMinutes = 30
     slots_per_day: int = 8
 
 
@@ -64,23 +119,36 @@ class AssignmentSettings(_SettingsModel):
     """Shape and defaults of Assignment.settings (design section 11, JSON shapes).
 
     Allowed ranges are checked when settings are saved (timing rules, M13).
+    Slot length against the longest viva is checked by the assignments service,
+    since it depends on several fields.
     """
 
-    thinking_seconds: int = 10
-    answer_seconds: int = 90
-    follow_ups_per_question: int = 2
-    follow_ups_per_viva: int = 6
+    thinking_seconds: ThinkingSeconds = 10
+    answer_seconds: AnswerSeconds = 90
+    follow_ups_per_question: FollowUpsPerQuestion = 2
+    follow_ups_per_viva: FollowUpsPerViva = 6
     question_mix: QuestionMix = Field(default_factory=QuestionMix)
-    per_type_timings: dict[QuestionType, TypeTiming] = Field(
-        default_factory=lambda: {"trace": TypeTiming(thinking_seconds=20, answer_seconds=120)}
-    )
-    concurrency_cap: int = 4
+    # Per-type timings (S16) are optional; a missing type uses the main timings.
+    per_type_timings: dict[QuestionType, TypeTiming] = Field(default_factory=dict)
+    concurrency_cap: ConcurrencyCap = 4
     slots: SlotSettings = Field(default_factory=SlotSettings)
     reminders: ReminderSettings = Field(default_factory=ReminderSettings)
     exclude_patterns: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDE_PATTERNS))
     language: Literal["en", "vi"] = "en"
     seb: SebSettings = Field(default_factory=SebSettings)
     rubric: Rubric | None = None
+
+    @field_validator("question_mix")
+    @classmethod
+    def _mix_adds_up(cls, mix: QuestionMix) -> QuestionMix:
+        total = mix.explain + mix.why + mix.what_if + mix.trace
+        if total != timing.QUESTIONS_PER_VIVA:
+            raise PydanticCustomError(
+                "question_mix_total",
+                "The question mix must add up to {expected}; it adds up to {total}.",
+                {"expected": timing.QUESTIONS_PER_VIVA, "total": total},
+            )
+        return mix
 
 
 def default_assignment_settings() -> dict[str, Any]:
@@ -111,6 +179,16 @@ class AssignmentSettingsPublic(AssignmentSettings):
         return cls.model_validate(data)
 
 
+class QuestionMixPatch(PatchModel):
+    """Counts to change; the others keep their stored value. The merged mix
+    must add up to 8."""
+
+    explain: MixCount | None = None
+    why: MixCount | None = None
+    what_if: MixCount | None = None
+    trace: MixCount | None = None
+
+
 class SebSettingsPatch(PatchModel):
     required: bool | None = None
 
@@ -122,13 +200,13 @@ class AssignmentSettingsPatch(PatchModel):
 
     nullable: ClassVar[frozenset[str]] = frozenset({"rubric"})
 
-    thinking_seconds: int | None = None
-    answer_seconds: int | None = None
-    follow_ups_per_question: int | None = None
-    follow_ups_per_viva: int | None = None
-    question_mix: QuestionMix | None = None
+    thinking_seconds: ThinkingSeconds | None = None
+    answer_seconds: AnswerSeconds | None = None
+    follow_ups_per_question: FollowUpsPerQuestion | None = None
+    follow_ups_per_viva: FollowUpsPerViva | None = None
+    question_mix: QuestionMixPatch | None = None
     per_type_timings: dict[QuestionType, TypeTiming] | None = None
-    concurrency_cap: int | None = None
+    concurrency_cap: ConcurrencyCap | None = None
     slots: SlotSettings | None = None
     reminders: ReminderSettings | None = None
     exclude_patterns: list[str] | None = None
@@ -261,6 +339,31 @@ class AssignmentDetail(BaseModel):
     settings_locked_at: datetime | None
     # How many students have started a viva, for "Timing is locked" (L6).
     vivas_started: int
+
+
+class TimingEstimateQuery(BaseModel):
+    """GET /assignments/{id}/timing-estimate: the timings to estimate, within
+    the allowed ranges. A timing left out uses the assignment's saved value."""
+
+    thinking_seconds: ThinkingSeconds | None = None
+    answer_seconds: AnswerSeconds | None = None
+    follow_ups_per_question: FollowUpsPerQuestion | None = None
+    follow_ups_per_viva: FollowUpsPerViva | None = None
+
+
+class TimingEstimate(BaseModel):
+    """What the given timings lead to (design section 6 table; L6 live estimate)."""
+
+    standard_minutes: int
+    longest_minutes: int
+    slot_minutes: int
+    grace_minutes: int
+    suggested_cap: int
+    # One question or follow-up in the longest viva: read aloud, think, answer, save.
+    turn_seconds: int
+    # The follow-ups the longest viva counts: the per-viva limit, or fewer when
+    # the per-question limit allows less over 8 questions.
+    follow_ups: int
 
 
 class AddTeamRequest(BaseModel):

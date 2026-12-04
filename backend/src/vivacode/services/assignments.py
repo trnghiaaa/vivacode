@@ -33,6 +33,8 @@ from vivacode.schemas.assignments import (
     PipelineSteps,
     TeamCreated,
     TeamPipeline,
+    TimingEstimate,
+    TimingEstimateQuery,
     UpdateAssignmentRequest,
 )
 from vivacode.schemas.common import CourseRole, ProgressCount
@@ -45,6 +47,7 @@ from vivacode.services.courses import (
     get_course,
     require_course_access,
 )
+from vivacode.viva import timing
 
 # Settings objects whose keys are merged one level deep on PATCH. Everything else,
 # per_type_timings included, is replaced by the value sent.
@@ -56,8 +59,15 @@ def get_assignment(
     user: User,
     assignment_id: uuid.UUID,
     access: Access,
+    *,
+    for_update: bool = False,
 ) -> tuple[Assignment, Course, CourseRole]:
-    assignment = session.get(Assignment, assignment_id)
+    """The assignment, if the user may see it (`read`) or change it (`write`).
+
+    With `for_update`, its row stays locked until the commit, so a settings
+    change and the first viva start cannot interleave.
+    """
+    assignment = session.get(Assignment, assignment_id, with_for_update=for_update)
     if assignment is None:
         raise AppError("not_found", "Not found.")
     course, role = require_course_access(
@@ -264,6 +274,26 @@ def _merge_settings(stored: dict[str, Any], changes: dict[str, Any]) -> dict[str
         raise AppError("validation_error", "Invalid request.", fields=fields) from exc
 
 
+def _check_slot_length(settings: dict[str, Any]) -> None:
+    """While slot booking is on, a slot must fit the longest viva (design section 6,
+    slot length). While it is off the slot length is unused, so changing the
+    timings never fails because of it."""
+    slots = settings["slots"]
+    if not slots["enabled"]:
+        return
+    shortest = timing.slot_minutes(timing.Timings.from_settings(settings))
+    if slots["slot_minutes"] < shortest:
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={
+                "settings.slots.slot_minutes": (
+                    f"Must be at least {shortest} minutes, the longest viva with these timings."
+                )
+            },
+        )
+
+
 def update_assignment(
     session: Session,
     user: User,
@@ -276,7 +306,9 @@ def update_assignment(
     are locked and the viva window can only be extended, so everyone gets the
     same rules.
     """
-    assignment, course, role = get_assignment(session, user, assignment_id, "write")
+    assignment, course, role = get_assignment(
+        session, user, assignment_id, "write", for_update=True
+    )
     changes = payload.model_dump(exclude_unset=True, exclude={"settings"})
     for field in ("deadline", "viva_opens_at", "viva_closes_at"):
         if field in changes:
@@ -292,6 +324,7 @@ def update_assignment(
             assignment.settings,
             payload.settings.model_dump(mode="json", exclude_unset=True),
         )
+        _check_slot_length(new_settings)
 
     if assignment.settings_locked_at is not None:
         if opens_at > assignment.viva_opens_at or closes_at < assignment.viva_closes_at:
@@ -316,6 +349,43 @@ def update_assignment(
         assignment.settings = new_settings
     session.commit()
     return assignment_detail(session, assignment, course, role)
+
+
+def timing_estimate(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+    query: TimingEstimateQuery,
+) -> TimingEstimate:
+    """What the given timings lead to (L6 live estimate, design section 6).
+
+    Timings not given use the assignment's saved ones. Per-type timings (S16)
+    are not counted yet, and no student has extra time until accommodations
+    exist (docs/fix-later.md).
+    """
+    assignment, _, _ = get_assignment(session, user, assignment_id, "read")
+    saved = timing.Timings.from_settings(
+        AssignmentSettings.model_validate(assignment.settings).model_dump()
+    )
+    given = query.model_dump(exclude_none=True)
+    timings = timing.Timings(
+        thinking_seconds=given.get("thinking_seconds", saved.thinking_seconds),
+        answer_seconds=given.get("answer_seconds", saved.answer_seconds),
+        follow_ups_per_question=given.get("follow_ups_per_question", saved.follow_ups_per_question),
+        follow_ups_per_viva=given.get("follow_ups_per_viva", saved.follow_ups_per_viva),
+    )
+    # Placeholder: the largest extra time (S5) among the assignment's students,
+    # 0 until the Accommodation table exists.
+    values = timing.estimate(timings, max_extra_time_pct=0)
+    return TimingEstimate(
+        standard_minutes=values.standard_minutes,
+        longest_minutes=values.longest_minutes,
+        slot_minutes=values.slot_minutes,
+        grace_minutes=values.grace_minutes,
+        suggested_cap=values.suggested_cap,
+        turn_seconds=values.turn_seconds,
+        follow_ups=values.follow_ups,
+    )
 
 
 def add_team(

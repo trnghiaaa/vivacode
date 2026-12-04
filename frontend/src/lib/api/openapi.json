@@ -1702,6 +1702,142 @@
         }
       }
     },
+    "/api/v1/assignments/{assignment_id}/timing-estimate": {
+      "get": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Get Timing Estimate",
+        "description": "Viva length, slot length, grace period and suggested cap for the timings\ngiven (L6 live estimate). Out-of-range timings return validation_error.",
+        "operationId": "get_timing_estimate_api_v1_assignments__assignment_id__timing_estimate_get",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          },
+          {
+            "name": "thinking_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thinking Seconds"
+            }
+          },
+          {
+            "name": "answer_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 45,
+                  "maximum": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Answer Seconds"
+            }
+          },
+          {
+            "name": "follow_ups_per_question",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Follow Ups Per Question"
+            }
+          },
+          {
+            "name": "follow_ups_per_viva",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Follow Ups Per Viva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimingEstimate"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assignments/{assignment_id}/teams": {
       "post": {
         "tags": [
@@ -2545,7 +2681,9 @@
           "thinking_seconds": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 30.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2556,7 +2694,9 @@
           "answer_seconds": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 120.0,
+                "minimum": 45.0
               },
               {
                 "type": "null"
@@ -2567,7 +2707,9 @@
           "follow_ups_per_question": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2578,7 +2720,9 @@
           "follow_ups_per_viva": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2589,7 +2733,7 @@
           "question_mix": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/QuestionMix"
+                "$ref": "#/components/schemas/QuestionMixPatch"
               },
               {
                 "type": "null"
@@ -2621,7 +2765,9 @@
           "concurrency_cap": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
@@ -2708,21 +2854,29 @@
         "properties": {
           "thinking_seconds": {
             "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
             "title": "Thinking Seconds",
             "default": 10
           },
           "answer_seconds": {
             "type": "integer",
+            "maximum": 120.0,
+            "minimum": 45.0,
             "title": "Answer Seconds",
             "default": 90
           },
           "follow_ups_per_question": {
             "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
             "title": "Follow Ups Per Question",
             "default": 2
           },
           "follow_ups_per_viva": {
             "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
             "title": "Follow Ups Per Viva",
             "default": 6
           },
@@ -2746,6 +2900,8 @@
           },
           "concurrency_cap": {
             "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
             "title": "Concurrency Cap",
             "default": 4
           },
@@ -3986,28 +4142,97 @@
         "properties": {
           "explain": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "Explain",
             "default": 2
           },
           "why": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "Why",
             "default": 3
           },
           "what_if": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "What If",
             "default": 2
           },
           "trace": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "Trace",
             "default": 1
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "QuestionMix"
+        "title": "QuestionMix",
+        "description": "Questions per type in each viva. The counts must add up to 8, which\nAssignmentSettings checks after a PATCH has been merged in."
+      },
+      "QuestionMixPatch": {
+        "properties": {
+          "explain": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explain"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          },
+          "what_if": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What If"
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuestionMixPatch",
+        "description": "Counts to change; the others keep their stored value. The merged mix\nmust add up to 8."
       },
       "ReminderSettings": {
         "properties": {
@@ -4228,6 +4453,8 @@
           },
           "slot_minutes": {
             "type": "integer",
+            "maximum": 120.0,
+            "minimum": 5.0,
             "title": "Slot Minutes",
             "default": 30
           },
@@ -4520,14 +4747,62 @@
         ],
         "title": "TeamRef"
       },
+      "TimingEstimate": {
+        "properties": {
+          "standard_minutes": {
+            "type": "integer",
+            "title": "Standard Minutes"
+          },
+          "longest_minutes": {
+            "type": "integer",
+            "title": "Longest Minutes"
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "title": "Slot Minutes"
+          },
+          "grace_minutes": {
+            "type": "integer",
+            "title": "Grace Minutes"
+          },
+          "suggested_cap": {
+            "type": "integer",
+            "title": "Suggested Cap"
+          },
+          "turn_seconds": {
+            "type": "integer",
+            "title": "Turn Seconds"
+          },
+          "follow_ups": {
+            "type": "integer",
+            "title": "Follow Ups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "standard_minutes",
+          "longest_minutes",
+          "slot_minutes",
+          "grace_minutes",
+          "suggested_cap",
+          "turn_seconds",
+          "follow_ups"
+        ],
+        "title": "TimingEstimate",
+        "description": "What the given timings lead to (design section 6 table; L6 live estimate)."
+      },
       "TypeTiming": {
         "properties": {
           "thinking_seconds": {
             "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
             "title": "Thinking Seconds"
           },
           "answer_seconds": {
             "type": "integer",
+            "maximum": 120.0,
+            "minimum": 45.0,
             "title": "Answer Seconds"
           }
         },
