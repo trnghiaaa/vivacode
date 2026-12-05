@@ -28,6 +28,7 @@ How route owners add their routes:
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -41,10 +42,11 @@ from tests.factories import (
     create_job,
     create_team,
     create_user,
+    create_viva_session,
     csrf_headers,
 )
 
-from vivacode.models import Course, CourseMember
+from vivacode.models import Course, CourseMember, VivaSession
 from vivacode.models.users import USER_ROLES, User
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -171,7 +173,36 @@ def _invite(db_session: Session) -> dict[str, Any]:
     }
 
 
+def _open_viva(db_session: Session) -> dict[str, Any]:
+    """A ready viva whose window is open now; join_viva() gives it to the student."""
+    now = datetime.now(UTC)
+    assignment = create_assignment(
+        db_session,
+        deadline=now - timedelta(days=2),
+        viva_opens_at=now - timedelta(days=1),
+        viva_closes_at=now + timedelta(days=6),
+    )
+    viva = create_viva_session(db_session, assignment=assignment, state="ready")
+    return {
+        "course_id": assignment.course_id,
+        "viva_id": viva.id,
+        "json_body": {"consent_version": "2026-11-v1"},
+    }
+
+
+def join_viva(db_session: Session, user: User, params: dict[str, Any]) -> None:
+    """A `member_setup` for the student's own viva routes: joins the course, and a
+    student account takes over the viva, since only its own student may use it."""
+    join_course()(db_session, user, params)
+    if user.role == "student":
+        viva = db_session.get(VivaSession, params["viva_id"])
+        assert viva is not None
+        viva.user_id = user.id
+        db_session.commit()
+
+
 _STAFF = frozenset({"lecturer", "tutor"})
+_STUDENT = frozenset({"student"})
 _LECTURER = frozenset({"lecturer"})
 _ASSIGNMENT_BODY = {
     "title": "Permission check",
@@ -391,6 +422,20 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_LECTURER,
         setup=_invite,
         member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/consent",
+        allowed_roles=_STUDENT,
+        setup=_open_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/decline-consent",
+        allowed_roles=_STUDENT,
+        setup=_open_viva,
+        member_setup=join_viva,
     ),
 )
 

@@ -53,7 +53,7 @@ def _settings(**overrides: object) -> Settings:
 # ---- templates ----
 
 
-def _all_week5_emails() -> list[templates.RenderedEmail]:
+def _all_emails() -> list[templates.RenderedEmail]:
     return [
         templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="tok"),
         templates.student_invite(
@@ -73,15 +73,42 @@ def _all_week5_emails() -> list[templates.RenderedEmail]:
             course_name="ISYS2101",
             course_id="c1",
         ),
+        templates.consent_declined(
+            frontend_url=FRONTEND,
+            recipient_name="Dr Ha",
+            student_name="Lan",
+            assignment_title="Group project",
+            assignment_id="a1",
+            course_name="ISYS2101",
+        ),
     ]
 
 
-@pytest.mark.parametrize("email", _all_week5_emails(), ids=lambda e: e.template)
+@pytest.mark.parametrize("email", _all_emails(), ids=lambda e: e.template)
 def test_template_every_email_links_privacy_notice(email: templates.RenderedEmail) -> None:
     assert email.template in EMAIL_TEMPLATES
     assert "https://vivacode.example.test/privacy" in email.text
     assert 'href="https://vivacode.example.test/privacy"' in email.html
     assert "//privacy" not in email.text
+
+
+def test_template_consent_declined_links_vivas_list_and_escapes_names() -> None:
+    email = templates.consent_declined(
+        frontend_url=FRONTEND,
+        recipient_name="Dr Ha",
+        student_name="<b>Lan</b>",
+        assignment_title="Group project",
+        assignment_id="a1",
+        course_name="ISYS2101",
+    )
+
+    assert email.template == "consent_declined"
+    assert email.subject == "<b>Lan</b> did not consent to the viva for Group project"
+    assert email.text.startswith("Hello Dr Ha,")
+    assert "https://vivacode.example.test/assignments/a1/vivas" in email.text
+    assert "in-person viva" in email.text
+    assert "<b>Lan</b>" not in email.html
+    assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
 
 
 def test_template_password_reset_has_link_and_expiry() -> None:
