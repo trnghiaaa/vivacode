@@ -50,7 +50,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 
 - Public repos: paste the URL. Private repos: also paste a fine-grained, read-only GitHub token, stored encrypted.
 - The lecturer picks the commit to assess: a branch, a tag, a commit hash, or "last commit before the deadline".
-- Import runs as a background job with visible progress: cloning, running git blame, mapping functions, picking hot spots. Question generation is a separate job, started from Assignment overview (L5).
+- Import runs as a background job with visible progress: cloning, mapping functions, picking hot spots. Question generation is a separate job, started from Assignment overview (L5).
 - Limits: repos up to 50,000 lines of code; larger repos get an error message, not a crash.
 - **Starter code:** if the team began from a lecturer's template, the lecturer marks the template commit. Lines from it are excluded from authorship and never asked about.
 - **GitHub `noreply` emails** (such as `12345+name@users.noreply.github.com`) are matched to students through the GitHub API before the lecturer maps the rest.
