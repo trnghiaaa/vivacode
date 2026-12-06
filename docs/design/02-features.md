@@ -176,7 +176,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 | Slot confirmation | Student | Student books or changes a slot | Should (S13) |
 | AI usage warning | Lecturer | A provider passes 80% of its daily budget | Should (S9) |
 | Invite accepted | Lecturer, if switched on in Account (L13) | A student or staff member joins the course | Must |
-| Student declined consent | Lecturer | Student chooses "I do not consent" (ST2) | Must |
+| Student declined consent | Course lecturers (owner and co-owners) | Student chooses "I do not consent" (ST2) | Must |
 | Slot cancelled or moved | Students booked on that slot | Lecturer cancels or moves a booked slot; they can rebook before anyone else | Should (S13) |
 | Technical problem reported | Lecturer | A student presses "Report a technical problem" | Should (S18) |
 | Decision ready | Student | Lecturer records or changes the decision | Should (S19) |

@@ -568,6 +568,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Consent
+         * @description Record consent to the consent text version shown (ST2, M9); the mic check follows.
+         *     Refused with conflict when that version is out of date, and with
+         *     viva_window_closed outside the viva window. Repeating it is safe.
+         */
+        post: operations["give_consent_api_v1_vivas__viva_id__consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/decline-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Consent
+         * @description The student does not consent (ST2); the course lecturers are emailed.
+         *     Repeating it is safe, and the student can still consent later while the
+         *     window is open.
+         */
+        post: operations["decline_consent_api_v1_vivas__viva_id__decline_consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -836,6 +880,14 @@ export interface components {
             kind: "before_deadline" | "branch" | "tag" | "hash";
             /** Value */
             value: string | null;
+        };
+        /**
+         * ConsentRequest
+         * @description POST /vivas/{id}/consent: the consent text version the student read on ST2.
+         */
+        ConsentRequest: {
+            /** Consent Version */
+            consent_version: string;
         };
         /**
          * CourseDetail
@@ -1678,6 +1730,31 @@ export interface components {
             /** New Password */
             new_password?: string | null;
             notification_prefs?: components["schemas"]["NotificationPrefsUpdate"] | null;
+        };
+        /**
+         * VivaConsent
+         * @description The consent text version agreed to, and when; both null until consent is given.
+         */
+        VivaConsent: {
+            /** Version */
+            version: string | null;
+            /** Given At */
+            given_at: string | null;
+        };
+        /**
+         * VivaConsentOut
+         * @description POST /vivas/{id}/consent and /decline-consent: where the viva stands now.
+         *     The pages reload the full viva (GET /vivas/{id}) afterwards.
+         */
+        VivaConsentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** State */
+            state: string;
+            consent: components["schemas"]["VivaConsent"];
         };
     };
     responses: never;
@@ -3473,6 +3550,144 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    give_consent_api_v1_vivas__viva_id__consent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaConsentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decline_consent_api_v1_vivas__viva_id__decline_consent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaConsentOut"];
                 };
             };
             /** @description Unauthorized */

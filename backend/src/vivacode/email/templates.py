@@ -5,8 +5,9 @@ email ends with a link to the privacy notice (P4). Names and course titles come
 from users, so the HTML version escapes them.
 
 Week 5 has the emails sign-in needs: password reset, the two invites and
-"invite accepted". The owner of each later email adds its function here and its
-name to `EMAIL_TEMPLATES` in `models/ops.py`.
+"invite accepted"; week 6 adds "student declined consent". The owner of each
+later email adds its function here and its name to `EMAIL_TEMPLATES` in
+`models/ops.py`.
 """
 
 from dataclasses import dataclass
@@ -167,4 +168,31 @@ def invite_accepted(
         button_label="Open People and invites",
         button_url=url,
         after_button=["You can turn these emails off in Account."],
+    )
+
+
+def consent_declined(
+    *,
+    frontend_url: str,
+    recipient_name: str,
+    student_name: str,
+    assignment_title: str,
+    assignment_id: str,
+    course_name: str,
+) -> RenderedEmail:
+    """M9: a student chose "I do not consent" on ST2; sent to the course lecturers."""
+    url = f"{_base(frontend_url)}/assignments/{assignment_id}/vivas"
+    return _render(
+        template="consent_declined",
+        frontend_url=frontend_url,
+        subject=f"{student_name} did not consent to the viva for {assignment_title}",
+        greeting=f"Hello {recipient_name},",
+        paragraphs=[
+            f"{student_name} chose not to consent to the recorded viva for "
+            f"{assignment_title} in {course_name}.",
+            "They can still consent while the viva window is open. If they don't, "
+            "please arrange an in-person viva with them.",
+        ],
+        button_label="Open the vivas list",
+        button_url=url,
     )

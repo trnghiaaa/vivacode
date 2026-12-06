@@ -93,7 +93,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/invites/{token}/accept` | Join a course: set a name and password, or, if the account already exists, enter its password to sign in and join |
 | GET | `/vivas/current?assignment=` | The student's session and its state |
 | GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date, the consent text version, the mic check (its sentence, tries left, last transcript and whether it was confirmed), and the timings for the start screen. Never scores or flags |
-| POST | `/vivas/{id}/consent` | Record consent |
+| POST | `/vivas/{id}/consent` | Record consent to the consent text version shown (`consent_at`, `consent_version`). Refused with conflict when that version is out of date, and with `viva_window_closed` outside the viva window; repeating it is safe |
 | POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all) |
 | POST | `/vivas/{id}/mic-check/confirm` | The student confirms the transcript of a test clip looks right (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
@@ -109,7 +109,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/survey` | Submit the pilot fairness survey |
 | GET | `/me/vivas` | Student home: each assignment's viva, window, status, slot and timings (ST1) |
 | POST | `/vivas/{id}/start` | The Start viva click; joins the waiting queue if the cap is full (M19) |
-| POST | `/vivas/{id}/decline-consent` | Student does not consent; notifies the lecturer |
+| POST | `/vivas/{id}/decline-consent` | Student does not consent; emails the course lecturers. Repeating it is safe, and the student can still consent later while the window is open |
 | POST | `/vivas/{id}/attach` | Make this tab the active one; returns a tab token and closes any older tab (M14) |
 | POST | `/vivas/{id}/technical-problem` | Report a technical problem; pauses the viva and notifies the lecturer (S18) |
 | GET | `/vivas/{id}/result` | The lecturer's decision once recorded, without scores or flags (S19) |

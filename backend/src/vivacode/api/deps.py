@@ -142,6 +142,7 @@ require_student = require_roles("student")
 
 StaffUser = Annotated[User, Depends(require_staff)]
 LecturerUser = Annotated[User, Depends(require_lecturer)]
+StudentUser = Annotated[User, Depends(require_student)]
 DbSession = Annotated[Session, Depends(get_session)]
 MailerDep = Annotated[Mailer, Depends(get_mailer)]
 
