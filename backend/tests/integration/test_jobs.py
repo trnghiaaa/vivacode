@@ -838,22 +838,25 @@ def test_worker_handles_stale_data_error_when_course_deleted_before_commit(
 
         armed = {"delete_next": False}
 
+        def _delete_course_now() -> None:
+            with sessionmaker(bind=db_engine, expire_on_commit=False)() as deleter:
+                deleter.execute(delete(Course).where(Course.id == course.id))
+                deleter.commit()
+
         def _delete_course_before_commit(_session: Session) -> None:
             if not armed["delete_next"]:
                 return
             armed["delete_next"] = False
-            with sessionmaker(bind=db_engine, expire_on_commit=False)() as deleter:
-                deleter.execute(delete(Course).where(Course.id == course.id))
-                deleter.commit()
+            _delete_course_now()
 
         def _handler(ctx: JobContext) -> None:
             if phase == "step_update":
                 armed["delete_next"] = True
                 ctx.set_step("exporting", 50)
             elif phase == "mark_done":
-                armed["delete_next"] = True
+                _delete_course_now()
             else:
-                armed["delete_next"] = True
+                _delete_course_now()
                 raise JobFailure("Safe failure message", "detail")
 
         worker = JobWorker(session_factory=local_factory, handlers={"export": _handler})
@@ -900,3 +903,56 @@ def test_worker_thread_processes_job_and_stops_cleanly(db_engine: Engine) -> Non
             row = s.get(Job, job.id)
             assert row is not None and row.status == "done"
             assert row.progress == 100
+
+
+def test_worker_mark_done_does_not_overwrite_restart_failed_job(db_engine: Engine) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = tracker.user(s, role="lecturer")
+            course = tracker.course(s, owner=owner)
+            job = tracker.job(s, course=course, job_type="export")
+
+        worker = JobWorker(session_factory=session_factory)
+
+        def _handler(ctx: JobContext) -> None:
+            ctx.set_step("exporting", 50)
+            # Simulate a concurrent startup recovery marking the running job failed.
+            assert worker.recover_running_jobs() == 1
+
+        worker = JobWorker(session_factory=session_factory, handlers={"export": _handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            row = s.get(Job, job.id)
+            assert row is not None
+            assert row.status == "failed"
+            assert row.error == RESTART_RECOVERY_ERROR
+            assert row.progress == 50
+
+
+def test_worker_mark_failed_does_not_overwrite_already_failed_job(db_engine: Engine) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = tracker.user(s, role="lecturer")
+            course = tracker.course(s, owner=owner)
+            job = tracker.job(s, course=course, job_type="export")
+
+        worker = JobWorker(session_factory=session_factory)
+
+        def _handler(ctx: JobContext) -> None:
+            ctx.set_step("exporting", 50)
+            assert worker.recover_running_jobs() == 1
+            raise JobFailure("Late handler failure should not overwrite", "late detail")
+
+        worker = JobWorker(session_factory=session_factory, handlers={"export": _handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            row = s.get(Job, job.id)
+            assert row is not None
+            assert row.status == "failed"
+            assert row.error == RESTART_RECOVERY_ERROR
+            assert "Late handler failure" not in (row.error or "")
+            assert "late detail" not in row.log
