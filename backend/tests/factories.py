@@ -244,6 +244,7 @@ def create_viva_session(
     user: User | None = None,
     attempt: int = 1,
     state: str = "not_open",
+    started_at: datetime | None = None,
 ) -> VivaSession:
     assignment = assignment or create_assignment(session)
     user = user or create_user(session, role="student", password=None)
@@ -252,6 +253,7 @@ def create_viva_session(
         assignment_id=assignment.id,
         attempt=attempt,
         state=state,
+        started_at=started_at,
     )
     return _save(session, viva)
 

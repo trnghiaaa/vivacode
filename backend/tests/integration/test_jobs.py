@@ -13,9 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
+    add_team_member,
+    create_assignment,
     create_course,
     create_job,
+    create_repository,
+    create_team,
     create_user,
+    create_viva_session,
     csrf_headers,
     sign_in,
 )
@@ -232,7 +237,10 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
 ) -> None:
     owner = create_user(db_session, role="lecturer")
     course = create_course(db_session, owner=owner)
-    target_id = uuid.uuid4()
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team, status="failed", error="Clone failed.")
+    target_id = repo.id
     current_job = create_job(
         db_session,
         course=course,
@@ -270,8 +278,13 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
         new_row = db_session.get(Job, new_id)
         assert new_row is not None
         assert new_row.attempts == expected_attempt
+        db_session.refresh(repo)
+        assert repo.status == "pending"
+        assert repo.error is None
         # Simulate this attempt failing so the next retry can run.
         new_row.status = "failed"
+        repo.status = "failed"
+        repo.error = "Clone failed."
         db_session.commit()
         current_job = new_row
 
@@ -281,6 +294,77 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
     )
     assert fourth.status_code == 409
     assert fourth.json()["error"]["code"] == "conflict"
+
+
+def test_retry_import_job_guards_missing_repo_and_started_viva(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    student = create_user(db_session, role="student")
+    add_course_member(db_session, course=course, user=student, role="student")
+    add_team_member(db_session, team=team, user=student)
+    sign_in(client, owner)
+
+    orphan_import = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=uuid.uuid4(),
+        status="failed",
+    )
+    missing_resp = client.post(
+        f"/api/v1/jobs/{orphan_import.id}/retry",
+        headers=csrf_headers(client),
+    )
+    assert missing_resp.status_code == 404
+
+    repo = create_repository(db_session, team=team, status="failed", error="Temporary outage.")
+    failed_import = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        error="Temporary outage.",
+    )
+    # Never-started expired session does not block retry.
+    viva = create_viva_session(
+        db_session,
+        assignment=assignment,
+        user=student,
+        state="expired",
+        started_at=None,
+    )
+    ok_retry = client.post(
+        f"/api/v1/jobs/{failed_import.id}/retry",
+        headers=csrf_headers(client),
+    )
+    assert ok_retry.status_code == 202
+    db_session.refresh(repo)
+    assert repo.status == "pending"
+    assert repo.error is None
+
+    second_failed = db_session.get(Job, uuid.UUID(ok_retry.json()["id"]))
+    assert second_failed is not None
+    second_failed.status = "failed"
+    repo.status = "failed"
+    repo.error = "Failed again."
+    viva.state = "question_shown"
+    viva.started_at = datetime.now(UTC)
+    db_session.commit()
+
+    blocked_retry = client.post(
+        f"/api/v1/jobs/{second_failed.id}/retry",
+        headers=csrf_headers(client),
+    )
+    assert blocked_retry.status_code == 409
+    assert blocked_retry.json()["error"]["code"] == "conflict"
+    db_session.refresh(repo)
+    assert repo.status == "failed"
 
 
 def test_retry_job_non_failed_or_superseded_returns_conflict(

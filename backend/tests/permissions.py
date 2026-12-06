@@ -140,10 +140,14 @@ def _job(db_session: Session) -> dict[str, Any]:
 
 def _failed_import_job(db_session: Session) -> dict[str, Any]:
     course = create_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team, status="failed", error="Clone failed.")
     job = create_job(
         db_session,
         course=course,
         job_type="import",
+        target_id=repo.id,
         status="failed",
         current_step="cloning",
         error="Clone failed.",
