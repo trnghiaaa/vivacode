@@ -2,6 +2,7 @@ from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from cryptography.fernet import Fernet
 from pydantic import SecretStr, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -123,6 +124,18 @@ class Settings(BaseSettings):
     def _require_non_empty_secret(cls, value: SecretStr) -> SecretStr:
         if not value.get_secret_value().strip():
             raise ValueError("must not be empty")
+        return value
+
+    @field_validator("token_encryption_key", mode="after")
+    @classmethod
+    def _validate_fernet_key(cls, value: SecretStr) -> SecretStr:
+        raw = value.get_secret_value()
+        if raw != raw.strip():
+            raise ValueError("must be a valid 32-byte URL-safe base64 Fernet key")
+        try:
+            Fernet(raw.encode("ascii"))
+        except (ValueError, TypeError, UnicodeEncodeError):
+            raise ValueError("must be a valid 32-byte URL-safe base64 Fernet key") from None
         return value
 
     @field_validator("smtp_port", mode="before")

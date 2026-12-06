@@ -1,5 +1,6 @@
 """Email backends, templates and the Mailer (PBI-06)."""
 
+import base64
 import json
 import smtplib
 from email.message import EmailMessage
@@ -38,7 +39,9 @@ def _settings(**overrides: object) -> Settings:
     values: dict[str, object] = {
         "database_url": "postgresql+psycopg://u:p@localhost:5432/db",
         "session_secret": SecretStr("s"),
-        "token_encryption_key": SecretStr("k"),
+        "token_encryption_key": SecretStr(
+            base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii")
+        ),
         "cron_secret": SecretStr("c"),
         # Pinned, so SMTP_HOST and friends set by docker-compose.yml do not leak in.
         "resend_api_key": SecretStr(""),

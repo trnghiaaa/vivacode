@@ -1,3 +1,4 @@
+import base64
 import subprocess
 import sys
 import traceback
@@ -83,7 +84,10 @@ def test_get_settings_invalid_smtp_port_shows_reason_without_secret_hint(
     monkeypatch.setitem(Settings.model_config, "env_file", None)
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
     monkeypatch.setenv("SESSION_SECRET", "unit-session-secret")
-    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "unit-token-key")
+    monkeypatch.setenv(
+        "TOKEN_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii"),
+    )
     monkeypatch.setenv("CRON_SECRET", "unit-cron-secret")
     monkeypatch.setenv("SMTP_PORT", "abc")
 
@@ -109,7 +113,10 @@ def test_get_settings_invalid_smtp_port_hides_submitted_value_and_secrets(
     port_sentinel = "smtp-port-invalid-sentinel"
     monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
     monkeypatch.setenv("SESSION_SECRET", secret_sentinel)
-    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", "unit-token-key")
+    monkeypatch.setenv(
+        "TOKEN_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii"),
+    )
     monkeypatch.setenv("CRON_SECRET", "unit-cron-secret")
     monkeypatch.setenv("SMTP_PORT", port_sentinel)
 
@@ -129,6 +136,32 @@ def test_get_settings_invalid_smtp_port_hides_submitted_value_and_secrets(
     formatted_tb = "".join(traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb))
     assert port_sentinel not in formatted_tb
     assert secret_sentinel not in formatted_tb
+
+
+def test_get_settings_invalid_token_encryption_key_raises_helpful_error_without_leaking_value(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    key_sentinel = "invalid-fernet-key-sentinel-value"
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
+    monkeypatch.setenv("SESSION_SECRET", "unit-session-secret")
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", key_sentinel)
+    monkeypatch.setenv("CRON_SECRET", "unit-cron-secret")
+
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(RuntimeError) as exc_info:
+            get_settings()
+    finally:
+        get_settings.cache_clear()
+
+    assert exc_info.value.__cause__ is None
+    message = str(exc_info.value)
+    assert "- TOKEN_ENCRYPTION_KEY: must be a valid 32-byte URL-safe base64 Fernet key" in message
+    assert "urlsafe_b64encode" in message
+    assert key_sentinel not in message
+    formatted_tb = "".join(traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb))
+    assert key_sentinel not in formatted_tb
 
 
 def test_seed_stub_exits_zero_with_notice(capsys: pytest.CaptureFixture[str]) -> None:

@@ -1,3 +1,4 @@
+import base64
 import re
 from collections.abc import Generator
 from pathlib import Path
@@ -93,7 +94,9 @@ def test_settings() -> Settings:
         _env_file=None,
         database_url=test_url.render_as_string(hide_password=False),
         session_secret=SecretStr("test-session-secret-not-for-production"),
-        token_encryption_key=SecretStr("test-token-encryption-key-not-for-prod"),
+        token_encryption_key=SecretStr(
+            base64.urlsafe_b64encode(b"test-token-encryption-key-32byte").decode("ascii")
+        ),
         cron_secret=SecretStr("test-cron-secret-not-for-production"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",

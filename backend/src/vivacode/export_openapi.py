@@ -1,4 +1,5 @@
 import argparse
+import base64
 import json
 import logging
 import sys
@@ -15,7 +16,9 @@ def _build_openapi_settings() -> Settings:
         _env_file=None,
         database_url="postgresql+psycopg://openapi:openapi@localhost:5432/openapi",
         session_secret=SecretStr("openapi-dummy-secret"),
-        token_encryption_key=SecretStr("openapi-dummy-key"),
+        token_encryption_key=SecretStr(
+            base64.urlsafe_b64encode(b"vivacode-openapi-dummy-key-32byt").decode("ascii")
+        ),
         cron_secret=SecretStr("openapi-dummy-cron"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",
