@@ -528,6 +528,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/{team_id}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Repository
+         * @description Save a team's repository URL, optional token, and commit, and queue an import job.
+         */
+        post: operations["save_repository_api_v1_teams__team_id__repository_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository
+         * @description Repository import status, assessed commit, and error details.
+         */
+        get: operations["get_repository_api_v1_repositories__repository_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -1393,6 +1433,43 @@ export interface components {
             hours_before_close?: number[];
         };
         /**
+         * RepositoryDetail
+         * @description GET /repositories/{id}: repository status, assessed commit, and import error.
+         */
+        RepositoryDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Has Token */
+            has_token: boolean;
+            commit: components["schemas"]["CommitChoice"];
+            assessed: components["schemas"]["AssessedCommit"] | null;
+            /** Template Commit */
+            template_commit: string | null;
+            /** Exclude Patterns */
+            exclude_patterns: string[];
+            /** Vivaignore */
+            vivaignore: string[];
+            /** Imported At */
+            imported_at: string | null;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "importing" | "analysed" | "failed";
+            /** Error */
+            error: string | null;
+        };
+        /**
          * RepositoryInfo
          * @description A team's repository (L7). The token itself never comes back, only whether
          *     one is saved.
@@ -1431,6 +1508,24 @@ export interface components {
             name: string;
             /** Levels */
             levels: string[];
+        };
+        /**
+         * SaveRepositoryRequest
+         * @description POST /teams/{id}/repository: save repository details and start an import job.
+         *
+         *     Omit `token` (None) to keep any saved token, send `""` to clear it, or pass a
+         *     non-empty read-only GitHub token to encrypt and store it.
+         */
+        SaveRepositoryRequest: {
+            /** Url */
+            url: string;
+            /** Token */
+            token?: string | null;
+            commit: components["schemas"]["CommitChoice"];
+            /** Template Commit */
+            template_commit?: string | null;
+            /** Exclude Patterns */
+            exclude_patterns?: string[];
         };
         /** SebSettingsPatch */
         SebSettingsPatch: {
@@ -3388,6 +3483,126 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_repository_api_v1_teams__team_id__repository_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRepositoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_api_v1_repositories__repository_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
