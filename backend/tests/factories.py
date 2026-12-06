@@ -13,6 +13,7 @@ from vivacode.models import (
     GitAlias,
     Invite,
     Job,
+    Repository,
     Team,
     TeamMember,
     Turn,
@@ -198,6 +199,42 @@ def create_git_alias(
         ignored=ignored,
     )
     return _save(session, alias)
+
+
+def create_repository(
+    session: Session,
+    *,
+    team: Team | None = None,
+    url: str | None = None,
+    access_token_encrypted: str | None = None,
+    commit_ref_kind: str = "before_deadline",
+    commit_ref: str | None = None,
+    commit_sha: str | None = None,
+    commit_committed_at: datetime | None = None,
+    template_commit_sha: str | None = None,
+    status: str = "pending",
+    error: str | None = None,
+    analysed_at: datetime | None = None,
+    exclude_patterns: list[str] | None = None,
+    vivaignore_patterns: list[str] | None = None,
+) -> Repository:
+    team = team or create_team(session)
+    repo = Repository(
+        team_id=team.id,
+        url=url or f"https://github.com/example-org/team-repo-{next(_seq)}",
+        access_token_encrypted=access_token_encrypted,
+        commit_ref_kind=commit_ref_kind,
+        commit_ref=commit_ref,
+        commit_sha=commit_sha,
+        commit_committed_at=commit_committed_at,
+        template_commit_sha=template_commit_sha,
+        status=status,
+        error=error,
+        analysed_at=analysed_at,
+        exclude_patterns=list(exclude_patterns) if exclude_patterns is not None else [],
+        vivaignore_patterns=list(vivaignore_patterns) if vivaignore_patterns is not None else [],
+    )
+    return _save(session, repo)
 
 
 def create_viva_session(

@@ -39,6 +39,7 @@ from tests.factories import (
     create_course,
     create_invite,
     create_job,
+    create_repository,
     create_team,
     create_user,
     csrf_headers,
@@ -97,6 +98,13 @@ def _team(db_session: Session) -> dict[str, Any]:
     assignment = create_assignment(db_session)
     team = create_team(db_session, assignment=assignment)
     return {"course_id": assignment.course_id, "team_id": team.id}
+
+
+def _repository(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team)
+    return {"course_id": assignment.course_id, "repository_id": repo.id}
 
 
 def _team_and_free_student(db_session: Session) -> dict[str, Any]:
@@ -336,6 +344,26 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/teams/{team_id}/members/{user_id}/move",
         allowed_roles=_LECTURER,
         setup=_team_with_member,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/teams/{team_id}/repository",
+        allowed_roles=_LECTURER,
+        json_body={
+            "url": "https://github.com/example-org/perm-repo",
+            "commit": {"kind": "before_deadline", "value": None},
+            "template_commit": None,
+            "exclude_patterns": [],
+        },
+        setup=_team,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}",
+        allowed_roles=_STAFF,
+        setup=_repository,
         member_setup=join_course(),
     ),
     RoutePermission(
