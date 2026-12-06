@@ -56,6 +56,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 - **GitHub `noreply` emails** (such as `12345+name@users.noreply.github.com`) are matched to students through the GitHub API before the lecturer maps the rest.
 - **Skipped safely:** Git LFS files, submodules and binary files. They are shown in the map but never used as hot spots.
 - **Clear failures:** an empty repo, a wrong commit, or a repo with no source code fails the import with a plain message, not a crash.
+- **Known limitation (`before_deadline`):** selecting "last commit before the deadline" relies on Git commit dates, which can be forged locally; commit-date and authorship integrity checks against GitHub data are added in week 9 (M4).
 - **Exclude patterns:** each assignment has a list of paths to skip, prefilled with `node_modules/`, `dist/`, `build/`, lock files and minified files (`*.min.js`). A `.vivaignore` file in the repo adds more. Generated and copied code never counts as authored.
 - **Measure on production:** time a real import on Render's free tier (0.1 CPU, 512 MB) in week 8, once production is set up. If it is too slow, skip non-source folders, run `git blame` file by file, or move the analysis to a larger machine.
 - **GitHub API limits:** matching `noreply` emails and the authorship integrity check (M4) call the GitHub API. Calls without a token are limited to 60 an hour, so the backend uses a team GitHub token (`GITHUB_API_TOKEN`, 5,000 calls an hour) and fetches commits and pull requests in batches.

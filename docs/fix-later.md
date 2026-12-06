@@ -197,6 +197,17 @@ Added with the timing rules and estimate (PBI-19, week 6).
 - **Change:** when the first student starts a viva, set `settings_locked_at` in the same transaction, after loading the assignment with `get_assignment(..., for_update=True)` (or `session.get(Assignment, id, with_for_update=True)`), as `update_assignment()` already does. Then a settings change and the first start can't interleave. Add a test that starting a viva sets it once and later starts leave it unchanged.
 - **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/assignments.py`, `get_assignment()`.
 
+## Repository import
+
+Added with the repository import job (PBI-08, week 6).
+
+### The viva start route must set `started_at`
+
+- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/start`), alongside "The viva start route must lock the settings" above.
+- **Now:** `POST /teams/{id}/repository` and `POST /jobs/{id}/retry` refuse re-importing a team's repository once any team member has `VivaSession.started_at IS NOT NULL`, so never-started `expired` sessions do not block re-import. Nothing sets `started_at` yet, so the guard never fires in production until `/start` is built.
+- **Change:** in `POST /vivas/{id}/start`, set `VivaSession.started_at` when the student clicks Start viva — including when the session enters `waiting` because the concurrency cap is full (design sections 11 and 12) — and add a test that re-importing the team's repository is refused after `/start`.
+- **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/teams.py`, `has_team_started_viva()`; `backend/src/vivacode/services/repositories.py`; `backend/src/vivacode/services/jobs.py`.
+
 ### Extra time counts as 0 in the grace period
 
 - **Fix when:** the `Accommodation` table is merged (week 7, Frontend: "Question routes", `PUT /students/{id}/accommodation`). If S5 extra time stays unplanned, keep 0 and close this entry.
