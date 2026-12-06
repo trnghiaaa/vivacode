@@ -23,6 +23,7 @@ from vivacode.api import (
     me,
     repositories,
     teams,
+    vivas,
 )
 from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
@@ -299,6 +300,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(teams.router)
     api_v1.include_router(repositories.router)
     api_v1.include_router(jobs.router)
+    api_v1.include_router(vivas.router)
     application.include_router(api_v1)
 
     def custom_openapi() -> dict[str, Any]:

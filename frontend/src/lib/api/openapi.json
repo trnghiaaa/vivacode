@@ -2572,6 +2572,184 @@
           }
         }
       }
+    },
+    "/api/v1/vivas/{viva_id}/consent": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Give Consent",
+        "description": "Record consent to the consent text version shown (ST2, M9); the mic check follows.\nRefused with conflict when that version is out of date, and with\nviva_window_closed outside the viva window. Repeating it is safe.",
+        "operationId": "give_consent_api_v1_vivas__viva_id__consent_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaConsentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/decline-consent": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Decline Consent",
+        "description": "The student does not consent (ST2); the course lecturers are emailed.\nRepeating it is safe, and the student can still consent later while the\nwindow is open.",
+        "operationId": "decline_consent_api_v1_vivas__viva_id__decline_consent_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaConsentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3250,6 +3428,23 @@
         ],
         "title": "CommitChoice",
         "description": "Which commit to assess (M3): the last one before the deadline (value null),\nor a named branch, tag or hash."
+      },
+      "ConsentRequest": {
+        "properties": {
+          "consent_version": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Consent Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consent_version"
+        ],
+        "title": "ConsentRequest",
+        "description": "POST /vivas/{id}/consent: the consent text version the student read on ST2."
       },
       "CourseDetail": {
         "properties": {
@@ -5321,6 +5516,64 @@
         "type": "object",
         "title": "UpdateMeRequest",
         "description": "Partial account update payload for PATCH /me."
+      },
+      "VivaConsent": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "given_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "given_at"
+        ],
+        "title": "VivaConsent",
+        "description": "The consent text version agreed to, and when; both null until consent is given."
+      },
+      "VivaConsentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/VivaConsent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "consent"
+        ],
+        "title": "VivaConsentOut",
+        "description": "POST /vivas/{id}/consent and /decline-consent: where the viva stands now.\nThe pages reload the full viva (GET /vivas/{id}) afterwards."
       }
     }
   }

@@ -215,6 +215,31 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** work out each question's turn from its type's timings (follow-ups use the timing of the question they follow), using the stored `question_mix` to count types, in `longest_viva_seconds()`. Let the estimate route take per-type timings too.
 - **Where:** `backend/src/vivacode/viva/timing.py`, `turn_seconds()` and `longest_viva_seconds()`; `backend/src/vivacode/services/assignments.py`, `timing_estimate()`.
 
+## Consent
+
+Added with the consent and decline routes (PBI-10, week 6).
+
+### Consent version waits for the lecturer to review the text
+
+- **Fix when:** the lecturer has reviewed the consent text (week 5, Team lead: "Ask the lecturer to review the consent text (ST2) and the privacy notice (P4)"), and again whenever the ST2 text changes.
+- **Now:** `CONSENT_VERSION` is `2026-11-v1`, the version of the ST2 text written in week 5. `POST /vivas/{id}/consent` refuses any other version with `conflict`. Nothing ties the constant to the text, so a text change without a new version would store consent to text the student never read.
+- **Change:** when the text changes, change `vivaConsent` in `frontend/messages/en.json` and `CONSENT_VERSION` in the same pull request (for example to `2026-12-v2`). `GET /vivas/{id}` (week 7) must return `CONSENT_VERSION` as `consent.version`, so the page always sends the current one.
+- **Where:** `backend/src/vivacode/viva/consent.py`, `frontend/messages/en.json` (`vivaConsent`).
+
+### Withdrawing consent after giving it
+
+- **Fix when:** decide before the first live version (week 8).
+- **Now:** declining is allowed only from `ready` and `consent`. A student who consented and is on the mic check (`mic_check`) gets `conflict` from `POST /vivas/{id}/decline-consent`; they can only leave the page. The design doesn't say whether consent can be withdrawn before the viva starts.
+- **Option:** keep it, and say so in design section 10, or allow declining from `mic_check` too (clear `consent_at`, `consent_version` and the mic check, and email the lecturers as for any decline). After the viva starts, withdrawing would mean deleting the recordings, which is the student data deletion (L4).
+- **Where:** `backend/src/vivacode/viva/state_machine.py`, `DECLINE_FROM`; `docs/design/06-viva-state-machine.md` ("Student does not consent").
+
+### Consent hooks still type their answer as the full viva
+
+- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
+- **Now:** `useGiveConsent()` and `useDeclineConsent()` type their response as `StudentViva`, but both routes return the smaller `VivaConsentOut` (`id`, `state`, `consent: {version, given_at}`). Nothing reads the response (both hooks reload the viva), so nothing breaks.
+- **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
+- **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
+
 ## Worth a second look
 
 ### Course access check lives in the service, not a dependency
