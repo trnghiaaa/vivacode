@@ -28,16 +28,32 @@ from vivacode.schemas.repositories import (
     RepositoryInfo,
     SaveRepositoryRequest,
 )
-from vivacode.services.courses import require_course_access
+from vivacode.services.courses import has_team_started_viva, require_course_access
 from vivacode.services.crypto import decrypt_token, encrypt_token
 from vivacode.services.jobs import enqueue_job, job_to_schema
-from vivacode.services.teams import get_team, has_team_started_viva
 
 CloneSourceResolver = Callable[[Repository], Path | None]
 
 
 def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
+
+
+def _get_team_for_write(
+    session: Session,
+    user: User,
+    team_id: uuid.UUID,
+) -> tuple[Team, Assignment, Course]:
+    team = session.get(Team, team_id)
+    if team is None:
+        raise _not_found()
+    assignment = session.get(Assignment, team.assignment_id)
+    if assignment is None:
+        raise _not_found()
+    course, _ = require_course_access(
+        session, user, session.get(Course, assignment.course_id), "write"
+    )
+    return team, assignment, course
 
 
 def has_active_import_job(session: Session, repository_id: uuid.UUID) -> bool:
@@ -97,7 +113,7 @@ def save_repository_and_queue_import(
     settings: Settings,
 ) -> JobOut:
     """Save or update a team's repository settings and enqueue an import job."""
-    team, assignment, course, _ = get_team(session, user, team_id, "write")
+    team, assignment, course = _get_team_for_write(session, user, team_id)
     locked_team = session.scalar(select(Team).where(Team.id == team.id).with_for_update())
     if locked_team is None:
         raise _not_found()

@@ -12,6 +12,7 @@ from vivacode.models import (
     Course,
     CourseMember,
     GitAlias,
+    Repository,
     Team,
     TeamMember,
     User,
@@ -29,6 +30,8 @@ from vivacode.schemas.teams import (
     TeamRef,
 )
 from vivacode.services.courses import Access, cancel_open_vivas, require_course_access
+from vivacode.services.jobs import job_to_schema, latest_jobs_by_target
+from vivacode.services.repositories import repository_to_info
 
 
 def _not_found() -> AppError:
@@ -51,27 +54,6 @@ def get_team(
         session, user, session.get(Course, assignment.course_id), access
     )
     return team, assignment, course, role
-
-
-def has_team_started_viva(
-    session: Session,
-    assignment_id: uuid.UUID,
-    team_id: uuid.UUID,
-) -> bool:
-    """Return True if any current team member has started a viva for this assignment."""
-    return bool(
-        session.scalar(
-            select(
-                exists().where(
-                    TeamMember.team_id == team_id,
-                    TeamMember.assignment_id == assignment_id,
-                    VivaSession.assignment_id == assignment_id,
-                    VivaSession.user_id == TeamMember.user_id,
-                    VivaSession.started_at.is_not(None),
-                )
-            )
-        )
-    )
 
 
 def _viva_started(session: Session, assignment_id: uuid.UUID, user_ids: list[uuid.UUID]) -> bool:
@@ -106,8 +88,7 @@ def _students(session: Session, course: Course, *conditions: object) -> list[Tea
 def get_team_detail(session: Session, user: User, team_id: uuid.UUID) -> TeamDetail:
     """One team for Team and repo setup (L7).
 
-    The repository and import job stay empty, and questions_generated false,
-    until the Repository, Job and Question tables exist.
+    `questions_generated` stays false until the Question table exists.
     """
     team, assignment, course, role = get_team(session, user, team_id, "read")
     in_this_team = exists().where(TeamMember.team_id == team.id, TeamMember.user_id == User.id)
@@ -121,6 +102,14 @@ def get_team_detail(session: Session, user: User, team_id: uuid.UUID) -> TeamDet
         .order_by(Team.name)
     ).all()
     settings = AssignmentSettings.model_validate(assignment.settings)
+    repo = session.scalar(select(Repository).where(Repository.team_id == team.id))
+    if repo is not None:
+        repository = repository_to_info(repo)
+        latest_job = latest_jobs_by_target(session, "import", [repo.id]).get(repo.id)
+        import_job = job_to_schema(latest_job) if latest_job is not None else None
+    else:
+        repository = None
+        import_job = None
     return TeamDetail(
         id=team.id,
         name=team.name,
@@ -134,8 +123,8 @@ def get_team_detail(session: Session, user: User, team_id: uuid.UUID) -> TeamDet
         members=members,
         available=_students(session, course, ~in_any_team),
         other_teams=[TeamRef(id=t.id, name=t.name) for t in other_teams],
-        repository=None,
-        import_job=None,
+        repository=repository,
+        import_job=import_job,
         questions_generated=False,
         viva_started=_viva_started(session, assignment.id, [m.id for m in members]),
     )

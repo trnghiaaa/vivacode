@@ -19,6 +19,7 @@ from vivacode.models import (
     Course,
     CourseMember,
     Invite,
+    Repository,
     Team,
     TeamMember,
     User,
@@ -107,6 +108,27 @@ def get_course(
     return require_course_access(session, user, session.get(Course, course_id), access)
 
 
+def has_team_started_viva(
+    session: Session,
+    assignment_id: uuid.UUID,
+    team_id: uuid.UUID,
+) -> bool:
+    """Return True if any current team member has started a viva for this assignment."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    TeamMember.team_id == team_id,
+                    TeamMember.assignment_id == assignment_id,
+                    VivaSession.assignment_id == assignment_id,
+                    VivaSession.user_id == TeamMember.user_id,
+                    VivaSession.started_at.is_not(None),
+                )
+            )
+        )
+    )
+
+
 # Progress ---------------------------------------------------------------------------------
 
 
@@ -136,8 +158,7 @@ def assignment_progress(
 ) -> dict[uuid.UUID, AssignmentProgress]:
     """Progress of each assignment (L2, L5).
 
-    Repos imported and question sets approved count 0 done until the
-    Repository and Question tables exist.
+    Question sets approved count 0 done until the Question table exists.
     """
     if not assignment_ids:
         return {}
@@ -145,6 +166,13 @@ def assignment_progress(
         session,
         select(Team.assignment_id, func.count())
         .where(Team.assignment_id.in_(assignment_ids))
+        .group_by(Team.assignment_id),
+    )
+    repos_imported = _counts_by_assignment(
+        session,
+        select(Team.assignment_id, func.count())
+        .join(Repository, Repository.team_id == Team.id)
+        .where(Team.assignment_id.in_(assignment_ids), Repository.status == "analysed")
         .group_by(Team.assignment_id),
     )
     students = _counts_by_assignment(
@@ -158,7 +186,10 @@ def assignment_progress(
     reviewed = _viva_counts(session, assignment_ids, VivaSession.state == "reviewed")
     return {
         assignment_id: AssignmentProgress(
-            repos_imported=ProgressCount(done=0, total=teams.get(assignment_id, 0)),
+            repos_imported=ProgressCount(
+                done=repos_imported.get(assignment_id, 0),
+                total=teams.get(assignment_id, 0),
+            ),
             questions_approved=ProgressCount(done=0, total=students.get(assignment_id, 0)),
             vivas_done=ProgressCount(
                 done=done.get(assignment_id, 0),

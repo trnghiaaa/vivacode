@@ -1,6 +1,7 @@
 """Background job enqueue, lookup, and retry rules (PBI-04)."""
 
 import uuid
+from collections.abc import Iterable
 
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
@@ -9,8 +10,7 @@ from vivacode.errors import AppError
 from vivacode.jobs.handlers import JobType, steps_for_job_type
 from vivacode.models import JOB_TYPES, Course, Job, Repository, Team, User
 from vivacode.schemas.common import Job as JobOut
-from vivacode.services.courses import Access, require_course_access
-from vivacode.services.teams import has_team_started_viva
+from vivacode.services.courses import Access, has_team_started_viva, require_course_access
 
 MAX_JOB_RETRIES = 3
 LECTURER_ONLY_RETRY_TYPES: frozenset[str] = frozenset({"import"})
@@ -32,6 +32,24 @@ def job_to_schema(job: Job) -> JobOut:
         steps=steps_for_job_type(job.type),
         error=job.error,
     )
+
+
+def latest_jobs_by_target(
+    session: Session,
+    job_type: JobType,
+    target_ids: Iterable[uuid.UUID],
+) -> dict[uuid.UUID, Job]:
+    """Return the newest Job row per target_id for `job_type` in one query."""
+    ids = list(dict.fromkeys(target_ids))
+    if not ids:
+        return {}
+    rows = session.scalars(
+        select(Job)
+        .where(Job.type == job_type, Job.target_id.in_(ids))
+        .distinct(Job.target_id)
+        .order_by(Job.target_id, Job.created_at.desc(), Job.attempts.desc(), Job.id.desc())
+    ).all()
+    return {job.target_id: job for job in rows}
 
 
 def enqueue_job(

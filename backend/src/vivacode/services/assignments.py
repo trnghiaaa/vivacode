@@ -9,11 +9,14 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from vivacode.errors import AppError
+from vivacode.jobs.handlers import GENERIC_JOB_ERROR
 from vivacode.models import (
     Assignment,
     Course,
     CourseMember,
     GitAlias,
+    Job,
+    Repository,
     Team,
     TeamMember,
     User,
@@ -29,7 +32,9 @@ from vivacode.schemas.assignments import (
     AssignmentSummary,
     CourseRef,
     CreateAssignmentRequest,
+    FailedJob,
     PersonRef,
+    PipelineState,
     PipelineSteps,
     TeamCreated,
     TeamPipeline,
@@ -47,6 +52,7 @@ from vivacode.services.courses import (
     get_course,
     require_course_access,
 )
+from vivacode.services.jobs import latest_jobs_by_target
 from vivacode.viva import timing
 
 # Settings objects whose keys are merged one level deep on PATCH. Everything else,
@@ -119,6 +125,51 @@ _NOT_STARTED_STEPS = PipelineSteps(
 )
 
 
+def _team_pipeline_status(
+    repo: Repository | None,
+    latest_job: Job | None,
+    *,
+    total_aliases: int,
+    unmapped_authors: int,
+) -> tuple[PipelineSteps, FailedJob | None]:
+    if repo is None:
+        return _NOT_STARTED_STEPS, None
+
+    analysed: PipelineState
+    if repo.status == "analysed":
+        analysed = "done"
+    elif repo.status == "failed" or (latest_job is not None and latest_job.status == "failed"):
+        analysed = "failed"
+    else:
+        analysed = "running"
+
+    authors_mapped: PipelineState
+    if analysed != "done" or total_aliases == 0:
+        authors_mapped = "not_started"
+    elif unmapped_authors > 0:
+        authors_mapped = "running"
+    else:
+        authors_mapped = "done"
+
+    failed_job: FailedJob | None = None
+    if analysed == "failed" and latest_job is not None and latest_job.status == "failed":
+        failed_job = FailedJob(
+            id=latest_job.id,
+            message=latest_job.error or repo.error or GENERIC_JOB_ERROR,
+        )
+
+    steps = PipelineSteps(
+        repo_added="done",
+        analysed=analysed,
+        authors_mapped=authors_mapped,
+        questions_generated="not_started",
+        questions_approved="not_started",
+        vivas_done="not_started",
+        reviewed="not_started",
+    )
+    return steps, failed_job
+
+
 def _team_viva_counts(
     session: Session, assignment_id: uuid.UUID, done: bool
 ) -> dict[uuid.UUID, int]:
@@ -147,8 +198,8 @@ def assignment_detail(
 ) -> AssignmentDetail:
     """The assignment with its team pipeline and students (L5).
 
-    The repository, question and job parts of the pipeline stay "not started"
-    until those tables exist.
+    Question and viva pipeline steps, `generate_job`, and student question fields
+    stay "not_started" / None / "waiting" until those tables and flows exist.
     """
     teams = session.scalars(
         select(Team).where(Team.assignment_id == assignment.id).order_by(Team.name)
@@ -166,17 +217,40 @@ def assignment_detail(
         members_by_team.setdefault(team_id, []).append(PersonRef(id=user_id, name=name))
         team_name_by_user[user_id] = team_names[team_id]
 
-    unmapped = dict(
-        session.execute(
-            select(GitAlias.team_id, func.count())
-            .where(
-                GitAlias.team_id.in_(team_names.keys()),
-                GitAlias.user_id.is_(None),
-                GitAlias.ignored.is_(False),
-            )
-            .group_by(GitAlias.team_id)
-        ).all()
+    unmapped = (
+        dict(
+            session.execute(
+                select(GitAlias.team_id, func.count())
+                .where(
+                    GitAlias.team_id.in_(team_names.keys()),
+                    GitAlias.user_id.is_(None),
+                    GitAlias.ignored.is_(False),
+                )
+                .group_by(GitAlias.team_id)
+            ).all()
+        )
+        if team_names
+        else {}
     )
+    total_aliases = (
+        dict(
+            session.execute(
+                select(GitAlias.team_id, func.count())
+                .where(GitAlias.team_id.in_(team_names.keys()))
+                .group_by(GitAlias.team_id)
+            ).all()
+        )
+        if team_names
+        else {}
+    )
+    repos = (
+        session.scalars(select(Repository).where(Repository.team_id.in_(team_names.keys()))).all()
+        if team_names
+        else []
+    )
+    repos_by_team = {repo.team_id: repo for repo in repos}
+    latest_import_jobs = latest_jobs_by_target(session, "import", [repo.id for repo in repos])
+
     opened = _team_viva_counts(session, assignment.id, done=False)
     done = _team_viva_counts(session, assignment.id, done=True)
 
@@ -204,6 +278,29 @@ def assignment_detail(
         or 0
     )
 
+    team_pipelines: list[TeamPipeline] = []
+    for team in teams:
+        repo = repos_by_team.get(team.id)
+        latest_job = latest_import_jobs.get(repo.id) if repo is not None else None
+        unmapped_count = unmapped.get(team.id, 0)
+        steps, failed_job = _team_pipeline_status(
+            repo,
+            latest_job,
+            total_aliases=total_aliases.get(team.id, 0),
+            unmapped_authors=unmapped_count,
+        )
+        team_pipelines.append(
+            TeamPipeline(
+                id=team.id,
+                name=team.name,
+                members=members_by_team.get(team.id, []),
+                steps=steps,
+                vivas=ProgressCount(done=done.get(team.id, 0), total=opened.get(team.id, 0)),
+                unmapped_authors=unmapped_count,
+                failed_job=failed_job,
+            )
+        )
+
     return AssignmentDetail(
         id=assignment.id,
         title=assignment.title,
@@ -214,18 +311,7 @@ def assignment_detail(
         course=CourseRef(id=course.id, code=course.code, name=course.name),
         my_role=my_role,
         progress=assignment_progress(session, [assignment.id])[assignment.id],
-        teams=[
-            TeamPipeline(
-                id=team.id,
-                name=team.name,
-                members=members_by_team.get(team.id, []),
-                steps=_NOT_STARTED_STEPS,
-                vivas=ProgressCount(done=done.get(team.id, 0), total=opened.get(team.id, 0)),
-                unmapped_authors=unmapped.get(team.id, 0),
-                failed_job=None,
-            )
-            for team in teams
-        ],
+        teams=team_pipelines,
         students=[
             AssignmentStudent(
                 id=student_id,
