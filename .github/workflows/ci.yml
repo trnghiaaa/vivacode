@@ -83,9 +83,9 @@ jobs:
       - name: Migrations have no drift from the models
         env:
           SESSION_SECRET: ci-only
-          TOKEN_ENCRYPTION_KEY: ci-only
           CRON_SECRET: ci-only
         run: |
+          export TOKEN_ENCRYPTION_KEY="$(uv run python -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
           uv run alembic upgrade head
           uv run alembic check
           uv run alembic downgrade base
