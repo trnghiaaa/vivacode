@@ -29,7 +29,7 @@ from vivacode.schemas.repositories import (
     SaveRepositoryRequest,
 )
 from vivacode.services.courses import has_team_started_viva, require_course_access
-from vivacode.services.crypto import decrypt_token, encrypt_token
+from vivacode.services.crypto import TokenDecryptionError, decrypt_token, encrypt_token
 from vivacode.services.jobs import enqueue_job, job_to_schema
 
 CloneSourceResolver = Callable[[Repository], Path | None]
@@ -253,11 +253,18 @@ def make_import_job_handler(
             repo.error = None
             session.commit()
 
-        access_token = (
-            decrypt_token(encrypted_token, settings.token_encryption_key.get_secret_value())
-            if encrypted_token
-            else None
-        )
+        try:
+            access_token = (
+                decrypt_token(encrypted_token, settings.token_encryption_key.get_secret_value())
+                if encrypted_token
+                else None
+            )
+        except TokenDecryptionError as exc:
+            message = (
+                "The saved access token could not be read. Enter the token again and re-import."
+            )
+            _mark_repo_failed(ctx, message)
+            raise JobFailure(message, "token_decrypt_failed") from exc
 
         try:
             ctx.set_step("cloning", 10, "Cloning repository and checking commit.")

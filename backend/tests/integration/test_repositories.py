@@ -674,3 +674,50 @@ def test_real_import_job_handler_marks_repo_and_job_failed_with_safe_error(
             assert failed_repo.status == "failed"
             assert failed_repo.error == "The chosen tag was not found in this repository."
             assert "github.com/example-org" not in (failed_repo.error or "")
+
+
+def test_real_import_job_handler_marks_repo_and_job_failed_on_token_decryption_error(
+    db_engine: Engine,
+    test_settings: Settings,
+) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = create_user(s, role="lecturer")
+            tracker["users"].append(owner.id)
+            course = create_course(s, owner=owner)
+            tracker["courses"].append(course.id)
+            assignment = create_assignment(s, course=course)
+            team = create_team(s, assignment=assignment)
+            repo = create_repository(
+                s,
+                team=team,
+                url="https://github.com/example-org/private-repo",
+                access_token_encrypted="not-a-valid-fernet-token",
+                status="pending",
+            )
+            job = create_job(s, course=course, job_type="import", target_id=repo.id)
+            repo_id = repo.id
+            job_id = job.id
+
+        worker = JobWorker(
+            session_factory=session_factory,
+            handlers={"import": make_import_job_handler(test_settings)},
+        )
+        assert worker.run_once() is True
+
+        expected_error = (
+            "The saved access token could not be read. Enter the token again and re-import."
+        )
+        with session_factory() as s:
+            failed_job = s.get(Job, job_id)
+            failed_repo = s.get(Repository, repo_id)
+            assert failed_job is not None
+            assert failed_job.status == "failed"
+            assert failed_job.error == expected_error
+            assert failed_repo is not None
+            assert failed_repo.status == "failed"
+            assert failed_repo.error == expected_error
+            assert "not-a-valid-fernet-token" not in (failed_job.error or "")
+            assert "not-a-valid-fernet-token" not in (failed_repo.error or "")
