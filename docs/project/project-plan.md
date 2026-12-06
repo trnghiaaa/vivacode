@@ -268,14 +268,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend core
 
-- [ ] **Import job** (PBI-08 Repository import). Read: §5 M3; §11 Repository; §10 Repo re-imported.
-  - [ ] Repository table; POST /teams/{id}/repository saves the URL, the token encrypted with TOKEN_ENCRYPTION_KEY and the commit, then starts an import job; GET /repositories/{id}
-  - [ ] The job clones, checks out the chosen commit and records the template commit
-  - [ ] Skip the default exclude patterns and anything in .vivaignore; skip LFS, submodules and binary files
-  - [ ] Plain errors for an empty repo, a wrong commit, no source code and over 50,000 lines
-  - [ ] Re-import refused with conflict once a team member has started a viva
-  - [ ] Clone into a temporary folder, never run any of it, and delete it after the analysis
-  - [ ] Progress steps: cloning, mapping, picking hot spots
+- [x] **Import job** (PBI-08 Repository import). Read: §5 M3; §11 Repository; §10 Repo re-imported.
+  - [x] Repository table; POST /teams/{id}/repository saves the URL, the token encrypted with TOKEN_ENCRYPTION_KEY and the commit, then starts an import job; GET /repositories/{id}
+  - [x] The job clones, checks out the chosen commit and records the template commit
+  - [x] Skip the default exclude patterns and anything in .vivaignore; skip LFS, submodules and binary files
+  - [x] Plain errors for an empty repo, a wrong commit, no source code and over 50,000 lines
+  - [x] Re-import refused with conflict once a team member has started a viva
+  - [x] Clone into a temporary folder, never run any of it, and delete it after the analysis
+  - [x] Progress steps: cloning, mapping, picking hot spots
 - [ ] **Authorship analysis** (PBI-15 Authorship map). Read: §5 M4; §8 Backend; §11 FunctionUnit, Authorship, GitAlias.
   - [ ] Functions in any language with tree-sitter-language-pack; 30-line blocks where no grammar fits; notebooks cell by cell
   - [ ] Line owners from git blame -w -M -C; shares per function and student (FunctionUnit, Authorship)
