@@ -289,6 +289,7 @@ def create_job(
     log: str = "",
     error: str | None = None,
     attempts: int = 0,
+    created_at: datetime | None = None,
     started_at: datetime | None = None,
     finished_at: datetime | None = None,
 ) -> Job:
@@ -306,6 +307,8 @@ def create_job(
         started_at=started_at,
         finished_at=finished_at,
     )
+    if created_at is not None:
+        job.created_at = created_at
     return _save(session, job)
 
 

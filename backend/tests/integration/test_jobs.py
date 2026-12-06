@@ -34,7 +34,7 @@ from vivacode.jobs.handlers import (
     JobFailure,
 )
 from vivacode.jobs.worker import JobWorker
-from vivacode.models import Course, Job, User
+from vivacode.models import Course, Job, Repository, User
 from vivacode.services import jobs as job_service
 
 
@@ -1040,3 +1040,56 @@ def test_worker_mark_failed_does_not_overwrite_already_failed_job(db_engine: Eng
             assert row.error == RESTART_RECOVERY_ERROR
             assert "Late handler failure" not in (row.error or "")
             assert "late detail" not in row.log
+
+
+def test_recover_running_jobs_marks_stale_import_repository_failed(db_engine: Engine) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = tracker.user(s, role="lecturer")
+            course = tracker.course(s, owner=owner)
+            assignment = create_assignment(s, course=course)
+            importing_team = create_team(s, assignment=assignment, name="Importing Team")
+            importing_repo = create_repository(s, team=importing_team, status="importing")
+            stale_job = tracker.job(
+                s,
+                course=course,
+                job_type="import",
+                target_id=importing_repo.id,
+                status="running",
+                progress=40,
+                current_step="cloning",
+            )
+
+            analysed_team = create_team(s, assignment=assignment, name="Analysed Team")
+            analysed_repo = create_repository(
+                s,
+                team=analysed_team,
+                status="analysed",
+                analysed_at=datetime.now(UTC),
+            )
+            tracker.job(
+                s,
+                course=course,
+                job_type="import",
+                target_id=analysed_repo.id,
+                status="running",
+                progress=95,
+                current_step="picking_hot_spots",
+            )
+
+        worker = JobWorker(session_factory=session_factory)
+        assert worker.recover_running_jobs() == 2
+
+        with session_factory() as s:
+            recovered_job = s.get(Job, stale_job.id)
+            recovered_repo = s.get(Repository, importing_repo.id)
+            kept_repo = s.get(Repository, analysed_repo.id)
+            assert recovered_job is not None and recovered_job.status == "failed"
+            assert recovered_job.error == RESTART_RECOVERY_ERROR
+            assert recovered_repo is not None
+            assert recovered_repo.status == "failed"
+            assert recovered_repo.error == RESTART_RECOVERY_ERROR
+            assert kept_repo is not None
+            assert kept_repo.status == "analysed"
+            assert kept_repo.error is None

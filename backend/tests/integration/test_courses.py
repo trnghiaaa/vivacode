@@ -9,6 +9,7 @@ from tests.factories import (
     add_team_member,
     create_assignment,
     create_course,
+    create_repository,
     create_team,
     create_user,
     create_viva_session,
@@ -531,3 +532,33 @@ def test_remove_owner_returns_conflict_and_non_member_not_found(
     assert owner_resp.status_code == 409
     assert owner_resp.json()["error"]["code"] == "conflict"
     assert outsider_resp.status_code == 404
+
+
+def test_get_course_assignment_progress_counts_only_analysed_repositories(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner)
+    first = create_assignment(db_session, course=course, title="First")
+    second = create_assignment(
+        db_session,
+        course=course,
+        title="Second",
+        deadline=first.deadline.replace(year=first.deadline.year + 1),
+    )
+
+    for status in ("analysed", "analysed", "importing", "failed"):
+        team = create_team(db_session, assignment=first)
+        create_repository(db_session, team=team, status=status)
+
+    pending_team = create_team(db_session, assignment=second)
+    create_repository(db_session, team=pending_team, status="pending")
+
+    sign_in(client, owner)
+    resp = client.get(f"/api/v1/courses/{course.id}")
+
+    assert resp.status_code == 200
+    by_title = {a["title"]: a["progress"] for a in resp.json()["assignments"]}
+    assert by_title["First"]["repos_imported"] == {"done": 2, "total": 4}
+    assert by_title["Second"]["repos_imported"] == {"done": 0, "total": 1}
