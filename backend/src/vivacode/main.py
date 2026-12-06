@@ -39,7 +39,7 @@ from vivacode.jobs.worker import JobWorker
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
-from vivacode.services.repositories import run_import_job_stub
+from vivacode.services.repositories import make_import_job_handler
 
 _app_instance: FastAPI | None = None
 access_logger = logging.getLogger("vivacode.access")
@@ -265,8 +265,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     application.state.password_reset_limiter = new_reset_limiter()
     application.state.start_worker = start_worker
     application.state.job_worker = None
-    # Temporary stub (PR A); replaced by real import handler in PR B.
-    register_handler("import", run_import_job_stub)
+    register_handler("import", make_import_job_handler(cfg))
 
     # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
     application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)

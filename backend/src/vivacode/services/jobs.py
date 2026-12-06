@@ -7,9 +7,10 @@ from sqlalchemy.orm import Session
 
 from vivacode.errors import AppError
 from vivacode.jobs.handlers import JobType, steps_for_job_type
-from vivacode.models import JOB_TYPES, Course, Job, User
+from vivacode.models import JOB_TYPES, Course, Job, Repository, Team, User
 from vivacode.schemas.common import Job as JobOut
 from vivacode.services.courses import Access, require_course_access
+from vivacode.services.teams import has_team_started_viva
 
 MAX_JOB_RETRIES = 3
 LECTURER_ONLY_RETRY_TYPES: frozenset[str] = frozenset({"import"})
@@ -106,6 +107,23 @@ def retry_job(session: Session, user: User, job_id: uuid.UUID) -> JobOut:
     )
     if newer_exists:
         raise AppError("conflict", "A newer job has already been created for this item.")
+
+    if job.type == "import":
+        repo = session.scalar(
+            select(Repository).where(Repository.id == job.target_id).with_for_update()
+        )
+        if repo is None:
+            raise _not_found()
+        team = session.get(Team, repo.team_id)
+        if team is None:
+            raise _not_found()
+        if has_team_started_viva(session, team.assignment_id, team.id):
+            raise AppError(
+                "conflict",
+                "This team cannot be re-imported because a member has already started a viva.",
+            )
+        repo.status = "pending"
+        repo.error = None
 
     retried = Job(
         type=job.type,

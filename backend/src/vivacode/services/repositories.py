@@ -1,15 +1,25 @@
-"""Repository setup, token encryption, lookup, and stub import job (M3, PBI-08)."""
+"""Repository setup, token encryption, lookup, and import job handler (M3, PBI-08)."""
 
 import uuid
+from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.config import Settings
 from vivacode.errors import AppError
-from vivacode.jobs.handlers import JobContext
-from vivacode.models import Assignment, Course, Repository, Team, User
+from vivacode.jobs.handlers import (
+    GENERIC_JOB_ERROR,
+    JobContext,
+    JobDeletedError,
+    JobFailure,
+    JobHandler,
+)
+from vivacode.models import Assignment, Course, Job, Repository, Team, User
+from vivacode.schemas.assignments import DEFAULT_EXCLUDE_PATTERNS
 from vivacode.schemas.common import Job as JobOut
 from vivacode.schemas.repositories import (
     AssessedCommit,
@@ -19,13 +29,30 @@ from vivacode.schemas.repositories import (
     SaveRepositoryRequest,
 )
 from vivacode.services.courses import require_course_access
-from vivacode.services.crypto import encrypt_token
+from vivacode.services.crypto import decrypt_token, encrypt_token
 from vivacode.services.jobs import enqueue_job, job_to_schema
-from vivacode.services.teams import get_team
+from vivacode.services.teams import get_team, has_team_started_viva
+
+CloneSourceResolver = Callable[[Repository], Path | None]
 
 
 def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
+
+
+def has_active_import_job(session: Session, repository_id: uuid.UUID) -> bool:
+    """Return True if an import job for this repository is currently queued or running."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    Job.type == "import",
+                    Job.target_id == repository_id,
+                    Job.status.in_(("queued", "running")),
+                )
+            )
+        )
+    )
 
 
 def repository_to_info(repo: Repository) -> RepositoryInfo:
@@ -70,8 +97,20 @@ def save_repository_and_queue_import(
     settings: Settings,
 ) -> JobOut:
     """Save or update a team's repository settings and enqueue an import job."""
-    team, _, course, _ = get_team(session, user, team_id, "write")
+    team, assignment, course, _ = get_team(session, user, team_id, "write")
+    locked_team = session.scalar(select(Team).where(Team.id == team.id).with_for_update())
+    if locked_team is None:
+        raise _not_found()
+
+    if has_team_started_viva(session, assignment.id, team.id):
+        raise AppError(
+            "conflict",
+            "This team cannot be re-imported because a member has already started a viva.",
+        )
+
     repo = session.scalar(select(Repository).where(Repository.team_id == team.id).with_for_update())
+    if repo is not None and has_active_import_job(session, repo.id):
+        raise AppError("conflict", "An import is already in progress for this repository.")
 
     if payload.token is None:
         encrypted_token = repo.access_token_encrypted if repo is not None else None
@@ -97,6 +136,12 @@ def save_repository_and_queue_import(
         )
         session.add(repo)
     else:
+        if repo.url != payload.url:
+            repo.commit_sha = None
+            repo.commit_committed_at = None
+            repo.analysed_at = None
+            repo.vivaignore_patterns = []
+            repo.template_commit_sha = None
         repo.url = payload.url
         repo.access_token_encrypted = encrypted_token
         repo.commit_ref_kind = payload.commit.kind
@@ -137,29 +182,122 @@ def get_repository_detail(
     return repository_to_detail(repo)
 
 
-def run_import_job_stub(ctx: JobContext) -> None:
-    """TEMPORARY stub import handler (PR A only).
+def _mark_repo_failed(ctx: JobContext, user_message: str) -> None:
+    with ctx.open_session() as session:
+        repo = session.get(Repository, ctx.target_id)
+        if repo is None:
+            return
+        repo.status = "failed"
+        repo.error = user_message
+        session.commit()
 
-    Walks the three import steps and marks the repository analysed without cloning
-    or inspecting any code; replaced by the real clone/inspection handler in PR B.
+
+def make_import_job_handler(
+    settings: Settings,
+    *,
+    _clone_source_resolver: CloneSourceResolver | None = None,
+) -> JobHandler:
+    """Create the background import job handler bound to app settings.
+
+    `_clone_source_resolver` is strictly a test-only seam for pointing local clones
+    at fixture repos; production always passes None so `GIT_ALLOW_PROTOCOL=https`
+    and GitHub HTTPS URL validation are enforced.
     """
-    with ctx.open_session() as session:
-        repo = session.get(Repository, ctx.target_id)
-        if repo is None:
-            return
-        repo.status = "importing"
-        repo.error = None
-        session.commit()
 
-    ctx.set_step("cloning", 30, "Stub import: cloning step.")
-    ctx.set_step("mapping", 70, "Stub import: mapping step.")
-    ctx.set_step("picking_hot_spots", 95, "Stub import: picking hot spots step.")
+    def run_import_job(ctx: JobContext) -> None:
+        with ctx.open_session() as session:
+            repo = session.get(Repository, ctx.target_id)
+            if repo is None:
+                return
+            team = session.get(Team, repo.team_id)
+            if team is None:
+                return
+            assignment = session.get(Assignment, team.assignment_id)
+            if assignment is None:
+                return
 
-    with ctx.open_session() as session:
-        repo = session.get(Repository, ctx.target_id)
-        if repo is None:
-            return
-        repo.status = "analysed"
-        repo.analysed_at = datetime.now(UTC)
-        repo.error = None
-        session.commit()
+            url = repo.url
+            commit_ref_kind = repo.commit_ref_kind
+            commit_ref = repo.commit_ref
+            deadline = assignment.deadline
+            template_commit = repo.template_commit_sha
+            team_excludes = list(repo.exclude_patterns)
+            raw_excludes = assignment.settings.get("exclude_patterns", DEFAULT_EXCLUDE_PATTERNS)
+            assignment_excludes = (
+                [str(item) for item in raw_excludes]
+                if isinstance(raw_excludes, list)
+                else list(DEFAULT_EXCLUDE_PATTERNS)
+            )
+            encrypted_token = repo.access_token_encrypted
+            clone_source = (
+                _clone_source_resolver(repo) if _clone_source_resolver is not None else None
+            )
+
+            repo.status = "importing"
+            repo.error = None
+            session.commit()
+
+        access_token = (
+            decrypt_token(encrypted_token, settings.token_encryption_key.get_secret_value())
+            if encrypted_token
+            else None
+        )
+
+        try:
+            ctx.set_step("cloning", 10, "Cloning repository and checking commit.")
+            with import_and_inspect_repo(
+                url=url,
+                commit_ref_kind=commit_ref_kind,
+                commit_ref=commit_ref,
+                deadline=deadline,
+                template_commit=template_commit,
+                assignment_exclude_patterns=assignment_excludes,
+                team_exclude_patterns=team_excludes,
+                access_token=access_token,
+                clone_source=clone_source,
+            ) as checkout:
+                with ctx.open_session() as session:
+                    repo = session.get(Repository, ctx.target_id)
+                    if repo is None:
+                        return
+                    repo.commit_sha = checkout.commit_sha
+                    repo.commit_committed_at = checkout.committed_at
+                    repo.template_commit_sha = checkout.template_commit_sha
+                    repo.vivaignore_patterns = list(checkout.vivaignore_patterns)
+                    session.commit()
+
+                ctx.set_progress(
+                    50,
+                    (
+                        f"Inspected {len(checkout.source_files)} source files "
+                        f"({checkout.total_lines} lines)."
+                    ),
+                )
+
+                # Hook point for PBI-15 (Authorship analysis): runs git blame & tree-sitter
+                # on checkout.path and replaces old FunctionUnit/Authorship rows atomically
+                # on success.
+                ctx.set_step("mapping", 75, "Mapping authorship.")
+
+                # Hook point for PBI-16 (Hot-spot picker): scores functions using
+                # checkout.path and replaces old HotSpot rows atomically on success.
+                ctx.set_step("picking_hot_spots", 95, "Picking hot spots.")
+
+            with ctx.open_session() as session:
+                repo = session.get(Repository, ctx.target_id)
+                if repo is None:
+                    return
+                repo.status = "analysed"
+                repo.analysed_at = datetime.now(UTC)
+                repo.error = None
+                session.commit()
+        except ImportAnalysisError as exc:
+            _mark_repo_failed(ctx, exc.user_message)
+            raise JobFailure(exc.user_message, exc.technical_detail) from exc
+        except JobDeletedError:
+            raise
+        except Exception:
+            _mark_repo_failed(ctx, GENERIC_JOB_ERROR)
+            raise
+
+    return run_import_job

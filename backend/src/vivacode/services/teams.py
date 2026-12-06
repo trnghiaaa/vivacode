@@ -53,6 +53,27 @@ def get_team(
     return team, assignment, course, role
 
 
+def has_team_started_viva(
+    session: Session,
+    assignment_id: uuid.UUID,
+    team_id: uuid.UUID,
+) -> bool:
+    """Return True if any current team member has started a viva for this assignment."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    TeamMember.team_id == team_id,
+                    TeamMember.assignment_id == assignment_id,
+                    VivaSession.assignment_id == assignment_id,
+                    VivaSession.user_id == TeamMember.user_id,
+                    VivaSession.started_at.is_not(None),
+                )
+            )
+        )
+    )
+
+
 def _viva_started(session: Session, assignment_id: uuid.UUID, user_ids: list[uuid.UUID]) -> bool:
     if not user_ids:
         return False
