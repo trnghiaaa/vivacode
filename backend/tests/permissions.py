@@ -40,6 +40,7 @@ from tests.factories import (
     create_course,
     create_invite,
     create_job,
+    create_repository,
     create_team,
     create_user,
     create_viva_session,
@@ -101,6 +102,13 @@ def _team(db_session: Session) -> dict[str, Any]:
     return {"course_id": assignment.course_id, "team_id": team.id}
 
 
+def _repository(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team)
+    return {"course_id": assignment.course_id, "repository_id": repo.id}
+
+
 def _team_and_free_student(db_session: Session) -> dict[str, Any]:
     params = _team(db_session)
     course = db_session.get(Course, params["course_id"])
@@ -134,10 +142,14 @@ def _job(db_session: Session) -> dict[str, Any]:
 
 def _failed_import_job(db_session: Session) -> dict[str, Any]:
     course = create_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team, status="failed", error="Clone failed.")
     job = create_job(
         db_session,
         course=course,
         job_type="import",
+        target_id=repo.id,
         status="failed",
         current_step="cloning",
         error="Clone failed.",
@@ -367,6 +379,26 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/teams/{team_id}/members/{user_id}/move",
         allowed_roles=_LECTURER,
         setup=_team_with_member,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/teams/{team_id}/repository",
+        allowed_roles=_LECTURER,
+        json_body={
+            "url": "https://github.com/example-org/perm-repo",
+            "commit": {"kind": "before_deadline", "value": None},
+            "template_commit": None,
+            "exclude_patterns": [],
+        },
+        setup=_team,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}",
+        allowed_roles=_STAFF,
+        setup=_repository,
         member_setup=join_course(),
     ),
     RoutePermission(

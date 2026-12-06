@@ -1,5 +1,6 @@
 """Integration and concurrency tests for invites (M1, P2, L3, PBI-06)."""
 
+import base64
 import logging
 import re
 import threading
@@ -948,7 +949,9 @@ def test_course_invite_rate_limit_counts_emailed_invites_excludes_link_and_reset
         _env_file=None,
         database_url="postgresql+psycopg://vivacode:vivacode@localhost:5433/vivacode_test",
         session_secret=SecretStr("test-secret"),
-        token_encryption_key=SecretStr("test-key"),
+        token_encryption_key=SecretStr(
+            base64.urlsafe_b64encode(b"test-token-encryption-key-32byte").decode("ascii")
+        ),
         cron_secret=SecretStr("test-cron"),
         frontend_url="http://localhost:3000",
     )

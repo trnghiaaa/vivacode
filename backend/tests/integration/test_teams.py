@@ -1,5 +1,5 @@
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -11,6 +11,8 @@ from tests.factories import (
     create_assignment,
     create_course,
     create_git_alias,
+    create_job,
+    create_repository,
     create_team,
     create_user,
     create_viva_session,
@@ -18,16 +20,19 @@ from tests.factories import (
     sign_in,
 )
 
+from vivacode.config import Settings
 from vivacode.models import (
     Assignment,
     AuditLog,
     Course,
     GitAlias,
+    Job,
     Team,
     TeamMember,
     User,
     VivaSession,
 )
+from vivacode.services.crypto import encrypt_token
 
 
 def _send(client: TestClient, method: str, path: str, body: Any = None) -> Any:
@@ -112,6 +117,158 @@ def test_get_team_viva_started_once_a_member_starts(
     sign_in(client, s.owner)
 
     assert client.get(f"/api/v1/teams/{s.team.id}").json()["viva_started"] is True
+
+
+def test_get_team_returns_repository_without_token_and_latest_import_job(
+    client: TestClient,
+    db_session: Session,
+    test_settings: Settings,
+) -> None:
+    s = _Setup(db_session)
+    tutor = create_user(db_session, role="tutor")
+    add_course_member(db_session, course=s.course, user=tutor, role="tutor")
+    plaintext_token = "github_pat_secret_12345"
+    encrypted = encrypt_token(
+        plaintext_token,
+        test_settings.token_encryption_key.get_secret_value(),
+    )
+    committed_at = datetime(2026, 11, 10, 16, 41, tzinfo=UTC)
+    analysed_at = datetime(2026, 11, 10, 16, 45, tzinfo=UTC)
+    repo = create_repository(
+        db_session,
+        team=s.team,
+        url="https://github.com/org/team-a",
+        access_token_encrypted=encrypted,
+        commit_ref_kind="before_deadline",
+        commit_ref=None,
+        commit_sha="a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+        commit_committed_at=committed_at,
+        template_commit_sha="0123456789abcdef0123456789abcdef01234567",
+        status="analysed",
+        analysed_at=analysed_at,
+        exclude_patterns=["vendor/"],
+        vivaignore_patterns=["docs/"],
+    )
+    base_time = datetime(2026, 11, 10, 16, 42, tzinfo=UTC)
+    create_job(
+        db_session,
+        course=s.course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        progress=20,
+        current_step="cloning",
+        error="Temporary network error.",
+        attempts=0,
+        created_at=base_time,
+    )
+    # Same created_at tie-break: higher attempts wins.
+    create_job(
+        db_session,
+        course=s.course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        progress=50,
+        current_step="mapping",
+        error="Retry failed.",
+        attempts=1,
+        created_at=base_time,
+    )
+    # Fresh re-import later resets attempts=0 and wins by created_at.
+    newest_job = create_job(
+        db_session,
+        course=s.course,
+        job_type="import",
+        target_id=repo.id,
+        status="done",
+        progress=100,
+        current_step="picking_hot_spots",
+        attempts=0,
+        created_at=base_time + timedelta(minutes=2),
+    )
+
+    for staff in (s.owner, tutor):
+        sign_in(client, staff)
+        resp = client.get(f"/api/v1/teams/{s.team.id}")
+        assert resp.status_code == 200
+        assert plaintext_token not in resp.text
+        assert encrypted not in resp.text
+        body = resp.json()
+        assert body["repository"] == {
+            "id": str(repo.id),
+            "url": "https://github.com/org/team-a",
+            "has_token": True,
+            "commit": {"kind": "before_deadline", "value": None},
+            "assessed": {
+                "sha": "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+                "committed_at": "2026-11-10T16:41:00Z",
+            },
+            "template_commit": "0123456789abcdef0123456789abcdef01234567",
+            "exclude_patterns": ["vendor/"],
+            "vivaignore": ["docs/"],
+            "imported_at": "2026-11-10T16:45:00Z",
+        }
+        assert body["import_job"] == {
+            "id": str(newest_job.id),
+            "type": "import",
+            "target_id": str(repo.id),
+            "status": "done",
+            "progress": 100,
+            "current_step": "picking_hot_spots",
+            "steps": ["cloning", "mapping", "picking_hot_spots"],
+            "error": None,
+        }
+
+
+def test_get_team_import_job_follows_failed_retry_done_lifecycle(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    s = _Setup(db_session)
+    repo = create_repository(db_session, team=s.team, status="failed", error="Clone failed.")
+    failed_job = create_job(
+        db_session,
+        course=s.course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        progress=10,
+        current_step="cloning",
+        error="Clone failed.",
+        attempts=0,
+    )
+    sign_in(client, s.owner)
+
+    initial = client.get(f"/api/v1/teams/{s.team.id}")
+    assert initial.status_code == 200
+    assert initial.json()["import_job"]["id"] == str(failed_job.id)
+    assert initial.json()["import_job"]["status"] == "failed"
+
+    retry_resp = _send(client, "POST", f"/jobs/{failed_job.id}/retry")
+    assert retry_resp.status_code == 202
+    retried_id = uuid.UUID(retry_resp.json()["id"])
+    assert retried_id != failed_job.id
+
+    queued_view = client.get(f"/api/v1/teams/{s.team.id}")
+    assert queued_view.status_code == 200
+    assert queued_view.json()["import_job"]["id"] == str(retried_id)
+    assert queued_view.json()["import_job"]["status"] == "queued"
+
+    retried_row = db_session.get(Job, retried_id)
+    assert retried_row is not None
+    retried_row.status = "done"
+    retried_row.progress = 100
+    retried_row.current_step = "picking_hot_spots"
+    repo.status = "analysed"
+    repo.analysed_at = datetime.now(UTC)
+    db_session.commit()
+
+    done_view = client.get(f"/api/v1/teams/{s.team.id}")
+    assert done_view.status_code == 200
+    assert done_view.json()["import_job"]["id"] == str(retried_id)
+    assert done_view.json()["import_job"]["status"] == "done"
+    assert done_view.json()["repository"]["imported_at"] is not None
 
 
 def test_team_routes_another_course_returns_not_found(

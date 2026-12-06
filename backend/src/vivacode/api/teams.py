@@ -1,9 +1,12 @@
 import uuid
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 
 from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, StaffUser
+from vivacode.schemas.common import Job
+from vivacode.schemas.repositories import SaveRepositoryRequest
 from vivacode.schemas.teams import AddTeamMemberRequest, MoveTeamMemberRequest, TeamDetail
+from vivacode.services import repositories as repository_service
 from vivacode.services import teams as team_service
 
 router = APIRouter(prefix="/teams", tags=["teams"])
@@ -48,3 +51,21 @@ def move_member(
     """Move a student, with their Git emails, to another team before questions are
     generated (M2)."""
     team_service.move_member(session, user, team_id, user_id, payload)
+
+
+@router.post("/{team_id}/repository", status_code=202, response_model=Job, responses=WRITE_ERRORS)
+def save_repository(
+    team_id: uuid.UUID,
+    payload: SaveRepositoryRequest,
+    request: Request,
+    user: StaffUser,
+    session: DbSession,
+) -> Job:
+    """Save a team's repository URL, optional token, and commit, and queue an import job."""
+    return repository_service.save_repository_and_queue_import(
+        session,
+        user,
+        team_id,
+        payload,
+        request.app.state.settings,
+    )

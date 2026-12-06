@@ -6,24 +6,17 @@ Things that work for now but must be revisited: placeholder values that wait for
 
 Added with the course, assignment and team routes (PBI-07, week 5). Each spot has a short comment in the code.
 
-### Repository and import job on Team and repo setup (L7)
-
-- **Fix when:** the Repository and Job tables are merged (PBI-08 and PBI-04, Backend core).
-- **Now:** `GET /teams/{id}` always returns `repository: null` and `import_job: null`.
-- **Change:** return the team's repository (never its token) and its latest import job.
-- **Where:** `backend/src/vivacode/services/teams.py`, `get_team_detail()`.
-
 ### Team pipeline and question status on Assignment overview (L5)
 
-- **Fix when:** the Repository, Job and Question tables are merged (PBI-08, PBI-04, and the question pool work).
-- **Now:** in `GET /assignments/{id}`, every pipeline step is `not_started`, `failed_job` and `generate_job` are null, and each student has `question_status: "waiting"`, `questions_approved: false` and `questions_selected: 0`.
-- **Change:** work out each step from the repository, import job, author mapping, questions and vivas; fill in the failed and generate jobs and each student's question status.
+- **Fix when:** the Question table and the week 7 viva routes are merged (question pool work and PBI-20).
+- **Now:** in `GET /assignments/{id}`, `repo_added`, `analysed`, `authors_mapped` and import `failed_job` come from `Repository`, `Job` and `GitAlias`, while `questions_generated`, `questions_approved`, `vivas_done` and `reviewed` stay `not_started`, `generate_job` stays null, and each student has `question_status: "waiting"`, `questions_approved: false` and `questions_selected: 0`.
+- **Change:** work out the remaining pipeline steps from questions and vivas; fill in `generate_job` and each student's question status.
 - **Where:** `backend/src/vivacode/services/assignments.py`, `assignment_detail()`.
 
 ### Progress counts on Course overview (L2) and Assignment overview (L5)
 
-- **Fix when:** the Repository and Question tables are merged.
-- **Now:** "repos imported" and "questions approved" always count 0 done; their totals (teams, students in teams) are real.
+- **Fix when:** the Question table is merged.
+- **Now:** `repos_imported` counts analysed repositories, while "questions approved" always counts 0 done; its total (students in teams) is real.
 - **Where:** `backend/src/vivacode/services/courses.py`, `assignment_progress()`.
 
 ### Moving a student "before questions are generated" (M2)
@@ -36,13 +29,6 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 ## CI and tooling
 
 Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
-
-### Coverage gate skips itself until there is code to measure
-
-- **Fix when:** the first analysis, validator or viva module is merged (repo import, PBI-08, or the question pool work).
-- **Now:** the "Coverage gate" step passes with a notice when `coverage report` says "No data to report", because `src/vivacode/analysis/`, `questions/validator.py` and `viva/` don't exist yet. A wrong path would also skip the gate without failing.
-- **Change:** in the first pull request that adds one of them, check that the CI log shows a real percentage for those files. Once all three exist, remove the "No data to report" branch so the gate can't skip silently.
-- **Where:** `.github/workflows/ci.yml`, backend job, "Coverage gate" step.
 
 ### Prettier is not a pre-commit hook yet
 
@@ -76,26 +62,12 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
 Added with the job table and worker (PBI-04, week 5).
 
-### A job marked failed on restart can flip back to done
-
-- **Fix when:** before the first real job handler merges (the import job, PBI-08, Backend core).
-- **Now:** `_mark_done()` and `_mark_failed()` update the job whatever its status. During a Render deploy the old and new instances can run together for a short time: the new one's startup recovery marks the old one's running job `failed`, and the old one then overwrites it to `done`. If a lecturer retries in between, the job runs twice.
-- **Change:** update the job only while its status is still `running` (for example an `UPDATE … WHERE id = :id AND status = 'running'`), and add a test that a job already marked failed stays failed.
-- **Where:** `backend/src/vivacode/jobs/worker.py`, `_mark_done()` and `_mark_failed()`.
-
 ### Startup recovery assumes one backend instance
 
 - **Fix when:** only if we ever run more than one backend instance or Uvicorn worker.
 - **Now:** on start, `recover_running_jobs()` marks every `running` job as failed, assuming it was left behind by a crash. A second instance would fail jobs the first is still running. Guide 4.1 says to run one instance.
 - **Change:** add a heartbeat: running jobs update a timestamp regularly, and recovery fails only jobs whose timestamp is older than a set limit, checked on a timer rather than only at startup.
 - **Where:** `backend/src/vivacode/jobs/worker.py`, `recover_running_jobs()` and `_run_loop()`; `JobContext` in `backend/src/vivacode/jobs/handlers.py`.
-
-### Import job steps: three or four?
-
-- **Fix when:** before the import handler is written (PBI-08).
-- **Now:** the backend lists three import steps (`cloning`, `mapping`, `picking_hot_spots`). Design 02-features (M3) lists four, with "running git blame", and the frontend already has a `blame` label ("Running git blame"). Design 09-frontend (L7) lists three. `JobContext.set_step()` refuses any step not in the list.
-- **Change:** decide three or four steps, then make the backend list, the frontend labels and both design lines agree.
-- **Where:** `backend/src/vivacode/jobs/handlers.py` (`JOB_STEPS`), `frontend/messages/en.json` (`job.stepNames`), `docs/design/02-features.md` (M3), `docs/design/09-frontend.md` (L7, Part 3).
 
 ## Password reset and email
 
@@ -210,6 +182,17 @@ Added with the timing rules and estimate (PBI-19, week 6).
 - **Now:** `PATCH /assignments/{id}` refuses timing and question mix changes, and shortening the window, once `Assignment.settings_locked_at` is set, but nothing sets it yet. Until a viva can start, nothing needs locking.
 - **Change:** when the first student starts a viva, set `settings_locked_at` in the same transaction, after loading the assignment with `get_assignment(..., for_update=True)` (or `session.get(Assignment, id, with_for_update=True)`), as `update_assignment()` already does. Then a settings change and the first start can't interleave. Add a test that starting a viva sets it once and later starts leave it unchanged.
 - **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/assignments.py`, `get_assignment()`.
+
+## Repository import
+
+Added with the repository import job (PBI-08, week 6).
+
+### The viva start route must set `started_at`
+
+- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/start`), alongside "The viva start route must lock the settings" above.
+- **Now:** `POST /teams/{id}/repository` and `POST /jobs/{id}/retry` refuse re-importing a team's repository once any team member has `VivaSession.started_at IS NOT NULL`, so never-started `expired` sessions do not block re-import. Nothing sets `started_at` yet, so the guard never fires in production until `/start` is built.
+- **Change:** in `POST /vivas/{id}/start`, set `VivaSession.started_at` when the student clicks Start viva — including when the session enters `waiting` because the concurrency cap is full (design sections 11 and 12) — and add a test that re-importing the team's repository is refused after `/start`.
+- **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/courses.py`, `has_team_started_viva()`; `backend/src/vivacode/services/repositories.py`; `backend/src/vivacode/services/jobs.py`.
 
 ### Extra time counts as 0 in the grace period
 

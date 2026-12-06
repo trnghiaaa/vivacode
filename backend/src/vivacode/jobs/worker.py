@@ -8,9 +8,8 @@ import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
-from sqlalchemy.orm.exc import StaleDataError
 
 from vivacode.db import get_session_factory
 from vivacode.errors import redact_sensitive_text
@@ -27,6 +26,7 @@ from vivacode.jobs.handlers import (
     get_handler,
 )
 from vivacode.models.ops import Job
+from vivacode.models.repos import Repository
 
 logger = logging.getLogger(__name__)
 
@@ -75,6 +75,7 @@ class JobWorker:
         now = datetime.now(UTC)
         with session_factory() as session:
             stale_jobs = session.scalars(select(Job).where(Job.status == "running")).all()
+            recovered_import_repo_ids: list[uuid.UUID] = []
             for job in stale_jobs:
                 job.status = "failed"
                 job.error = RESTART_RECOVERY_ERROR
@@ -82,6 +83,17 @@ class JobWorker:
                 job.log = append_job_log(
                     job.log,
                     "Marked failed on startup after interrupted execution.",
+                )
+                if job.type == "import":
+                    recovered_import_repo_ids.append(job.target_id)
+            if recovered_import_repo_ids:
+                session.execute(
+                    update(Repository)
+                    .where(
+                        Repository.id.in_(recovered_import_repo_ids),
+                        Repository.status.in_(("pending", "importing")),
+                    )
+                    .values(status="failed", error=RESTART_RECOVERY_ERROR)
                 )
             session.commit()
             return len(stale_jobs)
@@ -111,18 +123,14 @@ class JobWorker:
     def _mark_done(self, job_id: uuid.UUID) -> None:
         session_factory = self._resolve_session_factory()
         with session_factory() as session:
-            job = session.get(Job, job_id)
-            if job is None:
-                logger.info("Job %s was deleted before completion could be recorded", job_id)
-                return
-            job.status = "done"
-            job.progress = 100
-            job.finished_at = datetime.now(UTC)
-            try:
-                session.commit()
-            except StaleDataError:
-                session.rollback()
-                logger.info("Job %s was deleted before completion could be recorded", job_id)
+            result = session.execute(
+                update(Job)
+                .where(Job.id == job_id, Job.status == "running")
+                .values(status="done", progress=100, finished_at=datetime.now(UTC))
+            )
+            session.commit()
+            if result.rowcount == 0:
+                logger.info("Job %s was no longer running when completion was recorded", job_id)
 
     def _mark_failed(
         self,
@@ -133,20 +141,25 @@ class JobWorker:
     ) -> None:
         session_factory = self._resolve_session_factory()
         with session_factory() as session:
-            job = session.get(Job, job_id)
-            if job is None:
-                logger.info("Job %s was deleted before failure could be recorded", job_id)
-                return
-            job.status = "failed"
-            job.error = redact_sensitive_text(user_message)
-            job.finished_at = datetime.now(UTC)
+            values: dict[str, object] = {
+                "status": "failed",
+                "error": redact_sensitive_text(user_message),
+                "finished_at": datetime.now(UTC),
+            }
             if technical_detail:
-                job.log = append_job_log(job.log, technical_detail)
-            try:
-                session.commit()
-            except StaleDataError:
-                session.rollback()
-                logger.info("Job %s was deleted before failure could be recorded", job_id)
+                existing_log = session.scalar(
+                    select(Job.log).where(Job.id == job_id, Job.status == "running")
+                )
+                if existing_log is None:
+                    logger.info("Job %s was no longer running when failure was recorded", job_id)
+                    return
+                values["log"] = append_job_log(existing_log, technical_detail)
+            result = session.execute(
+                update(Job).where(Job.id == job_id, Job.status == "running").values(**values)
+            )
+            session.commit()
+            if result.rowcount == 0:
+                logger.info("Job %s was no longer running when failure was recorded", job_id)
 
     def run_once(self) -> bool:
         """Claim and execute at most one queued job. Return True if a job was claimed."""

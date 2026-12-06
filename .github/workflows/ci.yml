@@ -83,29 +83,19 @@ jobs:
       - name: Migrations have no drift from the models
         env:
           SESSION_SECRET: ci-only
-          TOKEN_ENCRYPTION_KEY: ci-only
           CRON_SECRET: ci-only
         run: |
+          export TOKEN_ENCRYPTION_KEY="$(uv run python -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
           uv run alembic upgrade head
           uv run alembic check
           uv run alembic downgrade base
       - name: pytest
         run: uv run pytest --cov=vivacode --cov-report=term-missing:skip-covered
       - name: Coverage gate (80% on analysis, validator and viva code)
-        # Design section 14. Until that code exists there is nothing to measure,
-        # and coverage reports "No data to report": that case passes with a note.
+        # Design section 14. Fails if coverage drops below 80% or if no matching files are measured.
         run: |
-          set +e
-          out=$(uv run coverage report --fail-under=80 \
-            --include="src/vivacode/analysis/*,src/vivacode/questions/validator.py,src/vivacode/viva/*" 2>&1)
-          status=$?
-          set -e
-          echo "$out"
-          if grep -q "No data to report" <<<"$out"; then
-            echo "::notice title=Coverage gate::No analysis, validator or viva code yet; gate skipped."
-            exit 0
-          fi
-          exit $status
+          uv run coverage report --fail-under=80 \
+            --include="src/vivacode/analysis/*,src/vivacode/questions/validator.py,src/vivacode/viva/*"
 
   frontend:
     name: Frontend (lint, types, tests, build)

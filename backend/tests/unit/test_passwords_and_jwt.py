@@ -29,13 +29,15 @@ from vivacode.services.passwords import (
     verify_password,
 )
 
+_DUMMY_FERNET_KEY = base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii")
+
 
 def _dummy_settings() -> Settings:
     return Settings(
         _env_file=None,
         database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
         session_secret=SecretStr("unit-session-secret-0123456789abcdef"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",
@@ -165,7 +167,7 @@ def test_settings_cookie_secure_defaults_true_and_accepts_false(
         _env_file=None,
         database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
         session_secret=SecretStr("unit-session-secret"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url="http://localhost:3000",
         cookie_secure=False,
@@ -190,7 +192,7 @@ def test_settings_frontend_url_normalizes_valid_origins(raw: str, expected: str)
         _env_file=None,
         database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
         session_secret=SecretStr("unit-session-secret"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url=raw,
     )
@@ -224,7 +226,7 @@ def test_settings_frontend_url_rejects_invalid_values(
         Settings(
             _env_file=None,
             database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
-            token_encryption_key=SecretStr("unit-token-key"),
+            token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
             cron_secret=SecretStr("unit-cron-secret"),
             frontend_url=bad_url,
         )

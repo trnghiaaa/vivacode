@@ -284,13 +284,16 @@ Unique: (`assignment_id`, `user_id`). Changing a booking updates `slot_id`.
 | `team_id` | uuid | no |  | Unique. FK `Team`, on delete cascade |
 | `url` | text | no |  | Check: starts with `https://github.com/` |
 | `access_token_encrypted` | text | yes |  | Fernet-encrypted read-only token; empty for public repos. Never returned by the API |
-| `commit_ref` | text | no |  | What the lecturer picked: a branch, tag, hash, or `before_deadline` |
+| `commit_ref_kind` | text | no | `before_deadline` | Check: `before_deadline`, `branch`, `tag`, `hash` |
+| `commit_ref` | text | yes |  | Branch, tag, or hash when `commit_ref_kind` is not `before_deadline`; empty for `before_deadline` |
 | `commit_sha` | text | yes |  | The resolved 40-character commit hash, set by the import |
+| `commit_committed_at` | timestamptz | yes |  | Commit timestamp of `commit_sha`, set by the import |
 | `template_commit_sha` | text | yes |  | Starter-code commit; lines from it belong to nobody |
 | `status` | text | no | `pending` | Check: `pending`, `importing`, `analysed`, `failed` |
 | `error` | text | yes |  | Plain message when `failed` |
 | `analysed_at` | timestamptz | yes |  |  |
-| `exclude_patterns` | jsonb | no | `[]` | Extra patterns for this team on top of the assignment's; `.vivaignore` entries are added at import |
+| `exclude_patterns` | jsonb | no | `[]` | Extra patterns for this team on top of the assignment's |
+| `vivaignore_patterns` | jsonb | no | `[]` | Patterns read from the repository's `.vivaignore` at import |
 
 **`GitAlias`**
 

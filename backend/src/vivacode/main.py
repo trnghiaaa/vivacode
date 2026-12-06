@@ -13,7 +13,18 @@ from fastapi.openapi.utils import get_openapi
 from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from vivacode.api import assignments, auth, courses, health, invites, jobs, me, teams, vivas
+from vivacode.api import (
+    assignments,
+    auth,
+    courses,
+    health,
+    invites,
+    jobs,
+    me,
+    repositories,
+    teams,
+    vivas,
+)
 from vivacode.api.deps import verify_csrf
 from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database
@@ -24,10 +35,12 @@ from vivacode.errors import (
     register_exception_handlers,
     request_id_var,
 )
+from vivacode.jobs import register_handler
 from vivacode.jobs.worker import JobWorker
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
+from vivacode.services.repositories import make_import_job_handler
 
 _app_instance: FastAPI | None = None
 access_logger = logging.getLogger("vivacode.access")
@@ -253,6 +266,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     application.state.password_reset_limiter = new_reset_limiter()
     application.state.start_worker = start_worker
     application.state.job_worker = None
+    register_handler("import", make_import_job_handler(cfg))
 
     # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
     application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)
@@ -284,6 +298,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(courses.router)
     api_v1.include_router(assignments.router)
     api_v1.include_router(teams.router)
+    api_v1.include_router(repositories.router)
     api_v1.include_router(jobs.router)
     api_v1.include_router(vivas.router)
     application.include_router(api_v1)

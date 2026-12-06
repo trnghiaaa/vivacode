@@ -13,9 +13,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
+    add_team_member,
+    create_assignment,
     create_course,
     create_job,
+    create_repository,
+    create_team,
     create_user,
+    create_viva_session,
     csrf_headers,
     sign_in,
 )
@@ -29,7 +34,7 @@ from vivacode.jobs.handlers import (
     JobFailure,
 )
 from vivacode.jobs.worker import JobWorker
-from vivacode.models import Course, Job, User
+from vivacode.models import Course, Job, Repository, User
 from vivacode.services import jobs as job_service
 
 
@@ -232,7 +237,10 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
 ) -> None:
     owner = create_user(db_session, role="lecturer")
     course = create_course(db_session, owner=owner)
-    target_id = uuid.uuid4()
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team, status="failed", error="Clone failed.")
+    target_id = repo.id
     current_job = create_job(
         db_session,
         course=course,
@@ -270,8 +278,13 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
         new_row = db_session.get(Job, new_id)
         assert new_row is not None
         assert new_row.attempts == expected_attempt
+        db_session.refresh(repo)
+        assert repo.status == "pending"
+        assert repo.error is None
         # Simulate this attempt failing so the next retry can run.
         new_row.status = "failed"
+        repo.status = "failed"
+        repo.error = "Clone failed."
         db_session.commit()
         current_job = new_row
 
@@ -281,6 +294,77 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
     )
     assert fourth.status_code == 409
     assert fourth.json()["error"]["code"] == "conflict"
+
+
+def test_retry_import_job_guards_missing_repo_and_started_viva(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    student = create_user(db_session, role="student")
+    add_course_member(db_session, course=course, user=student, role="student")
+    add_team_member(db_session, team=team, user=student)
+    sign_in(client, owner)
+
+    orphan_import = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=uuid.uuid4(),
+        status="failed",
+    )
+    missing_resp = client.post(
+        f"/api/v1/jobs/{orphan_import.id}/retry",
+        headers=csrf_headers(client),
+    )
+    assert missing_resp.status_code == 404
+
+    repo = create_repository(db_session, team=team, status="failed", error="Temporary outage.")
+    failed_import = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        error="Temporary outage.",
+    )
+    # Never-started expired session does not block retry.
+    viva = create_viva_session(
+        db_session,
+        assignment=assignment,
+        user=student,
+        state="expired",
+        started_at=None,
+    )
+    ok_retry = client.post(
+        f"/api/v1/jobs/{failed_import.id}/retry",
+        headers=csrf_headers(client),
+    )
+    assert ok_retry.status_code == 202
+    db_session.refresh(repo)
+    assert repo.status == "pending"
+    assert repo.error is None
+
+    second_failed = db_session.get(Job, uuid.UUID(ok_retry.json()["id"]))
+    assert second_failed is not None
+    second_failed.status = "failed"
+    repo.status = "failed"
+    repo.error = "Failed again."
+    viva.state = "question_shown"
+    viva.started_at = datetime.now(UTC)
+    db_session.commit()
+
+    blocked_retry = client.post(
+        f"/api/v1/jobs/{second_failed.id}/retry",
+        headers=csrf_headers(client),
+    )
+    assert blocked_retry.status_code == 409
+    assert blocked_retry.json()["error"]["code"] == "conflict"
+    db_session.refresh(repo)
+    assert repo.status == "failed"
 
 
 def test_retry_job_non_failed_or_superseded_returns_conflict(
@@ -838,22 +922,25 @@ def test_worker_handles_stale_data_error_when_course_deleted_before_commit(
 
         armed = {"delete_next": False}
 
+        def _delete_course_now() -> None:
+            with sessionmaker(bind=db_engine, expire_on_commit=False)() as deleter:
+                deleter.execute(delete(Course).where(Course.id == course.id))
+                deleter.commit()
+
         def _delete_course_before_commit(_session: Session) -> None:
             if not armed["delete_next"]:
                 return
             armed["delete_next"] = False
-            with sessionmaker(bind=db_engine, expire_on_commit=False)() as deleter:
-                deleter.execute(delete(Course).where(Course.id == course.id))
-                deleter.commit()
+            _delete_course_now()
 
         def _handler(ctx: JobContext) -> None:
             if phase == "step_update":
                 armed["delete_next"] = True
                 ctx.set_step("exporting", 50)
             elif phase == "mark_done":
-                armed["delete_next"] = True
+                _delete_course_now()
             else:
-                armed["delete_next"] = True
+                _delete_course_now()
                 raise JobFailure("Safe failure message", "detail")
 
         worker = JobWorker(session_factory=local_factory, handlers={"export": _handler})
@@ -900,3 +987,109 @@ def test_worker_thread_processes_job_and_stops_cleanly(db_engine: Engine) -> Non
             row = s.get(Job, job.id)
             assert row is not None and row.status == "done"
             assert row.progress == 100
+
+
+def test_worker_mark_done_does_not_overwrite_restart_failed_job(db_engine: Engine) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = tracker.user(s, role="lecturer")
+            course = tracker.course(s, owner=owner)
+            job = tracker.job(s, course=course, job_type="export")
+
+        worker = JobWorker(session_factory=session_factory)
+
+        def _handler(ctx: JobContext) -> None:
+            ctx.set_step("exporting", 50)
+            # Simulate a concurrent startup recovery marking the running job failed.
+            assert worker.recover_running_jobs() == 1
+
+        worker = JobWorker(session_factory=session_factory, handlers={"export": _handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            row = s.get(Job, job.id)
+            assert row is not None
+            assert row.status == "failed"
+            assert row.error == RESTART_RECOVERY_ERROR
+            assert row.progress == 50
+
+
+def test_worker_mark_failed_does_not_overwrite_already_failed_job(db_engine: Engine) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = tracker.user(s, role="lecturer")
+            course = tracker.course(s, owner=owner)
+            job = tracker.job(s, course=course, job_type="export")
+
+        worker = JobWorker(session_factory=session_factory)
+
+        def _handler(ctx: JobContext) -> None:
+            ctx.set_step("exporting", 50)
+            assert worker.recover_running_jobs() == 1
+            raise JobFailure("Late handler failure should not overwrite", "late detail")
+
+        worker = JobWorker(session_factory=session_factory, handlers={"export": _handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            row = s.get(Job, job.id)
+            assert row is not None
+            assert row.status == "failed"
+            assert row.error == RESTART_RECOVERY_ERROR
+            assert "Late handler failure" not in (row.error or "")
+            assert "late detail" not in row.log
+
+
+def test_recover_running_jobs_marks_stale_import_repository_failed(db_engine: Engine) -> None:
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = tracker.user(s, role="lecturer")
+            course = tracker.course(s, owner=owner)
+            assignment = create_assignment(s, course=course)
+            importing_team = create_team(s, assignment=assignment, name="Importing Team")
+            importing_repo = create_repository(s, team=importing_team, status="importing")
+            stale_job = tracker.job(
+                s,
+                course=course,
+                job_type="import",
+                target_id=importing_repo.id,
+                status="running",
+                progress=40,
+                current_step="cloning",
+            )
+
+            analysed_team = create_team(s, assignment=assignment, name="Analysed Team")
+            analysed_repo = create_repository(
+                s,
+                team=analysed_team,
+                status="analysed",
+                analysed_at=datetime.now(UTC),
+            )
+            tracker.job(
+                s,
+                course=course,
+                job_type="import",
+                target_id=analysed_repo.id,
+                status="running",
+                progress=95,
+                current_step="picking_hot_spots",
+            )
+
+        worker = JobWorker(session_factory=session_factory)
+        assert worker.recover_running_jobs() == 2
+
+        with session_factory() as s:
+            recovered_job = s.get(Job, stale_job.id)
+            recovered_repo = s.get(Repository, importing_repo.id)
+            kept_repo = s.get(Repository, analysed_repo.id)
+            assert recovered_job is not None and recovered_job.status == "failed"
+            assert recovered_job.error == RESTART_RECOVERY_ERROR
+            assert recovered_repo is not None
+            assert recovered_repo.status == "failed"
+            assert recovered_repo.error == RESTART_RECOVERY_ERROR
+            assert kept_repo is not None
+            assert kept_repo.status == "analysed"
+            assert kept_repo.error is None
