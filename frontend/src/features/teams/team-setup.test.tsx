@@ -26,7 +26,7 @@ const importJob = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
   status,
   progress: 80,
   current_step: "picking_hot_spots",
-  steps: ["cloning", "blame", "mapping", "picking_hot_spots"],
+  steps: ["cloning", "mapping", "picking_hot_spots"],
   error: null,
   ...extra,
 });
@@ -134,7 +134,7 @@ describe("TeamSetup", () => {
 
     const steps = await screen.findByRole("list", { name: "Steps" });
     await waitFor(() => expect(steps).toHaveTextContent("Picking hot spotswaits for author mapping"));
-    expect(steps).toHaveTextContent("Running git blame");
+    expect(steps).toHaveTextContent("Mapping functions");
 
     const authors = await screen.findByRole("table", { name: "Git authors" });
     expect(screen.getByText("2 of 3 mapped")).toBeInTheDocument();

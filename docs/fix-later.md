@@ -194,6 +194,27 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** in `POST /vivas/{id}/start`, set `VivaSession.started_at` when the student clicks Start viva — including when the session enters `waiting` because the concurrency cap is full (design sections 11 and 12) — and add a test that re-importing the team's repository is refused after `/start`.
 - **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/courses.py`, `has_team_started_viva()`; `backend/src/vivacode/services/repositories.py`; `backend/src/vivacode/services/jobs.py`.
 
+### The mapping and hot-spot import steps do nothing yet
+
+- **Fix when:** the authorship analysis (week 6, Backend core: "Authorship analysis", PBI-15) and the hot-spot scoring (week 7: "Hot-spot scoring", PBI-16) merge. Each one fills in its own step.
+- **Now:** the import job reports the `mapping` and `picking_hot_spots` steps and logs "Mapping authorship." and "Picking hot spots.", but runs nothing in them. A repository is marked `analysed` with no FunctionUnit, Authorship or HotSpot rows.
+- **Change:** run `git blame` and the function grouping on `checkout.path` in the mapping step, and the hot-spot scoring in the picking step. Replace the team's old rows in one transaction only when the step succeeds.
+- **Where:** `backend/src/vivacode/services/repositories.py`, `make_import_job_handler()`, `run_import_job()` (the two "Hook point" comments).
+
+### No size limit on the clone
+
+- **Fix when:** "Time a real import" (week 8, PBI-14 Import speed on Render's free tier), or earlier if an import fills the disk.
+- **Now:** the import clones the full history with only a 120-second timeout (`CLONE_TIMEOUT_SECONDS`). The 50,000-line limit is checked after the clone, so a repository with a very large history or large files can fill the temporary disk before it is refused.
+- **Change:** refuse repositories over a set size before or during the clone, for example by reading the size from the GitHub API first, or by watching the temporary folder's size and stopping git when it passes a limit. Show a plain error like the 50,000-line one.
+- **Where:** `backend/src/vivacode/analysis/clone.py`, `import_and_inspect_repo()` and `_run_git()`.
+
+### A failed re-import keeps the old assessed commit
+
+- **Fix when:** the L7 re-import flow is checked against the real backend, or when questions are generated from the import (question pool work).
+- **Now:** when a re-import at a different commit, branch or tag of the same URL fails, the repository is `failed` but keeps the previous `commit_sha`, `commit_committed_at`, `analysed_at` and `vivaignore_patterns`, so `assessed` still shows the old commit. Only a URL change clears them.
+- **Change:** decide whether a failed re-import should keep the last good import (and say so on L7) or clear it. If it keeps it, label it on L7 as the last successful import; if it clears it, reset those fields when the commit choice changes, as is done for a URL change.
+- **Where:** `backend/src/vivacode/services/repositories.py`, `save_repository_and_queue_import()`; `frontend/src/features/teams/team-repository.tsx`.
+
 ### Extra time counts as 0 in the grace period
 
 - **Fix when:** the `Accommodation` table is merged (week 7, Frontend: "Question routes", `PUT /students/{id}/accommodation`). If S5 extra time stays unplanned, keep 0 and close this entry.

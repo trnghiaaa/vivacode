@@ -63,7 +63,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/auth/signup, /auth/signup/confirm` | Lecturer sign-up with a university email address, confirmed by an email link (C8) |
 | GET | `/repositories/{id}` | Repository status, assessed commit and template commit |
 | GET | `/repositories/{id}/hotspots` | Hot spots per student with their signals (L8) |
-| GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, instruction-like comments, low contribution |
+| GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, late pushes, instruction-like comments, low contribution |
 | PATCH, DELETE | `/slots/{id}` | Move or cancel a slot; booked students are emailed and can rebook first (S13) |
 | GET | `/invites/{token}` | The invite's course, inviter and email for P2, and whether the email already has an account; or that it has expired or been used, without the email |
 | POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times); creates and returns a new queued job |

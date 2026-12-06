@@ -625,6 +625,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Generated types for flags
   - [ ] Check each flag and its reason on L8 against the fixture repos
   - [ ] Show the commit-mismatch flags on L11 too
+  - [ ] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
 - [ ] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
   - [ ] Check reset from L10 and L11, attempts side by side, and the ST1 banner
 - [ ] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
@@ -643,8 +644,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Commit and comment checks** (PBI-30 Authorship integrity checks). Read: §5 M4; §9 (instruction-like comments); §11 CommitCheck, AnalysisFlag.
   - [ ] Compare author, committer and the GitHub account that pushed or opened the pull request for each commit (CommitCheck)
   - [ ] Label squash merges by a team lead instead of flagging them
+  - [ ] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
   - [ ] Detect comments that look like instructions to an AI
-  - [ ] Save both as AnalysisFlag rows; GET /repositories/{id}/flags
+  - [ ] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
 - [ ] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
   - [ ] Match GitHub noreply emails to students through the API (team token, batched calls)
   - [ ] Until this lands, lecturers map noreply emails by hand on L7

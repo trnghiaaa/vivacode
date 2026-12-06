@@ -34,12 +34,12 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `AuditLog` | actor_id, entity, entity_id, action, before (JSON), after (JSON), at | Insert-only |
 | `VivaSlot` | assignment_id, starts_at, ends_at, capacity | S13; times stored in UTC |
 | `SlotBooking` | slot_id, user_id, booked_at | One booking per student per assignment |
-| `CommitCheck` | repository_id, commit_sha, author_email, committer_email, pusher_login, mismatch | Authorship integrity flags (M4) |
+| `CommitCheck` | repository_id, commit_sha, author_email, committer_email, pusher_login, pushed_at, mismatch | Authorship integrity flags (M4) |
 | `ClaimRequest` | user_id, repository_id, file_path, start_line, end_line, reason, status (pending, approved, rejected), reviewed_by | Shared-code claims (S4) |
 | `SurveyResponse` | session_id, answers (JSON), comment, submitted_at | Pilot fairness survey (O7) |
 | `PasswordResetToken` | user_id, token_hash, expires_at, used_at | Reset password (P3); expires after 1 hour |
 | `EmailLog` | to_email, template, related_id, sent_at, status | Every email sent ([section 5](02-features.md)) |
-| `AnalysisFlag` | repository_id, user_id, type (commit_mismatch, instruction_comment, low_contribution), file_path, line, detail | Flags raised before the viva, shown on L8 and L9 |
+| `AnalysisFlag` | repository_id, user_id, type (commit_mismatch, late_push, instruction_comment, low_contribution), file_path, line, detail | Flags raised before the viva, shown on L8 and L9 |
 
 Relationships in short: a course has assignments; an assignment has teams; a team has members and one repository; a repository has functions with authorship. A student has hot spots, questions and, for each assignment, one viva session per attempt (a new attempt only after a reset). A session has turns, events, scores, flags, one decision and at most one appeal.
 
@@ -318,6 +318,7 @@ Unique: (`team_id`, `git_email`).
 | `author_email` | text | no |  |  |
 | `committer_email` | text | no |  |  |
 | `pusher_login` | text | yes |  | From the GitHub API; empty if unknown |
+| `pushed_at` | timestamptz | yes |  | When GitHub received the push that contained this commit, from the GitHub API; empty if unknown. A commit dated before the deadline with `pushed_at` after it raises a `late_push` flag |
 | `mismatch` | boolean | no | false | True when author, committer and pusher do not match one person |
 
 Unique: (`repository_id`, `commit_sha`).
@@ -370,7 +371,7 @@ Unique: (`function_id`, `user_id`).
 | --- | --- | --- | --- | --- |
 | `repository_id` | uuid | no |  | FK `Repository`, on delete cascade |
 | `user_id` | uuid | yes |  | FK `User`, on delete cascade. Empty when the flag is about the repo, not one student |
-| `type` | text | no |  | Check: `commit_mismatch`, `instruction_comment`, `low_contribution` |
+| `type` | text | no |  | Check: `commit_mismatch`, `late_push`, `instruction_comment`, `low_contribution` |
 | `file_path` | text | yes |  |  |
 | `line` | integer | yes |  |  |
 | `detail` | text | no |  | Plain explanation shown on L8 and L9 |

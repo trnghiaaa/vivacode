@@ -196,7 +196,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Centre:** the selected file's code with line numbers, each line shaded by author; functions outlined with their owner and share.
 - **Right:** per student summary: total lines, owned functions, shared functions, and their hot spots (score and signals: complexity, churn, late commit).
 - **Actions:** filter by student; jump to a hot spot; approve a claimed-code request (S4).
-- **Flags:** commit mismatches (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.
+- **Flags:** commit mismatches and late pushes (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.
 
 #### L9 · Question review
 
@@ -222,7 +222,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
 - **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
-- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch flags (M4) for the code in this viva.
+- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.
 

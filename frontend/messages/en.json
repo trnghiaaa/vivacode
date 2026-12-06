@@ -179,8 +179,7 @@
       "mapping": "Mapping functions",
       "picking_hot_spots": "Picking hot spots",
       "generating": "Writing questions",
-      "validating": "Checking line references",
-      "blame": "Running git blame"
+      "validating": "Checking line references"
     }
   },
   "confirm": {

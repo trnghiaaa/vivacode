@@ -23,6 +23,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Many students start at once and hit AI per-minute limits | High | High | Concurrency cap and waiting room (M19); slot booking (S13, not planned for this version); scoring queued; load test |
 | Someone else takes the viva for the student | Medium | High | Lecturer listens to the audio; in-person follow-up; lockdown browser (S12), webcam snapshot (C7) and second-voice detection (C9) are not planned for this version |
 | Forged Git authorship (commits made with --author) | Low | High | Author, committer and GitHub pusher compared; mismatches flagged (M4) |
+| Back-dated commits: work done after the deadline, committed with an earlier date, is assessed as on time under "last commit before the deadline" | Low | High | Commit dates compared with when GitHub received the push; late pushes flagged (M4); the check runs soon after the deadline while GitHub still has the push history; the lecturer can pick a branch, tag or hash instead |
 | Instructions hidden in code comments steer question generation | Medium | Medium | Code treated as data; instruction-like comments flagged; validator and lecturer review |
 | Students share questions after their vivas | Medium | Low | Questions are about each student's own code; short viva windows; follow-ups built on live answers |
 | Data lost after a bad migration or mistake | Low | High | Nightly backups; restore tested in week 8 |
