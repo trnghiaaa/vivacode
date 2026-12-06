@@ -26,6 +26,7 @@ from vivacode.jobs.handlers import (
     get_handler,
 )
 from vivacode.models.ops import Job
+from vivacode.models.repos import Repository
 
 logger = logging.getLogger(__name__)
 
@@ -74,6 +75,7 @@ class JobWorker:
         now = datetime.now(UTC)
         with session_factory() as session:
             stale_jobs = session.scalars(select(Job).where(Job.status == "running")).all()
+            recovered_import_repo_ids: list[uuid.UUID] = []
             for job in stale_jobs:
                 job.status = "failed"
                 job.error = RESTART_RECOVERY_ERROR
@@ -81,6 +83,17 @@ class JobWorker:
                 job.log = append_job_log(
                     job.log,
                     "Marked failed on startup after interrupted execution.",
+                )
+                if job.type == "import":
+                    recovered_import_repo_ids.append(job.target_id)
+            if recovered_import_repo_ids:
+                session.execute(
+                    update(Repository)
+                    .where(
+                        Repository.id.in_(recovered_import_repo_ids),
+                        Repository.status.in_(("pending", "importing")),
+                    )
+                    .values(status="failed", error=RESTART_RECOVERY_ERROR)
                 )
             session.commit()
             return len(stale_jobs)
