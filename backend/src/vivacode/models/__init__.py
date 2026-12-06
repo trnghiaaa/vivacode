@@ -16,7 +16,12 @@ from vivacode.models.ops import (
     EmailLog,
     Job,
 )
-from vivacode.models.repos import GitAlias
+from vivacode.models.repos import (
+    REPOSITORY_COMMIT_KINDS,
+    REPOSITORY_STATUSES,
+    GitAlias,
+    Repository,
+)
 from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
 from vivacode.models.vivas import Turn, VivaSession
 
@@ -34,6 +39,9 @@ __all__ = [
     "Assignment",
     "Team",
     "TeamMember",
+    "REPOSITORY_COMMIT_KINDS",
+    "REPOSITORY_STATUSES",
+    "Repository",
     "GitAlias",
     "VivaSession",
     "Turn",
