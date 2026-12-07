@@ -8,6 +8,7 @@ from pathlib import Path
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from vivacode.analysis.blame import analyze_checkout
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.config import Settings
 from vivacode.errors import AppError
@@ -28,6 +29,7 @@ from vivacode.schemas.repositories import (
     RepositoryInfo,
     SaveRepositoryRequest,
 )
+from vivacode.services.authorship import persist_authorship_analysis
 from vivacode.services.courses import has_team_started_viva, require_course_access
 from vivacode.services.crypto import TokenDecryptionError, decrypt_token, encrypt_token
 from vivacode.services.jobs import enqueue_job, job_to_schema
@@ -297,10 +299,25 @@ def make_import_job_handler(
                     ),
                 )
 
-                # Hook point for PBI-15 (Authorship analysis): runs git blame & tree-sitter
-                # on checkout.path and replaces old FunctionUnit/Authorship rows atomically
-                # on success.
-                ctx.set_step("mapping", 75, "Mapping authorship.")
+                ctx.set_step("mapping", 60, "Mapping authorship.")
+                analysis = analyze_checkout(checkout)
+                with ctx.open_session() as session:
+                    repo = session.get(Repository, ctx.target_id)
+                    if repo is None:
+                        return
+                    persist_authorship_analysis(
+                        session,
+                        repository_id=repo.id,
+                        team_id=repo.team_id,
+                        analysis=analysis,
+                    )
+                    session.commit()
+
+                total_units = sum(len(file_item.units) for file_item in analysis.files)
+                ctx.set_progress(
+                    85,
+                    f"Mapped {len(analysis.authors)} Git authors and {total_units} code units.",
+                )
 
                 # Hook point for PBI-16 (Hot-spot picker): scores functions using
                 # checkout.path and replaces old HotSpot rows atomically on success.
