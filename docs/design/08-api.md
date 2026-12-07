@@ -28,7 +28,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/courses/{id}/invites` | Create and email student invites; students who have already joined are skipped, and the response says how many were sent |
 | POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
-| POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job. Refused with conflict once a team member has started a viva |
+| POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job and answers 202 with it. Leave `token` out to keep the saved one, or send `""` to clear it. Refused with conflict while an import is queued or running, or once a team member has started a viva |
 | GET | `/jobs/{id}` | Job status and progress (polled every 2 s) |
 | GET | `/repositories/{id}/authors` | Git emails found, mapped or not |
 | PUT | `/repositories/{id}/authors` | Save email-to-student mapping |
@@ -61,12 +61,12 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | DELETE | `/teams/{id}/members/{userId}` | Remove a student from a team |
 | POST | `/teams/{id}/members/{userId}/move` | Move a student to another team, with their Git emails, before questions are generated (M2) |
 | POST | `/auth/signup, /auth/signup/confirm` | Lecturer sign-up with a university email address, confirmed by an email link (C8) |
-| GET | `/repositories/{id}` | Repository status, assessed commit and template commit |
+| GET | `/repositories/{id}` | The repository (never its token) with its team, status (pending, importing, analysed, failed) and the last import's error |
 | GET | `/repositories/{id}/hotspots` | Hot spots per student with their signals (L8) |
 | GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, late pushes, instruction-like comments, low contribution |
 | PATCH, DELETE | `/slots/{id}` | Move or cancel a slot; booked students are emailed and can rebook first (S13) |
 | GET | `/invites/{token}` | The invite's course, inviter and email for P2, and whether the email already has an account; or that it has expired or been used, without the email |
-| POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times); creates and returns a new queued job |
+| POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times); creates and returns a new queued job. Import retries are lecturer-only |
 | POST | `/assignments/{id}/slots` | Create the slots from the slot settings (S13) |
 | POST | `/courses/{id}/transfer-ownership` | Make a co-owner the course owner (L4) |
 

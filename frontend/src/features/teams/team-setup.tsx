@@ -9,9 +9,11 @@ import { TeamAuthors } from "@/features/teams/team-authors";
 import { TeamFrame } from "@/features/teams/team-frame";
 import { TeamMembers } from "@/features/teams/team-members";
 import { TeamRepository } from "@/features/teams/team-repository";
+import { ApiError } from "@/lib/api/client";
 import { useJob } from "@/lib/api/jobs";
 import { teamQueryKey, useAuthors, useRetryImport } from "@/lib/api/teams";
 import type { Job, TeamDetail } from "@/lib/api/types";
+import { signInPathFor } from "@/lib/auth/routes";
 
 /*
  * L7 · Team and repo setup, /teams/[teamId] (design section 13). The
@@ -38,6 +40,7 @@ function Setup({ team }: { team: TeamDetail }) {
   const [jobId, setJobId] = useState<string | undefined>(team.import_job?.id);
   const job = useJob(jobId, teamQueryKey(team.id));
   const retry = useRetryImport({ id: team.id, assignmentId: team.assignment.id });
+  const tErrors = useTranslations("apiErrors");
   const currentJob = job.data ?? null;
   const authors = useAuthors(team.id, team.repository?.id, historyRead(team, currentJob));
   const unmapped = (authors.data ?? []).filter((a) => !a.ignored && !a.user_id).length;
@@ -50,13 +53,36 @@ function Setup({ team }: { team: TeamDetail }) {
         job={currentJob}
         unmappedAuthors={unmapped}
         retrying={retry.isPending}
-        onStarted={setJobId}
-        onRetry={(id) => retry.mutate(id, { onSuccess: (started) => setJobId(started.id) })}
+        retryError={retry.error ? retryMessage(retry.error, tErrors) : null}
+        onStarted={(id) => {
+          retry.reset();
+          setJobId(id);
+        }}
+        onRetry={(id) =>
+          retry.mutate(id, {
+            onSuccess: (started) => setJobId(started.id),
+            onError: (error) => {
+              if (error instanceof ApiError && error.code === "unauthenticated") {
+                window.location.assign(signInPathFor(window.location.pathname));
+              }
+            },
+          })
+        }
       />
       <TeamAuthors team={team} authors={authors} />
       <ExcludedPaths team={team} />
     </>
   );
+}
+
+/**
+ * Why Retry was refused, in words safe to show: the server's own message for a
+ * refusal such as "This job has reached the maximum of 3 retries." (409).
+ */
+function retryMessage(error: Error, tErrors: (key: "network_error" | "internal_error") => string) {
+  if (!(error instanceof ApiError)) return tErrors("internal_error");
+  if (error.code === "network_error") return tErrors("network_error");
+  return error.hasServerMessage ? error.message : tErrors("internal_error");
 }
 
 /* Every path the analysis skips for this team: the assignment's, this team's, and the repo's .vivaignore (M3). */
