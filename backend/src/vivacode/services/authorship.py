@@ -429,7 +429,7 @@ def get_repository_authorship(
 ) -> AuthorshipOverview | FileAuthorship:
     """GET /repositories/{id}/authorship (overview or single-file view with ?file=)."""
     repo, team, _, _ = _get_repo_context(session, user, repository_id, "read")
-    if repo.status != "analysed" or repo.commit_sha is None or repo.commit_committed_at is None:
+    if repo.analysed_at is None or repo.commit_sha is None or repo.commit_committed_at is None:
         raise AppError("conflict", "Repository has not been analysed yet.")
 
     email_to_user = _active_email_map(session, team.id)

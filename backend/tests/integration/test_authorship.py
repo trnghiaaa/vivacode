@@ -533,10 +533,17 @@ def test_authors_and_authorship_validation_conflicts_and_permissions(
 
     sign_in(client, lecturer)
 
-    # Unanalysed repository returns 409 conflict on GET /authorship.
-    unanalysed = client.get(f"/api/v1/repositories/{repo.id}/authorship")
-    assert unanalysed.status_code == 409
-    assert unanalysed.json()["error"]["code"] == "conflict"
+    # Never-analysed repositories return 409 conflict on GET /authorship
+    # across pending, importing, and failed states (both overview and ?file=).
+    for unanalysed_status in ("pending", "importing", "failed"):
+        repo.status = unanalysed_status
+        db_session.flush()
+        for params in (None, {"file": "App.java"}):
+            unanalysed = client.get(f"/api/v1/repositories/{repo.id}/authorship", params=params)
+            assert unanalysed.status_code == 409
+            assert unanalysed.json()["error"]["code"] == "conflict"
+    repo.status = "pending"
+    db_session.flush()
 
     # Cannot set both ignored=True and user_id -> 422.
     both_resp = client.put(
@@ -596,6 +603,7 @@ def test_authors_and_authorship_validation_conflicts_and_permissions(
     repo.status = "analysed"
     repo.commit_sha = "b" * 40
     repo.commit_committed_at = datetime.now(UTC)
+    repo.analysed_at = datetime.now(UTC)
     db_session.commit()
     missing_file = client.get(
         f"/api/v1/repositories/{repo.id}/authorship",
@@ -710,3 +718,196 @@ def test_import_job_handles_moved_code_and_squashed_merge_via_authorship_api(
             assert index_html["functions"][0]["owner"] == str(giang_id)
             assert index_html["functions"][0]["start_line"] == 20
             assert index_html["functions"][0]["end_line"] == 26
+
+
+def test_reimport_keeps_last_successful_authorship_readable_and_url_change_clears(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built = fixture_repos["single_author"]
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+    with _cleanup_committed_records(db_engine) as tracker:
+        _, _, team_id, repo_id, student_ids = _setup_committed_team_repo(
+            db_engine,
+            tracker,
+            students=[("An Nguyen", "an.nguyen@example.test")],
+            url="https://github.com/example-org/reimport-authorship",
+        )
+        an_id = student_ids["an.nguyen@example.test"]
+
+        worker = JobWorker(
+            session_factory=session_factory,
+            handlers={
+                "import": make_import_job_handler(
+                    test_settings,
+                    _clone_source_resolver=lambda _r: built.path,
+                )
+            },
+        )
+        assert worker.run_once() is True
+
+        app = create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with session_factory() as s:
+                lecturer = s.get(User, tracker["users"][0])
+                assert lecturer is not None
+                repo = s.get(Repository, repo_id)
+                assert repo is not None and repo.commit_sha is not None
+                first_sha = repo.commit_sha
+                sign_in(client, lecturer)
+
+            first_overview = client.get(f"/api/v1/repositories/{repo_id}/authorship")
+            assert first_overview.status_code == 200
+            sample_file = first_overview.json()["files"][0]["path"]
+            first_file = client.get(
+                f"/api/v1/repositories/{repo_id}/authorship",
+                params={"file": sample_file},
+            )
+            assert first_file.status_code == 200
+
+            # 1) Active running re-import on same URL: L8 overview/file + GET /authors return 200
+            #    with the previous good import, while PUT /authors is blocked with 409.
+            reimport_resp = client.post(
+                f"/api/v1/teams/{team_id}/repository",
+                json={
+                    "url": "https://github.com/example-org/reimport-authorship",
+                    "commit": {"kind": "before_deadline", "value": None},
+                    "exclude_patterns": [],
+                },
+                headers=csrf_headers(client),
+            )
+            assert reimport_resp.status_code == 202
+            reimport_job_id = uuid.UUID(reimport_resp.json()["id"])
+
+            with session_factory() as s:
+                job = s.get(Job, reimport_job_id)
+                repo = s.get(Repository, repo_id)
+                assert job is not None and repo is not None
+                job.status = "running"
+                repo.status = "importing"
+                s.commit()
+
+            running_overview = client.get(f"/api/v1/repositories/{repo_id}/authorship")
+            assert running_overview.status_code == 200
+            assert running_overview.json() == first_overview.json()
+
+            running_file = client.get(
+                f"/api/v1/repositories/{repo_id}/authorship",
+                params={"file": sample_file},
+            )
+            assert running_file.status_code == 200
+            assert running_file.json() == first_file.json()
+
+            running_authors = client.get(f"/api/v1/repositories/{repo_id}/authors")
+            assert running_authors.status_code == 200
+            assert len(running_authors.json()) >= 1
+            alias_id = running_authors.json()[0]["id"]
+
+            locked_put = client.put(
+                f"/api/v1/repositories/{repo_id}/authors",
+                json={"authors": [{"id": alias_id, "user_id": str(an_id), "ignored": False}]},
+                headers=csrf_headers(client),
+            )
+            assert locked_put.status_code == 409
+
+            # 2) Mapping failure during re-import (even after clone resolves a different commit):
+            #    commit_sha stays at first_sha and L8 still serves 200 with the previous data.
+            target_commit = built.commits["c1"]
+            assert target_commit != first_sha
+            with session_factory() as s:
+                job = s.get(Job, reimport_job_id)
+                repo = s.get(Repository, repo_id)
+                assert job is not None and repo is not None
+                job.status = "queued"
+                repo.status = "pending"
+                repo.commit_ref_kind = "hash"
+                repo.commit_ref = target_commit
+                s.commit()
+
+            def _fail_analysis(*_args: object, **_kwargs: object) -> object:
+                raise RuntimeError("analysis boom")
+
+            with monkeypatch.context() as mp:
+                mp.setattr("vivacode.services.repositories.analyze_checkout", _fail_analysis)
+                assert worker.run_once() is True
+
+            with session_factory() as s:
+                repo = s.get(Repository, repo_id)
+                assert repo is not None
+                assert repo.status == "failed"
+                assert repo.commit_sha == first_sha
+
+            failed_mapping_overview = client.get(f"/api/v1/repositories/{repo_id}/authorship")
+            assert failed_mapping_overview.status_code == 200
+            assert failed_mapping_overview.json() == first_overview.json()
+
+            failed_mapping_file = client.get(
+                f"/api/v1/repositories/{repo_id}/authorship",
+                params={"file": sample_file},
+            )
+            assert failed_mapping_file.status_code == 200
+            assert failed_mapping_file.json() == first_file.json()
+
+            # 3) Failed re-import on a bad commit on the same URL also preserves L8 200 responses.
+            bad_commit_resp = client.post(
+                f"/api/v1/teams/{team_id}/repository",
+                json={
+                    "url": "https://github.com/example-org/reimport-authorship",
+                    "commit": {"kind": "hash", "value": "0" * 40},
+                    "exclude_patterns": [],
+                },
+                headers=csrf_headers(client),
+            )
+            assert bad_commit_resp.status_code == 202
+            assert worker.run_once() is True
+
+            with session_factory() as s:
+                repo = s.get(Repository, repo_id)
+                assert repo is not None
+                assert repo.status == "failed"
+                assert repo.commit_sha == first_sha
+
+            assert client.get(f"/api/v1/repositories/{repo_id}/authorship").status_code == 200
+            assert (
+                client.get(
+                    f"/api/v1/repositories/{repo_id}/authorship",
+                    params={"file": sample_file},
+                ).status_code
+                == 200
+            )
+
+            # 4) URL change clears analysed_at and commit_sha even while old RepositoryFile rows
+            #    stay in the DB, so both overview and ?file= return 409 conflict.
+            url_change_resp = client.post(
+                f"/api/v1/teams/{team_id}/repository",
+                json={
+                    "url": "https://github.com/example-org/brand-new-repo",
+                    "commit": {"kind": "before_deadline", "value": None},
+                    "exclude_patterns": [],
+                },
+                headers=csrf_headers(client),
+            )
+            assert url_change_resp.status_code == 202
+
+            with session_factory() as s:
+                repo = s.get(Repository, repo_id)
+                assert repo is not None
+                assert repo.analysed_at is None
+                assert repo.commit_sha is None
+                file_count = len(
+                    s.scalars(
+                        select(RepositoryFile).where(RepositoryFile.repository_id == repo_id)
+                    ).all()
+                )
+                assert file_count > 0
+
+            for params in (None, {"file": sample_file}):
+                cleared = client.get(
+                    f"/api/v1/repositories/{repo_id}/authorship",
+                    params=params,
+                )
+                assert cleared.status_code == 409
+                assert cleared.json()["error"]["code"] == "conflict"

@@ -281,15 +281,10 @@ def make_import_job_handler(
                 access_token=access_token,
                 clone_source=clone_source,
             ) as checkout:
-                with ctx.open_session() as session:
-                    repo = session.get(Repository, ctx.target_id)
-                    if repo is None:
-                        return
-                    repo.commit_sha = checkout.commit_sha
-                    repo.commit_committed_at = checkout.committed_at
-                    repo.template_commit_sha = checkout.template_commit_sha
-                    repo.vivaignore_patterns = list(checkout.vivaignore_patterns)
-                    session.commit()
+                commit_sha = checkout.commit_sha
+                committed_at = checkout.committed_at
+                template_commit_sha = checkout.template_commit_sha
+                vivaignore_patterns = list(checkout.vivaignore_patterns)
 
                 ctx.set_progress(
                     50,
@@ -301,17 +296,6 @@ def make_import_job_handler(
 
                 ctx.set_step("mapping", 60, "Mapping authorship.")
                 analysis = analyze_checkout(checkout)
-                with ctx.open_session() as session:
-                    repo = session.get(Repository, ctx.target_id)
-                    if repo is None:
-                        return
-                    persist_authorship_analysis(
-                        session,
-                        repository_id=repo.id,
-                        team_id=repo.team_id,
-                        analysis=analysis,
-                    )
-                    session.commit()
 
                 total_units = sum(len(file_item.units) for file_item in analysis.files)
                 ctx.set_progress(
@@ -319,14 +303,24 @@ def make_import_job_handler(
                     f"Mapped {len(analysis.authors)} Git authors and {total_units} code units.",
                 )
 
-                # Hook point for PBI-16 (Hot-spot picker): scores functions using
-                # checkout.path and replaces old HotSpot rows atomically on success.
+                # Hook point for PBI-16 (Hot-spot picker): score functions using
+                # checkout.path here and persist HotSpot rows in the atomic commit below.
                 ctx.set_step("picking_hot_spots", 95, "Picking hot spots.")
 
             with ctx.open_session() as session:
                 repo = session.get(Repository, ctx.target_id)
                 if repo is None:
                     return
+                persist_authorship_analysis(
+                    session,
+                    repository_id=repo.id,
+                    team_id=repo.team_id,
+                    analysis=analysis,
+                )
+                repo.commit_sha = commit_sha
+                repo.commit_committed_at = committed_at
+                repo.template_commit_sha = template_commit_sha
+                repo.vivaignore_patterns = vivaignore_patterns
                 repo.status = "analysed"
                 repo.analysed_at = datetime.now(UTC)
                 repo.error = None
