@@ -170,6 +170,35 @@ export type AddTeamMemberRequest = Schemas["AddTeamMemberRequest"];
 /** POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment (M2). */
 export type MoveTeamMemberRequest = Schemas["MoveTeamMemberRequest"];
 
+// Generated: repository import (L7, PBI-08).
+
+/**
+ * Which commit to assess (M3): the last one before the deadline (`value`
+ * null), or a named branch, tag or hash (7 to 40 hex characters).
+ */
+export type CommitChoice = Schemas["CommitChoice"];
+export type CommitKind = CommitChoice["kind"];
+
+/**
+ * A team's repository (L7), in `TeamDetail.repository`. The token itself never
+ * comes back, only `has_token`. `assessed` is the commit the last successful
+ * import checked out; `vivaignore` is what the repo's own .vivaignore adds,
+ * read at import; `exclude_patterns` is this team's own extra paths.
+ */
+export type RepositoryInfo = Schemas["RepositoryInfo"];
+
+/** GET /repositories/{id}: the repository with its team, import status and the last import's safe error. */
+export type RepositoryDetail = Schemas["RepositoryDetail"];
+export type RepositoryStatus = RepositoryDetail["status"];
+
+/**
+ * POST /teams/{id}/repository: save the repository and start an import job
+ * (answers 202 with the Job). Leave `token` out to keep the saved one, send ""
+ * to clear it, or a new one to replace it. At most 200 exclude patterns, each
+ * one line of at most 255 characters. Extra fields are refused.
+ */
+export type SaveRepositoryRequest = Schemas["SaveRepositoryRequest"];
+
 // Generated: invites and password reset (P2, P3, L3).
 
 /**
@@ -293,37 +322,6 @@ export type TeamImportResult = { teams_created: number; students_placed: number;
 /** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
 export type OpenVivasRequest = { student_ids: string[] };
 export type OpenVivasResponse = { opened: number };
-
-/** Which commit to assess (M3): the last one before the deadline, or a named branch, tag or hash. */
-export type CommitChoice =
-  | { kind: "before_deadline"; value: null }
-  | { kind: "branch" | "tag" | "hash"; value: string };
-
-/** A team's repository (L7). The token itself never comes back, only whether one is saved. */
-export type RepositoryInfo = {
-  id: string;
-  url: string;
-  has_token: boolean;
-  commit: CommitChoice;
-  /** The commit the last import assessed, once one has run. */
-  assessed: { sha: string; committed_at: string } | null;
-  /** Starter code: its lines are left out of authorship and never asked about (M3). */
-  template_commit: string | null;
-  /** Extra paths to skip for this team, on top of the assignment's (Repository.exclude_patterns). */
-  exclude_patterns: string[];
-  /** Paths the repo's own .vivaignore adds, read at import. */
-  vivaignore: string[];
-  imported_at: string | null;
-};
-
-/** POST /teams/{id}/repository: save the repository and start an import job. Leave `token` out to keep the saved one. */
-export type SaveRepositoryRequest = {
-  url: string;
-  token?: string;
-  commit: CommitChoice;
-  template_commit: string | null;
-  exclude_patterns: string[];
-};
 
 /** One Git author found in the repository (GET /repositories/{id}/authors). */
 export type GitAuthor = {
