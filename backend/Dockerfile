@@ -31,7 +31,10 @@ RUN uv sync --frozen
 
 EXPOSE 8000
 
-CMD ["uvicorn", "vivacode.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--reload-dir", "/app/src"]
+# Every laptop starts from the same database: apply the migrations, then create the
+# shared demo accounts (python -m vivacode.seed prints them in the backend log), then
+# start the dev server. Both steps are safe to repeat on every start.
+CMD ["sh", "-c", "alembic upgrade head && python -m vivacode.seed && exec uvicorn vivacode.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app/src"]
 
 FROM base AS prod
 

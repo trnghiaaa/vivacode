@@ -1,12 +1,9 @@
 import base64
-import subprocess
-import sys
 import traceback
 from pathlib import Path
 
 import pytest
 
-from vivacode import seed
 from vivacode.config import Settings, get_settings
 
 
@@ -162,22 +159,3 @@ def test_get_settings_invalid_token_encryption_key_raises_helpful_error_without_
     assert key_sentinel not in message
     formatted_tb = "".join(traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb))
     assert key_sentinel not in formatted_tb
-
-
-def test_seed_stub_exits_zero_with_notice(capsys: pytest.CaptureFixture[str]) -> None:
-    assert seed.main([]) == 0
-    out_default = capsys.readouterr().out
-    assert "week 7" in out_default.lower()
-
-    assert seed.main(["--load-test"]) == 0
-    out_load = capsys.readouterr().out
-    assert "week 7" in out_load.lower()
-
-    proc = subprocess.run(
-        [sys.executable, "-m", "vivacode.seed"],
-        check=False,
-        capture_output=True,
-        text=True,
-    )
-    assert proc.returncode == 0
-    assert "week 7" in proc.stdout.lower()

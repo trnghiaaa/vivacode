@@ -301,6 +301,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Testing and ops
 
+- [ ] **Shared local database** (PBI-03 Docker Compose, CI and code checks). The lecturer's advice at the week-5 review: every laptop showed different accounts, so it looked as if there was no working database. Read: §18 Demo data; guide 1.2.
+  - [x] python -m vivacode.seed creates the same demo accounts on every laptop, with one shared password, plus the demo course, assignment and teams; safe to run again
+  - [x] The backend container migrates and seeds on every start, so docker compose up is the only step
+  - [x] The seed refuses the published password outside a laptop or CI (--ask-password)
+  - [x] README and guide 1.2 list the demo accounts
+  - [ ] Each teammate pulls dev, runs docker compose up and signs in as lecturer@vivacode.test; use only the demo accounts in meetings
 - [ ] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Optional provider: Vertex AI, Secrets.
   - [ ] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
   - [ ] Production Groq account with Zero Data Retention turned on
@@ -635,7 +641,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check the L4 audit log view and its filters against real entries
 - [ ] **Demo repos and seed** (PBI-43 Seed command and demo data). Read: §18 Demo data.
   - [ ] One Java repo and one JavaScript repo with HTML and CSS, with scripted commits from 4 fake students
-  - [ ] python -m vivacode.seed (seed.py) creates the demo lecturer and course
+  - [x] python -m vivacode.seed (seed.py) creates the demo lecturer and course (done in week 6 with the shared local database: demo lecturer, tutor, 4 students, course DEMO101, assignment and 2 teams; add the repos to Team 1 and Team 2)
   - [ ] Adds the 2 sample repos and their question pools, and one finished viva
   - [ ] python -m vivacode.seed --load-test adds 20 test students with open vivas (for the load test)
 
