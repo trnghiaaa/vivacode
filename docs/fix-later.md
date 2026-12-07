@@ -208,12 +208,19 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** refuse repositories over a set size before or during the clone, for example by reading the size from the GitHub API first, or by watching the temporary folder's size and stopping git when it passes a limit. Show a plain error like the 50,000-line one.
 - **Where:** `backend/src/vivacode/analysis/clone.py`, `import_and_inspect_repo()` and `_run_git()`.
 
-### A failed re-import keeps the old assessed commit
+### L7's author mapping errors once a repository is imported
 
-- **Fix when:** the L7 re-import flow is checked against the real backend, or when questions are generated from the import (question pool work).
-- **Now:** when a re-import at a different commit, branch or tag of the same URL fails, the repository is `failed` but keeps the previous `commit_sha`, `commit_committed_at`, `analysed_at` and `vivaignore_patterns`, so `assessed` still shows the old commit. Only a URL change clears them.
-- **Change:** decide whether a failed re-import should keep the last good import (and say so on L7) or clear it. If it keeps it, label it on L7 as the last successful import; if it clears it, reset those fields when the commit choice changes, as is done for a URL change.
-- **Where:** `backend/src/vivacode/services/repositories.py`, `save_repository_and_queue_import()`; `frontend/src/features/teams/team-repository.tsx`.
+- **Fix when:** "Connect L7 author mapping and L8" (week 6, Frontend, PBI-15), once `GET /repositories/{id}/authors` is on dev.
+- **Now:** once a team's repository has been imported (or while the page is still loading the import job of a team that has an older successful import), "4 · Author mapping" calls `GET /repositories/{id}/authors`, which does not exist yet, so it shows "The Git authors could not be loaded". "Open the authorship map" also leads to L8, which errors for the same reason.
+- **Change:** nothing to change on L7 if the route lands with the shape in `GitAuthor`; switch `GitAuthor` and `SaveAuthorsRequest` to the generated types and check the section against the real route. If the route slips, hide the section and the map link until it exists.
+- **Where:** `frontend/src/features/teams/team-setup.tsx`, `historyRead()` and `useAuthors()`; `frontend/src/features/teams/team-authors.tsx`; `frontend/src/lib/api/teams.ts`, `useAuthors()`.
+
+### Retry stays on L7 after the last import retry
+
+- **Fix when:** the Job shape is next changed, or if lecturers find the refused Retry confusing in testing (week 9).
+- **Now:** the Job schema has no attempt count, so L7 cannot tell that a failed import has used its 3 retries. Retry stays visible; clicking it gets `409 conflict` "This job has reached the maximum of 3 retries.", which L7 shows under the error. Re-import still works.
+- **Change:** add `retries_left` (or `attempts`) to the `Job` schema, regenerate the API types, and on L7 hide Retry when none are left, with a line pointing to Re-import. L5's failed-job Retry can use the same field.
+- **Where:** `backend/src/vivacode/schemas/common.py` (`Job`), `backend/src/vivacode/services/jobs.py`, `job_to_schema()`; `frontend/src/features/teams/team-repository.tsx`, `ImportProgress`.
 
 ### Extra time counts as 0 in the grace period
 

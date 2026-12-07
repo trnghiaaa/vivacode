@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 
 import { Button } from "@/components/ui/button";
+import { CheckboxField } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +19,7 @@ import { Notice } from "@/components/notice";
 import { SectionHeading } from "@/components/section-heading";
 import { ApiError } from "@/lib/api/client";
 import { useSaveRepository } from "@/lib/api/teams";
-import type { CommitChoice, Job, SaveRepositoryRequest, TeamDetail } from "@/lib/api/types";
+import type { CommitChoice, CommitKind, Job, SaveRepositoryRequest, TeamDetail } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/time";
 
@@ -26,22 +27,32 @@ import { formatDateTime } from "@/lib/time";
  * 2 · Repository and 3 · Import, on Team and repo setup (L7, M3).
  *
  * - The GitHub URL, an optional read-only token (never shown again once
- *   saved), the commit to assess, an optional template commit for starter
- *   code, and extra paths to skip for this team.
+ *   saved; it can be kept, replaced or removed), the commit to assess, an
+ *   optional template commit for starter code, and extra paths to skip for
+ *   this team (at most 200, one per line, each up to 255 characters).
  * - Import (or Re-import) saves them and starts the import job. Re-importing
  *   replaces the team's questions, so once there are questions it asks
  *   first; once a member has started a viva it is no longer possible.
  * - The import's steps follow the job, checked every 2 seconds. "Picking hot
  *   spots" waits while Git authors are unmapped (M4). A failure shows its
- *   plain message and Retry.
+ *   plain message and Retry. While a re-import runs or after it fails, the
+ *   last successful import stays in use and is labelled as such; its commit
+ *   only shows in the picker once an import has succeeded. Retry is for
+ *   lecturers only, at most 3 times: the server
+ *   says so when no retry is left).
  * - Tutors see the repository read-only, and the import without Retry.
  */
 
-const COMMIT_KINDS = ["before_deadline", "branch", "tag", "hash"] as const;
-type CommitKind = (typeof COMMIT_KINDS)[number];
+const COMMIT_KINDS = ["before_deadline", "branch", "tag", "hash"] as const satisfies readonly CommitKind[];
 
 const GITHUB_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+?(\.git)?\/?$/i;
 const HASH = /^[0-9a-f]{7,40}$/i;
+/** SaveRepositoryRequest.exclude_patterns limits. */
+const MAX_PATTERNS = 200;
+const MAX_PATTERN_LENGTH = 255;
+
+/** The textarea's lines as the server keeps them: trimmed, without blanks or repeats. */
+const patternsOf = (text: string) => [...new Set(text.split("\n").map((line) => line.trim()).filter(Boolean))];
 
 type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
 
@@ -50,6 +61,7 @@ export function TeamRepository({
   job,
   unmappedAuthors,
   retrying,
+  retryError,
   onStarted,
   onRetry,
 }: {
@@ -58,6 +70,8 @@ export function TeamRepository({
   job: Job | null;
   unmappedAuthors: number;
   retrying: boolean;
+  /** Why the last Retry was refused, for example no retries left. */
+  retryError: string | null;
   onStarted: (jobId: string) => void;
   onRetry: (jobId: string) => void;
 }) {
@@ -70,7 +84,13 @@ export function TeamRepository({
         <SectionHeading>
           <span id="repo-title">{t("repo.title")}</span>
         </SectionHeading>
-        <RepositoryForm team={team} canManage={canManage} onStarted={onStarted} />
+        <RepositoryForm
+          team={team}
+          canManage={canManage}
+          // The assessed commit belongs to the last successful import: only name it as the current choice once nothing newer is pending or failed.
+          showAssessed={!job || job.status === "done"}
+          onStarted={onStarted}
+        />
       </section>
 
       <section aria-labelledby="import-title">
@@ -88,6 +108,7 @@ export function TeamRepository({
           unmappedAuthors={unmappedAuthors}
           canRetry={canManage}
           retrying={retrying}
+          retryError={retryError}
           onRetry={onRetry}
         />
       </section>
@@ -98,10 +119,12 @@ export function TeamRepository({
 function RepositoryForm({
   team,
   canManage,
+  showAssessed,
   onStarted,
 }: {
   team: TeamDetail;
   canManage: boolean;
+  showAssessed: boolean;
   onStarted: (jobId: string) => void;
 }) {
   const t = useTranslations("team.repo");
@@ -119,10 +142,14 @@ function RepositoryForm({
         .object({
           url: z.string().trim().min(1, t("urlRequired")).regex(GITHUB_URL, t("urlInvalid")),
           token: z.string(),
+          clearToken: z.boolean(),
           kind: z.enum(COMMIT_KINDS),
           value: z.string().trim(),
           template: z.string().trim().refine((v) => v === "" || HASH.test(v), t("hashInvalid")),
-          extra: z.string(),
+          extra: z
+            .string()
+            .refine((v) => patternsOf(v).length <= MAX_PATTERNS, t("extraTooMany", { max: MAX_PATTERNS }))
+            .refine((v) => patternsOf(v).every((p) => p.length <= MAX_PATTERN_LENGTH), t("extraTooLong", { max: MAX_PATTERN_LENGTH })),
         })
         .superRefine((values, ctx) => {
           if (values.kind === "before_deadline") return;
@@ -149,13 +176,15 @@ function RepositoryForm({
     defaultValues: {
       url: repo?.url ?? "",
       token: "",
+      clearToken: false,
       kind: repo?.commit.kind ?? "before_deadline",
       value: repo?.commit.value ?? "",
       template: repo?.template_commit ?? "",
       extra: (repo?.exclude_patterns ?? []).join("\n"),
     },
   });
-  const kind = useWatch({ control, name: "kind" }) as CommitKind;
+  const kind = useWatch({ control, name: "kind" });
+  const clearToken = useWatch({ control, name: "clearToken" });
 
   const locked = repo !== null && team.viva_started;
   const readOnly = !canManage || locked;
@@ -167,6 +196,7 @@ function RepositoryForm({
       onSuccess: (job) => {
         // The token is never shown again once saved.
         resetField("token");
+        resetField("clearToken");
         onStarted(job.id);
         setOutcome({ tone: "info", message: tTeam("done.importing") });
       },
@@ -179,7 +209,15 @@ function RepositoryForm({
           window.location.assign(signInPathFor(window.location.pathname));
           return;
         }
-        const fields = { url: "url", token: "token", "commit.value": "value", template_commit: "template" } as const;
+        // The server's field keys (validation_error) and the inputs they belong to.
+        const fields = {
+          url: "url",
+          token: "token",
+          commit: "value",
+          "commit.value": "value",
+          template_commit: "template",
+          exclude_patterns: "extra",
+        } as const;
         const named = (Object.keys(fields) as (keyof typeof fields)[]).filter((key) => error.fields[key]);
         for (const key of named) setError(fields[key], { message: error.fields[key] });
         if (named.length > 0) {
@@ -205,10 +243,11 @@ function RepositoryForm({
       values.kind === "before_deadline" ? { kind: "before_deadline", value: null } : { kind: values.kind, value: values.value };
     const body: SaveRepositoryRequest = {
       url: values.url,
-      ...(values.token ? { token: values.token } : {}),
+      // Left out keeps the saved token; "" removes it; a new one replaces it.
+      ...(values.clearToken ? { token: "" } : values.token ? { token: values.token } : {}),
       commit,
       template_commit: values.template || null,
-      exclude_patterns: [...new Set(values.extra.split("\n").map((line) => line.trim()).filter(Boolean))],
+      exclude_patterns: patternsOf(values.extra),
     };
     // Re-importing replaces the team's questions: ask first when there are some.
     if (team.questions_generated) setConfirming(body);
@@ -216,11 +255,12 @@ function RepositoryForm({
   });
 
   const assessed =
-    repo?.assessed && repo.commit.kind === "before_deadline"
+    showAssessed && repo?.assessed && repo.commit.kind === "before_deadline"
       ? t("assessed", {
           choice: t("kinds.before_deadline"),
           sha: repo.assessed.sha.slice(0, 7),
-          date: formatDateTime(repo.assessed.committed_at),
+          // A commit can be from any year, unlike the recent times elsewhere on the page.
+          date: formatDateTime(repo.assessed.committed_at, { withYear: true }),
         })
       : t("kinds.before_deadline");
 
@@ -244,20 +284,23 @@ function RepositoryForm({
           />
         </Field>
         {canManage ? (
-          <Field
-            id="repo-token"
-            label={t("token")}
-            help={repo?.has_token ? t("tokenSaved") : t("tokenHelp")}
-            error={errors.token?.message}
-          >
-            <Input
-              type="password"
-              autoComplete="off"
-              placeholder={repo?.has_token ? "••••••••••••" : undefined}
-              readOnly={readOnly}
-              {...register("token")}
-            />
-          </Field>
+          <div className="flex flex-col gap-2">
+            <Field
+              id="repo-token"
+              label={t("token")}
+              help={repo?.has_token ? t("tokenSaved") : t("tokenHelp")}
+              error={errors.token?.message}
+            >
+              <Input
+                type="password"
+                autoComplete="off"
+                placeholder={repo?.has_token && !clearToken ? "••••••••••••" : undefined}
+                readOnly={readOnly || clearToken}
+                {...register("token")}
+              />
+            </Field>
+            {repo?.has_token && !readOnly ? <CheckboxField label={t("tokenClear")} {...register("clearToken")} /> : null}
+          </div>
         ) : (
           <span aria-hidden="true" className="hidden md:block" />
         )}
@@ -287,7 +330,7 @@ function RepositoryForm({
           />
         </Field>
       </div>
-      <Field id="repo-extra" label={t("extra")} help={t("extraHelp")}>
+      <Field id="repo-extra" label={t("extra")} help={t("extraHelp")} error={errors.extra?.message}>
         <Textarea mono rows={3} spellCheck={false} readOnly={readOnly} {...register("extra")} />
       </Field>
 
@@ -326,6 +369,7 @@ function ImportProgress({
   unmappedAuthors,
   canRetry,
   retrying,
+  retryError,
   onRetry,
 }: {
   team: TeamDetail;
@@ -333,6 +377,7 @@ function ImportProgress({
   unmappedAuthors: number;
   canRetry: boolean;
   retrying: boolean;
+  retryError: string | null;
   onRetry: (jobId: string) => void;
 }) {
   const t = useTranslations("team.import");
@@ -365,10 +410,20 @@ function ImportProgress({
     };
   });
 
+  const repo = team.repository;
   return (
     <div className="mt-4">
-      {job.status === "done" && team.repository?.imported_at ? (
-        <p className="m-0 text-ink-muted">{t("importedAt", { date: formatDateTime(team.repository.imported_at) })}</p>
+      {job.status === "done" && repo?.imported_at ? (
+        <p className="m-0 text-ink-muted">{t("importedAt", { date: formatDateTime(repo.imported_at) })}</p>
+      ) : repo?.assessed && repo.imported_at ? (
+        // A re-import is under way or failed: the last good one is still what the map and questions use.
+        <p className="m-0 text-ink-muted">
+          {t("lastGood", {
+            sha: repo.assessed.sha.slice(0, 7),
+            date: formatDateTime(repo.assessed.committed_at, { withYear: true }),
+            imported: formatDateTime(repo.imported_at),
+          })}
+        </p>
       ) : null}
       <JobProgress
         steps={steps}
@@ -382,6 +437,7 @@ function ImportProgress({
                   {retrying ? t("retrying") : t("retry")}
                 </Button>
               ) : null}
+              {retryError ? <span className="mt-1 block">{retryError}</span> : null}
             </>
           ) : undefined
         }

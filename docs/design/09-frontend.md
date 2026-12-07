@@ -183,8 +183,8 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L7 · Team and repo setup
 
 - **Part 1, Members:** the team's students, with add and remove.
-- **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
-- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button.
+- **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving; it can be kept, replaced or removed), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
+- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button. While a re-import runs or after it fails, the last successful import stays in use and is labelled as such.
 - **Part 4, Author mapping:** every Git name and email found, with commit and line counts, and a dropdown to map it to a team member or mark it "ignore" (for example, a bot). Unmapped authors block question generation and are highlighted.
 - **Actions:** re-import at a different commit (warns that existing questions will be replaced; not possible once any team member has started a viva).
 - **Exclude patterns (M3):** the paths the analysis skips, prefilled with the defaults, plus any `.vivaignore` found in the repo.
