@@ -91,13 +91,6 @@ Added with password reset and email sending (PBI-06, week 5).
 
 Added with invites (PBI-06, week 5).
 
-### "Send invites" fails whole when the hour's quota is partly used
-
-- **Fix when:** before a course with more than 100 students uses the app; at the latest before the first live version (week 8).
-- **Now:** `POST /courses/{id}/invites` refuses the whole batch with `rate_limited` when it would go over 100 invites in the hour, and takes at most 200 student IDs per request. People (L3) now sends at most 100 students per click (`INVITES_PER_SEND` in `sendAll()`) and says how many are left, so a course with more than 100 students can send its invites over several hours. But if any invite was sent in the last hour, a click of 100 is still refused whole, even though most of it would fit. With no earlier invites in the hour, the answer says `Retry-After: 1`, and the `Retry-After` from the oldest recent invite can be too short when the batch needs more than one slot to free up.
-- **Change:** send up to the quota left this hour and return the real `sent` count, leaving the rest as `not_sent` (People already shows the count and the number left). Only answer `rate_limited` when no slot is left, with a `Retry-After` for when the next slot frees. Add a test with more than 100 students. The frontend needs no change for this.
-- **Where:** `backend/src/vivacode/services/invites.py`, `_reserve_course_invite_quota()` and `send_student_invites()`.
-
 ### In-flight invite count lives in memory
 
 - **Fix when:** together with "Startup recovery assumes one backend instance" above, if we ever run more than one backend instance or Uvicorn worker.
@@ -111,20 +104,6 @@ Added with invites (PBI-06, week 5).
 - **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
 - **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
 - **Where:** `backend/src/vivacode/services/courses.py`, `add_student()` and the CSV import; `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
-
-### A tutor account can accept a co-owner invite
-
-- **Fix when:** before the first live version (week 8).
-- **Now:** a lecturer can invite any email as a co-owner (`role: lecturer`). If that email belongs to a tutor account, accepting makes them a lecturer member of the course, so they can do everything a co-owner can there, but their account stays a tutor, so routes that need a lecturer account (such as creating a course) still refuse them.
-- **Option:** refuse the invite for a tutor account (409, like a staff invite to a student account), or upgrade the account to lecturer when they accept. Refusing is simpler; the lecturer can invite them as a tutor instead.
-- **Where:** `backend/src/vivacode/services/invites.py`, `create_staff_invite()` and `_check_role_compatibility()`.
-
-### Small tidy-ups in the invite code
-
-- **Fix when:** any time; low priority, next time someone changes these files.
-- **Now:** `verify_user_password_with_lockout()` always returns `(hash, None)`, so the `updated_hash` branch in `accept_invite()` never runs (the function already saves the updated hash itself). `pin_sent_at=now is not None` in `_deliver_emails()` is a test hook in production code. The `ix_invite_course_id` index is not needed, because `ix_invite_course_id_email` starts with `course_id`.
-- **Change:** return only the hash and remove the dead branch; set `sent_at` in the tests instead of in the service; drop `index=True` on `Invite.course_id` with a migration.
-- **Where:** `backend/src/vivacode/services/auth.py`, `verify_user_password_with_lockout()`; `backend/src/vivacode/services/invites.py`, `accept_invite()` and `_deliver_emails()`; `backend/src/vivacode/models/users.py`, `Invite`.
 
 ## Fixture repos
 
@@ -143,13 +122,6 @@ Added with the fixture repos (PBI-12, week 5). Each `expected.yaml` holds the an
 - **Now:** design M5 says "the top 4–6 per student" without saying how many of 4–6 to pick. The fixtures read it as "all of them when a student owns 4–6 candidates", so each expected set is exact and doesn't depend on the weights. Lan, Giang and Hoa have 5 candidates and Minh has 6, so a picker that always takes 4 fails `late_large_commit` and `squashed_merge`, and one that always takes 5 fails `late_large_commit`.
 - **Change:** Backend core decides the rule (for example "all candidates up to 6, at least 4"), records it in design M5 (and removes the open question in design section 20), and the fixtures are adjusted if the rule differs.
 - **Where:** `backend/tests/fixtures/repos/*/expected.yaml` (`hotspots`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make"), `docs/design/02-features.md` (M5).
-
-### A function's lines run from its signature to its closing brace
-
-- **Fix when:** the authorship analysis merges (week 6, Backend core: "Authorship analysis", PBI-15).
-- **Now:** every `start_line` and `end_line` in the fixtures covers the signature line to the closing brace. Annotations, decorators and comments above a function are not part of it, and the fixtures avoid them, so nothing yet tests that case. tree-sitter's Java `method_declaration` node includes annotations by default, so the analysis may count them.
-- **Change:** Backend core confirms the rule. If annotations should count, change the README rule. Either way, add one annotated Java method (for example an `@Override`) to a fixture so the case is tested.
-- **Where:** `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make"), `backend/tests/fixtures/repos/*/expected.yaml` (`functions`), the function grouping in the authorship analysis.
 
 ### Low contribution is decided at analysis time in the fixtures
 
@@ -194,12 +166,19 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** in `POST /vivas/{id}/start`, set `VivaSession.started_at` when the student clicks Start viva — including when the session enters `waiting` because the concurrency cap is full (design sections 11 and 12) — and add a test that re-importing the team's repository is refused after `/start`.
 - **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/courses.py`, `has_team_started_viva()`; `backend/src/vivacode/services/repositories.py`; `backend/src/vivacode/services/jobs.py`.
 
-### The mapping and hot-spot import steps do nothing yet
+### The hot-spot import step does nothing yet
 
-- **Fix when:** the authorship analysis (week 6, Backend core: "Authorship analysis", PBI-15) and the hot-spot scoring (week 7: "Hot-spot scoring", PBI-16) merge. Each one fills in its own step.
-- **Now:** the import job reports the `mapping` and `picking_hot_spots` steps and logs "Mapping authorship." and "Picking hot spots.", but runs nothing in them. A repository is marked `analysed` with no FunctionUnit, Authorship or HotSpot rows.
-- **Change:** run `git blame` and the function grouping on `checkout.path` in the mapping step, and the hot-spot scoring in the picking step. Replace the team's old rows in one transaction only when the step succeeds.
-- **Where:** `backend/src/vivacode/services/repositories.py`, `make_import_job_handler()`, `run_import_job()` (the two "Hook point" comments).
+- **Fix when:** the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16).
+- **Now:** the `mapping` step (PBI-15) runs `git blame`, function extraction, and persists `RepositoryFile`, `GitAlias`, `FunctionUnit`, and `Authorship` rows, leaving `FunctionUnit.complexity = None` and `FunctionUnit.churn = 0`. The `picking_hot_spots` step still logs "Picking hot spots." and creates no `HotSpot` rows.
+- **Change:** run `lizard` complexity, `git log -L` churn, and hot-spot scoring on `checkout.path` in the `picking_hot_spots` step, updating `FunctionUnit.complexity` / `churn` and replacing the team's old `HotSpot` rows atomically on success.
+- **Where:** `backend/src/vivacode/services/repositories.py`, `make_import_job_handler()`, `run_import_job()` (the `picking_hot_spots` hook point).
+
+### `tree-sitter-language-pack` is pinned to `<1.0`
+
+- **Fix when:** only if we ever need a grammar added in `1.x` and pre-fetch grammars during the Docker build.
+- **Now:** `tree-sitter-language-pack` is pinned to `>=0.13,<1.0` (`0.13.0` in `uv.lock`). Versions `1.0.0+` switched to downloading grammars on demand at runtime, which would break offline tests, CI, and Render's ephemeral disk. `.github/dependabot.yml` already skips semver-major updates.
+- **Change:** if bumping to `1.x` in the future, pre-download/cache the required grammars inside `backend/Dockerfile` so runtime never fetches grammars over the network.
+- **Where:** `backend/pyproject.toml`, `backend/uv.lock`, `backend/Dockerfile`.
 
 ### No size limit on the clone
 
@@ -213,6 +192,7 @@ Added with the repository import job (PBI-08, week 6).
 - **Fix when:** the L7 re-import flow is checked against the real backend, or when questions are generated from the import (question pool work).
 - **Now:** when a re-import at a different commit, branch or tag of the same URL fails, the repository is `failed` but keeps the previous `commit_sha`, `commit_committed_at`, `analysed_at` and `vivaignore_patterns`, so `assessed` still shows the old commit. Only a URL change clears them.
 - **Change:** decide whether a failed re-import should keep the last good import (and say so on L7) or clear it. If it keeps it, label it on L7 as the last successful import; if it clears it, reset those fields when the commit choice changes, as is done for a URL change.
+- **Backend core note:** we recommend keeping the last successful import (along with its `RepositoryFile`, `FunctionUnit`, and `Authorship` rows, which PBI-15 already preserves on failed re-import) so L8 stays usable, and labelling it on L7 as the last successful import — waiting on Frontend check.
 - **Where:** `backend/src/vivacode/services/repositories.py`, `save_repository_and_queue_import()`; `frontend/src/features/teams/team-repository.tsx`.
 
 ### Extra time counts as 0 in the grace period
@@ -263,25 +243,13 @@ Added with the consent and decline routes (PBI-10, week 6).
 
 ## Worth a second look
 
-### Course access check lives in the service, not a dependency
-
-- **Found:** PBI-07, week 5.
-- **What:** the docstring in `api/deps.py` had planned a `require_course_member` dependency for course-scoped routes. Instead, routes check course access in the service with `services.courses.require_course_access`, because assignment and team routes have no course id in their path. The docstring now says so.
-- **Option:** tell Backend core, so later routes (questions, vivas, review) use the same helper.
-
 ### Pages loaded only on the server don't renew the session
 
 - **Found:** PBI-05, connecting P1 and L13 to the backend, week 5.
 - **What:** `GET /me` renews the 8-hour sliding session cookie, but server components call it through `serverGet()`, which drops the backend's `Set-Cookie`. Only calls from the browser renew the session. Most pages also load data in the browser, so this rarely matters, but someone who only opens server-loaded pages, such as Account, is signed out 8 hours after their last browser call.
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
+- **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
-
-### API times follow the database's time zone
-
-- **Found:** PBI-07, connecting L1-L5 and L7 to the backend, week 6.
-- **What:** the backend returns `timestamptz` values with the offset of the Postgres session, so a database whose time zone isn't UTC sends `2027-03-10T23:59:00+07:00` instead of the UTC the design asks for (design section 12, Times). The instant is the same and the frontend shows it correctly. Docker's `postgres:16-alpine` and Supabase run in UTC, so it only shows on a local Postgres outside Docker (for example one installed on Windows, which takes the system time zone).
-- **Option:** set the session time zone on every connection, for example `connect_args={"options": "-c timezone=UTC"}` in `create_db_engine()`, and add a test that a returned time ends in `Z` or `+00:00`. Tell Backend core first, since it owns `db.py`.
-- **Where:** `backend/src/vivacode/db.py`, `create_db_engine()`.
 
 ### Postgres version must match Supabase
 
