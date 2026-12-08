@@ -44,20 +44,22 @@ jobs:
             -e "s|^LLM_PROVIDER_OVERRIDE=.*|LLM_PROVIDER_OVERRIDE=fake|" \
             .env
 
-      - name: Start the stack (migrates and seeds the demo accounts)
-        run: docker compose up --build --detach --wait --wait-timeout 300
-
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
+      # Before the stack starts: the frontend container's node_modules volume makes
+      # Docker create frontend/node_modules owned by root, and npm ci can't write to it.
       - name: Install dependencies and Chromium
         working-directory: frontend
         run: |
           npm ci
           npx playwright install --with-deps chromium
+
+      - name: Start the stack (migrates and seeds the demo accounts)
+        run: docker compose up --build --detach --wait --wait-timeout 300
 
       - name: Wait for the frontend
         # The frontend runs `next dev`, so the first request compiles the sign-in page.
