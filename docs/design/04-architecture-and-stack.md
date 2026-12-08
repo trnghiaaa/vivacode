@@ -108,7 +108,7 @@ Also on the frontend: **next-intl** for English and Vietnamese interface text (S
 
 | Technology | Used for | Why we chose it |
 | --- | --- | --- |
-| PostgreSQL 16 | All app data, plus the job table | Reliable, free to host, strong JSON support for AI outputs |
+| PostgreSQL 17 (the version Supabase runs) | All app data, plus the job table | Reliable, free to host, strong JSON support for AI outputs |
 | Supabase (free tier) | Hosted Postgres and file storage for audio | Database and storage in one free project, with a dashboard to inspect data |
 
 ### AI services

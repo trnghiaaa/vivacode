@@ -49,7 +49,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16-alpine # same as docker-compose.yml
+        image: postgres:17-alpine # same as docker-compose.yml and Supabase
         env:
           POSTGRES_USER: vivacode
           POSTGRES_PASSWORD: vivacode
