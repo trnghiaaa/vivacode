@@ -26,11 +26,19 @@ Windows users: clone the repo **inside WSL** (for example `~/code/vivacode`), no
 git clone <repo-url> vivacode && cd vivacode
 cp .env.example .env                 # then set the local values in the table below
 docker compose up --build -d         # Postgres, Mailpit, backend, frontend, in the background
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m vivacode.seed
 ```
 
 Follow the logs with `docker compose logs -f backend frontend`.
+
+On every start the backend container applies the migrations (`alembic upgrade head`) and runs the seed command (`python -m vivacode.seed`) before it starts the server, so every laptop has the same database schema and the same demo accounts. Use these accounts in meetings and demos instead of making your own; the password for all of them is `VivaCode-Demo-2026`:
+
+| Role | Email | Name |
+| --- | --- | --- |
+| Lecturer | `lecturer@vivacode.test` | Demo Lecturer (owns the course) |
+| Tutor | `tutor@vivacode.test` | Demo Tutor |
+| Student | `student1@vivacode.test` to `student4@vivacode.test` | An Nguyen, Binh Tran (Team 1); Chi Le, Dung Pham (Team 2) |
+
+The seed also creates the demo course `DEMO101` (demo mode), the assignment "Team project" with its viva window open, and the two teams. It is safe to run again: it creates only what is missing, gives the demo accounts their password back and clears a sign-in lockout. It does not find the course, assignment and teams by name, so renaming them in a demo creates nothing new on the next start: the course is the demo lecturer's first course, the assignment is that course's first assignment, and the teams are created only while the assignment has none. The password is published here on purpose and protects only local and CI data; outside a laptop (a `FRONTEND_URL` that is not localhost) the seed refuses it and asks for one with `--ask-password`. On container start the seed runs with `--on-start`, so it never stops the server: outside a laptop, or when seeding fails, it prints a warning in the backend log and the server starts without the demo data. The sample repos, question pools and a finished viva join the seed in week 9 (PBI-43).
 
 `.env.example` lists every setting from [design section 18](design/12-deployment.md), with secrets empty and defaults (model names, `VERTEX_ENABLED=false`) filled in. Docker Compose passes the repo-root `.env` to the backend, and `config.py` reads the same file when the backend runs outside Docker. For local development, set these and leave the rest as they are:
 
@@ -57,7 +65,7 @@ Then open:
 
 | URL | What |
 | --- | --- |
-| http://localhost:3000 | Frontend (sign in with the demo lecturer that the seed command prints) |
+| http://localhost:3000 | Frontend (sign in with a demo account from the table above; never open it at 127.0.0.1:3000, or the Origin check rejects every form) |
 | http://localhost:8000/api/v1/docs | Backend API docs (FastAPI) |
 | http://localhost:8025 | Mailpit inbox: every email the app sends locally lands here |
 | localhost:5432 | Postgres (user, password and database are all `vivacode`, set in `docker-compose.yml`) |
@@ -83,7 +91,8 @@ uv tool install pre-commit && pre-commit install
 | Apply migrations | `docker compose exec backend alembic upgrade head` |
 | Regenerate API types | See 6.4 (two commands) |
 | Create a lecturer account | `docker compose exec backend python -m vivacode.create_user --role lecturer` |
-| Reset demo data | `docker compose down -v && docker compose up -d && docker compose exec backend alembic upgrade head && docker compose exec backend python -m vivacode.seed` |
+| Reset demo data | `docker compose down -v && docker compose up -d` (the backend migrates and seeds again on start) |
+| Fix a locked or changed demo account | `docker compose exec backend python -m vivacode.seed` |
 
 ### 1.4 Running the backend outside Docker (optional)
 
