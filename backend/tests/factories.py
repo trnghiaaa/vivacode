@@ -8,12 +8,15 @@ from sqlalchemy.orm import Session
 
 from vivacode.models import (
     Assignment,
+    Authorship,
     Course,
     CourseMember,
+    FunctionUnit,
     GitAlias,
     Invite,
     Job,
     Repository,
+    RepositoryFile,
     Team,
     TeamMember,
     Turn,
@@ -235,6 +238,83 @@ def create_repository(
         vivaignore_patterns=list(vivaignore_patterns) if vivaignore_patterns is not None else [],
     )
     return _save(session, repo)
+
+
+def create_repository_file(
+    session: Session,
+    *,
+    repository: Repository | None = None,
+    file_path: str | None = None,
+    language: str | None = "java",
+    best_effort: bool = False,
+    skip_reason: str | None = None,
+    line_count: int = 1,
+    content: str | None = "class App {}\n",
+    line_emails: dict[str, Any] | None = None,
+) -> RepositoryFile:
+    repository = repository or create_repository(session)
+    row = RepositoryFile(
+        repository_id=repository.id,
+        file_path=file_path or f"src/File{next(_seq)}.java",
+        language=language,
+        best_effort=best_effort,
+        skip_reason=skip_reason,
+        line_count=line_count,
+        content=content,
+        line_emails=line_emails,
+    )
+    return _save(session, row)
+
+
+def create_function_unit(
+    session: Session,
+    *,
+    repository: Repository | None = None,
+    file_path: str = "src/App.java",
+    language: str = "java",
+    kind: str = "function",
+    best_effort: bool = False,
+    name: str = "run",
+    start_line: int = 1,
+    end_line: int = 5,
+    complexity: int | None = None,
+    churn: int = 0,
+) -> FunctionUnit:
+    repository = repository or create_repository(session)
+    row = FunctionUnit(
+        repository_id=repository.id,
+        file_path=file_path,
+        language=language,
+        kind=kind,
+        best_effort=best_effort,
+        name=name,
+        start_line=start_line,
+        end_line=end_line,
+        complexity=complexity,
+        churn=churn,
+    )
+    return _save(session, row)
+
+
+def create_authorship(
+    session: Session,
+    *,
+    function_unit: FunctionUnit,
+    user: User,
+    lines: int = 5,
+    share: str = "1.0000",
+    claimed: bool = False,
+) -> Authorship:
+    from decimal import Decimal
+
+    row = Authorship(
+        function_id=function_unit.id,
+        user_id=user.id,
+        lines=lines,
+        share=Decimal(share),
+        claimed=claimed,
+    )
+    return _save(session, row)
 
 
 def create_viva_session(

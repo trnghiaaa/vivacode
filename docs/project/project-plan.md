@@ -276,13 +276,13 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Re-import refused with conflict once a team member has started a viva
   - [x] Clone into a temporary folder, never run any of it, and delete it after the analysis
   - [x] Progress steps: cloning, mapping, picking hot spots
-- [ ] **Authorship analysis** (PBI-15 Authorship map). Read: §5 M4; §8 Backend; §11 FunctionUnit, Authorship, GitAlias.
-  - [ ] Functions in any language with tree-sitter-language-pack; 30-line blocks where no grammar fits; notebooks cell by cell
-  - [ ] Line owners from git blame -w -M -C; shares per function and student (FunctionUnit, Authorship)
-  - [ ] Git email mapping by hand; GET and PUT /repositories/{id}/authors; write_audit() on every mapping change
-  - [ ] GET /repositories/{id}/authorship, and with file=&lt;path> the file's code, each line's author and its functions
-  - [ ] Java and JavaScript checked against the fixtures; other languages marked best effort
-  - [ ] Template-commit lines belong to nobody; skipped files (LFS, submodules, binaries) are shown but never used as hot spots
+- [x] **Authorship analysis** (PBI-15 Authorship map). Read: §5 M4; §8 Backend; §11 FunctionUnit, Authorship, GitAlias.
+  - [x] Functions in any language with tree-sitter-language-pack; 30-line blocks where no grammar fits; notebooks cell by cell
+  - [x] Line owners from git blame -w -M -C; shares per function and student (FunctionUnit, Authorship)
+  - [x] Git email mapping by hand; GET and PUT /repositories/{id}/authors; write_audit() on every mapping change
+  - [x] GET /repositories/{id}/authorship, and with file=&lt;path> the file's code, each line's author and its functions
+  - [x] Java and JavaScript checked against the fixtures; other languages marked best effort
+  - [x] Template-commit lines belong to nobody; skipped files (LFS, submodules, binaries) are shown but never used as hot spots
 
 #### Backend AI
 
@@ -395,7 +395,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 #### Backend core
 
 - [ ] **Hot-spot scoring** (PBI-16 Hot-spot picker). Read: §5 M5; §11 HotSpot.
-  - [ ] lizard complexity where it is supported (moved from the authorship analysis)
+  - [ ] lizard complexity where it is supported and git log -L churn (FunctionUnit.complexity and FunctionUnit.churn, moved from the authorship analysis)
   - [ ] Score by complexity, size, change history, late commits (last 48 h, 100+ lines) and ownership; weights in settings
   - [ ] Skip tiny functions, tests and simple getters; at least 2 files
   - [ ] Low-contribution rule and flag

@@ -71,7 +71,8 @@ def _reserve_course_invite_quota(
     current_time: datetime,
     *,
     lock_course: bool = True,
-) -> None:
+    allow_partial: bool = False,
+) -> int:
     """Lock the course row briefly (if requested), check 100/hour quota, and reserve slots."""
     if lock_course:
         session.execute(
@@ -92,7 +93,10 @@ def _reserve_course_invite_quota(
 
     with _in_flight_lock:
         in_flight = _in_flight_invites.get(course_id, 0)
-        if len(recent_times) + in_flight + requested_count > INVITES_PER_COURSE_PER_HOUR:
+        available = INVITES_PER_COURSE_PER_HOUR - len(recent_times) - in_flight
+        if (allow_partial and available <= 0) or (
+            not allow_partial and available < requested_count
+        ):
             if recent_times:
                 oldest = recent_times[0]
                 retry_after = max(
@@ -107,7 +111,9 @@ def _reserve_course_invite_quota(
                 "Too many invites sent for this course. Please wait before sending more.",
                 headers={"Retry-After": str(retry_after)},
             )
-        _in_flight_invites[course_id] = in_flight + requested_count
+        granted = min(requested_count, available) if allow_partial else requested_count
+        _in_flight_invites[course_id] = in_flight + granted
+        return granted
 
 
 def _release_in_flight(course_id: uuid.UUID, count: int = 1) -> None:
@@ -126,9 +132,6 @@ def _deliver_emails(
     mailer: Mailer,
     course_id: uuid.UUID,
     pending_emails: list[tuple[uuid.UUID, str, RenderedEmail]],
-    current_time: datetime,
-    *,
-    pin_sent_at: bool,
 ) -> int:
     """Send prepared emails outside any Course lock and persist one EmailLog per send."""
     delivered = 0
@@ -143,8 +146,6 @@ def _deliver_emails(
                     related_id=invite_id,
                     course_id=course_id,
                 )
-                if pin_sent_at:
-                    log_row.sent_at = current_time
                 session.commit()
                 if log_row.status == "sent":
                     delivered += 1
@@ -222,13 +223,15 @@ def send_student_invites(
         session.rollback()
         return SendInvitesResponse(sent=0)
 
-    _reserve_course_invite_quota(
+    granted = _reserve_course_invite_quota(
         session,
         target_course_id,
         len(targets),
         current_time,
         lock_course=False,
+        allow_partial=True,
     )
+    targets = targets[:granted]
     prepared: list[tuple[Invite, str]] = []
     try:
         expires_at = current_time + INVITE_TTL
@@ -279,8 +282,6 @@ def send_student_invites(
         mailer,
         target_course_id,
         pending_emails,
-        current_time,
-        pin_sent_at=now is not None,
     )
     logger.info("Sent student invites course_id=%s count=%d", target_course_id, delivered)
     return SendInvitesResponse(sent=delivered)
@@ -325,6 +326,11 @@ def create_staff_invite(
                     "validation_error",
                     "Invalid request.",
                     fields={"email": "This email belongs to a student account."},
+                )
+            if payload.role == "lecturer" and existing_user.role == "tutor":
+                raise AppError(
+                    "conflict",
+                    "This email belongs to a tutor account and cannot be invited as a lecturer.",
                 )
 
         existing_invite = session.scalar(
@@ -391,8 +397,6 @@ def create_staff_invite(
         mailer,
         target_course_id,
         pending_emails,
-        current_time,
-        pin_sent_at=now is not None,
     )
     logger.info("Sent staff invite course_id=%s invite_id=%s", target_course_id, invite_id)
 
@@ -516,8 +520,6 @@ def resend_invite(
         mailer,
         target_course_id,
         pending_emails,
-        current_time,
-        pin_sent_at=now is not None,
     )
     logger.info("Resent invite course_id=%s invite_id=%s", target_course_id, invite_id)
 
@@ -621,6 +623,8 @@ def _check_role_compatibility(invite_role: str, user_role: str) -> None:
         raise AppError("conflict", "This invite is for a student account.")
     if invite_role in ("lecturer", "tutor") and user_role == "student":
         raise AppError("conflict", "This invite is for a staff account.")
+    if invite_role == "lecturer" and user_role == "tutor":
+        raise AppError("conflict", "This invite is for a lecturer account.")
 
 
 def _ensure_course_membership(
@@ -728,7 +732,7 @@ def accept_invite(
 
     if existing_user is not None and existing_user.password_hash is not None:
         _check_role_compatibility(invite_role, existing_user.role)
-        stored_hash, updated_hash = verify_user_password_with_lockout(
+        stored_hash = verify_user_password_with_lockout(
             session,
             existing_user.id,
             payload.password,
@@ -761,8 +765,6 @@ def accept_invite(
             session.rollback()
             raise AppError("unauthenticated", "That password does not match this account.")
 
-        if updated_hash is not None:
-            user.password_hash = updated_hash
         user.failed_logins = 0
         user.locked_until = None
         user.last_login_at = current_time
@@ -873,7 +875,7 @@ def accept_invite(
 
     # Phase 4: Send invite_accepted notification email outside all DB locks.
     if notify_email is not None and notify_name is not None:
-        log_row = mailer.send(
+        mailer.send(
             session,
             to=notify_email,
             email=templates.invite_accepted(
@@ -886,8 +888,6 @@ def accept_invite(
             related_id=invite_id,
             course_id=course_id,
         )
-        if now is not None:
-            log_row.sent_at = current_time
         session.commit()
 
     logger.info("Accepted invite invite_id=%s user_id=%s", invite_id, user.id)

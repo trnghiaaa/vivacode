@@ -301,6 +301,7 @@ def test_create_db_engine_sets_tcp_keepalives_and_user_timeout(
         "keepalives_interval": 2,
         "keepalives_count": 2,
         "tcp_user_timeout": 5000,
+        "options": "-c timezone=UTC",
     }
 
 

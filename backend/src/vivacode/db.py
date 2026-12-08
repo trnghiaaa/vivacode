@@ -27,6 +27,7 @@ def create_db_engine(database_url: str) -> Engine:
             "keepalives_interval": 2,
             "keepalives_count": 2,
             "tcp_user_timeout": 5000,
+            "options": "-c timezone=UTC",
         },
     )
 

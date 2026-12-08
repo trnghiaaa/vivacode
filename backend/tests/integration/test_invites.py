@@ -917,6 +917,23 @@ def test_course_invite_rate_limit_counts_emailed_invites_excludes_link_and_reset
     )
 
     # 101st emailed invite at T0 + 15m fails with rate_limited and Retry-After.
+    # Backdate the committed EmailLog rows so the 1-hour sliding window math is deterministic.
+    db_session.execute(
+        text(
+            "UPDATE email_log SET sent_at = :ts "
+            "WHERE course_id = :cid AND template = 'student_invite'"
+        ),
+        {"ts": t0, "cid": course.id},
+    )
+    db_session.execute(
+        text(
+            "UPDATE email_log SET sent_at = :ts "
+            "WHERE course_id = :cid AND template = 'staff_invite'"
+        ),
+        {"ts": t0 + timedelta(minutes=5), "cid": course.id},
+    )
+    db_session.commit()
+
     with pytest.raises(AppError) as exc_info:
         invite_service.create_staff_invite(
             db_session,
@@ -930,7 +947,7 @@ def test_course_invite_rate_limit_counts_emailed_invites_excludes_link_and_reset
     assert exc_info.value.headers is not None
     assert int(exc_info.value.headers["Retry-After"]) == 2700
 
-    # Batch crossing the 100 limit rejects atomically without sending or adding invites.
+    # Student batch at the limit fails with rate_limited without sending or adding invites.
     before_count = len(outbox.outbox)
     with pytest.raises(AppError) as batch_exc:
         invite_service.send_student_invites(
@@ -1294,7 +1311,7 @@ def test_accept_invite_lost_race_still_resets_lockout_counters_on_valid_password
     invite_claimed_barrier = threading.Barrier(2, timeout=10)
     real_verify_lockout = invite_service.verify_user_password_with_lockout
 
-    def _pause_after_verify(*args: Any, **kwargs: Any) -> tuple[str | None, str | None]:
+    def _pause_after_verify(*args: Any, **kwargs: Any) -> str | None:
         res = real_verify_lockout(*args, **kwargs)
         verified_barrier.wait(timeout=10)
         invite_claimed_barrier.wait(timeout=10)
@@ -1460,3 +1477,133 @@ def test_resend_and_link_reject_existing_members_but_allow_unaccepted_student_st
         assert reloaded is not None and reloaded.token_hash == old_hash
 
     assert len(outbox.outbox) == 1
+
+
+def test_tutor_account_cannot_be_invited_or_accept_as_co_owner_lecturer(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner)
+    tutor = create_user(
+        db_session,
+        email="existing.tutor@example.edu",
+        role="tutor",
+        password=_VALID_PASSWORD,
+    )
+    sign_in(client, owner)
+
+    blocked = _post(
+        client,
+        f"/courses/{course.id}/staff-invites",
+        {"email": tutor.email, "role": "lecturer"},
+    )
+    assert blocked.status_code == 409
+    assert blocked.json()["error"]["code"] == "conflict"
+    assert tutor.email not in blocked.text
+    assert outbox.outbox == []
+
+    # Inviting the same tutor account as a tutor still succeeds.
+    allowed = _post(
+        client,
+        f"/courses/{course.id}/staff-invites",
+        {"email": tutor.email, "role": "tutor"},
+    )
+    assert allowed.status_code == 201
+    assert len(outbox.outbox) == 1
+
+    # Even if a pending lecturer invite already existed before the tutor registered,
+    # accepting it with a tutor account is refused with 409 conflict.
+    other_course = create_course(db_session, owner=owner)
+    invite, token = create_invite(
+        db_session,
+        course=other_course,
+        email=tutor.email,
+        role="lecturer",
+        invited_by=owner,
+    )
+    client.cookies.clear()
+    accept_resp = _post(client, f"/invites/{token}/accept", {"password": _VALID_PASSWORD})
+    assert accept_resp.status_code == 409
+    assert accept_resp.json()["error"]["code"] == "conflict"
+    db_session.expire_all()
+    refreshed = db_session.get(Invite, invite.id)
+    assert refreshed is not None and refreshed.used_at is None
+
+
+def test_send_student_invites_partial_quota_and_over_100_students(
+    db_session: Session,
+) -> None:
+    lecturer = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=lecturer)
+    students = [create_user(db_session, role="student", password=None) for _ in range(120)]
+    for student in students:
+        add_course_member(db_session, course=course, user=student, role="student")
+
+    outbox = MemoryBackend()
+    mailer = Mailer(backend=outbox, frontend_url="http://localhost:3000")
+    t0 = datetime(2026, 12, 1, 10, 0, tzinfo=UTC)
+
+    # First 95 invites at t0.
+    first_batch = invite_service.send_student_invites(
+        db_session,
+        mailer,
+        lecturer,
+        course.id,
+        SendInvitesRequest(student_ids=[s.id for s in students[:95]]),
+        now=t0,
+    )
+    assert first_batch.sent == 95
+    db_session.execute(
+        text("UPDATE email_log SET sent_at = :ts WHERE course_id = :cid"),
+        {"ts": t0, "cid": course.id},
+    )
+    db_session.commit()
+
+    # Next batch of 25 only has 5 slots left: sends 5, leaves 20 unsent (no Invite rows).
+    partial = invite_service.send_student_invites(
+        db_session,
+        mailer,
+        lecturer,
+        course.id,
+        SendInvitesRequest(student_ids=[s.id for s in students[95:]]),
+        now=t0 + timedelta(minutes=10),
+    )
+    assert partial.sent == 5
+    db_session.execute(
+        text("UPDATE email_log SET sent_at = :ts WHERE course_id = :cid AND sent_at > :t0"),
+        {"ts": t0 + timedelta(minutes=10), "cid": course.id, "t0": t0},
+    )
+    db_session.commit()
+
+    invited_emails = set(
+        db_session.scalars(select(Invite.email).where(Invite.course_id == course.id)).all()
+    )
+    assert len(invited_emails) == 100
+    for s in students[100:]:
+        assert s.email not in invited_emails
+
+    # With 0 slots left, sending the remaining 20 raises rate_limited with Retry-After
+    # pointing to when the oldest slot frees (t0 + 60m - (t0 + 10m) = 3000s).
+    with pytest.raises(AppError) as exc_info:
+        invite_service.send_student_invites(
+            db_session,
+            mailer,
+            lecturer,
+            course.id,
+            SendInvitesRequest(student_ids=[s.id for s in students[100:]]),
+            now=t0 + timedelta(minutes=10),
+        )
+    assert exc_info.value.code == "rate_limited"
+    assert exc_info.value.headers == {"Retry-After": "3000"}
+
+    # After 1 hour from t0, the 95 slots at t0 expire and the remaining 20 send cleanly.
+    final_batch = invite_service.send_student_invites(
+        db_session,
+        mailer,
+        lecturer,
+        course.id,
+        SendInvitesRequest(student_ids=[s.id for s in students[100:]]),
+        now=t0 + timedelta(minutes=61),
+    )
+    assert final_batch.sent == 20
+    assert len(outbox.outbox) == 120
