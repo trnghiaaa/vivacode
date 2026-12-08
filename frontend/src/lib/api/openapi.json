@@ -346,6 +346,333 @@
         }
       }
     },
+    "/api/v1/invites/{token}": {
+      "get": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Get Invite Preview",
+        "description": "Return course, inviter, email, status, and account check for Accept invite (P2).",
+        "operationId": "get_invite_preview_api_v1_invites__token__get",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitePreview"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/invites/{token}/accept": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Accept Invite",
+        "description": "Accept an invite, set the session cookie, and return the signed-in user (P2).",
+        "operationId": "accept_invite_api_v1_invites__token__accept_post",
+        "parameters": [
+          {
+            "name": "token",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Token"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Me"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        }
+      }
+    },
+    "/api/v1/invites/{invite_id}/resend": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Resend Invite",
+        "description": "Rotate token and expiry on an unused invite and re-send its email (L3).",
+        "operationId": "resend_invite_api_v1_invites__invite_id__resend_post",
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        }
+      }
+    },
+    "/api/v1/invites/{invite_id}/link": {
+      "post": {
+        "tags": [
+          "invites"
+        ],
+        "summary": "Create Invite Link",
+        "description": "Issue a fresh single-use link to copy, invalidating the earlier link (L3).",
+        "operationId": "create_invite_link_api_v1_invites__invite_id__link_post",
+        "parameters": [
+          {
+            "name": "invite_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Invite Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InviteLink"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/courses": {
       "get": {
         "tags": [
@@ -924,6 +1251,207 @@
         }
       }
     },
+    "/api/v1/courses/{course_id}/invites": {
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Send Invites",
+        "description": "Create or rotate student invites and email them (L3).",
+        "operationId": "send_invites_api_v1_courses__course_id__invites_post",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendInvitesRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendInvitesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{course_id}/staff-invites": {
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Invite Staff",
+        "description": "Invite another lecturer (co-owner) or a tutor to the course (L3).",
+        "operationId": "invite_staff_api_v1_courses__course_id__staff_invites_post",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffInviteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Too Many Requests"
+          }
+        }
+      }
+    },
     "/api/v1/courses/{course_id}/assignments": {
       "post": {
         "tags": [
@@ -1160,6 +1688,142 @@
               }
             },
             "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments/{assignment_id}/timing-estimate": {
+      "get": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Get Timing Estimate",
+        "description": "Viva length, slot length, grace period and suggested cap for the timings\ngiven (L6 live estimate). Out-of-range timings return validation_error.",
+        "operationId": "get_timing_estimate_api_v1_assignments__assignment_id__timing_estimate_get",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          },
+          {
+            "name": "thinking_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Thinking Seconds"
+            }
+          },
+          {
+            "name": "answer_seconds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 45,
+                  "maximum": 120
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Answer Seconds"
+            }
+          },
+          {
+            "name": "follow_ups_per_question",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 2
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Follow Ups Per Question"
+            }
+          },
+          {
+            "name": "follow_ups_per_viva",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 6
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Follow Ups Per Viva"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimingEstimate"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
           },
           "422": {
             "description": "Validation Error",
@@ -1603,6 +2267,426 @@
         }
       }
     },
+    "/api/v1/teams/{team_id}/repository": {
+      "post": {
+        "tags": [
+          "teams"
+        ],
+        "summary": "Save Repository",
+        "description": "Save a team's repository URL, optional token, and commit, and queue an import job.",
+        "operationId": "save_repository_api_v1_teams__team_id__repository_post",
+        "parameters": [
+          {
+            "name": "team_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Team Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveRepositoryRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository",
+        "description": "Repository import status, assessed commit, and error details.",
+        "operationId": "get_repository_api_v1_repositories__repository_id__get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryDetail"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/authors": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository Authors",
+        "description": "Git author identities discovered in the repository, mapped or unmapped.",
+        "operationId": "get_repository_authors_api_v1_repositories__repository_id__authors_get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GitAuthor"
+                  },
+                  "title": "Response Get Repository Authors Api V1 Repositories  Repository Id  Authors Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Put Repository Authors",
+        "description": "Save manual Git author-to-student mappings and recompute authorship shares.",
+        "operationId": "put_repository_authors_api_v1_repositories__repository_id__authors_put",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAuthorsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GitAuthor"
+                  },
+                  "title": "Response Put Repository Authors Api V1 Repositories  Repository Id  Authors Put"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/authorship": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository Authorship",
+        "description": "Authorship overview for L8, or a single file's code, line authors, and functions.",
+        "operationId": "get_repository_authorship_api_v1_repositories__repository_id__authorship_get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "File"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthorshipOverview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FileAuthorship"
+                    }
+                  ],
+                  "title": "Response Get Repository Authorship Api V1 Repositories  Repository Id  Authorship Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Repository has not been analysed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "tags": [
@@ -1750,10 +2834,503 @@
           }
         }
       }
+    },
+    "/api/v1/vivas/{viva_id}/mic-check": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Mic Check",
+        "operationId": "mic_check_api_v1_vivas__viva_id__mic_check_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_mic_check_api_v1_vivas__viva_id__mic_check_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Mic Check Api V1 Vivas  Viva Id  Mic Check Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/mic-check/confirm": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Confirm Mic Check",
+        "operationId": "confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmMicCheckRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "title": "Response Confirm Mic Check Api V1 Vivas  Viva Id  Mic Check Confirm Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/answers": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Submit Answer",
+        "operationId": "submit_answer_api_v1_vivas__viva_id__answers_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_answer_api_v1_vivas__viva_id__answers_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Submit Answer Api V1 Vivas  Viva Id  Answers Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/consent": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Give Consent",
+        "description": "Record consent to the consent text version shown (ST2, M9); the mic check follows.\nRefused with conflict when that version is out of date, and with\nviva_window_closed outside the viva window. Repeating it is safe.",
+        "operationId": "give_consent_api_v1_vivas__viva_id__consent_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaConsentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/decline-consent": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Decline Consent",
+        "description": "The student does not consent (ST2); the course lecturers are emailed.\nRepeating it is safe, and the student can still consent later while the\nwindow is open.",
+        "operationId": "decline_consent_api_v1_vivas__viva_id__decline_consent_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaConsentOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AcceptInviteRequest": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Password"
+          },
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "AcceptInviteRequest",
+        "description": "POST /invites/{token}/accept: create an account or sign in and join."
+      },
       "AddMemberRequest": {
         "properties": {
           "role": {
@@ -1989,7 +3566,9 @@
           "thinking_seconds": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 30.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2000,7 +3579,9 @@
           "answer_seconds": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 120.0,
+                "minimum": 45.0
               },
               {
                 "type": "null"
@@ -2011,7 +3592,9 @@
           "follow_ups_per_question": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 2.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2022,7 +3605,9 @@
           "follow_ups_per_viva": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 6.0,
+                "minimum": 0.0
               },
               {
                 "type": "null"
@@ -2033,7 +3618,7 @@
           "question_mix": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/QuestionMix"
+                "$ref": "#/components/schemas/QuestionMixPatch"
               },
               {
                 "type": "null"
@@ -2065,7 +3650,9 @@
           "concurrency_cap": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "maximum": 20.0,
+                "minimum": 1.0
               },
               {
                 "type": "null"
@@ -2152,21 +3739,29 @@
         "properties": {
           "thinking_seconds": {
             "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
             "title": "Thinking Seconds",
             "default": 10
           },
           "answer_seconds": {
             "type": "integer",
+            "maximum": 120.0,
+            "minimum": 45.0,
             "title": "Answer Seconds",
             "default": 90
           },
           "follow_ups_per_question": {
             "type": "integer",
+            "maximum": 2.0,
+            "minimum": 0.0,
             "title": "Follow Ups Per Question",
             "default": 2
           },
           "follow_ups_per_viva": {
             "type": "integer",
+            "maximum": 6.0,
+            "minimum": 0.0,
             "title": "Follow Ups Per Viva",
             "default": 6
           },
@@ -2190,6 +3785,8 @@
           },
           "concurrency_cap": {
             "type": "integer",
+            "maximum": 20.0,
+            "minimum": 1.0,
             "title": "Concurrency Cap",
             "default": 4
           },
@@ -2349,6 +3946,245 @@
         "title": "AssignmentSummary",
         "description": "An assignment as Course overview (L2) lists it."
       },
+      "AuthorshipFileSummary": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/OwnershipPart"
+            },
+            "type": "array",
+            "title": "Shares"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "best_effort": {
+            "type": "boolean",
+            "title": "Best Effort",
+            "default": false
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfs",
+                  "submodule",
+                  "binary",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "lines",
+          "shares"
+        ],
+        "title": "AuthorshipFileSummary",
+        "description": "Per-file summary row on L8's file list (including skipped LFS/binary/submodule files)."
+      },
+      "AuthorshipMember": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AuthorshipMember",
+        "description": "Team member entry in roster order (sets swatch colours on L8)."
+      },
+      "AuthorshipOverview": {
+        "properties": {
+          "commit": {
+            "$ref": "#/components/schemas/AssessedCommit"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AuthorshipTotals"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorshipMember"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorshipFileSummary"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorshipStudentStats"
+            },
+            "type": "array",
+            "title": "Students"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "totals",
+          "members",
+          "files",
+          "students"
+        ],
+        "title": "AuthorshipOverview",
+        "description": "GET /repositories/{id}/authorship (without ?file=): repo authorship overview for L8."
+      },
+      "AuthorshipStudentStats": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned"
+          },
+          "shared": {
+            "type": "integer",
+            "title": "Shared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "lines",
+          "owned",
+          "shared"
+        ],
+        "title": "AuthorshipStudentStats",
+        "description": "Per-student authorship summary on L8."
+      },
+      "AuthorshipTotals": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "lines"
+        ],
+        "title": "AuthorshipTotals",
+        "description": "Analysed source file and line totals for the repository."
+      },
+      "Body_mic_check_api_v1_vivas__viva_id__mic_check_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_mic_check_api_v1_vivas__viva_id__mic_check_post"
+      },
+      "Body_submit_answer_api_v1_vivas__viva_id__answers_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "turn_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turn Id"
+          },
+          "duration_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Ms"
+          },
+          "speech_start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speech Start Ms"
+          },
+          "longest_pause_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longest Pause Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file",
+          "turn_id"
+        ],
+        "title": "Body_submit_answer_api_v1_vivas__viva_id__answers_post"
+      },
       "CommitChoice": {
         "properties": {
           "kind": {
@@ -2380,6 +4216,37 @@
         ],
         "title": "CommitChoice",
         "description": "Which commit to assess (M3): the last one before the deadline (value null),\nor a named branch, tag or hash."
+      },
+      "ConfirmMicCheckRequest": {
+        "properties": {
+          "clip_id": {
+            "type": "string",
+            "title": "Clip Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "clip_id"
+        ],
+        "title": "ConfirmMicCheckRequest"
+      },
+      "ConsentRequest": {
+        "properties": {
+          "consent_version": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Consent Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consent_version"
+        ],
+        "title": "ConsentRequest",
+        "description": "POST /vivas/{id}/consent: the consent text version the student read on ST2."
       },
       "CourseDetail": {
         "properties": {
@@ -2904,6 +4771,201 @@
         ],
         "title": "FailedJob"
       },
+      "FileAuthorship": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "best_effort": {
+            "type": "boolean",
+            "title": "Best Effort",
+            "default": false
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfs",
+                  "submodule",
+                  "binary",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "line_authors": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Line Authors"
+          },
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/FileFunctionAuthorship"
+            },
+            "type": "array",
+            "title": "Functions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "code",
+          "line_authors",
+          "functions"
+        ],
+        "title": "FileAuthorship",
+        "description": "GET /repositories/{id}/authorship?file=<path>: code, line authors, and functions."
+      },
+      "FileFunctionAuthorship": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "function",
+              "block",
+              "notebook_cell"
+            ],
+            "title": "Kind"
+          },
+          "best_effort": {
+            "type": "boolean",
+            "title": "Best Effort"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/OwnershipPart"
+            },
+            "type": "array",
+            "title": "Shares"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "best_effort",
+          "start_line",
+          "end_line",
+          "owner",
+          "shares"
+        ],
+        "title": "FileFunctionAuthorship",
+        "description": "One function, notebook cell, or 30-line fallback block within a file (L8)."
+      },
+      "GitAuthor": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "commits": {
+            "type": "integer",
+            "title": "Commits"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "ignored": {
+            "type": "boolean",
+            "title": "Ignored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "commits",
+          "lines",
+          "user_id",
+          "ignored"
+        ],
+        "title": "GitAuthor",
+        "description": "One Git author identity discovered in the repository (GET /repositories/{id}/authors)."
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -2930,6 +4992,106 @@
         ],
         "title": "HealthResponse",
         "description": "Health check response schema."
+      },
+      "InviteCourseSummary": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "InviteCourseSummary",
+        "description": "Course summary included on GET /invites/{token} (P2)."
+      },
+      "InviteLink": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Expires At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "url",
+          "expires_at"
+        ],
+        "title": "InviteLink",
+        "description": "POST /invites/{id}/link: a fresh single-use link to copy."
+      },
+      "InvitePreview": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "lecturer",
+              "tutor",
+              "student"
+            ],
+            "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "expired",
+              "used"
+            ],
+            "title": "Status"
+          },
+          "has_account": {
+            "type": "boolean",
+            "title": "Has Account"
+          },
+          "course": {
+            "$ref": "#/components/schemas/InviteCourseSummary"
+          },
+          "inviter_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Inviter Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "email",
+          "role",
+          "status",
+          "has_account",
+          "course",
+          "inviter_name"
+        ],
+        "title": "InvitePreview",
+        "description": "GET /invites/{token}: public invite details for Accept invite (P2)."
       },
       "Job": {
         "properties": {
@@ -3134,6 +5296,26 @@
         "title": "NotificationPrefsUpdate",
         "description": "Partial update payload for User.notification_prefs."
       },
+      "OwnershipPart": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "percent"
+        ],
+        "title": "OwnershipPart",
+        "description": "One member's ownership percentage (0 to 100) in a file or function, largest first."
+      },
       "Page_CourseSummary_": {
         "properties": {
           "items": {
@@ -3330,28 +5512,97 @@
         "properties": {
           "explain": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "Explain",
             "default": 2
           },
           "why": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "Why",
             "default": 3
           },
           "what_if": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "What If",
             "default": 2
           },
           "trace": {
             "type": "integer",
+            "maximum": 8.0,
+            "minimum": 0.0,
             "title": "Trace",
             "default": 1
           }
         },
         "additionalProperties": false,
         "type": "object",
-        "title": "QuestionMix"
+        "title": "QuestionMix",
+        "description": "Questions per type in each viva. The counts must add up to 8, which\nAssignmentSettings checks after a PATCH has been merged in."
+      },
+      "QuestionMixPatch": {
+        "properties": {
+          "explain": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Explain"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why"
+          },
+          "what_if": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "What If"
+          },
+          "trace": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 8.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trace"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuestionMixPatch",
+        "description": "Counts to change; the others keep their stored value. The merged mix\nmust add up to 8."
       },
       "ReminderSettings": {
         "properties": {
@@ -3371,6 +5622,116 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ReminderSettings"
+      },
+      "RepositoryDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "has_token": {
+            "type": "boolean",
+            "title": "Has Token"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/CommitChoice"
+          },
+          "assessed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AssessedCommit"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "template_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Commit"
+          },
+          "exclude_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Patterns"
+          },
+          "vivaignore": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Vivaignore"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "team_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Team Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "importing",
+              "analysed",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "url",
+          "has_token",
+          "commit",
+          "assessed",
+          "template_commit",
+          "exclude_patterns",
+          "vivaignore",
+          "imported_at",
+          "team_id",
+          "status",
+          "error"
+        ],
+        "title": "RepositoryDetail",
+        "description": "GET /repositories/{id}: repository status, assessed commit, and import error."
       },
       "RepositoryInfo": {
         "properties": {
@@ -3497,6 +5858,106 @@
         ],
         "title": "RubricCriterion"
       },
+      "SaveAuthorItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "ignored": {
+            "type": "boolean",
+            "title": "Ignored",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "SaveAuthorItem",
+        "description": "One author mapping entry submitted to PUT /repositories/{id}/authors."
+      },
+      "SaveAuthorsRequest": {
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/SaveAuthorItem"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Authors"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "authors"
+        ],
+        "title": "SaveAuthorsRequest",
+        "description": "PUT /repositories/{id}/authors request body."
+      },
+      "SaveRepositoryRequest": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "token": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Token"
+          },
+          "commit": {
+            "$ref": "#/components/schemas/CommitChoice"
+          },
+          "template_commit": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Template Commit"
+          },
+          "exclude_patterns": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Exclude Patterns"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "url",
+          "commit"
+        ],
+        "title": "SaveRepositoryRequest",
+        "description": "POST /teams/{id}/repository: save repository details and start an import job.\n\nOmit `token` (None) to keep any saved token, send `\"\"` to clear it, or pass a\nnon-empty read-only GitHub token to encrypt and store it."
+      },
       "SebSettingsPatch": {
         "properties": {
           "required": {
@@ -3528,6 +5989,41 @@
         "title": "SebSettingsPublic",
         "description": "The Safe Exam Browser settings staff may see: never the quit password hash."
       },
+      "SendInvitesRequest": {
+        "properties": {
+          "student_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 200,
+            "minItems": 1,
+            "title": "Student Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "student_ids"
+        ],
+        "title": "SendInvitesRequest",
+        "description": "POST /courses/{id}/invites: email invites to these students."
+      },
+      "SendInvitesResponse": {
+        "properties": {
+          "sent": {
+            "type": "integer",
+            "title": "Sent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sent"
+        ],
+        "title": "SendInvitesResponse",
+        "description": "POST /courses/{id}/invites response."
+      },
       "SlotSettings": {
         "properties": {
           "enabled": {
@@ -3537,6 +6033,8 @@
           },
           "slot_minutes": {
             "type": "integer",
+            "maximum": 120.0,
+            "minimum": 5.0,
             "title": "Slot Minutes",
             "default": 30
           },
@@ -3549,6 +6047,30 @@
         "additionalProperties": false,
         "type": "object",
         "title": "SlotSettings"
+      },
+      "StaffInviteRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "lecturer",
+              "tutor"
+            ],
+            "title": "Role"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "role"
+        ],
+        "title": "StaffInviteRequest",
+        "description": "POST /courses/{id}/staff-invites: invite a co-owner lecturer or a tutor."
       },
       "TeamAssignment": {
         "properties": {
@@ -3805,14 +6327,62 @@
         ],
         "title": "TeamRef"
       },
+      "TimingEstimate": {
+        "properties": {
+          "standard_minutes": {
+            "type": "integer",
+            "title": "Standard Minutes"
+          },
+          "longest_minutes": {
+            "type": "integer",
+            "title": "Longest Minutes"
+          },
+          "slot_minutes": {
+            "type": "integer",
+            "title": "Slot Minutes"
+          },
+          "grace_minutes": {
+            "type": "integer",
+            "title": "Grace Minutes"
+          },
+          "suggested_cap": {
+            "type": "integer",
+            "title": "Suggested Cap"
+          },
+          "turn_seconds": {
+            "type": "integer",
+            "title": "Turn Seconds"
+          },
+          "follow_ups": {
+            "type": "integer",
+            "title": "Follow Ups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "standard_minutes",
+          "longest_minutes",
+          "slot_minutes",
+          "grace_minutes",
+          "suggested_cap",
+          "turn_seconds",
+          "follow_ups"
+        ],
+        "title": "TimingEstimate",
+        "description": "What the given timings lead to (design section 6 table; L6 live estimate)."
+      },
       "TypeTiming": {
         "properties": {
           "thinking_seconds": {
             "type": "integer",
+            "maximum": 30.0,
+            "minimum": 0.0,
             "title": "Thinking Seconds"
           },
           "answer_seconds": {
             "type": "integer",
+            "maximum": 120.0,
+            "minimum": 45.0,
             "title": "Answer Seconds"
           }
         },
@@ -4015,6 +6585,64 @@
         "type": "object",
         "title": "UpdateMeRequest",
         "description": "Partial account update payload for PATCH /me."
+      },
+      "VivaConsent": {
+        "properties": {
+          "version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Version"
+          },
+          "given_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Given At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "given_at"
+        ],
+        "title": "VivaConsent",
+        "description": "The consent text version agreed to, and when; both null until consent is given."
+      },
+      "VivaConsentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/VivaConsent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "consent"
+        ],
+        "title": "VivaConsentOut",
+        "description": "POST /vivas/{id}/consent and /decline-consent: where the viva stands now.\nThe pages reload the full viva (GET /vivas/{id}) afterwards."
       }
     }
   }

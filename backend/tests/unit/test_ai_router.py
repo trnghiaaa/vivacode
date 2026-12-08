@@ -124,6 +124,27 @@ def test_all_providers_down_raises_ai_unavailable(test_settings) -> None:
     assert len(log_sessions) == 4
 
 
+def test_log_write_failure_does_not_break_ai_call(test_settings, caplog) -> None:
+    settings = test_settings.model_copy(update={"llm_provider_override": ""})
+    groq = SequenceProvider(['{"answer": "returned"}'])
+    log_session = Mock(spec=Session)
+    log_session.commit.side_effect = RuntimeError("database rejected private payload")
+    router = LLMRouter(
+        {"groq": groq},
+        session=Mock(spec=Session),
+        settings=settings,
+        log_session_factory=lambda: log_session,
+    )
+
+    result = router.complete("question_generation", [], Answer, data_mode="demo")
+
+    assert result.parsed == Answer(answer="returned")
+    log_session.rollback.assert_called_once()
+    log_session.close.assert_called_once()
+    assert "task=question_generation provider=groq error=RuntimeError" in caplog.text
+    assert "database rejected private payload" not in caplog.text
+
+
 def test_real_course_routing_never_uses_free_gemini(test_settings) -> None:
     settings = test_settings.model_copy(update={"llm_provider_override": ""})
     groq = SequenceProvider(['{"answer": "safe"}'])

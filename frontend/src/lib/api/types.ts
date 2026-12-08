@@ -170,40 +170,74 @@ export type AddTeamMemberRequest = Schemas["AddTeamMemberRequest"];
 /** POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment (M2). */
 export type MoveTeamMemberRequest = Schemas["MoveTeamMemberRequest"];
 
-// Written by hand until their routes are on dev.
+// Generated: repository import (L7, PBI-08).
+
+/**
+ * Which commit to assess (M3): the last one before the deadline (`value`
+ * null), or a named branch, tag or hash (7 to 40 hex characters).
+ */
+export type CommitChoice = Schemas["CommitChoice"];
+export type CommitKind = CommitChoice["kind"];
+
+/**
+ * A team's repository (L7), in `TeamDetail.repository`. The token itself never
+ * comes back, only `has_token`. `assessed` is the commit the last successful
+ * import checked out; `vivaignore` is what the repo's own .vivaignore adds,
+ * read at import; `exclude_patterns` is this team's own extra paths.
+ */
+export type RepositoryInfo = Schemas["RepositoryInfo"];
+
+/** GET /repositories/{id}: the repository with its team, import status and the last import's safe error. */
+export type RepositoryDetail = Schemas["RepositoryDetail"];
+export type RepositoryStatus = RepositoryDetail["status"];
+
+/**
+ * POST /teams/{id}/repository: save the repository and start an import job
+ * (answers 202 with the Job). Leave `token` out to keep the saved one, send ""
+ * to clear it, or a new one to replace it. At most 200 exclude patterns, each
+ * one line of at most 255 characters. Extra fields are refused.
+ */
+export type SaveRepositoryRequest = Schemas["SaveRepositoryRequest"];
+
+// Generated: invites and password reset (P2, P3, L3).
 
 /**
  * GET /invites/{token}: what Accept invite (P2) shows. `status` says whether
  * the link still works; `has_account` whether the invited email already has an
- * account, which switches the page to "sign in and join".
+ * account, which switches the page to "sign in and join". For an expired or
+ * used link, `email` is empty. `inviter_name` is null when the inviting
+ * lecturer's account was deleted.
  */
-export type InvitePreview = {
-  email: string;
-  role: Role;
-  status: "open" | "expired" | "used";
-  has_account: boolean;
-  course: { id: string; code: string; name: string };
-  /** Null when the inviting lecturer's account was deleted. */
-  inviter_name: string | null;
-};
+export type InvitePreview = Schemas["InvitePreview"];
 
 /**
  * POST /invites/{token}/accept. A new account sends a name and password; an
  * existing account sends only its password, which signs it in. Either way the
  * backend sets the session cookie and answers with the user (`Me`).
  */
-export type AcceptInviteRequest = { display_name: string; password: string } | { password: string };
+export type AcceptInviteRequest = Schemas["AcceptInviteRequest"];
 
 /** POST /auth/password-reset. Always answers OK, so emails can't be probed. */
-export type PasswordResetRequest = {
-  email: string;
-};
+export type PasswordResetRequest = Schemas["PasswordResetRequest"];
 
 /** POST /auth/password-reset/confirm, with the token from the emailed link. */
-export type PasswordResetConfirm = {
-  token: string;
-  new_password: string;
-};
+export type PasswordResetConfirm = Schemas["PasswordResetConfirm"];
+
+/**
+ * POST /courses/{id}/invites: email invites to these students (at most 200 per
+ * request). Students who have already joined are skipped; `sent` counts the
+ * emails that went out.
+ */
+export type SendInvitesRequest = Schemas["SendInvitesRequest"];
+export type SendInvitesResponse = Schemas["SendInvitesResponse"];
+
+/** POST /invites/{id}/link: a fresh single-use link to copy; the emailed one stops working. */
+export type InviteLink = Schemas["InviteLink"];
+
+/** POST /courses/{id}/staff-invites. A lecturer joins as a co-owner. */
+export type StaffInviteRequest = Schemas["StaffInviteRequest"];
+
+// Written by hand until their routes are on dev.
 
 /**
  * Every list endpoint answers in this shape (engineering guide 6.2). Lists
@@ -216,16 +250,6 @@ export type Page<T> = {
   page: number;
   page_size: number;
 };
-
-/** POST /courses/{id}/invites: email invites to these students. */
-export type SendInvitesRequest = { student_ids: string[] };
-export type SendInvitesResponse = { sent: number };
-
-/** POST /invites/{id}/link: a fresh single-use link to copy; the emailed one stops working. */
-export type InviteLink = { url: string; expires_at: string };
-
-/** POST /courses/{id}/staff-invites. A lecturer joins as a co-owner. */
-export type StaffInviteRequest = { email: string; role: "lecturer" | "tutor" };
 
 /** One row of a students CSV as the server read it (design section 5, CSV files). */
 export type StudentImportRow = {
@@ -265,15 +289,14 @@ export type AuditEntry = {
   summary: string;
 };
 
-/** GET /assignments/{id}/timing-estimate for given timings: what they lead to (L6, design section 6). */
-export type TimingEstimate = {
-  standard_minutes: number;
-  longest_minutes: number;
-  grace_minutes: number;
-  suggested_cap: number;
-  /** One question or follow-up in the longest viva: read aloud, think, answer, save. */
-  turn_seconds: number;
-};
+/**
+ * GET /assignments/{id}/timing-estimate for given timings: what they lead to
+ * (L6, design section 6). `turn_seconds` is one question or follow-up in the
+ * longest viva (read aloud, think, answer, save); `follow_ups` is how many
+ * follow-ups that viva counts, which the per-question limit can make fewer
+ * than the per-viva limit.
+ */
+export type TimingEstimate = Schemas["TimingEstimate"];
 
 /** One row of a teams CSV as the server read it (design section 5, CSV files: `team`, `email`). */
 export type TeamImportRow = {
@@ -299,37 +322,6 @@ export type TeamImportResult = { teams_created: number; students_placed: number;
 /** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
 export type OpenVivasRequest = { student_ids: string[] };
 export type OpenVivasResponse = { opened: number };
-
-/** Which commit to assess (M3): the last one before the deadline, or a named branch, tag or hash. */
-export type CommitChoice =
-  | { kind: "before_deadline"; value: null }
-  | { kind: "branch" | "tag" | "hash"; value: string };
-
-/** A team's repository (L7). The token itself never comes back, only whether one is saved. */
-export type RepositoryInfo = {
-  id: string;
-  url: string;
-  has_token: boolean;
-  commit: CommitChoice;
-  /** The commit the last import assessed, once one has run. */
-  assessed: { sha: string; committed_at: string } | null;
-  /** Starter code: its lines are left out of authorship and never asked about (M3). */
-  template_commit: string | null;
-  /** Extra paths to skip for this team, on top of the assignment's (Repository.exclude_patterns). */
-  exclude_patterns: string[];
-  /** Paths the repo's own .vivaignore adds, read at import. */
-  vivaignore: string[];
-  imported_at: string | null;
-};
-
-/** POST /teams/{id}/repository: save the repository and start an import job. Leave `token` out to keep the saved one. */
-export type SaveRepositoryRequest = {
-  url: string;
-  token?: string;
-  commit: CommitChoice;
-  template_commit: string | null;
-  exclude_patterns: string[];
-};
 
 /** One Git author found in the repository (GET /repositories/{id}/authors). */
 export type GitAuthor = {

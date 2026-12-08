@@ -115,7 +115,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 - **Shows:** course name, inviting lecturer, the invited email (read-only), name field, password and confirm fields, short privacy note with a link to the full consent text.
 - **Actions:** create account and join the course.
-- **States:** expired or used link shows a message and asks the student to contact the lecturer. If the invited email already has an account, the page asks them to sign in and then joins the course in one click.
+- **States:** expired or used link shows a message and asks the student to contact the lecturer. If the invited email already has an account, the page asks only for that account's password, then signs them in and joins the course in one step.
 
 #### P3 · Reset password
 
@@ -183,8 +183,8 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L7 · Team and repo setup
 
 - **Part 1, Members:** the team's students, with add and remove.
-- **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
-- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button.
+- **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving; it can be kept, replaced or removed), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
+- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button. While a re-import runs or after it fails, the last successful import stays in use and is labelled as such.
 - **Part 4, Author mapping:** every Git name and email found, with commit and line counts, and a dropdown to map it to a team member or mark it "ignore" (for example, a bot). Unmapped authors block question generation and are highlighted.
 - **Actions:** re-import at a different commit (warns that existing questions will be replaced; not possible once any team member has started a viva).
 - **Exclude patterns (M3):** the paths the analysis skips, prefilled with the defaults, plus any `.vivaignore` found in the repo.
@@ -196,7 +196,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Centre:** the selected file's code with line numbers, each line shaded by author; functions outlined with their owner and share.
 - **Right:** per student summary: total lines, owned functions, shared functions, and their hot spots (score and signals: complexity, churn, late commit).
 - **Actions:** filter by student; jump to a hot spot; approve a claimed-code request (S4).
-- **Flags:** commit mismatches (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.
+- **Flags:** commit mismatches and late pushes (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.
 
 #### L9 · Question review
 
@@ -222,7 +222,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
 - **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
-- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch flags (M4) for the code in this viva.
+- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.
 

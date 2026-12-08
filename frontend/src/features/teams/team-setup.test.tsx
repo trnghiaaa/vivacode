@@ -26,7 +26,7 @@ const importJob = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
   status,
   progress: 80,
   current_step: "picking_hot_spots",
-  steps: ["cloning", "blame", "mapping", "picking_hot_spots"],
+  steps: ["cloning", "mapping", "picking_hot_spots"],
   error: null,
   ...extra,
 });
@@ -129,12 +129,18 @@ describe("TeamSetup", () => {
     expect(screen.getByLabelText("GitHub URL")).toHaveValue("https://github.com/isys2101-team6/shop-app");
     expect(screen.getByLabelText("Read-only token")).toHaveValue("");
     expect(screen.getByText("Saved. Shown masked. Leave it to keep it, or paste a new one.")).toBeInTheDocument();
-    expect(screen.getByLabelText("Commit to assess")).toHaveDisplayValue("Last commit before the deadline · 7c2e91a, 10 Nov, 23:41");
+    // A re-import is running, so the assessed commit is the last successful import's, not the current choice.
+    expect(screen.getByLabelText("Commit to assess")).toHaveDisplayValue("Last commit before the deadline");
     expect(screen.getByRole("button", { name: "Re-import" })).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Last successful import: commit 7c2e91a (10 Nov 2026, 23:41), imported 12 Nov, 14:20. It stays in use until a new import succeeds.",
+      ),
+    ).toBeInTheDocument();
 
     const steps = await screen.findByRole("list", { name: "Steps" });
     await waitFor(() => expect(steps).toHaveTextContent("Picking hot spotswaits for author mapping"));
-    expect(steps).toHaveTextContent("Running git blame");
+    expect(steps).toHaveTextContent("Mapping functions");
 
     const authors = await screen.findByRole("table", { name: "Git authors" });
     expect(screen.getByText("2 of 3 mapped")).toBeInTheDocument();
@@ -311,6 +317,145 @@ describe("Repository", () => {
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     expect(callsTo("POST", "/jobs/j1/retry")).toHaveLength(1);
+  });
+});
+
+describe("Repository against the real routes", () => {
+  const apiError = (status: number, code: string, message: string, fields?: Record<string, string>) =>
+    jsonResponse({ error: { code, message, ...(fields ? { fields } : {}) } }, { status });
+
+  it("keeps, removes or replaces the saved token", async () => {
+    backend({
+      jobs: { j1: () => jsonResponse(importJob("done")), j2: () => jsonResponse(importJob("running", { id: "j2" })) },
+      routes: { "POST /teams/t6/repository": () => jsonResponse(importJob("queued", { id: "j2" }), { status: 202 }) },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByLabelText("Read-only token")).toHaveAttribute("placeholder", "••••••••••••");
+    await user.click(screen.getByLabelText("Remove the saved token when importing"));
+    expect(screen.getByLabelText("Read-only token")).toHaveAttribute("readonly");
+    await user.click(screen.getByRole("button", { name: "Re-import" }));
+
+    await waitFor(() => expect(callsTo("POST", "/teams/t6/repository")).toHaveLength(1));
+    expect(bodyOf("POST", "/teams/t6/repository")).toMatchObject({ token: "" });
+    await waitFor(() => expect(screen.getByLabelText("Remove the saved token when importing")).not.toBeChecked());
+  });
+
+  it("leaves the token out when it is not changed, and checks the exclude patterns", async () => {
+    backend({
+      jobs: { j1: () => jsonResponse(importJob("done")), j2: () => jsonResponse(importJob("running", { id: "j2" })) },
+      routes: { "POST /teams/t6/repository": () => jsonResponse(importJob("queued", { id: "j2" }), { status: 202 }) },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    const extra = await screen.findByLabelText("Also skip for this team (optional)");
+    await user.clear(extra);
+    await user.click(extra);
+    await user.paste(`${"a".repeat(256)}\n`);
+    await user.click(screen.getByRole("button", { name: "Re-import" }));
+    expect(await screen.findByText("Each pattern can be at most 255 characters.")).toBeInTheDocument();
+
+    await user.clear(extra);
+    await user.click(extra);
+    await user.paste(Array.from({ length: 201 }, (_, i) => `dir${i}/`).join("\n"));
+    await user.click(screen.getByRole("button", { name: "Re-import" }));
+    expect(await screen.findByText("Use at most 200 patterns.")).toBeInTheDocument();
+    expect(callsTo("POST", "/teams/t6/repository")).toHaveLength(0);
+
+    await user.clear(extra);
+    await user.click(extra);
+    await user.paste("vendor/\n  \nvendor/\ndist/");
+    await user.click(screen.getByRole("button", { name: "Re-import" }));
+    await waitFor(() => expect(callsTo("POST", "/teams/t6/repository")).toHaveLength(1));
+    const body = bodyOf("POST", "/teams/t6/repository") as Record<string, unknown>;
+    expect(body).not.toHaveProperty("token");
+    expect(body).toEqual({
+      url: "https://github.com/isys2101-team6/shop-app",
+      commit: { kind: "before_deadline", value: null },
+      template_commit: null,
+      exclude_patterns: ["vendor/", "dist/"],
+    });
+  });
+
+  it("puts the server's field errors under their inputs", async () => {
+    backend({
+      jobs: { j1: () => jsonResponse(importJob("done")) },
+      routes: {
+        "POST /teams/t6/repository": () =>
+          apiError(422, "validation_error", "Invalid request.", {
+            "commit.value": "Invalid commit reference.",
+            exclude_patterns: "Each exclude pattern must be a single line up to 255 characters.",
+          }),
+      },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByLabelText("Commit to assess"), "Tag");
+    await user.type(screen.getByLabelText("Tag name"), "v1.0");
+    await user.click(screen.getByRole("button", { name: "Re-import" }));
+
+    expect(await screen.findByText("Invalid commit reference.")).toBeInTheDocument();
+    expect(screen.getByText("Each exclude pattern must be a single line up to 255 characters.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Tag name")).toHaveFocus();
+  });
+
+  it("says when an import is already running", async () => {
+    backend({
+      routes: {
+        "POST /teams/t6/repository": () => apiError(409, "conflict", "An import is already in progress for this repository."),
+      },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Re-import" }));
+    expect(await screen.findByText("An import is already in progress for this repository.")).toBeInTheDocument();
+  });
+
+  it("says when no retry is left", async () => {
+    const failed = importJob("failed", { current_step: "cloning", progress: 10, error: "The chosen tag was not found in this repository." });
+    backend({
+      team: { ...TEAM, import_job: failed },
+      jobs: { j1: () => jsonResponse(failed) },
+      routes: { "POST /jobs/j1/retry": () => apiError(409, "conflict", "This job has reached the maximum of 3 retries.") },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The import stopped: The chosen tag was not found in this repository.");
+    await user.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(await within(alert).findByText("This job has reached the maximum of 3 retries.")).toBeInTheDocument();
+  });
+
+  it("labels the last successful import after a re-import fails", async () => {
+    const failed = importJob("failed", { current_step: "cloning", progress: 10, error: "The chosen commit was not found in this repository." });
+    backend({ team: { ...TEAM, import_job: failed }, jobs: { j1: () => jsonResponse(failed) } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The chosen commit was not found in this repository.");
+    expect(
+      screen.getByText(
+        "Last successful import: commit 7c2e91a (10 Nov 2026, 23:41), imported 12 Nov, 14:20. It stays in use until a new import succeeds.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Commit to assess")).toHaveDisplayValue("Last commit before the deadline");
+    expect(screen.getByRole("link", { name: "Open the authorship map" })).toHaveAttribute("href", "/teams/t6/authorship");
+  });
+
+  it("shows a finished import with all three steps done", async () => {
+    backend({ jobs: { j1: () => jsonResponse(importJob("done", { progress: 100 })) } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    expect(await screen.findByText("Imported 12 Nov, 14:20")).toBeInTheDocument();
+    expect(screen.getByLabelText("Commit to assess")).toHaveDisplayValue("Last commit before the deadline · 7c2e91a, 10 Nov 2026, 23:41");
+    expect(screen.queryByText(/Last successful import/)).not.toBeInTheDocument();
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    expect(steps).not.toHaveTextContent("waits for author mapping");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 

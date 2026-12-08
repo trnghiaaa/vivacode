@@ -112,9 +112,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Run npm run gen:api on the backend's openapi.json
   - [x] Replace the hand-written Me and account types in lib/api/types.ts with the generated ones
   - [x] Check sign-in, role redirect, wait after 5 failures and the Account page against the real backend
-- [ ] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
-  - [ ] Generated types for invites and reset
-  - [ ] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
+- [x] **Connect P2, P3 and the L3 invite actions** (PBI-06 Invites and password reset). Read: guide 6.4.
+  - [x] Generated types for invites and reset
+  - [x] Check accept (new and existing account), expired or used link, both reset steps, resend and copy link
 - [x] **Course data model** (PBI-07 Courses, assignments and teams). Read: §11 Courses, assignments and teams; §11 AuditLog.
   - [x] Models and migrations: Course, CourseMember, Assignment (settings JSON of §11), Team, TeamMember, GitAlias
   - [x] VivaSession and Turn tables with their columns, so the mic check can store its result (states come in week 7)
@@ -153,12 +153,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] After 5 failures, sign-in pauses for 60 seconds on that account (rate_limited); sessions end after 8 hours without activity, and signing out ends the session on the server
   - [x] Check the Origin header on every request that changes data
   - [x] Tests from the M1 permission table: each role on every route (each owner adds their own routes)
-- [ ] **Invites** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 Invite; §13 P2.
-  - [ ] Invite table
-  - [ ] POST /courses/{id}/invites, /courses/{id}/staff-invites, /invites/{id}/resend, /invites/{id}/link
-  - [ ] GET /invites/{token} (course, inviter, email, or expired or used) and POST /invites/{token}/accept
-  - [ ] Emails: student invite, staff invite, invite accepted (through Testing and ops's email sender)
-  - [ ] Limit: 100 invites per course per hour (rate_limited)
+- [x] **Invites** (PBI-06 Invites and password reset). Read: §5 M1, Emails; §11 Invite; §13 P2.
+  - [x] Invite table
+  - [x] POST /courses/{id}/invites, /courses/{id}/staff-invites, /invites/{id}/resend, /invites/{id}/link
+  - [x] GET /invites/{token} (course, inviter, email, or expired or used) and POST /invites/{token}/accept
+  - [x] Emails: student invite, staff invite, invite accepted (through Testing and ops's email sender)
+  - [x] Limit: 100 invites per course per hour (rate_limited)
 
 #### Backend AI
 
@@ -241,48 +241,48 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [x] **Connect L1-L5 and the L7 members panel** (PBI-07 Courses, assignments and teams). Read: guide 6.4.
   - [x] Generated types for courses, people, assignments and teams
   - [x] Check every page and dialog against the real routes; fix any difference in 08-api.md first
-- [ ] **Connect the L7 repository panel** (PBI-08 Repository import). Read: guide 6.4.
-  - [ ] Generated types for the repository and job
-  - [ ] Check save, masked token, commit picker, exclude patterns, progress, error and retry against the real job
-- [ ] **Consent and decline routes** (PBI-10 Consent and microphone check). Read: §12 Viva (student); §5 M9, Emails.
-  - [ ] POST /vivas/{id}/consent
-  - [ ] POST /vivas/{id}/decline-consent with the 'Student declined consent' email
-  - [ ] Tests with a factory-made viva (vivas open from week 7)
-  - [ ] Store the consent time and the text version shown (consent_at, consent_version)
+- [x] **Connect the L7 repository panel** (PBI-08 Repository import). Read: guide 6.4.
+  - [x] Generated types for the repository and job
+  - [x] Check save, masked token, commit picker, exclude patterns, progress, error and retry against the real job
+- [x] **Consent and decline routes** (PBI-10 Consent and microphone check). Read: §12 Viva (student); §5 M9, Emails.
+  - [x] POST /vivas/{id}/consent
+  - [x] POST /vivas/{id}/decline-consent with the 'Student declined consent' email
+  - [x] Tests with a factory-made viva (vivas open from week 7)
+  - [x] Store the consent time and the text version shown (consent_at, consent_version)
 - [ ] **Connect ST2 and ST3** (PBI-10 Consent and microphone check). Read: guide 6.4.
   - [ ] Generated types for the student viva
   - [ ] Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes
 - [ ] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
   - [ ] Generated types for authors and authorship
   - [ ] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data
-- [ ] **Timing rules and estimate** (PBI-19 Answer time limits and settings). Read: §6 timing table; §5 M13; §12 timing-estimate.
-  - [ ] Allowed ranges validated on save: thinking time 10 s by default (0-30 s), answer time 90 s by default (45-120 s); the PDF said thinking time is off by default, but the design docs say 10 s
-  - [ ] Derived values from the §6 timing table
-  - [ ] GET /assignments/{id}/timing-estimate
-  - [ ] Settings lock once any student starts
-  - [ ] Unit tests for the ranges and every derived value
-  - [ ] The viva window can be extended at any time, but shortened only before any student has started; question_mix must add up to 8
-  - [ ] Tests at the edges of each window, in UTC and Vietnam time
-- [ ] **Connect L6** (PBI-19 Answer time limits and settings). Read: guide 6.4.
-  - [ ] Check the live estimate and the lock against the real backend
+- [x] **Timing rules and estimate** (PBI-19 Answer time limits and settings). Read: §6 timing table; §1 M13 (specified in §6); §12 timing-estimate.
+  - [x] Allowed ranges validated on save: thinking time 10 s by default (0-30 s), answer time 90 s by default (45-120 s); the PDF said thinking time is off by default, but the design docs say 10 s
+  - [x] Derived values from the §6 timing table
+  - [x] GET /assignments/{id}/timing-estimate
+  - [x] Settings lock once any student starts
+  - [x] Unit tests for the ranges and every derived value
+  - [x] The viva window can be extended at any time, but shortened only before any student has started; question_mix must add up to 8
+  - [x] Tests at the edges of each window, in UTC and Vietnam time
+- [x] **Connect L6** (PBI-19 Answer time limits and settings). Read: guide 6.4.
+  - [x] Check the live estimate and the lock against the real backend
 
 #### Backend core
 
-- [ ] **Import job** (PBI-08 Repository import). Read: §5 M3; §11 Repository; §10 Repo re-imported.
-  - [ ] Repository table; POST /teams/{id}/repository saves the URL, the token encrypted with TOKEN_ENCRYPTION_KEY and the commit, then starts an import job; GET /repositories/{id}
-  - [ ] The job clones, checks out the chosen commit and records the template commit
-  - [ ] Skip the default exclude patterns and anything in .vivaignore; skip LFS, submodules and binary files
-  - [ ] Plain errors for an empty repo, a wrong commit, no source code and over 50,000 lines
-  - [ ] Re-import refused with conflict once a team member has started a viva
-  - [ ] Clone into a temporary folder, never run any of it, and delete it after the analysis
-  - [ ] Progress steps: cloning, mapping, picking hot spots
-- [ ] **Authorship analysis** (PBI-15 Authorship map). Read: §5 M4; §8 Backend; §11 FunctionUnit, Authorship, GitAlias.
-  - [ ] Functions in any language with tree-sitter-language-pack; 30-line blocks where no grammar fits; notebooks cell by cell
-  - [ ] Line owners from git blame -w -M -C; shares per function and student (FunctionUnit, Authorship)
-  - [ ] Git email mapping by hand; GET and PUT /repositories/{id}/authors; write_audit() on every mapping change
-  - [ ] GET /repositories/{id}/authorship, and with file=&lt;path> the file's code, each line's author and its functions
-  - [ ] Java and JavaScript checked against the fixtures; other languages marked best effort
-  - [ ] Template-commit lines belong to nobody; skipped files (LFS, submodules, binaries) are shown but never used as hot spots
+- [x] **Import job** (PBI-08 Repository import). Read: §5 M3; §11 Repository; §10 Repo re-imported.
+  - [x] Repository table; POST /teams/{id}/repository saves the URL, the token encrypted with TOKEN_ENCRYPTION_KEY and the commit, then starts an import job; GET /repositories/{id}
+  - [x] The job clones, checks out the chosen commit and records the template commit
+  - [x] Skip the default exclude patterns and anything in .vivaignore; skip LFS, submodules and binary files
+  - [x] Plain errors for an empty repo, a wrong commit, no source code and over 50,000 lines
+  - [x] Re-import refused with conflict once a team member has started a viva
+  - [x] Clone into a temporary folder, never run any of it, and delete it after the analysis
+  - [x] Progress steps: cloning, mapping, picking hot spots
+- [x] **Authorship analysis** (PBI-15 Authorship map). Read: §5 M4; §8 Backend; §11 FunctionUnit, Authorship, GitAlias.
+  - [x] Functions in any language with tree-sitter-language-pack; 30-line blocks where no grammar fits; notebooks cell by cell
+  - [x] Line owners from git blame -w -M -C; shares per function and student (FunctionUnit, Authorship)
+  - [x] Git email mapping by hand; GET and PUT /repositories/{id}/authors; write_audit() on every mapping change
+  - [x] GET /repositories/{id}/authorship, and with file=&lt;path> the file's code, each line's author and its functions
+  - [x] Java and JavaScript checked against the fixtures; other languages marked best effort
+  - [x] Template-commit lines belong to nobody; skipped files (LFS, submodules, binaries) are shown but never used as hot spots
 
 #### Backend AI
 
@@ -295,9 +295,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
   - [ ] Start from the fixtures' expected hot spots; switch to the real picker in week 7
 - [ ] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
-  - [ ] The 5 checks (questions/validator.py)
+  - [x] The 5 checks (questions/validator.py)
   - [ ] Regenerate up to 2 times with the error included, then drop and log
-  - [ ] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
+  - [x] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
 
 #### Testing and ops
 
@@ -395,7 +395,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 #### Backend core
 
 - [ ] **Hot-spot scoring** (PBI-16 Hot-spot picker). Read: §5 M5; §11 HotSpot.
-  - [ ] lizard complexity where it is supported (moved from the authorship analysis)
+  - [ ] lizard complexity where it is supported and git log -L churn (FunctionUnit.complexity and FunctionUnit.churn, moved from the authorship analysis)
   - [ ] Score by complexity, size, change history, late commits (last 48 h, 100+ lines) and ownership; weights in settings
   - [ ] Skip tiny functions, tests and simple getters; at least 2 files
   - [ ] Low-contribution rule and flag
@@ -625,6 +625,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Generated types for flags
   - [ ] Check each flag and its reason on L8 against the fixture repos
   - [ ] Show the commit-mismatch flags on L11 too
+  - [ ] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
 - [ ] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
   - [ ] Check reset from L10 and L11, attempts side by side, and the ST1 banner
 - [ ] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
@@ -643,8 +644,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Commit and comment checks** (PBI-30 Authorship integrity checks). Read: §5 M4; §9 (instruction-like comments); §11 CommitCheck, AnalysisFlag.
   - [ ] Compare author, committer and the GitHub account that pushed or opened the pull request for each commit (CommitCheck)
   - [ ] Label squash merges by a team lead instead of flagging them
+  - [ ] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
   - [ ] Detect comments that look like instructions to an AI
-  - [ ] Save both as AnalysisFlag rows; GET /repositories/{id}/flags
+  - [ ] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
 - [ ] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
   - [ ] Match GitHub noreply emails to students through the API (team token, batched calls)
   - [ ] Until this lands, lecturers map noreply emails by hand on L7

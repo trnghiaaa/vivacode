@@ -17,15 +17,27 @@ from vivacode.models.ops import (
     EmailLog,
     Job,
 )
-from vivacode.models.repos import GitAlias
-from vivacode.models.users import USER_ROLES, PasswordResetToken, User
+from vivacode.models.repos import (
+    FUNCTION_UNIT_KINDS,
+    REPOSITORY_COMMIT_KINDS,
+    REPOSITORY_STATUSES,
+    SKIPPED_FILE_REASONS,
+    Authorship,
+    FunctionUnit,
+    GitAlias,
+    Repository,
+    RepositoryFile,
+)
+from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
 from vivacode.models.vivas import Turn, VivaSession
 
 __all__ = [
     "Base",
     "NAMING_CONVENTION",
     "USER_ROLES",
+    "INVITE_ROLES",
     "User",
+    "Invite",
     "COURSE_DATA_MODES",
     "COURSE_MEMBER_ROLES",
     "Course",
@@ -33,6 +45,14 @@ __all__ = [
     "Assignment",
     "Team",
     "TeamMember",
+    "REPOSITORY_COMMIT_KINDS",
+    "REPOSITORY_STATUSES",
+    "FUNCTION_UNIT_KINDS",
+    "SKIPPED_FILE_REASONS",
+    "Repository",
+    "RepositoryFile",
+    "FunctionUnit",
+    "Authorship",
     "GitAlias",
     "VivaSession",
     "Turn",

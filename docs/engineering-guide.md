@@ -392,9 +392,11 @@ Start a branch and keep it up to date:
 git switch dev && git pull
 git switch -c feat/M19-waiting-room
 # …work and commit…
-git pull --rebase origin dev        # before opening or updating the pull request
+git pull --no-rebase origin dev     # before opening or updating the pull request (or --rebase, see below)
 git push -u origin feat/M19-waiting-room
 ```
+
+Bring in the latest `dev` either way you like: merge it (`git pull --no-rebase origin dev`) or rebase onto it (`git pull --rebase origin dev`). If you rebase a branch you already pushed, push with `git push --force-with-lease`. Never force-push `main` or `dev`.
 
 Open the pull request **into `dev`** (GitHub suggests `main` by default, so change the base branch, or make `dev` the repo's default branch in Settings → General).
 
@@ -417,6 +419,7 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 - [ ] Design docs updated if behaviour changed
 - [ ] Steps done here are ticked in `docs/project/project-plan.md`, and the task too if this finishes its last step
 - [ ] New pages pass the axe checks
+- [ ] AI changes: "AI evidence" filled in from a real-model run on demo data
 - [ ] No secrets, real student data or personal data in code, tests, logs or screenshots
 
 ### 5.3 Protecting `main` and `dev`

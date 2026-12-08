@@ -134,6 +134,86 @@ export interface paths {
         patch: operations["update_me_api_v1_me_patch"];
         trace?: never;
     };
+    "/api/v1/invites/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Invite Preview
+         * @description Return course, inviter, email, status, and account check for Accept invite (P2).
+         */
+        get: operations["get_invite_preview_api_v1_invites__token__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{token}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Accept Invite
+         * @description Accept an invite, set the session cookie, and return the signed-in user (P2).
+         */
+        post: operations["accept_invite_api_v1_invites__token__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{invite_id}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Invite
+         * @description Rotate token and expiry on an unused invite and re-send its email (L3).
+         */
+        post: operations["resend_invite_api_v1_invites__invite_id__resend_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invites/{invite_id}/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Invite Link
+         * @description Issue a fresh single-use link to copy, invalidating the earlier link (L3).
+         */
+        post: operations["create_invite_link_api_v1_invites__invite_id__link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses": {
         parameters: {
             query?: never;
@@ -242,6 +322,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Invites
+         * @description Create or rotate student invites and email them (L3).
+         */
+        post: operations["send_invites_api_v1_courses__course_id__invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{course_id}/staff-invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Staff
+         * @description Invite another lecturer (co-owner) or a tutor to the course (L3).
+         */
+        post: operations["invite_staff_api_v1_courses__course_id__staff_invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/assignments": {
         parameters: {
             query?: never;
@@ -284,6 +404,27 @@ export interface paths {
          * @description Edit title, dates and settings (L6). Timings lock once a viva has started.
          */
         patch: operations["update_assignment_api_v1_assignments__assignment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignment_id}/timing-estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Timing Estimate
+         * @description Viva length, slot length, grace period and suggested cap for the timings
+         *     given (L6 live estimate). Out-of-range timings return validation_error.
+         */
+        get: operations["get_timing_estimate_api_v1_assignments__assignment_id__timing_estimate_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/assignments/{assignment_id}/teams": {
@@ -387,6 +528,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/teams/{team_id}/repository": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Repository
+         * @description Save a team's repository URL, optional token, and commit, and queue an import job.
+         */
+        post: operations["save_repository_api_v1_teams__team_id__repository_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository
+         * @description Repository import status, assessed commit, and error details.
+         */
+        get: operations["get_repository_api_v1_repositories__repository_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}/authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository Authors
+         * @description Git author identities discovered in the repository, mapped or unmapped.
+         */
+        get: operations["get_repository_authors_api_v1_repositories__repository_id__authors_get"];
+        /**
+         * Put Repository Authors
+         * @description Save manual Git author-to-student mappings and recompute authorship shares.
+         */
+        put: operations["put_repository_authors_api_v1_repositories__repository_id__authors_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}/authorship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository Authorship
+         * @description Authorship overview for L8, or a single file's code, line authors, and functions.
+         */
+        get: operations["get_repository_authorship_api_v1_repositories__repository_id__authorship_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -427,10 +652,115 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/mic-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mic Check */
+        post: operations["mic_check_api_v1_vivas__viva_id__mic_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/mic-check/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm Mic Check */
+        post: operations["confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Submit Answer */
+        post: operations["submit_answer_api_v1_vivas__viva_id__answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Consent
+         * @description Record consent to the consent text version shown (ST2, M9); the mic check follows.
+         *     Refused with conflict when that version is out of date, and with
+         *     viva_window_closed outside the viva window. Repeating it is safe.
+         */
+        post: operations["give_consent_api_v1_vivas__viva_id__consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/decline-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decline Consent
+         * @description The student does not consent (ST2); the course lecturers are emailed.
+         *     Repeating it is safe, and the student can still consent later while the
+         *     window is open.
+         */
+        post: operations["decline_consent_api_v1_vivas__viva_id__decline_consent_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AcceptInviteRequest
+         * @description POST /invites/{token}/accept: create an account or sign in and join.
+         */
+        AcceptInviteRequest: {
+            /** Password */
+            password: string;
+            /** Display Name */
+            display_name?: string | null;
+        };
         /**
          * AddMemberRequest
          * @description POST /courses/{id}/members: one student. The invite is sent separately;
@@ -553,7 +883,7 @@ export interface components {
             follow_ups_per_question?: number | null;
             /** Follow Ups Per Viva */
             follow_ups_per_viva?: number | null;
-            question_mix?: components["schemas"]["QuestionMix"] | null;
+            question_mix?: components["schemas"]["QuestionMixPatch"] | null;
             /** Per Type Timings */
             per_type_timings?: {
                 [key: string]: components["schemas"]["TypeTiming"];
@@ -673,6 +1003,108 @@ export interface components {
             progress: components["schemas"]["AssignmentProgress"];
         };
         /**
+         * AuthorshipFileSummary
+         * @description Per-file summary row on L8's file list (including skipped LFS/binary/submodule files).
+         */
+        AuthorshipFileSummary: {
+            /** Path */
+            path: string;
+            /** Lines */
+            lines: number;
+            /** Shares */
+            shares: components["schemas"]["OwnershipPart"][];
+            /** Language */
+            language?: string | null;
+            /**
+             * Best Effort
+             * @default false
+             */
+            best_effort: boolean;
+            /** Skip Reason */
+            skip_reason?: ("lfs" | "submodule" | "binary" | "too_large") | null;
+        };
+        /**
+         * AuthorshipMember
+         * @description Team member entry in roster order (sets swatch colours on L8).
+         */
+        AuthorshipMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AuthorshipOverview
+         * @description GET /repositories/{id}/authorship (without ?file=): repo authorship overview for L8.
+         */
+        AuthorshipOverview: {
+            commit: components["schemas"]["AssessedCommit"];
+            totals: components["schemas"]["AuthorshipTotals"];
+            /** Members */
+            members: components["schemas"]["AuthorshipMember"][];
+            /** Files */
+            files: components["schemas"]["AuthorshipFileSummary"][];
+            /** Students */
+            students: components["schemas"]["AuthorshipStudentStats"][];
+        };
+        /**
+         * AuthorshipStudentStats
+         * @description Per-student authorship summary on L8.
+         */
+        AuthorshipStudentStats: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Lines */
+            lines: number;
+            /** Owned */
+            owned: number;
+            /** Shared */
+            shared: number;
+        };
+        /**
+         * AuthorshipTotals
+         * @description Analysed source file and line totals for the repository.
+         */
+        AuthorshipTotals: {
+            /** Files */
+            files: number;
+            /** Lines */
+            lines: number;
+        };
+        /** Body_mic_check_api_v1_vivas__viva_id__mic_check_post */
+        Body_mic_check_api_v1_vivas__viva_id__mic_check_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /** Body_submit_answer_api_v1_vivas__viva_id__answers_post */
+        Body_submit_answer_api_v1_vivas__viva_id__answers_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+            /** Duration Ms */
+            duration_ms?: number | null;
+            /** Speech Start Ms */
+            speech_start_ms?: number | null;
+            /** Longest Pause Ms */
+            longest_pause_ms?: number | null;
+        };
+        /**
          * CommitChoice
          * @description Which commit to assess (M3): the last one before the deadline (value null),
          *     or a named branch, tag or hash.
@@ -685,6 +1117,19 @@ export interface components {
             kind: "before_deadline" | "branch" | "tag" | "hash";
             /** Value */
             value: string | null;
+        };
+        /** ConfirmMicCheckRequest */
+        ConfirmMicCheckRequest: {
+            /** Clip Id */
+            clip_id: string;
+        };
+        /**
+         * ConsentRequest
+         * @description POST /vivas/{id}/consent: the consent text version the student read on ST2.
+         */
+        ConsentRequest: {
+            /** Consent Version */
+            consent_version: string;
         };
         /**
          * CourseDetail
@@ -931,6 +1376,80 @@ export interface components {
             message: string;
         };
         /**
+         * FileAuthorship
+         * @description GET /repositories/{id}/authorship?file=<path>: code, line authors, and functions.
+         */
+        FileAuthorship: {
+            /** Path */
+            path: string;
+            /** Language */
+            language?: string | null;
+            /**
+             * Best Effort
+             * @default false
+             */
+            best_effort: boolean;
+            /** Skip Reason */
+            skip_reason?: ("lfs" | "submodule" | "binary" | "too_large") | null;
+            /** Code */
+            code: string;
+            /** Line Authors */
+            line_authors: (string | null)[];
+            /** Functions */
+            functions: components["schemas"]["FileFunctionAuthorship"][];
+        };
+        /**
+         * FileFunctionAuthorship
+         * @description One function, notebook cell, or 30-line fallback block within a file (L8).
+         */
+        FileFunctionAuthorship: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "function" | "block" | "notebook_cell";
+            /** Best Effort */
+            best_effort: boolean;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            /** Owner */
+            owner: string | null;
+            /** Shares */
+            shares: components["schemas"]["OwnershipPart"][];
+        };
+        /**
+         * GitAuthor
+         * @description One Git author identity discovered in the repository (GET /repositories/{id}/authors).
+         */
+        GitAuthor: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /** Commits */
+            commits: number;
+            /** Lines */
+            lines: number;
+            /** User Id */
+            user_id: string | null;
+            /** Ignored */
+            ignored: boolean;
+        };
+        /**
          * HealthResponse
          * @description Health check response schema.
          */
@@ -945,6 +1464,57 @@ export interface components {
              * @enum {string}
              */
             database: "ok" | "unreachable";
+        };
+        /**
+         * InviteCourseSummary
+         * @description Course summary included on GET /invites/{token} (P2).
+         */
+        InviteCourseSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * InviteLink
+         * @description POST /invites/{id}/link: a fresh single-use link to copy.
+         */
+        InviteLink: {
+            /** Url */
+            url: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /**
+         * InvitePreview
+         * @description GET /invites/{token}: public invite details for Accept invite (P2).
+         */
+        InvitePreview: {
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "lecturer" | "tutor" | "student";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "expired" | "used";
+            /** Has Account */
+            has_account: boolean;
+            course: components["schemas"]["InviteCourseSummary"];
+            /** Inviter Name */
+            inviter_name: string | null;
         };
         /**
          * Job
@@ -1048,6 +1618,19 @@ export interface components {
             /** Viva Submitted */
             viva_submitted?: boolean | null;
         };
+        /**
+         * OwnershipPart
+         * @description One member's ownership percentage (0 to 100) in a file or function, largest first.
+         */
+        OwnershipPart: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Percent */
+            percent: number;
+        };
         /** Page[CourseSummary] */
         Page_CourseSummary_: {
             /** Items */
@@ -1138,7 +1721,11 @@ export interface components {
             /** Total */
             total: number;
         };
-        /** QuestionMix */
+        /**
+         * QuestionMix
+         * @description Questions per type in each viva. The counts must add up to 8, which
+         *     AssignmentSettings checks after a PATCH has been merged in.
+         */
         QuestionMix: {
             /**
              * Explain
@@ -1161,6 +1748,21 @@ export interface components {
              */
             trace: number;
         };
+        /**
+         * QuestionMixPatch
+         * @description Counts to change; the others keep their stored value. The merged mix
+         *     must add up to 8.
+         */
+        QuestionMixPatch: {
+            /** Explain */
+            explain?: number | null;
+            /** Why */
+            why?: number | null;
+            /** What If */
+            what_if?: number | null;
+            /** Trace */
+            trace?: number | null;
+        };
         /** ReminderSettings */
         ReminderSettings: {
             /**
@@ -1170,6 +1772,43 @@ export interface components {
             enabled: boolean;
             /** Hours Before Close */
             hours_before_close?: number[];
+        };
+        /**
+         * RepositoryDetail
+         * @description GET /repositories/{id}: repository status, assessed commit, and import error.
+         */
+        RepositoryDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Url */
+            url: string;
+            /** Has Token */
+            has_token: boolean;
+            commit: components["schemas"]["CommitChoice"];
+            assessed: components["schemas"]["AssessedCommit"] | null;
+            /** Template Commit */
+            template_commit: string | null;
+            /** Exclude Patterns */
+            exclude_patterns: string[];
+            /** Vivaignore */
+            vivaignore: string[];
+            /** Imported At */
+            imported_at: string | null;
+            /**
+             * Team Id
+             * Format: uuid
+             */
+            team_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending" | "importing" | "analysed" | "failed";
+            /** Error */
+            error: string | null;
         };
         /**
          * RepositoryInfo
@@ -1211,6 +1850,50 @@ export interface components {
             /** Levels */
             levels: string[];
         };
+        /**
+         * SaveAuthorItem
+         * @description One author mapping entry submitted to PUT /repositories/{id}/authors.
+         */
+        SaveAuthorItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** User Id */
+            user_id?: string | null;
+            /**
+             * Ignored
+             * @default false
+             */
+            ignored: boolean;
+        };
+        /**
+         * SaveAuthorsRequest
+         * @description PUT /repositories/{id}/authors request body.
+         */
+        SaveAuthorsRequest: {
+            /** Authors */
+            authors: components["schemas"]["SaveAuthorItem"][];
+        };
+        /**
+         * SaveRepositoryRequest
+         * @description POST /teams/{id}/repository: save repository details and start an import job.
+         *
+         *     Omit `token` (None) to keep any saved token, send `""` to clear it, or pass a
+         *     non-empty read-only GitHub token to encrypt and store it.
+         */
+        SaveRepositoryRequest: {
+            /** Url */
+            url: string;
+            /** Token */
+            token?: string | null;
+            commit: components["schemas"]["CommitChoice"];
+            /** Template Commit */
+            template_commit?: string | null;
+            /** Exclude Patterns */
+            exclude_patterns?: string[];
+        };
         /** SebSettingsPatch */
         SebSettingsPatch: {
             /** Required */
@@ -1226,6 +1909,22 @@ export interface components {
              * @default false
              */
             required: boolean;
+        };
+        /**
+         * SendInvitesRequest
+         * @description POST /courses/{id}/invites: email invites to these students.
+         */
+        SendInvitesRequest: {
+            /** Student Ids */
+            student_ids: string[];
+        };
+        /**
+         * SendInvitesResponse
+         * @description POST /courses/{id}/invites response.
+         */
+        SendInvitesResponse: {
+            /** Sent */
+            sent: number;
         };
         /** SlotSettings */
         SlotSettings: {
@@ -1244,6 +1943,19 @@ export interface components {
              * @default 8
              */
             slots_per_day: number;
+        };
+        /**
+         * StaffInviteRequest
+         * @description POST /courses/{id}/staff-invites: invite a co-owner lecturer or a tutor.
+         */
+        StaffInviteRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "lecturer" | "tutor";
         };
         /** TeamAssignment */
         TeamAssignment: {
@@ -1357,6 +2069,26 @@ export interface components {
             /** Name */
             name: string;
         };
+        /**
+         * TimingEstimate
+         * @description What the given timings lead to (design section 6 table; L6 live estimate).
+         */
+        TimingEstimate: {
+            /** Standard Minutes */
+            standard_minutes: number;
+            /** Longest Minutes */
+            longest_minutes: number;
+            /** Slot Minutes */
+            slot_minutes: number;
+            /** Grace Minutes */
+            grace_minutes: number;
+            /** Suggested Cap */
+            suggested_cap: number;
+            /** Turn Seconds */
+            turn_seconds: number;
+            /** Follow Ups */
+            follow_ups: number;
+        };
         /** TypeTiming */
         TypeTiming: {
             /** Thinking Seconds */
@@ -1408,6 +2140,31 @@ export interface components {
             /** New Password */
             new_password?: string | null;
             notification_prefs?: components["schemas"]["NotificationPrefsUpdate"] | null;
+        };
+        /**
+         * VivaConsent
+         * @description The consent text version agreed to, and when; both null until consent is given.
+         */
+        VivaConsent: {
+            /** Version */
+            version: string | null;
+            /** Given At */
+            given_at: string | null;
+        };
+        /**
+         * VivaConsentOut
+         * @description POST /vivas/{id}/consent and /decline-consent: where the viva stands now.
+         *     The pages reload the full viva (GET /vivas/{id}) afterwards.
+         */
+        VivaConsentOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** State */
+            state: string;
+            consent: components["schemas"]["VivaConsent"];
         };
     };
     responses: never;
@@ -1712,6 +2469,267 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_invite_preview_api_v1_invites__token__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvitePreview"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    accept_invite_api_v1_invites__token__accept_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resend_invite_api_v1_invites__invite_id__resend_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_invite_link_api_v1_invites__invite_id__link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                invite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InviteLink"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2147,6 +3165,164 @@ export interface operations {
             };
         };
     };
+    send_invites_api_v1_courses__course_id__invites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendInvitesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SendInvitesResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    invite_staff_api_v1_courses__course_id__staff_invites_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     create_assignment_api_v1_courses__course_id__assignments_post: {
         parameters: {
             query?: never;
@@ -2320,6 +3496,60 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_timing_estimate_api_v1_assignments__assignment_id__timing_estimate_get: {
+        parameters: {
+            query?: {
+                thinking_seconds?: number | null;
+                answer_seconds?: number | null;
+                follow_ups_per_question?: number | null;
+                follow_ups_per_viva?: number | null;
+            };
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimingEstimate"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -2663,6 +3893,306 @@ export interface operations {
             };
         };
     };
+    save_repository_api_v1_teams__team_id__repository_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                team_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveRepositoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_api_v1_repositories__repository_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepositoryDetail"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_authors_api_v1_repositories__repository_id__authors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAuthor"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_repository_authors_api_v1_repositories__repository_id__authors_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAuthorsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAuthor"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_authorship_api_v1_repositories__repository_id__authorship_get: {
+        parameters: {
+            query?: {
+                file?: string | null;
+            };
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorshipOverview"] | components["schemas"]["FileAuthorship"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Repository has not been analysed yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_job_api_v1_jobs__job_id__get: {
         parameters: {
             query?: never;
@@ -2730,6 +4260,363 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mic_check_api_v1_vivas__viva_id__mic_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_mic_check_api_v1_vivas__viva_id__mic_check_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmMicCheckRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_answer_api_v1_vivas__viva_id__answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_answer_api_v1_vivas__viva_id__answers_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    give_consent_api_v1_vivas__viva_id__consent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaConsentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    decline_consent_api_v1_vivas__viva_id__decline_consent_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaConsentOut"];
                 };
             };
             /** @description Unauthorized */

@@ -1,3 +1,4 @@
+import base64
 import socket
 import threading
 import time
@@ -121,7 +122,9 @@ def test_health_closed_local_port_returns_503_within_deadline(
         _env_file=None,
         database_url=f"postgresql+psycopg://vivacode:vivacode@127.0.0.1:{closed_port}/vivacode",
         session_secret=SecretStr("test-session-secret-not-for-production"),
-        token_encryption_key=SecretStr("test-token-encryption-key-not-for-prod"),
+        token_encryption_key=SecretStr(
+            base64.urlsafe_b64encode(b"test-token-encryption-key-32byte").decode("ascii")
+        ),
         cron_secret=SecretStr("test-cron-secret-not-for-production"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",

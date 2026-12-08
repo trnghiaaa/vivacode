@@ -43,11 +43,24 @@ const A2: AssignmentDetail = {
 
 const LOCKED: AssignmentDetail = { ...A2, settings_locked_at: "2026-11-12T02:00:00Z", vivas_started: 9 };
 
-/** The estimate this fake server gives for given timings, so a change shows. */
+/**
+ * The estimate this fake server gives for given timings, with the backend's
+ * formulas (design section 6), so a change shows.
+ */
 function estimateFor(params: URLSearchParams): TimingEstimate {
-  const turn = 10 + Number(params.get("thinking_seconds")) + Number(params.get("answer_seconds")) + 5;
-  const longest = Math.ceil(((8 + Number(params.get("follow_ups_per_viva"))) * turn) / 60);
-  return { standard_minutes: Math.round(longest * 0.62), longest_minutes: longest, grace_minutes: 45, suggested_cap: 4, turn_seconds: turn };
+  const n = (key: string) => Number(params.get(key));
+  const turn = 10 + n("thinking_seconds") + n("answer_seconds") + 5;
+  const followUps = Math.min(n("follow_ups_per_viva"), 8 * n("follow_ups_per_question"));
+  const longest = (8 + followUps) * turn;
+  return {
+    standard_minutes: Math.round((longest * 5) / 8 / 60),
+    longest_minutes: Math.ceil(longest / 60),
+    slot_minutes: Math.ceil(longest / 300) * 5,
+    grace_minutes: Math.ceil((longest + 15 * 60) / 300) * 5,
+    suggested_cap: 4,
+    turn_seconds: turn,
+    follow_ups: followUps,
+  };
 }
 
 type Handler = (init: RequestInit | undefined) => Response | Promise<Response>;
@@ -93,6 +106,8 @@ describe("AssignmentSettingsView", () => {
     const estimate = screen.getByRole("complementary", { name: "Live estimate" });
     await waitFor(() => expect(estimate).toHaveTextContent("Longest viva27min"));
     expect(estimate).toHaveTextContent("Standard viva17min");
+    expect(estimate).toHaveTextContent("Slot length30min");
+    expect(estimate).toHaveTextContent("Grace period45min");
     expect(estimate).toHaveTextContent("Suggested cap4vivas");
     expect(estimate).toHaveTextContent("Longest: 8 questions and 6 follow-ups, about 115 s each.");
     expect(screen.getByText("Suggested: 4, from the AI provider limits. Others wait in a short queue.")).toBeInTheDocument();
@@ -107,9 +122,26 @@ describe("AssignmentSettingsView", () => {
     await waitFor(() => expect(estimate).toHaveTextContent("Longest viva27min"));
     await setNumber(user, "Answer limit", "120");
     await waitFor(() => expect(estimate).toHaveTextContent("Longest viva34min"));
+    expect(estimate).toHaveTextContent("Slot length35min");
+    expect(estimate).toHaveTextContent("Grace period50min");
 
     await setNumber(user, "Answer limit", "200");
     await waitFor(() => expect(estimate).toHaveTextContent("Shown once every timing is in range."));
+  });
+
+  it("counts the follow-ups the server says, which the per-question limit can lower", async () => {
+    backend({});
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    const estimate = await screen.findByRole("complementary", { name: "Live estimate" });
+    await waitFor(() => expect(estimate).toHaveTextContent("Longest: 8 questions and 6 follow-ups"));
+    await setNumber(user, "Follow-ups per question", "0");
+
+    // Six follow-ups per viva are allowed, but none per question: 8 turns of 115 s.
+    await waitFor(() => expect(estimate).toHaveTextContent("Longest: 8 questions and 0 follow-ups, about 115 s each."));
+    expect(estimate).toHaveTextContent("Longest viva16min");
+    expect(estimate).toHaveTextContent("Slot length20min");
   });
 
   it("saves every field, with times sent as UTC", async () => {
@@ -185,6 +217,52 @@ describe("AssignmentSettingsView", () => {
 
     expect(await screen.findByText("Too long for this course.")).toBeInTheDocument();
     expect(screen.getByLabelText("Answer limit")).toHaveFocus();
+  });
+});
+
+describe("The server's checks", () => {
+  const rejecting = (fields: Record<string, string>) =>
+    backend({
+      patch: () => jsonResponse({ error: { code: "validation_error", message: "Invalid request.", fields } }, { status: 422 }),
+    });
+
+  it("shows a mix that does not add up to 8 under the mix", async () => {
+    rejecting({ "settings.question_mix": "The question mix must add up to 8; it adds up to 9." });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Title");
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The question mix must add up to 8; it adds up to 9.");
+    expect(screen.getByLabelText("Explain")).toHaveFocus();
+  });
+
+  it("puts a count's range error on that count", async () => {
+    rejecting({ "settings.question_mix.trace": "Must be between 0 and 8." });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Title");
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(await screen.findByText("Must be between 0 and 8.")).toBeInTheDocument();
+    expect(screen.getByLabelText("Trace the output")).toHaveFocus();
+  });
+
+  it("shows the message for a setting this page does not edit", async () => {
+    rejecting({
+      "settings.slots.slot_minutes": "Must be at least 40 minutes, the longest viva with these timings.",
+    });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    await screen.findByLabelText("Title");
+    await user.click(screen.getByRole("button", { name: "Save settings" }));
+
+    expect(
+      await screen.findByText("Must be at least 40 minutes, the longest viva with these timings."),
+    ).toBeInTheDocument();
   });
 });
 

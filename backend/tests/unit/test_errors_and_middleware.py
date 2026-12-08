@@ -1,3 +1,4 @@
+import base64
 import logging
 import os
 import subprocess
@@ -28,13 +29,15 @@ from vivacode.main import (
 from vivacode.models import NAMING_CONVENTION, Base
 from vivacode.services.passwords import get_dummy_password_hash
 
+_DUMMY_FERNET_KEY = base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii")
+
 
 def _dummy_settings() -> Settings:
     return Settings(
         _env_file=None,
         database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
         session_secret=SecretStr("unit-session-secret"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",
@@ -128,7 +131,7 @@ def test_settings_missing_required_secrets_raises_validation_error(
             _env_file=None,
             database_url="postgresql+psycopg://u:p@localhost:5432/db",
             session_secret=SecretStr(""),
-            token_encryption_key=SecretStr("key"),
+            token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
             cron_secret=SecretStr("cron"),
             frontend_url="http://localhost:3000",
         )
@@ -139,7 +142,7 @@ def test_settings_empty_smtp_port_coerces_to_none() -> None:
         _env_file=None,
         database_url="postgresql+psycopg://u:p@localhost:5432/db",
         session_secret=SecretStr("session"),
-        token_encryption_key=SecretStr("key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("cron"),
         frontend_url="http://localhost:3000",
         smtp_port="",  # type: ignore[arg-type]
@@ -256,7 +259,7 @@ def test_settings_github_client_secret_is_secret_str() -> None:
         _env_file=None,
         database_url="postgresql+psycopg://u:p@localhost:5432/db",
         session_secret=SecretStr("session"),
-        token_encryption_key=SecretStr("key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("cron"),
         frontend_url="http://localhost:3000",
         github_client_secret="gh-secret",  # type: ignore[arg-type]
@@ -298,6 +301,7 @@ def test_create_db_engine_sets_tcp_keepalives_and_user_timeout(
         "keepalives_interval": 2,
         "keepalives_count": 2,
         "tcp_user_timeout": 5000,
+        "options": "-c timezone=UTC",
     }
 
 
@@ -363,7 +367,7 @@ def test_create_app_configures_database_lazily_without_connecting() -> None:
         _env_file=None,
         database_url="postgresql+psycopg://u1:p1@localhost:5432/db_one",
         session_secret=SecretStr("unit-session-secret"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url="http://localhost:3000",
     )
@@ -371,7 +375,7 @@ def test_create_app_configures_database_lazily_without_connecting() -> None:
         _env_file=None,
         database_url="postgresql+psycopg://u2:p2@localhost:5432/db_two",
         session_secret=SecretStr("unit-session-secret"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url="http://localhost:3000",
     )
@@ -448,7 +452,7 @@ def test_access_log_logs_route_template_and_hides_path_params_and_query(
     app = create_app(settings=_dummy_settings())
     router = APIRouter(prefix="/api/v1")
 
-    @router.get("/invites/{token}")
+    @router.get("/_test/invites/{token}")
     def _invite_preview(token: str) -> dict[str, bool]:
         return {"ok": bool(token)}
 
@@ -459,7 +463,7 @@ def test_access_log_logs_route_template_and_hides_path_params_and_query(
         caplog.at_level(logging.WARNING, logger="httpx"),
         caplog.at_level(logging.INFO, logger="vivacode"),
     ):
-        response = client.get("/api/v1/invites/SECRET-TOKEN-123?next=secret-query")
+        response = client.get("/api/v1/_test/invites/SECRET-TOKEN-123?next=secret-query")
 
     assert response.status_code == 200
     request_id = response.headers.get("X-Request-ID")
@@ -469,7 +473,7 @@ def test_access_log_logs_route_template_and_hides_path_params_and_query(
     assert len(access_records) == 1
     msg = access_records[0].getMessage()
     assert "GET" in msg
-    assert "/api/v1/invites/{token}" in msg
+    assert "/api/v1/_test/invites/{token}" in msg
     assert "200" in msg
     assert "ms" in msg
     assert f"request_id={request_id}" in msg
@@ -549,7 +553,7 @@ def test_frontend_url_trailing_slash_works_with_cors_and_csrf() -> None:
         _env_file=None,
         database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
         session_secret=SecretStr("unit-session-secret"),
-        token_encryption_key=SecretStr("unit-token-key"),
+        token_encryption_key=SecretStr(_DUMMY_FERNET_KEY),
         cron_secret=SecretStr("unit-cron-secret"),
         frontend_url="http://localhost:3000/",
         llm_provider_override="fake",

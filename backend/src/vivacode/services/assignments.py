@@ -9,11 +9,14 @@ from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
 from vivacode.errors import AppError
+from vivacode.jobs.handlers import GENERIC_JOB_ERROR
 from vivacode.models import (
     Assignment,
     Course,
     CourseMember,
     GitAlias,
+    Job,
+    Repository,
     Team,
     TeamMember,
     User,
@@ -29,10 +32,14 @@ from vivacode.schemas.assignments import (
     AssignmentSummary,
     CourseRef,
     CreateAssignmentRequest,
+    FailedJob,
     PersonRef,
+    PipelineState,
     PipelineSteps,
     TeamCreated,
     TeamPipeline,
+    TimingEstimate,
+    TimingEstimateQuery,
     UpdateAssignmentRequest,
 )
 from vivacode.schemas.common import CourseRole, ProgressCount
@@ -45,6 +52,8 @@ from vivacode.services.courses import (
     get_course,
     require_course_access,
 )
+from vivacode.services.jobs import latest_jobs_by_target
+from vivacode.viva import timing
 
 # Settings objects whose keys are merged one level deep on PATCH. Everything else,
 # per_type_timings included, is replaced by the value sent.
@@ -56,8 +65,15 @@ def get_assignment(
     user: User,
     assignment_id: uuid.UUID,
     access: Access,
+    *,
+    for_update: bool = False,
 ) -> tuple[Assignment, Course, CourseRole]:
-    assignment = session.get(Assignment, assignment_id)
+    """The assignment, if the user may see it (`read`) or change it (`write`).
+
+    With `for_update`, its row stays locked until the commit, so a settings
+    change and the first viva start cannot interleave.
+    """
+    assignment = session.get(Assignment, assignment_id, with_for_update=for_update)
     if assignment is None:
         raise AppError("not_found", "Not found.")
     course, role = require_course_access(
@@ -109,6 +125,51 @@ _NOT_STARTED_STEPS = PipelineSteps(
 )
 
 
+def _team_pipeline_status(
+    repo: Repository | None,
+    latest_job: Job | None,
+    *,
+    total_aliases: int,
+    unmapped_authors: int,
+) -> tuple[PipelineSteps, FailedJob | None]:
+    if repo is None:
+        return _NOT_STARTED_STEPS, None
+
+    analysed: PipelineState
+    if repo.status == "analysed":
+        analysed = "done"
+    elif repo.status == "failed" or (latest_job is not None and latest_job.status == "failed"):
+        analysed = "failed"
+    else:
+        analysed = "running"
+
+    authors_mapped: PipelineState
+    if analysed != "done" or total_aliases == 0:
+        authors_mapped = "not_started"
+    elif unmapped_authors > 0:
+        authors_mapped = "running"
+    else:
+        authors_mapped = "done"
+
+    failed_job: FailedJob | None = None
+    if analysed == "failed" and latest_job is not None and latest_job.status == "failed":
+        failed_job = FailedJob(
+            id=latest_job.id,
+            message=latest_job.error or repo.error or GENERIC_JOB_ERROR,
+        )
+
+    steps = PipelineSteps(
+        repo_added="done",
+        analysed=analysed,
+        authors_mapped=authors_mapped,
+        questions_generated="not_started",
+        questions_approved="not_started",
+        vivas_done="not_started",
+        reviewed="not_started",
+    )
+    return steps, failed_job
+
+
 def _team_viva_counts(
     session: Session, assignment_id: uuid.UUID, done: bool
 ) -> dict[uuid.UUID, int]:
@@ -137,8 +198,8 @@ def assignment_detail(
 ) -> AssignmentDetail:
     """The assignment with its team pipeline and students (L5).
 
-    The repository, question and job parts of the pipeline stay "not started"
-    until those tables exist.
+    Question and viva pipeline steps, `generate_job`, and student question fields
+    stay "not_started" / None / "waiting" until those tables and flows exist.
     """
     teams = session.scalars(
         select(Team).where(Team.assignment_id == assignment.id).order_by(Team.name)
@@ -156,17 +217,40 @@ def assignment_detail(
         members_by_team.setdefault(team_id, []).append(PersonRef(id=user_id, name=name))
         team_name_by_user[user_id] = team_names[team_id]
 
-    unmapped = dict(
-        session.execute(
-            select(GitAlias.team_id, func.count())
-            .where(
-                GitAlias.team_id.in_(team_names.keys()),
-                GitAlias.user_id.is_(None),
-                GitAlias.ignored.is_(False),
-            )
-            .group_by(GitAlias.team_id)
-        ).all()
+    unmapped = (
+        dict(
+            session.execute(
+                select(GitAlias.team_id, func.count())
+                .where(
+                    GitAlias.team_id.in_(team_names.keys()),
+                    GitAlias.user_id.is_(None),
+                    GitAlias.ignored.is_(False),
+                )
+                .group_by(GitAlias.team_id)
+            ).all()
+        )
+        if team_names
+        else {}
     )
+    total_aliases = (
+        dict(
+            session.execute(
+                select(GitAlias.team_id, func.count())
+                .where(GitAlias.team_id.in_(team_names.keys()))
+                .group_by(GitAlias.team_id)
+            ).all()
+        )
+        if team_names
+        else {}
+    )
+    repos = (
+        session.scalars(select(Repository).where(Repository.team_id.in_(team_names.keys()))).all()
+        if team_names
+        else []
+    )
+    repos_by_team = {repo.team_id: repo for repo in repos}
+    latest_import_jobs = latest_jobs_by_target(session, "import", [repo.id for repo in repos])
+
     opened = _team_viva_counts(session, assignment.id, done=False)
     done = _team_viva_counts(session, assignment.id, done=True)
 
@@ -194,6 +278,29 @@ def assignment_detail(
         or 0
     )
 
+    team_pipelines: list[TeamPipeline] = []
+    for team in teams:
+        repo = repos_by_team.get(team.id)
+        latest_job = latest_import_jobs.get(repo.id) if repo is not None else None
+        unmapped_count = unmapped.get(team.id, 0)
+        steps, failed_job = _team_pipeline_status(
+            repo,
+            latest_job,
+            total_aliases=total_aliases.get(team.id, 0),
+            unmapped_authors=unmapped_count,
+        )
+        team_pipelines.append(
+            TeamPipeline(
+                id=team.id,
+                name=team.name,
+                members=members_by_team.get(team.id, []),
+                steps=steps,
+                vivas=ProgressCount(done=done.get(team.id, 0), total=opened.get(team.id, 0)),
+                unmapped_authors=unmapped_count,
+                failed_job=failed_job,
+            )
+        )
+
     return AssignmentDetail(
         id=assignment.id,
         title=assignment.title,
@@ -204,18 +311,7 @@ def assignment_detail(
         course=CourseRef(id=course.id, code=course.code, name=course.name),
         my_role=my_role,
         progress=assignment_progress(session, [assignment.id])[assignment.id],
-        teams=[
-            TeamPipeline(
-                id=team.id,
-                name=team.name,
-                members=members_by_team.get(team.id, []),
-                steps=_NOT_STARTED_STEPS,
-                vivas=ProgressCount(done=done.get(team.id, 0), total=opened.get(team.id, 0)),
-                unmapped_authors=unmapped.get(team.id, 0),
-                failed_job=None,
-            )
-            for team in teams
-        ],
+        teams=team_pipelines,
         students=[
             AssignmentStudent(
                 id=student_id,
@@ -264,6 +360,26 @@ def _merge_settings(stored: dict[str, Any], changes: dict[str, Any]) -> dict[str
         raise AppError("validation_error", "Invalid request.", fields=fields) from exc
 
 
+def _check_slot_length(settings: dict[str, Any]) -> None:
+    """While slot booking is on, a slot must fit the longest viva (design section 6,
+    slot length). While it is off the slot length is unused, so changing the
+    timings never fails because of it."""
+    slots = settings["slots"]
+    if not slots["enabled"]:
+        return
+    shortest = timing.slot_minutes(timing.Timings.from_settings(settings))
+    if slots["slot_minutes"] < shortest:
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={
+                "settings.slots.slot_minutes": (
+                    f"Must be at least {shortest} minutes, the longest viva with these timings."
+                )
+            },
+        )
+
+
 def update_assignment(
     session: Session,
     user: User,
@@ -276,7 +392,9 @@ def update_assignment(
     are locked and the viva window can only be extended, so everyone gets the
     same rules.
     """
-    assignment, course, role = get_assignment(session, user, assignment_id, "write")
+    assignment, course, role = get_assignment(
+        session, user, assignment_id, "write", for_update=True
+    )
     changes = payload.model_dump(exclude_unset=True, exclude={"settings"})
     for field in ("deadline", "viva_opens_at", "viva_closes_at"):
         if field in changes:
@@ -292,6 +410,7 @@ def update_assignment(
             assignment.settings,
             payload.settings.model_dump(mode="json", exclude_unset=True),
         )
+        _check_slot_length(new_settings)
 
     if assignment.settings_locked_at is not None:
         if opens_at > assignment.viva_opens_at or closes_at < assignment.viva_closes_at:
@@ -316,6 +435,43 @@ def update_assignment(
         assignment.settings = new_settings
     session.commit()
     return assignment_detail(session, assignment, course, role)
+
+
+def timing_estimate(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+    query: TimingEstimateQuery,
+) -> TimingEstimate:
+    """What the given timings lead to (L6 live estimate, design section 6).
+
+    Timings not given use the assignment's saved ones. Per-type timings (S16)
+    are not counted yet, and no student has extra time until accommodations
+    exist (docs/fix-later.md).
+    """
+    assignment, _, _ = get_assignment(session, user, assignment_id, "read")
+    saved = timing.Timings.from_settings(
+        AssignmentSettings.model_validate(assignment.settings).model_dump()
+    )
+    given = query.model_dump(exclude_none=True)
+    timings = timing.Timings(
+        thinking_seconds=given.get("thinking_seconds", saved.thinking_seconds),
+        answer_seconds=given.get("answer_seconds", saved.answer_seconds),
+        follow_ups_per_question=given.get("follow_ups_per_question", saved.follow_ups_per_question),
+        follow_ups_per_viva=given.get("follow_ups_per_viva", saved.follow_ups_per_viva),
+    )
+    # Placeholder: the largest extra time (S5) among the assignment's students,
+    # 0 until the Accommodation table exists.
+    values = timing.estimate(timings, max_extra_time_pct=0)
+    return TimingEstimate(
+        standard_minutes=values.standard_minutes,
+        longest_minutes=values.longest_minutes,
+        slot_minutes=values.slot_minutes,
+        grace_minutes=values.grace_minutes,
+        suggested_cap=values.suggested_cap,
+        turn_seconds=values.turn_seconds,
+        follow_ups=values.follow_ups,
+    )
 
 
 def add_team(

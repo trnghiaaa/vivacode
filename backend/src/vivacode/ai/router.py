@@ -255,8 +255,9 @@ class LLMRouter:
         tokens_out: int | None = None,
         error: str | None = None,
     ) -> None:
-        log_session = self.log_session_factory()
+        log_session: Session | None = None
         try:
+            log_session = self.log_session_factory()
             log_session.add(
                 LLMCall(
                     task=task,
@@ -272,8 +273,20 @@ class LLMRouter:
                 )
             )
             log_session.commit()
+        except Exception as exc:
+            if log_session is not None:
+                with suppress(Exception):
+                    log_session.rollback()
+            logger.warning(
+                "LLM call log write failed: task=%s provider=%s error=%s",
+                task,
+                provider,
+                type(exc).__name__,
+            )
         finally:
-            log_session.close()
+            if log_session is not None:
+                with suppress(Exception):
+                    log_session.close()
 
     @staticmethod
     def _should_retry(exc: Exception) -> bool:
@@ -316,9 +329,9 @@ class LLMRouter:
         return type(exc).__name__
 
 
-def get_router(session: Session) -> LLMRouter:
+def get_router(session: Session, settings: Settings | None = None) -> LLMRouter:
     """Build the configured provider set and router for a database session."""
-    settings = get_settings()
+    settings = settings or get_settings()
     if settings.llm_provider_override == "fake":
         return LLMRouter(
             {"fake": FakeProvider()},

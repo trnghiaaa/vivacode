@@ -25,8 +25,10 @@ How route owners add their routes:
    (or rely on `test_route_permissions_matrix_enforces_auth_and_roles` which runs all entries).
 """
 
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -36,13 +38,17 @@ from tests.factories import (
     add_team_member,
     create_assignment,
     create_course,
+    create_invite,
     create_job,
+    create_repository,
     create_team,
+    create_turn,
     create_user,
+    create_viva_session,
     csrf_headers,
 )
 
-from vivacode.models import Course, CourseMember
+from vivacode.models import Course, CourseMember, VivaSession
 from vivacode.models.users import USER_ROLES, User
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -57,6 +63,8 @@ class RoutePermission:
     allowed_roles: frozenset[str] = frozenset()
     public: bool = False
     json_body: dict[str, Any] | None = None
+    form_data: dict[str, str] | None = None
+    files: dict[str, tuple[str, bytes, str]] | None = None
     setup: Callable[[Session], dict[str, Any]] | None = None
     member_setup: Callable[[Session, User, dict[str, Any]], None] | None = None
 
@@ -97,6 +105,28 @@ def _team(db_session: Session) -> dict[str, Any]:
     return {"course_id": assignment.course_id, "team_id": team.id}
 
 
+def _repository(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team)
+    return {"course_id": assignment.course_id, "repository_id": repo.id}
+
+
+def _analysed_repository(db_session: Session) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    assignment = create_assignment(db_session)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(
+        db_session,
+        team=team,
+        commit_sha="a" * 40,
+        commit_committed_at=now - timedelta(hours=1),
+        status="analysed",
+        analysed_at=now,
+    )
+    return {"course_id": assignment.course_id, "repository_id": repo.id}
+
+
 def _team_and_free_student(db_session: Session) -> dict[str, Any]:
     params = _team(db_session)
     course = db_session.get(Course, params["course_id"])
@@ -130,10 +160,14 @@ def _job(db_session: Session) -> dict[str, Any]:
 
 def _failed_import_job(db_session: Session) -> dict[str, Any]:
     course = create_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(db_session, team=team, status="failed", error="Clone failed.")
     job = create_job(
         db_session,
         course=course,
         job_type="import",
+        target_id=repo.id,
         status="failed",
         current_step="cloning",
         error="Clone failed.",
@@ -141,7 +175,90 @@ def _failed_import_job(db_session: Session) -> dict[str, Any]:
     return {"course_id": course.id, "job_id": job.id}
 
 
+def _course_and_stub_student(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    student = add_course_member(db_session, course=course, role="student")
+    return {"course_id": course.id, "json_body": {"student_ids": [str(student.user_id)]}}
+
+
+def _course_and_staff_invite_body(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    return {
+        "course_id": course.id,
+        "json_body": {"email": f"perm-staff-{uuid.uuid4().hex[:8]}@example.edu", "role": "tutor"},
+    }
+
+
+def _invite(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    invite, raw_token = create_invite(db_session, course=course, role="student")
+    return {
+        "course_id": course.id,
+        "invite_id": invite.id,
+        "token": raw_token,
+        "json_body": {
+            "display_name": "Perm Invited",
+            "password": "Correct-Horse-Battery-99!",
+        },
+    }
+
+
+def _open_viva(db_session: Session) -> dict[str, Any]:
+    """A ready viva whose window is open now; join_viva() gives it to the student."""
+    now = datetime.now(UTC)
+    assignment = create_assignment(
+        db_session,
+        deadline=now - timedelta(days=2),
+        viva_opens_at=now - timedelta(days=1),
+        viva_closes_at=now + timedelta(days=6),
+    )
+    viva = create_viva_session(db_session, assignment=assignment, state="ready")
+    return {
+        "course_id": assignment.course_id,
+        "viva_id": viva.id,
+        "json_body": {"consent_version": "2026-11-v1"},
+    }
+
+
+def _mic_check_viva(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    viva = create_viva_session(db_session, assignment=assignment, state="mic_check")
+    viva.mic_check_transcript = "I am ready to start."
+    db_session.commit()
+    return {"course_id": assignment.course_id, "viva_id": viva.id, "json_body": {"clip_id": "test"}}
+
+
+def _recording_viva(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    viva = create_viva_session(db_session, assignment=assignment, state="recording")
+    question = create_turn(db_session, viva_session=viva, seq=1, kind="question")
+    answer = create_turn(
+        db_session,
+        viva_session=viva,
+        seq=2,
+        kind="answer",
+        reply_to=question,
+    )
+    return {
+        "course_id": assignment.course_id,
+        "viva_id": viva.id,
+        "form_data": {"turn_id": str(answer.id)},
+    }
+
+
+def join_viva(db_session: Session, user: User, params: dict[str, Any]) -> None:
+    """A `member_setup` for the student's own viva routes: joins the course, and a
+    student account takes over the viva, since only its own student may use it."""
+    join_course()(db_session, user, params)
+    if user.role == "student":
+        viva = db_session.get(VivaSession, params["viva_id"])
+        assert viva is not None
+        viva.user_id = user.id
+        db_session.commit()
+
+
 _STAFF = frozenset({"lecturer", "tutor"})
+_STUDENT = frozenset({"student"})
 _LECTURER = frozenset({"lecturer"})
 _ASSIGNMENT_BODY = {
     "title": "Permission check",
@@ -258,6 +375,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="GET",
+        path="/api/v1/assignments/{assignment_id}/timing-estimate",
+        allowed_roles=_STAFF,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
         method="PATCH",
         path="/api/v1/assignments/{assignment_id}",
         allowed_roles=_LECTURER,
@@ -302,6 +426,48 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="POST",
+        path="/api/v1/teams/{team_id}/repository",
+        allowed_roles=_LECTURER,
+        json_body={
+            "url": "https://github.com/example-org/perm-repo",
+            "commit": {"kind": "before_deadline", "value": None},
+            "template_commit": None,
+            "exclude_patterns": [],
+        },
+        setup=_team,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}",
+        allowed_roles=_STAFF,
+        setup=_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}/authors",
+        allowed_roles=_STAFF,
+        setup=_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PUT",
+        path="/api/v1/repositories/{repository_id}/authors",
+        allowed_roles=_LECTURER,
+        json_body={"authors": []},
+        setup=_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}/authorship",
+        allowed_roles=_STAFF,
+        setup=_analysed_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
         method="GET",
         path="/api/v1/jobs/{job_id}",
         allowed_roles=_STAFF,
@@ -315,17 +481,96 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_failed_import_job,
         member_setup=join_course(),
     ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/invites",
+        allowed_roles=_LECTURER,
+        setup=_course_and_stub_student,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/staff-invites",
+        allowed_roles=_LECTURER,
+        setup=_course_and_staff_invite_body,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/invites/{token}",
+        public=True,
+        setup=_invite,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/invites/{token}/accept",
+        public=True,
+        setup=_invite,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/invites/{invite_id}/resend",
+        allowed_roles=_LECTURER,
+        setup=_invite,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/invites/{invite_id}/link",
+        allowed_roles=_LECTURER,
+        setup=_invite,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/consent",
+        allowed_roles=_STUDENT,
+        setup=_open_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/decline-consent",
+        allowed_roles=_STUDENT,
+        setup=_open_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/mic-check",
+        allowed_roles=_STUDENT,
+        files={"file": ("permission.webm", b"audio", "audio/webm")},
+        setup=_mic_check_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/mic-check/confirm",
+        allowed_roles=_STUDENT,
+        setup=_mic_check_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/answers",
+        allowed_roles=_STUDENT,
+        files={"file": ("permission.webm", b"audio", "audio/webm")},
+        form_data={"turn_id": "unused"},
+        setup=_recording_viva,
+        member_setup=join_viva,
+    ),
 )
 
 
 def _resolve_request(
     spec: RoutePermission, db_session: Session
-) -> tuple[str, dict[str, Any] | None, dict[str, Any]]:
+) -> tuple[str, dict[str, Any] | None, dict[str, str] | None, dict[str, Any]]:
     if spec.setup is None:
-        return spec.path, spec.json_body, {}
+        return spec.path, spec.json_body, spec.form_data, {}
     params = dict(spec.setup(db_session))
     body = params.pop("json_body", spec.json_body)
-    return spec.path.format(**params), body, params
+    form_data = params.pop("form_data", spec.form_data)
+    return spec.path.format(**params), body, form_data, params
 
 
 def assert_route_permissions(
@@ -338,7 +583,7 @@ def assert_route_permissions(
     if not spec.public and not spec.allowed_roles:
         raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
 
-    resolved_path, body, params = _resolve_request(spec, db_session)
+    resolved_path, body, form_data, params = _resolve_request(spec, db_session)
     is_mutating = spec.method.upper() not in SAFE_METHODS
 
     client.cookies.clear()
@@ -347,6 +592,8 @@ def assert_route_permissions(
         spec.method,
         resolved_path,
         json=body,
+        data=form_data,
+        files=spec.files,
         headers=unauth_headers,
     )
 
@@ -383,6 +630,8 @@ def assert_route_permissions(
                 spec.method,
                 resolved_path,
                 json=body,
+                data=form_data,
+                files=spec.files,
                 headers=req_headers,
             )
             assert resp.status_code == 404, (
@@ -407,6 +656,8 @@ def assert_route_permissions(
             spec.method,
             resolved_path,
             json=body,
+            data=form_data,
+            files=spec.files,
             headers=req_headers,
         )
         if role in spec.allowed_roles:

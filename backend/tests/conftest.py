@@ -1,3 +1,4 @@
+import base64
 import re
 from collections.abc import Generator
 from pathlib import Path
@@ -17,6 +18,7 @@ from vivacode.config import Settings, resolve_env_file
 from vivacode.db import create_db_engine, get_session
 from vivacode.main import create_app
 from vivacode.services.auth import reset_unknown_login_limiter
+from vivacode.services.invites import reset_in_flight_invites
 
 _DB_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 _ALLOWED_TEST_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "db", "postgres"})
@@ -73,12 +75,14 @@ def _ensure_database_exists(test_url: URL) -> None:
 
 @pytest.fixture(autouse=True)
 def _reset_unknown_login_limiter() -> Generator[None, None, None]:
-    """Ensure the in-memory unknown-email login limiter starts and ends clean per test."""
+    """Ensure in-memory login/invite state starts and ends clean per test."""
     reset_unknown_login_limiter()
+    reset_in_flight_invites()
     try:
         yield
     finally:
         reset_unknown_login_limiter()
+        reset_in_flight_invites()
 
 
 @pytest.fixture(scope="session")
@@ -90,7 +94,9 @@ def test_settings() -> Settings:
         _env_file=None,
         database_url=test_url.render_as_string(hide_password=False),
         session_secret=SecretStr("test-session-secret-not-for-production"),
-        token_encryption_key=SecretStr("test-token-encryption-key-not-for-prod"),
+        token_encryption_key=SecretStr(
+            base64.urlsafe_b64encode(b"test-token-encryption-key-32byte").decode("ascii")
+        ),
         cron_secret=SecretStr("test-cron-secret-not-for-production"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",

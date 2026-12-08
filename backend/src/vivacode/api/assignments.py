@@ -1,12 +1,15 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, StaffUser
 from vivacode.schemas.assignments import (
     AddTeamRequest,
     AssignmentDetail,
     TeamCreated,
+    TimingEstimate,
+    TimingEstimateQuery,
     UpdateAssignmentRequest,
 )
 from vivacode.services import assignments as assignment_service
@@ -22,6 +25,22 @@ def get_assignment(
 ) -> AssignmentDetail:
     """Details, settings, the team pipeline and the students (L5)."""
     return assignment_service.get_assignment_detail(session, user, assignment_id)
+
+
+@router.get(
+    "/{assignment_id}/timing-estimate",
+    response_model=TimingEstimate,
+    responses={**READ_ERRORS, 422: WRITE_ERRORS[422]},
+)
+def get_timing_estimate(
+    assignment_id: uuid.UUID,
+    query: Annotated[TimingEstimateQuery, Query()],
+    user: StaffUser,
+    session: DbSession,
+) -> TimingEstimate:
+    """Viva length, slot length, grace period and suggested cap for the timings
+    given (L6 live estimate). Out-of-range timings return validation_error."""
+    return assignment_service.timing_estimate(session, user, assignment_id, query)
 
 
 @router.patch("/{assignment_id}", response_model=AssignmentDetail, responses=WRITE_ERRORS)

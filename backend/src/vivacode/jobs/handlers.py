@@ -90,6 +90,10 @@ class JobContext:
         self.course_id = course_id
         self._session_factory = session_factory
 
+    def open_session(self) -> Session:
+        """Open a new database session for the job handler to manage its own commits."""
+        return self._session_factory()
+
     def set_step(self, step: str, progress: int, log_line: str | None = None) -> None:
         """Advance the job's current step and progress, committing immediately."""
         allowed = JOB_STEPS.get(self.job_type, ())

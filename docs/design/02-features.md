@@ -50,12 +50,13 @@ A co-owner is any other lecturer member of the course; they can do everything th
 
 - Public repos: paste the URL. Private repos: also paste a fine-grained, read-only GitHub token, stored encrypted.
 - The lecturer picks the commit to assess: a branch, a tag, a commit hash, or "last commit before the deadline".
-- Import runs as a background job with visible progress: cloning, running git blame, mapping functions, picking hot spots. Question generation is a separate job, started from Assignment overview (L5).
+- Import runs as a background job with visible progress: cloning, mapping functions, picking hot spots. Question generation is a separate job, started from Assignment overview (L5).
 - Limits: repos up to 50,000 lines of code; larger repos get an error message, not a crash.
 - **Starter code:** if the team began from a lecturer's template, the lecturer marks the template commit. Lines from it are excluded from authorship and never asked about.
 - **GitHub `noreply` emails** (such as `12345+name@users.noreply.github.com`) are matched to students through the GitHub API before the lecturer maps the rest.
 - **Skipped safely:** Git LFS files, submodules and binary files. They are shown in the map but never used as hot spots.
 - **Clear failures:** an empty repo, a wrong commit, or a repo with no source code fails the import with a plain message, not a crash.
+- **Back-dated commits (`before_deadline`):** "last commit before the deadline" uses each commit's own date, which the student's computer writes and can set back. A commit made after the deadline but dated before it would be assessed as on time. The authorship integrity check (M4) compares commit dates with when GitHub received the push and flags such commits for the lecturer.
 - **Exclude patterns:** each assignment has a list of paths to skip, prefilled with `node_modules/`, `dist/`, `build/`, lock files and minified files (`*.min.js`). A `.vivaignore` file in the repo adds more. Generated and copied code never counts as authored.
 - **Measure on production:** time a real import on Render's free tier (0.1 CPU, 512 MB) in week 8, once production is set up. If it is too slow, skip non-source folders, run `git blame` file by file, or move the analysis to a larger machine.
 - **GitHub API limits:** matching `noreply` emails and the authorship integrity check (M4) call the GitHub API. Calls without a token are limited to 60 an hour, so the backend uses a team GitHub token (`GITHUB_API_TOKEN`, 5,000 calls an hour) and fetches commits and pull requests in batches.
@@ -69,7 +70,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 - Skipped: lockfiles, generated code, vendored libraries, binary files, and files listed in an optional `.vivaignore`.
 - Unmapped Git emails are shown to the lecturer and must be mapped or ignored before questions are generated.
 - **Languages:** any language in the repo. Java and JavaScript (including JavaScript inside `<script>` tags in HTML) are tested with fixture repos; other languages are labelled "best effort" in the UI. Jupyter notebooks (`.ipynb`) are read cell by cell. HTML and CSS appear in the authorship map; simple layout questions about them are S11. Fully tested Python and TypeScript support is C2.
-- **Authorship integrity check:** for each commit, the Git author is compared with the committer and, through the GitHub API, with the GitHub account that pushed it or opened its pull request. Mismatches, such as a commit made with `--author` set to a teammate, are flagged on the authorship map for the lecturer. Squash merges by a team lead are labelled, not flagged.
+- **Authorship integrity check:** for each commit, the Git author is compared with the committer and, through the GitHub API, with the GitHub account that pushed it or opened its pull request. Mismatches, such as a commit made with `--author` set to a teammate, are flagged on the authorship map for the lecturer. Squash merges by a team lead are labelled, not flagged. The check also compares each commit's date with when GitHub received the push: a commit dated before the deadline but pushed after it is flagged as a late push. GitHub keeps push history for a limited time (push events for about 90 days), so the check runs soon after the deadline.
 - **Done when:** results on 5 small test repos with known authorship match the expected answer exactly.
 
 ### M5 · Hot-spot picker
@@ -176,7 +177,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 | Slot confirmation | Student | Student books or changes a slot | Should (S13) |
 | AI usage warning | Lecturer | A provider passes 80% of its daily budget | Should (S9) |
 | Invite accepted | Lecturer, if switched on in Account (L13) | A student or staff member joins the course | Must |
-| Student declined consent | Lecturer | Student chooses "I do not consent" (ST2) | Must |
+| Student declined consent | Course lecturers (owner and co-owners) | Student chooses "I do not consent" (ST2) | Must |
 | Slot cancelled or moved | Students booked on that slot | Lecturer cancels or moves a booked slot; they can rebook before anyone else | Should (S13) |
 | Technical problem reported | Lecturer | A student presses "Report a technical problem" | Should (S18) |
 | Decision ready | Student | Lecturer records or changes the decision | Should (S19) |

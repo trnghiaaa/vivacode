@@ -8,10 +8,15 @@ from sqlalchemy.orm import Session
 
 from vivacode.models import (
     Assignment,
+    Authorship,
     Course,
     CourseMember,
+    FunctionUnit,
     GitAlias,
+    Invite,
     Job,
+    Repository,
+    RepositoryFile,
     Team,
     TeamMember,
     Turn,
@@ -19,6 +24,7 @@ from vivacode.models import (
     VivaSession,
 )
 from vivacode.services.auth import CSRF_COOKIE_NAME
+from vivacode.services.password_reset import hash_token
 from vivacode.services.passwords import hash_password, normalize_email
 
 _user_seq = count(1)
@@ -198,6 +204,119 @@ def create_git_alias(
     return _save(session, alias)
 
 
+def create_repository(
+    session: Session,
+    *,
+    team: Team | None = None,
+    url: str | None = None,
+    access_token_encrypted: str | None = None,
+    commit_ref_kind: str = "before_deadline",
+    commit_ref: str | None = None,
+    commit_sha: str | None = None,
+    commit_committed_at: datetime | None = None,
+    template_commit_sha: str | None = None,
+    status: str = "pending",
+    error: str | None = None,
+    analysed_at: datetime | None = None,
+    exclude_patterns: list[str] | None = None,
+    vivaignore_patterns: list[str] | None = None,
+) -> Repository:
+    team = team or create_team(session)
+    repo = Repository(
+        team_id=team.id,
+        url=url or f"https://github.com/example-org/team-repo-{next(_seq)}",
+        access_token_encrypted=access_token_encrypted,
+        commit_ref_kind=commit_ref_kind,
+        commit_ref=commit_ref,
+        commit_sha=commit_sha,
+        commit_committed_at=commit_committed_at,
+        template_commit_sha=template_commit_sha,
+        status=status,
+        error=error,
+        analysed_at=analysed_at,
+        exclude_patterns=list(exclude_patterns) if exclude_patterns is not None else [],
+        vivaignore_patterns=list(vivaignore_patterns) if vivaignore_patterns is not None else [],
+    )
+    return _save(session, repo)
+
+
+def create_repository_file(
+    session: Session,
+    *,
+    repository: Repository | None = None,
+    file_path: str | None = None,
+    language: str | None = "java",
+    best_effort: bool = False,
+    skip_reason: str | None = None,
+    line_count: int = 1,
+    content: str | None = "class App {}\n",
+    line_emails: dict[str, Any] | None = None,
+) -> RepositoryFile:
+    repository = repository or create_repository(session)
+    row = RepositoryFile(
+        repository_id=repository.id,
+        file_path=file_path or f"src/File{next(_seq)}.java",
+        language=language,
+        best_effort=best_effort,
+        skip_reason=skip_reason,
+        line_count=line_count,
+        content=content,
+        line_emails=line_emails,
+    )
+    return _save(session, row)
+
+
+def create_function_unit(
+    session: Session,
+    *,
+    repository: Repository | None = None,
+    file_path: str = "src/App.java",
+    language: str = "java",
+    kind: str = "function",
+    best_effort: bool = False,
+    name: str = "run",
+    start_line: int = 1,
+    end_line: int = 5,
+    complexity: int | None = None,
+    churn: int = 0,
+) -> FunctionUnit:
+    repository = repository or create_repository(session)
+    row = FunctionUnit(
+        repository_id=repository.id,
+        file_path=file_path,
+        language=language,
+        kind=kind,
+        best_effort=best_effort,
+        name=name,
+        start_line=start_line,
+        end_line=end_line,
+        complexity=complexity,
+        churn=churn,
+    )
+    return _save(session, row)
+
+
+def create_authorship(
+    session: Session,
+    *,
+    function_unit: FunctionUnit,
+    user: User,
+    lines: int = 5,
+    share: str = "1.0000",
+    claimed: bool = False,
+) -> Authorship:
+    from decimal import Decimal
+
+    row = Authorship(
+        function_id=function_unit.id,
+        user_id=user.id,
+        lines=lines,
+        share=Decimal(share),
+        claimed=claimed,
+    )
+    return _save(session, row)
+
+
 def create_viva_session(
     session: Session,
     *,
@@ -205,6 +324,7 @@ def create_viva_session(
     user: User | None = None,
     attempt: int = 1,
     state: str = "not_open",
+    started_at: datetime | None = None,
 ) -> VivaSession:
     assignment = assignment or create_assignment(session)
     user = user or create_user(session, role="student", password=None)
@@ -213,6 +333,7 @@ def create_viva_session(
         assignment_id=assignment.id,
         attempt=attempt,
         state=state,
+        started_at=started_at,
     )
     return _save(session, viva)
 
@@ -248,6 +369,7 @@ def create_job(
     log: str = "",
     error: str | None = None,
     attempts: int = 0,
+    created_at: datetime | None = None,
     started_at: datetime | None = None,
     finished_at: datetime | None = None,
 ) -> Job:
@@ -265,4 +387,39 @@ def create_job(
         started_at=started_at,
         finished_at=finished_at,
     )
+    if created_at is not None:
+        job.created_at = created_at
     return _save(session, job)
+
+
+def create_invite(
+    session: Session,
+    *,
+    course: Course | None = None,
+    email: str | None = None,
+    role: str = "student",
+    invited_by: User | None = None,
+    raw_token: str | None = None,
+    expires_at: datetime | None = None,
+    used_at: datetime | None = None,
+    accepted_user: User | None = None,
+) -> tuple[Invite, str]:
+    """Create an Invite row and return `(invite, raw_token)`."""
+    course = course or create_course(session)
+    seq = next(_seq)
+    resolved_email = normalize_email(email or f"invited{seq}@example.edu")
+    token = raw_token or f"invite-token-{seq}-{uuid.uuid4().hex}"
+    now = datetime.now(UTC)
+    invite = Invite(
+        course_id=course.id,
+        email=resolved_email,
+        role=role,
+        token_hash=hash_token(token),
+        invited_by=invited_by.id if invited_by is not None else course.owner_id,
+        expires_at=expires_at or (now + timedelta(days=14)),
+        used_at=used_at,
+        accepted_user_id=accepted_user.id if accepted_user is not None else None,
+        created_at=now,
+        updated_at=now,
+    )
+    return _save(session, invite), token

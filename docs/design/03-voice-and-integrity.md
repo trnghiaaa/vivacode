@@ -54,12 +54,12 @@ The times above are defaults. The lecturer can change them per assignment within
 
 | Value | How it is calculated | With default timings |
 | --- | --- | --- |
-| Longest viva | (8 questions + max follow-ups) × (read-aloud allowance + thinking time + answer limit + about 5 s to save and transcribe) | 14 × about 115 s, about 27 minutes |
+| Longest viva | (8 questions + max follow-ups) × (read-aloud allowance + thinking time + answer limit + about 5 s to save and transcribe). Max follow-ups is the per-viva limit, or 8 × the per-question limit if that is smaller. The read-aloud allowance is that of a typical 25-word question (10 s), so a viva of very long questions can run up to about 5 minutes longer; the grace period's 15-minute margin covers this | 14 × about 115 s, about 27 minutes |
 | Standard viva | About 60–65% of the longest, because most answers end before the limit | About 17 minutes |
 | Longest possible viva | The longest viva with the maximum settings (30 s thinking, 120 s answer, 6 follow-ups) | 14 × about 165 s, under about 40 minutes |
 | Slot length (S13) | Longest viva, rounded up to the next 5 minutes; the lecturer can make it longer | 30 minutes |
-| Grace period after the window closes | Longest viva with the largest extra time in the course, plus 15 minutes, rounded up to the next 5 minutes | 45 minutes |
-| Suggested concurrency cap (M19) | The provider's tokens-per-minute limit divided by the tokens one live viva uses per minute; shorter turns mean more calls per minute and a lower cap | 4 |
+| Grace period after the window closes | Longest viva with the largest extra time among the assignment's students (extra time stretches the thinking and answer time), plus 15 minutes, rounded up to the next 5 minutes | 45 minutes |
+| Suggested concurrency cap (M19) | Half the provider's tokens-per-minute limit (8,000 on Groq's free tier, M19) divided by the tokens one live viva uses per minute: one follow-up call of about 1,875 tokens per turn ([section 9](05-ai-design.md), free-tier budget). Shorter turns mean more calls per minute and a lower cap. Kept between 1 and 20 | 4 |
 
 Students always see the real configured times on Student home and in the countdowns, never fixed numbers.
 

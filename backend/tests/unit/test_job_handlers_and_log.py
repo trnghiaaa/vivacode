@@ -1,3 +1,4 @@
+import base64
 import threading
 import time
 import uuid
@@ -27,7 +28,9 @@ def _unit_settings() -> Settings:
         _env_file=None,
         database_url="postgresql+psycopg://unit:unit@localhost:5432/unit",
         session_secret=SecretStr("unit-test-session-secret"),
-        token_encryption_key=SecretStr("unit-test-token-key"),
+        token_encryption_key=SecretStr(
+            base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii")
+        ),
         cron_secret=SecretStr("unit-test-cron-secret"),
         frontend_url="http://localhost:3000",
         llm_provider_override="fake",

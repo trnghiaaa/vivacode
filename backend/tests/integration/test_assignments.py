@@ -10,6 +10,8 @@ from tests.factories import (
     create_assignment,
     create_course,
     create_git_alias,
+    create_job,
+    create_repository,
     create_team,
     create_user,
     create_viva_session,
@@ -17,7 +19,7 @@ from tests.factories import (
     sign_in,
 )
 
-from vivacode.models import Assignment, Course, User
+from vivacode.models import Assignment, Course, Job, User
 from vivacode.schemas.assignments import default_assignment_settings
 
 
@@ -361,3 +363,239 @@ def test_add_team_creates_team_and_duplicate_name_returns_conflict(
     assert duplicate.json()["error"]["message"] == "Team 2 already exists in Assignment 2."
     assert blank.status_code == 422
     assert "name" in blank.json()["error"]["fields"]
+
+
+# Repository pipeline status ----------------------------------------------------------------
+
+
+def test_get_assignment_team_pipeline_reflects_repository_and_import_states(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    owner, course = _owner_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    student = _student(db_session, course, "Student One")
+
+    create_team(db_session, assignment=assignment, name="T1 None")
+
+    t_pending = create_team(db_session, assignment=assignment, name="T2 Pending")
+    r_pending = create_repository(db_session, team=t_pending, status="pending")
+    create_job(
+        db_session, course=course, job_type="import", target_id=r_pending.id, status="queued"
+    )
+
+    t_importing = create_team(db_session, assignment=assignment, name="T3 Importing")
+    r_importing = create_repository(db_session, team=t_importing, status="importing")
+    create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=r_importing.id,
+        status="running",
+        progress=50,
+        current_step="cloning",
+    )
+
+    t_failed = create_team(db_session, assignment=assignment, name="T4 Failed")
+    r_failed = create_repository(
+        db_session, team=t_failed, status="failed", error="Repo not found."
+    )
+    j_failed = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=r_failed.id,
+        status="failed",
+        progress=10,
+        current_step="cloning",
+        error="Repo not found.",
+    )
+
+    t_no_aliases = create_team(db_session, assignment=assignment, name="T5 Analysed No Aliases")
+    create_repository(
+        db_session,
+        team=t_no_aliases,
+        status="analysed",
+        analysed_at=datetime.now(UTC),
+    )
+
+    t_unmapped = create_team(db_session, assignment=assignment, name="T6 Unmapped Authors")
+    create_repository(
+        db_session,
+        team=t_unmapped,
+        status="analysed",
+        analysed_at=datetime.now(UTC),
+    )
+    create_git_alias(db_session, team=t_unmapped, user=student, git_email="mapped@example.edu")
+    create_git_alias(db_session, team=t_unmapped, git_email="unknown@example.edu")
+
+    t_mapped = create_team(db_session, assignment=assignment, name="T7 Mapped Authors")
+    create_repository(
+        db_session,
+        team=t_mapped,
+        status="analysed",
+        analysed_at=datetime.now(UTC),
+    )
+    create_git_alias(db_session, team=t_mapped, user=student, git_email="a@example.edu")
+    create_git_alias(db_session, team=t_mapped, git_email="bot@example.edu", ignored=True)
+
+    sign_in(client, owner)
+    resp = client.get(f"/api/v1/assignments/{assignment.id}")
+
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["progress"]["repos_imported"] == {"done": 3, "total": 7}
+    assert body["generate_job"] is None
+
+    by_name = {row["name"]: row for row in body["teams"]}
+    assert by_name["T1 None"]["steps"] == {
+        "repo_added": "not_started",
+        "analysed": "not_started",
+        "authors_mapped": "not_started",
+        "questions_generated": "not_started",
+        "questions_approved": "not_started",
+        "vivas_done": "not_started",
+        "reviewed": "not_started",
+    }
+    assert by_name["T1 None"]["failed_job"] is None
+
+    assert by_name["T2 Pending"]["steps"]["repo_added"] == "done"
+    assert by_name["T2 Pending"]["steps"]["analysed"] == "running"
+    assert by_name["T2 Pending"]["steps"]["authors_mapped"] == "not_started"
+    assert by_name["T2 Pending"]["failed_job"] is None
+
+    assert by_name["T3 Importing"]["steps"]["repo_added"] == "done"
+    assert by_name["T3 Importing"]["steps"]["analysed"] == "running"
+    assert by_name["T3 Importing"]["steps"]["authors_mapped"] == "not_started"
+    assert by_name["T3 Importing"]["failed_job"] is None
+
+    assert by_name["T4 Failed"]["steps"]["repo_added"] == "done"
+    assert by_name["T4 Failed"]["steps"]["analysed"] == "failed"
+    assert by_name["T4 Failed"]["steps"]["authors_mapped"] == "not_started"
+    assert by_name["T4 Failed"]["failed_job"] == {
+        "id": str(j_failed.id),
+        "message": "Repo not found.",
+    }
+
+    assert by_name["T5 Analysed No Aliases"]["steps"]["analysed"] == "done"
+    assert by_name["T5 Analysed No Aliases"]["steps"]["authors_mapped"] == "not_started"
+
+    assert by_name["T6 Unmapped Authors"]["steps"]["analysed"] == "done"
+    assert by_name["T6 Unmapped Authors"]["steps"]["authors_mapped"] == "running"
+    assert by_name["T6 Unmapped Authors"]["unmapped_authors"] == 1
+
+    assert by_name["T7 Mapped Authors"]["steps"]["analysed"] == "done"
+    assert by_name["T7 Mapped Authors"]["steps"]["authors_mapped"] == "done"
+    assert by_name["T7 Mapped Authors"]["unmapped_authors"] == 0
+    assert by_name["T7 Mapped Authors"]["steps"]["questions_generated"] == "not_started"
+    assert by_name["T7 Mapped Authors"]["steps"]["questions_approved"] == "not_started"
+    assert by_name["T7 Mapped Authors"]["steps"]["vivas_done"] == "not_started"
+    assert by_name["T7 Mapped Authors"]["steps"]["reviewed"] == "not_started"
+
+
+def test_get_assignment_retry_failed_import_clears_failed_job_and_sets_running(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    owner, course = _owner_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment, name="Team A")
+    repo = create_repository(db_session, team=team, status="failed", error="Clone failed.")
+    failed_job = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        progress=10,
+        current_step="cloning",
+        error="Clone failed.",
+    )
+    sign_in(client, owner)
+
+    before = client.get(f"/api/v1/assignments/{assignment.id}").json()["teams"][0]
+    assert before["steps"]["analysed"] == "failed"
+    assert before["failed_job"] == {"id": str(failed_job.id), "message": "Clone failed."}
+
+    retry_resp = _send(client, "POST", f"/jobs/{failed_job.id}/retry")
+    assert retry_resp.status_code == 202
+    retried_id = uuid.UUID(retry_resp.json()["id"])
+
+    after = client.get(f"/api/v1/assignments/{assignment.id}").json()["teams"][0]
+    assert after["steps"]["analysed"] == "running"
+    assert after["failed_job"] is None
+
+    # Complete the retried job and mark repository analysed.
+    retried_job = db_session.get(Job, retried_id)
+    assert retried_job is not None
+    retried_job.status = "done"
+    retried_job.progress = 100
+    retried_job.current_step = "picking_hot_spots"
+    repo.status = "analysed"
+    repo.analysed_at = datetime.now(UTC)
+    db_session.commit()
+
+    final = client.get(f"/api/v1/assignments/{assignment.id}").json()
+    assert final["teams"][0]["steps"]["analysed"] == "done"
+    assert final["teams"][0]["failed_job"] is None
+    assert final["progress"]["repos_imported"] == {"done": 1, "total": 1}
+
+
+def test_reimport_failure_after_success_updates_pipeline_and_progress_while_keeping_assessed(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    owner, course = _owner_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment, name="Team A")
+    first_committed = datetime(2026, 11, 10, 10, 0, tzinfo=UTC)
+    first_analysed = datetime(2026, 11, 10, 10, 5, tzinfo=UTC)
+    repo = create_repository(
+        db_session,
+        team=team,
+        commit_sha="1234567890abcdef1234567890abcdef12345678",
+        commit_committed_at=first_committed,
+        analysed_at=first_analysed,
+        status="failed",
+        error="Commit not found.",
+    )
+    t0 = datetime(2026, 11, 10, 10, 5, tzinfo=UTC)
+    create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=repo.id,
+        status="done",
+        progress=100,
+        current_step="picking_hot_spots",
+        created_at=t0,
+    )
+    failed_reimport = create_job(
+        db_session,
+        course=course,
+        job_type="import",
+        target_id=repo.id,
+        status="failed",
+        progress=10,
+        current_step="cloning",
+        error="Commit not found.",
+        created_at=t0 + timedelta(minutes=1),
+    )
+    sign_in(client, owner)
+
+    team_body = client.get(f"/api/v1/teams/{team.id}").json()
+    assert team_body["repository"]["assessed"] == {
+        "sha": "1234567890abcdef1234567890abcdef12345678",
+        "committed_at": "2026-11-10T10:00:00Z",
+    }
+    assert team_body["repository"]["imported_at"] == "2026-11-10T10:05:00Z"
+    assert team_body["import_job"]["id"] == str(failed_reimport.id)
+    assert team_body["import_job"]["status"] == "failed"
+
+    assign_body = client.get(f"/api/v1/assignments/{assignment.id}").json()
+    assert assign_body["progress"]["repos_imported"] == {"done": 0, "total": 1}
+    assert assign_body["teams"][0]["steps"]["analysed"] == "failed"
+    assert assign_body["teams"][0]["failed_job"] == {
+        "id": str(failed_reimport.id),
+        "message": "Commit not found.",
+    }

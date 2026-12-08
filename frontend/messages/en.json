@@ -179,8 +179,7 @@
       "mapping": "Mapping functions",
       "picking_hot_spots": "Picking hot spots",
       "generating": "Writing questions",
-      "validating": "Checking line references",
-      "blame": "Running git blame"
+      "validating": "Checking line references"
     }
   },
   "confirm": {
@@ -424,6 +423,7 @@
     },
     "done": {
       "invitesSent": "{count, plural, one {# invite sent.} other {# invites sent.}}",
+      "invitesSentSome": "{count, plural, one {# invite sent.} other {# invites sent.}} {left, plural, one {# student still needs an invite.} other {# students still need an invite.}} A course can send 100 invites an hour, so send the rest later.",
       "inviteSent": "Invite sent to {name}.",
       "inviteResent": "Invite sent again to {name}.",
       "linkCopied": "Link for {name} copied. It works once, expires on {date}, and replaces the link in the earlier email.",
@@ -799,6 +799,7 @@
       "label": "Live estimate",
       "standard": "Standard viva",
       "longest": "Longest viva",
+      "slot": "Slot length",
       "grace": "Grace period",
       "cap": "Suggested cap",
       "minutes": "min",
@@ -874,6 +875,7 @@
       "token": "Read-only token",
       "tokenHelp": "Only for a private repository: a fine-grained, read-only GitHub token. It is stored encrypted.",
       "tokenSaved": "Saved. Shown masked. Leave it to keep it, or paste a new one.",
+      "tokenClear": "Remove the saved token when importing",
       "commit": "Commit to assess",
       "kinds": {
         "before_deadline": "Last commit before the deadline",
@@ -897,6 +899,8 @@
       "templatePlaceholder": "Starter code, left out of authorship",
       "extra": "Also skip for this team (optional)",
       "extraHelp": "One pattern per line, on top of the assignment's.",
+      "extraTooMany": "Use at most {max} patterns.",
+      "extraTooLong": "Each pattern can be at most {max} characters.",
       "import": "Import",
       "reimport": "Re-import",
       "starting": "Starting…",
@@ -910,6 +914,7 @@
       "title": "3 · Import",
       "none": "Add the repository above to import it.",
       "importedAt": "Imported {date}",
+      "lastGood": "Last successful import: commit {sha} ({date}), imported {imported}. It stays in use until a new import succeeds.",
       "assessed": "Assessed commit {sha}, {date}",
       "waitsForMapping": "waits for author mapping",
       "failed": "The import stopped: {message}",

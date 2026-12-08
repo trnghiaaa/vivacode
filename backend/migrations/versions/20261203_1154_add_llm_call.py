@@ -1,7 +1,7 @@
 """add LLM provider call log
 
 Revision ID: 18c4f087a921
-Revises: ecd39c60d989
+Revises: 1ff6ce2ea67e
 Create Date: 2026-12-03 11:54:00.000000+00:00
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "18c4f087a921"
-down_revision: str | Sequence[str] | None = "ecd39c60d989"
+down_revision: str | Sequence[str] | None = "1ff6ce2ea67e"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

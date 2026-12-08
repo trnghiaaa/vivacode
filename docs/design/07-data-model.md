@@ -17,6 +17,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `GitAlias` | user_id (empty when ignored), team_id, git_email, git_name, ignored (bool) | Several per student |
 | `Invite` | email, course_id, role (student, tutor, lecturer), token_hash, expires_at, used_at | Single-use invites for students and staff |
 | `Repository` | team_id, url, access_token_encrypted, commit_sha, template_commit_sha, analysed_at, status, error | One per team |
+| `RepositoryFile` | repository_id, file_path, language, best_effort, skip_reason, line_count, content, line_emails (JSON) | Analysed file snapshots and skipped-file metadata |
 | `Job` | type (import, generate, top_up, score, export), target_id, status (queued, running, done, failed), progress, current_step, log, error, attempts | Background work, polled by the frontend |
 | `FunctionUnit` | repository_id, file_path, language, kind (function, block, notebook_cell), best_effort (bool), name, start_line, end_line, complexity (empty where lizard has no support), churn | One per parsed function |
 | `Authorship` | function_id, user_id, lines, share, claimed (bool) | Owner shares per function |
@@ -34,16 +35,16 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `AuditLog` | actor_id, entity, entity_id, action, before (JSON), after (JSON), at | Insert-only |
 | `VivaSlot` | assignment_id, starts_at, ends_at, capacity | S13; times stored in UTC |
 | `SlotBooking` | slot_id, user_id, booked_at | One booking per student per assignment |
-| `CommitCheck` | repository_id, commit_sha, author_email, committer_email, pusher_login, mismatch | Authorship integrity flags (M4) |
+| `CommitCheck` | repository_id, commit_sha, author_email, committer_email, pusher_login, pushed_at, mismatch | Authorship integrity flags (M4) |
 | `ClaimRequest` | user_id, repository_id, file_path, start_line, end_line, reason, status (pending, approved, rejected), reviewed_by | Shared-code claims (S4) |
 | `SurveyResponse` | session_id, answers (JSON), comment, submitted_at | Pilot fairness survey (O7) |
 | `PasswordResetToken` | user_id, token_hash, expires_at, used_at | Reset password (P3); expires after 1 hour |
 | `EmailLog` | to_email, template, related_id, sent_at, status | Every email sent ([section 5](02-features.md)) |
-| `AnalysisFlag` | repository_id, user_id, type (commit_mismatch, instruction_comment, low_contribution), file_path, line, detail | Flags raised before the viva, shown on L8 and L9 |
+| `AnalysisFlag` | repository_id, user_id, type (commit_mismatch, late_push, instruction_comment, low_contribution), file_path, line, detail | Flags raised before the viva, shown on L8 and L9 |
 
 Relationships in short: a course has assignments; an assignment has teams; a team has members and one repository; a repository has functions with authorship. A student has hot spots, questions and, for each assignment, one viva session per attempt (a new attempt only after a reset). A session has turns, events, scores, flags, one decision and at most one appeal.
 
-The diagrams split the 31 tables into three areas. Tables that appear in more than one area (`User`, `Assignment`, `Team`, `Question`) are the same table each time.
+The diagrams split the 32 tables into three areas. Tables that appear in more than one area (`User`, `Assignment`, `Team`, `Question`) are the same table each time.
 
 **Courses, people and teams**
 
@@ -76,6 +77,7 @@ erDiagram
     Repository ||--o{ CommitCheck : "checked by"
     Repository ||--o{ AnalysisFlag : "raises"
     Repository ||--o{ ClaimRequest : "receives"
+    Repository ||--o{ RepositoryFile : "stores"
     Repository ||--o{ FunctionUnit : "contains"
     FunctionUnit ||--o{ Authorship : "split into"
     FunctionUnit ||--o{ HotSpot : "picked as"
@@ -121,7 +123,7 @@ erDiagram
 
 - IDs are UUIDs; times are `timestamptz` stored in UTC; JSON fields are `jsonb`; booleans default to false.
 - Fixed value lists (role, status, type, state) are text columns with a check constraint, so a new value is one migration.
-- Unique: `User.email`; `Invite.token_hash`; one `Repository` per team; one `GitAlias` per (team, git_email); one `SlotBooking` per (student, assignment); one `VivaSession` per (student, assignment, attempt).
+- Unique: `User.email`; `Invite.token_hash`; one `Repository` per team; one `RepositoryFile` per (repository, file_path); one `GitAlias` per (team, git_email); one `SlotBooking` per (student, assignment); one `VivaSession` per (student, assignment, attempt).
 - Indexes on every foreign key, plus `VivaSession(assignment_id, state)` for the vivas list and queue, and `LLMCall(provider, created_at)` for the usage monitor.
 - Deletes cascade from Course down, so course-end deletion removes everything; `AuditLog` keeps only IDs and short labels, never transcripts or code.
 
@@ -284,13 +286,16 @@ Unique: (`assignment_id`, `user_id`). Changing a booking updates `slot_id`.
 | `team_id` | uuid | no |  | Unique. FK `Team`, on delete cascade |
 | `url` | text | no |  | Check: starts with `https://github.com/` |
 | `access_token_encrypted` | text | yes |  | Fernet-encrypted read-only token; empty for public repos. Never returned by the API |
-| `commit_ref` | text | no |  | What the lecturer picked: a branch, tag, hash, or `before_deadline` |
+| `commit_ref_kind` | text | no | `before_deadline` | Check: `before_deadline`, `branch`, `tag`, `hash` |
+| `commit_ref` | text | yes |  | Branch, tag, or hash when `commit_ref_kind` is not `before_deadline`; empty for `before_deadline` |
 | `commit_sha` | text | yes |  | The resolved 40-character commit hash, set by the import |
+| `commit_committed_at` | timestamptz | yes |  | Commit timestamp of `commit_sha`, set by the import |
 | `template_commit_sha` | text | yes |  | Starter-code commit; lines from it belong to nobody |
 | `status` | text | no | `pending` | Check: `pending`, `importing`, `analysed`, `failed` |
 | `error` | text | yes |  | Plain message when `failed` |
 | `analysed_at` | timestamptz | yes |  |  |
-| `exclude_patterns` | jsonb | no | `[]` | Extra patterns for this team on top of the assignment's; `.vivaignore` entries are added at import |
+| `exclude_patterns` | jsonb | no | `[]` | Extra patterns for this team on top of the assignment's |
+| `vivaignore_patterns` | jsonb | no | `[]` | Patterns read from the repository's `.vivaignore` at import |
 
 **`GitAlias`**
 
@@ -315,9 +320,25 @@ Unique: (`team_id`, `git_email`).
 | `author_email` | text | no |  |  |
 | `committer_email` | text | no |  |  |
 | `pusher_login` | text | yes |  | From the GitHub API; empty if unknown |
+| `pushed_at` | timestamptz | yes |  | When GitHub received the push that contained this commit, from the GitHub API; empty if unknown. A commit dated before the deadline with `pushed_at` after it raises a `late_push` flag |
 | `mismatch` | boolean | no | false | True when author, committer and pusher do not match one person |
 
 Unique: (`repository_id`, `commit_sha`).
+
+**`RepositoryFile`**
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `repository_id` | uuid | no |  | FK `Repository`, on delete cascade |
+| `file_path` | text | no |  | Relative to the repo root, `/` separators |
+| `language` | text | yes |  | Detected language name; empty for skipped files |
+| `best_effort` | boolean | no | false | True for languages our fixtures do not test |
+| `skip_reason` | text | yes |  | Check: `lfs`, `submodule`, `binary`, `too_large`. Empty for analysed source files |
+| `line_count` | integer | no | 0 | Check: ≥ 0 |
+| `content` | text | yes |  | Normalized UTF-8 file text for analysed files; empty for skipped files |
+| `line_emails` | jsonb | yes |  | Compact table + per-line index of lowercased blame emails (`null` for template-commit lines). Shape in "JSON shapes" below |
+
+Unique: (`repository_id`, `file_path`).
 
 **`FunctionUnit`**
 
@@ -367,7 +388,7 @@ Unique: (`function_id`, `user_id`).
 | --- | --- | --- | --- | --- |
 | `repository_id` | uuid | no |  | FK `Repository`, on delete cascade |
 | `user_id` | uuid | yes |  | FK `User`, on delete cascade. Empty when the flag is about the repo, not one student |
-| `type` | text | no |  | Check: `commit_mismatch`, `instruction_comment`, `low_contribution` |
+| `type` | text | no |  | Check: `commit_mismatch`, `late_push`, `instruction_comment`, `low_contribution` |
 | `file_path` | text | yes |  |  |
 | `line` | integer | yes |  |  |
 | `detail` | text | no |  | Plain explanation shown on L8 and L9 |
@@ -629,7 +650,7 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
   "follow_ups_per_question": 2,
   "follow_ups_per_viva": 6,
   "question_mix": {"explain": 2, "why": 3, "what_if": 2, "trace": 1},
-  "per_type_timings": {"trace": {"thinking_seconds": 20, "answer_seconds": 120}},
+  "per_type_timings": {},
   "concurrency_cap": 4,
   "slots": {"enabled": false, "slot_minutes": 30, "slots_per_day": 8},
   "reminders": {"enabled": true, "hours_before_close": [48, 24]},
@@ -640,8 +661,8 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 }
 ```
 
-- Ranges: `thinking_seconds` 0–30, `answer_seconds` 45–120, `follow_ups_per_question` 0–2, `follow_ups_per_viva` 0–6, `concurrency_cap` 1–20, `slot_minutes` from the longest viva up to 120. `question_mix` must add up to 8.
-- `per_type_timings` (S16) is optional per type; a missing type uses the main timings.
+- Ranges: `thinking_seconds` 0–30, `answer_seconds` 45–120, `follow_ups_per_question` 0–2, `follow_ups_per_viva` 0–6, `concurrency_cap` 1–20, `slot_minutes` 5–120. While slot booking is on, `slot_minutes` must also be at least the slot length from [section 6](03-voice-and-integrity.md) (the longest viva rounded up to the next 5 minutes); while it is off, changing the timings never fails because of it. Each `question_mix` count is 0–8 and the counts must add up to 8. An invalid value returns `validation_error` naming the field, for example `settings.answer_seconds`.
+- `per_type_timings` (S16) is optional per type and empty by default; a missing type uses the main timings. An entry uses the same ranges, for example `{"trace": {"thinking_seconds": 20, "answer_seconds": 120}}`.
 - `language` is `en` or `vi` (S2).
 - `rubric` is `null` for the standard rubric in M15, or a custom one (S14): `{"criteria": [{"key": "understanding", "name": "Understanding", "levels": ["…", "…", "…", "…"]}]}` with exactly 4 levels (0–3) per criterion.
 
@@ -654,6 +675,8 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 **`Question.validation_log`**: one entry per check per try, `[{"try": 1, "check": "lines_owned_by_student", "ok": false, "detail": "Lines 40–44 are 30% this student's"}]`. Check names follow M7.
 
 **`Repository.exclude_patterns`**: a list of patterns like the settings one.
+
+**`RepositoryFile.line_emails`**: `{"emails": ["an@example.edu", "binh@example.edu"], "lines": [0, 0, null, 1]}`, where `null` marks lines from `template_commit_sha` (excluded from countable lines).
 
 **`Turn.pauses_ms`**: `[2400, 9100]`.
 
