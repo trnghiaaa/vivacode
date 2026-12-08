@@ -326,8 +326,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] The end-to-end job in CI
   - [x] .github/workflows/e2e.yml: Playwright on every push to dev and main and on pull requests into main
 - [ ] **End-to-end tests for sign-in, setup and import** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §16 End to end; guide 7.
-  - [ ] Sign-in and the redirect by role
-  - [ ] Invite acceptance, including an existing account joining in one click; password reset
+  - [x] Sign-in and the redirect by role
+  - [x] Invite acceptance, including an existing account joining in one click; password reset
   - [ ] Repo import with a fixture repo
   - [ ] axe checks stay in each page's end-to-end test from now on
 - [ ] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.

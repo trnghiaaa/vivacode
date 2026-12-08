@@ -28,6 +28,13 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 
 ## CI and tooling
 
+### Repo import has no end-to-end test yet
+
+- **Fix when:** the team has a public GitHub repo for fixtures (week 6, Testing and ops: "End-to-end tests for sign-in, setup and import", PBI-13).
+- **Now:** the running app only clones `https://github.com/owner/repo` URLs, and on purpose its git calls ignore every `GIT_*` variable and global git config and allow only https (`analysis/clone.py`, `_build_git_env()`), so a test cannot point an import at a fixture repo on disk. Import is covered by the backend tests, which use the `_clone_source_resolver` test hook, but not through L7 in the browser.
+- **Change:** push one fixture (`single_author`, built by `backend/tests/fixtures/build_repos.py`) to a small public repo the team owns, then add `frontend/tests/e2e/repo-import.spec.ts`: import it on L7 at its last commit and check the authorship on L8 against its `expected.yaml`. Leave the clone rules as they are: an offline switch would loosen a security check in Backend core's code for the sake of a test.
+- **Where:** `frontend/tests/e2e/`, `docs/project/project-plan.md` (week 6, PBI-13).
+
 Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
 ### Prettier is not a pre-commit hook yet
