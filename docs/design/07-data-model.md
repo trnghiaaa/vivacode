@@ -17,6 +17,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `GitAlias` | user_id (empty when ignored), team_id, git_email, git_name, ignored (bool) | Several per student |
 | `Invite` | email, course_id, role (student, tutor, lecturer), token_hash, expires_at, used_at | Single-use invites for students and staff |
 | `Repository` | team_id, url, access_token_encrypted, commit_sha, template_commit_sha, analysed_at, status, error | One per team |
+| `RepositoryFile` | repository_id, file_path, language, best_effort, skip_reason, line_count, content, line_emails (JSON) | Analysed file snapshots and skipped-file metadata |
 | `Job` | type (import, generate, top_up, score, export), target_id, status (queued, running, done, failed), progress, current_step, log, error, attempts | Background work, polled by the frontend |
 | `FunctionUnit` | repository_id, file_path, language, kind (function, block, notebook_cell), best_effort (bool), name, start_line, end_line, complexity (empty where lizard has no support), churn | One per parsed function |
 | `Authorship` | function_id, user_id, lines, share, claimed (bool) | Owner shares per function |
@@ -43,7 +44,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 
 Relationships in short: a course has assignments; an assignment has teams; a team has members and one repository; a repository has functions with authorship. A student has hot spots, questions and, for each assignment, one viva session per attempt (a new attempt only after a reset). A session has turns, events, scores, flags, one decision and at most one appeal.
 
-The diagrams split the 31 tables into three areas. Tables that appear in more than one area (`User`, `Assignment`, `Team`, `Question`) are the same table each time.
+The diagrams split the 32 tables into three areas. Tables that appear in more than one area (`User`, `Assignment`, `Team`, `Question`) are the same table each time.
 
 **Courses, people and teams**
 
@@ -76,6 +77,7 @@ erDiagram
     Repository ||--o{ CommitCheck : "checked by"
     Repository ||--o{ AnalysisFlag : "raises"
     Repository ||--o{ ClaimRequest : "receives"
+    Repository ||--o{ RepositoryFile : "stores"
     Repository ||--o{ FunctionUnit : "contains"
     FunctionUnit ||--o{ Authorship : "split into"
     FunctionUnit ||--o{ HotSpot : "picked as"
@@ -121,7 +123,7 @@ erDiagram
 
 - IDs are UUIDs; times are `timestamptz` stored in UTC; JSON fields are `jsonb`; booleans default to false.
 - Fixed value lists (role, status, type, state) are text columns with a check constraint, so a new value is one migration.
-- Unique: `User.email`; `Invite.token_hash`; one `Repository` per team; one `GitAlias` per (team, git_email); one `SlotBooking` per (student, assignment); one `VivaSession` per (student, assignment, attempt).
+- Unique: `User.email`; `Invite.token_hash`; one `Repository` per team; one `RepositoryFile` per (repository, file_path); one `GitAlias` per (team, git_email); one `SlotBooking` per (student, assignment); one `VivaSession` per (student, assignment, attempt).
 - Indexes on every foreign key, plus `VivaSession(assignment_id, state)` for the vivas list and queue, and `LLMCall(provider, created_at)` for the usage monitor.
 - Deletes cascade from Course down, so course-end deletion removes everything; `AuditLog` keeps only IDs and short labels, never transcripts or code.
 
@@ -322,6 +324,21 @@ Unique: (`team_id`, `git_email`).
 | `mismatch` | boolean | no | false | True when author, committer and pusher do not match one person |
 
 Unique: (`repository_id`, `commit_sha`).
+
+**`RepositoryFile`**
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `repository_id` | uuid | no |  | FK `Repository`, on delete cascade |
+| `file_path` | text | no |  | Relative to the repo root, `/` separators |
+| `language` | text | yes |  | Detected language name; empty for skipped files |
+| `best_effort` | boolean | no | false | True for languages our fixtures do not test |
+| `skip_reason` | text | yes |  | Check: `lfs`, `submodule`, `binary`, `too_large`. Empty for analysed source files |
+| `line_count` | integer | no | 0 | Check: ≥ 0 |
+| `content` | text | yes |  | Normalized UTF-8 file text for analysed files; empty for skipped files |
+| `line_emails` | jsonb | yes |  | Compact table + per-line index of lowercased blame emails (`null` for template-commit lines). Shape in "JSON shapes" below |
+
+Unique: (`repository_id`, `file_path`).
 
 **`FunctionUnit`**
 
@@ -658,6 +675,8 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 **`Question.validation_log`**: one entry per check per try, `[{"try": 1, "check": "lines_owned_by_student", "ok": false, "detail": "Lines 40–44 are 30% this student's"}]`. Check names follow M7.
 
 **`Repository.exclude_patterns`**: a list of patterns like the settings one.
+
+**`RepositoryFile.line_emails`**: `{"emails": ["an@example.edu", "binh@example.edu"], "lines": [0, 0, null, 1]}`, where `null` marks lines from `template_commit_sha` (excluded from countable lines).
 
 **`Turn.pauses_ms`**: `[2400, 9100]`.
 

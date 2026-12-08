@@ -2425,6 +2425,268 @@
         }
       }
     },
+    "/api/v1/repositories/{repository_id}/authors": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository Authors",
+        "description": "Git author identities discovered in the repository, mapped or unmapped.",
+        "operationId": "get_repository_authors_api_v1_repositories__repository_id__authors_get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GitAuthor"
+                  },
+                  "title": "Response Get Repository Authors Api V1 Repositories  Repository Id  Authors Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Put Repository Authors",
+        "description": "Save manual Git author-to-student mappings and recompute authorship shares.",
+        "operationId": "put_repository_authors_api_v1_repositories__repository_id__authors_put",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveAuthorsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GitAuthor"
+                  },
+                  "title": "Response Put Repository Authors Api V1 Repositories  Repository Id  Authors Put"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/authorship": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository Authorship",
+        "description": "Authorship overview for L8, or a single file's code, line authors, and functions.",
+        "operationId": "get_repository_authorship_api_v1_repositories__repository_id__authorship_get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          },
+          {
+            "name": "file",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "File"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthorshipOverview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/FileAuthorship"
+                    }
+                  ],
+                  "title": "Response Get Repository Authorship Api V1 Repositories  Repository Id  Authorship Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Repository has not been analysed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/jobs/{job_id}": {
       "get": {
         "tags": [
@@ -3397,6 +3659,176 @@
         "title": "AssignmentSummary",
         "description": "An assignment as Course overview (L2) lists it."
       },
+      "AuthorshipFileSummary": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/OwnershipPart"
+            },
+            "type": "array",
+            "title": "Shares"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "best_effort": {
+            "type": "boolean",
+            "title": "Best Effort",
+            "default": false
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfs",
+                  "submodule",
+                  "binary",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "lines",
+          "shares"
+        ],
+        "title": "AuthorshipFileSummary",
+        "description": "Per-file summary row on L8's file list (including skipped LFS/binary/submodule files)."
+      },
+      "AuthorshipMember": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "AuthorshipMember",
+        "description": "Team member entry in roster order (sets swatch colours on L8)."
+      },
+      "AuthorshipOverview": {
+        "properties": {
+          "commit": {
+            "$ref": "#/components/schemas/AssessedCommit"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/AuthorshipTotals"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorshipMember"
+            },
+            "type": "array",
+            "title": "Members"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorshipFileSummary"
+            },
+            "type": "array",
+            "title": "Files"
+          },
+          "students": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorshipStudentStats"
+            },
+            "type": "array",
+            "title": "Students"
+          }
+        },
+        "type": "object",
+        "required": [
+          "commit",
+          "totals",
+          "members",
+          "files",
+          "students"
+        ],
+        "title": "AuthorshipOverview",
+        "description": "GET /repositories/{id}/authorship (without ?file=): repo authorship overview for L8."
+      },
+      "AuthorshipStudentStats": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "owned": {
+            "type": "integer",
+            "title": "Owned"
+          },
+          "shared": {
+            "type": "integer",
+            "title": "Shared"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "lines",
+          "owned",
+          "shared"
+        ],
+        "title": "AuthorshipStudentStats",
+        "description": "Per-student authorship summary on L8."
+      },
+      "AuthorshipTotals": {
+        "properties": {
+          "files": {
+            "type": "integer",
+            "title": "Files"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          }
+        },
+        "type": "object",
+        "required": [
+          "files",
+          "lines"
+        ],
+        "title": "AuthorshipTotals",
+        "description": "Analysed source file and line totals for the repository."
+      },
       "CommitChoice": {
         "properties": {
           "kind": {
@@ -3969,6 +4401,201 @@
         ],
         "title": "FailedJob"
       },
+      "FileAuthorship": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "best_effort": {
+            "type": "boolean",
+            "title": "Best Effort",
+            "default": false
+          },
+          "skip_reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "lfs",
+                  "submodule",
+                  "binary",
+                  "too_large"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skip Reason"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "line_authors": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Line Authors"
+          },
+          "functions": {
+            "items": {
+              "$ref": "#/components/schemas/FileFunctionAuthorship"
+            },
+            "type": "array",
+            "title": "Functions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "code",
+          "line_authors",
+          "functions"
+        ],
+        "title": "FileAuthorship",
+        "description": "GET /repositories/{id}/authorship?file=<path>: code, line authors, and functions."
+      },
+      "FileFunctionAuthorship": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "function",
+              "block",
+              "notebook_cell"
+            ],
+            "title": "Kind"
+          },
+          "best_effort": {
+            "type": "boolean",
+            "title": "Best Effort"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "shares": {
+            "items": {
+              "$ref": "#/components/schemas/OwnershipPart"
+            },
+            "type": "array",
+            "title": "Shares"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "best_effort",
+          "start_line",
+          "end_line",
+          "owner",
+          "shares"
+        ],
+        "title": "FileFunctionAuthorship",
+        "description": "One function, notebook cell, or 30-line fallback block within a file (L8)."
+      },
+      "GitAuthor": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "commits": {
+            "type": "integer",
+            "title": "Commits"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "ignored": {
+            "type": "boolean",
+            "title": "Ignored"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "commits",
+          "lines",
+          "user_id",
+          "ignored"
+        ],
+        "title": "GitAuthor",
+        "description": "One Git author identity discovered in the repository (GET /repositories/{id}/authors)."
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -4298,6 +4925,26 @@
         "type": "object",
         "title": "NotificationPrefsUpdate",
         "description": "Partial update payload for User.notification_prefs."
+      },
+      "OwnershipPart": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "percent": {
+            "type": "number",
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "percent"
+        ],
+        "title": "OwnershipPart",
+        "description": "One member's ownership percentage (0 to 100) in a file or function, largest first."
       },
       "Page_CourseSummary_": {
         "properties": {
@@ -4840,6 +5487,58 @@
           "levels"
         ],
         "title": "RubricCriterion"
+      },
+      "SaveAuthorItem": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "ignored": {
+            "type": "boolean",
+            "title": "Ignored",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "SaveAuthorItem",
+        "description": "One author mapping entry submitted to PUT /repositories/{id}/authors."
+      },
+      "SaveAuthorsRequest": {
+        "properties": {
+          "authors": {
+            "items": {
+              "$ref": "#/components/schemas/SaveAuthorItem"
+            },
+            "type": "array",
+            "maxItems": 500,
+            "title": "Authors"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "authors"
+        ],
+        "title": "SaveAuthorsRequest",
+        "description": "PUT /repositories/{id}/authors request body."
       },
       "SaveRepositoryRequest": {
         "properties": {

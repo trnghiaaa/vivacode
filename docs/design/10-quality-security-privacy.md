@@ -32,7 +32,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 | Data | Why we need it | Who sees it | Sent to | Kept until |
 | --- | --- | --- | --- | --- |
 | Name, email, student ID | Accounts and invites | Lecturer, tutors | Resend (email only) | Course end |
-| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course end |
+| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course end (stored in `RepositoryFile`; temp clones deleted right after analysis) |
 | Answer audio | Transcription and lecturer review | Lecturer, tutors | Groq Whisper | Course end |
 | Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq, or Vertex AI if enabled (scoring) | Course end |
 | Focus and timing events | Integrity flags | Lecturer, tutors | Nobody | Course end |
@@ -59,7 +59,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - A secret scanner removes API keys, passwords and tokens found in student code before it is sent to an AI provider.
 - Groq Zero Data Retention is switched on for the production account.
 - Audio is stored privately and played only through short-lived signed links (5 minutes).
-- A scheduled job deletes audio, transcripts and repository clones at course end; the lecturer can also delete one student's data on request.
+- A scheduled job deletes audio, transcripts, and stored repository analysis data (including `RepositoryFile` snapshots, `FunctionUnit`, and `Authorship` rows via course cascade) at course end; the lecturer can also delete one student's data on request (removing their mappings and authorship rows). Temporary Git clones are deleted immediately after the import job finishes.
 - Real student data never goes to Gemini's free tier.
 - **Privacy notice:** a public page (P4) holds the full privacy text, linked from every invite, the consent page and the footer.
 - **Student data requests (S15):** a student can download their own recordings and transcripts; deletion requests go to the lecturer, who uses Course settings (L4).
@@ -70,7 +70,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - Passwords hashed with Argon2; session cookies are HTTP-only, Secure and SameSite. `COOKIE_SECURE=false` drops Secure only for local HTTP testing in Safari; it stays `true` everywhere else ([section 18](12-deployment.md)).
 - Role and course membership checked on every API route, with automated tests.
 - GitHub tokens are read-only, encrypted at rest and never shown again after saving.
-- Repositories are cloned into a temporary folder, never executed, and deleted after analysis. We only read files and Git history.
+- Repositories are cloned into a temporary folder, never executed, and deleted immediately after analysis. We only read files and Git history; analysed source snapshots and per-line blame emails are persisted in PostgreSQL (`RepositoryFile`) so authorship maps work without re-cloning and cascade-delete with the course or on retention expiry.
 - Upload limits: audio files up to 5 MB, of audio types only.
 - Rate limiting on sign-in, password reset and invite routes ([section 12](08-api.md)).
 - Dependabot alerts on vulnerable libraries.
