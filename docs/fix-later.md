@@ -222,6 +222,31 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** work out each question's turn from its type's timings (follow-ups use the timing of the question they follow), using the stored `question_mix` to count types, in `longest_viva_seconds()`. Let the estimate route take per-type timings too.
 - **Where:** `backend/src/vivacode/viva/timing.py`, `turn_seconds()` and `longest_viva_seconds()`; `backend/src/vivacode/services/assignments.py`, `timing_estimate()`.
 
+## Authorship map
+
+Added with the authorship analysis (PBI-15, week 6).
+
+### Lines from ignored Git emails still count in a function's share
+
+- **Fix when:** before the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16), since ownership decides which functions can be hot spots.
+- **Now:** a function's share is a student's lines divided by all its non-template lines, including lines from ignored or unmapped Git emails, which belong to nobody. A function with 4 lines from a student and 4 from an ignored bot is 50%, so it is shared, not owned. `test_compute_unit_shares_counts_all_non_template_lines_and_60_percent_boundary()` asserts this. Design M4 doesn't say which is meant.
+- **Option:** keep it and say so in design M4, or leave ignored emails out of the total like template lines (unmapped emails stay in, because they must be mapped or ignored before questions are generated). The L8 file shares should follow the same rule.
+- **Where:** `backend/src/vivacode/analysis/blame.py`, `compute_unit_shares()`; `backend/src/vivacode/services/authorship.py`, `_compute_file_shares()`; `docs/design/02-features.md` (M4).
+
+### A Git email is auto-matched only the first time it is found
+
+- **Fix when:** before the first live version (week 8), or earlier if a student joins a team after its repository was imported.
+- **Now:** an import maps a new Git email to the team member with the same email. An email found by an earlier import keeps its old mapping, so if it was unmapped because the student had not joined the team yet, a re-import leaves it unmapped and the lecturer has to map it by hand on L7.
+- **Change:** on re-import, also auto-match existing aliases that are still unmapped and not ignored (never change a mapping or ignore the lecturer set), and add a test that adds a member between two imports.
+- **Where:** `backend/src/vivacode/services/authorship.py`, `persist_authorship_analysis()`.
+
+### No fixture has an annotated Java method
+
+- **Fix when:** any time; low priority, next time a fixture changes (for example with the hot-spot scoring, week 7, PBI-16).
+- **Now:** the analysis starts a Java method at its signature line and leaves annotations above it out, which matches the fixtures README rule. Only a unit test checks this (`test_languages_and_functions.py`, the `Order.java` source with `@Override`); the fixtures still avoid annotations, so the five fixture repos never test it.
+- **Change:** add one annotated method (for example an `@Override toString()`) to a Java fixture, with its `start_line` on the signature in `expected.yaml`, and change the README line "the fixtures avoid them".
+- **Where:** `backend/tests/fixtures/repos/*/script.yaml` and `expected.yaml` (`functions`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make").
+
 ## Consent
 
 Added with the consent and decline routes (PBI-10, week 6).
