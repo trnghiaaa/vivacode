@@ -42,7 +42,6 @@ from tests.factories import (
     create_job,
     create_repository,
     create_team,
-    create_turn,
     create_user,
     create_viva_session,
     csrf_headers,
@@ -63,8 +62,6 @@ class RoutePermission:
     allowed_roles: frozenset[str] = frozenset()
     public: bool = False
     json_body: dict[str, Any] | None = None
-    form_data: dict[str, str] | None = None
-    files: dict[str, tuple[str, bytes, str]] | None = None
     setup: Callable[[Session], dict[str, Any]] | None = None
     member_setup: Callable[[Session, User, dict[str, Any]], None] | None = None
 
@@ -217,32 +214,6 @@ def _open_viva(db_session: Session) -> dict[str, Any]:
         "course_id": assignment.course_id,
         "viva_id": viva.id,
         "json_body": {"consent_version": "2026-11-v1"},
-    }
-
-
-def _mic_check_viva(db_session: Session) -> dict[str, Any]:
-    assignment = create_assignment(db_session)
-    viva = create_viva_session(db_session, assignment=assignment, state="mic_check")
-    viva.mic_check_transcript = "I am ready to start."
-    db_session.commit()
-    return {"course_id": assignment.course_id, "viva_id": viva.id, "json_body": {"clip_id": "test"}}
-
-
-def _recording_viva(db_session: Session) -> dict[str, Any]:
-    assignment = create_assignment(db_session)
-    viva = create_viva_session(db_session, assignment=assignment, state="recording")
-    question = create_turn(db_session, viva_session=viva, seq=1, kind="question")
-    answer = create_turn(
-        db_session,
-        viva_session=viva,
-        seq=2,
-        kind="answer",
-        reply_to=question,
-    )
-    return {
-        "course_id": assignment.course_id,
-        "viva_id": viva.id,
-        "form_data": {"turn_id": str(answer.id)},
     }
 
 
@@ -535,42 +506,17 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_open_viva,
         member_setup=join_viva,
     ),
-    RoutePermission(
-        method="POST",
-        path="/api/v1/vivas/{viva_id}/mic-check",
-        allowed_roles=_STUDENT,
-        files={"file": ("permission.webm", b"audio", "audio/webm")},
-        setup=_mic_check_viva,
-        member_setup=join_viva,
-    ),
-    RoutePermission(
-        method="POST",
-        path="/api/v1/vivas/{viva_id}/mic-check/confirm",
-        allowed_roles=_STUDENT,
-        setup=_mic_check_viva,
-        member_setup=join_viva,
-    ),
-    RoutePermission(
-        method="POST",
-        path="/api/v1/vivas/{viva_id}/answers",
-        allowed_roles=_STUDENT,
-        files={"file": ("permission.webm", b"audio", "audio/webm")},
-        form_data={"turn_id": "unused"},
-        setup=_recording_viva,
-        member_setup=join_viva,
-    ),
 )
 
 
 def _resolve_request(
     spec: RoutePermission, db_session: Session
-) -> tuple[str, dict[str, Any] | None, dict[str, str] | None, dict[str, Any]]:
+) -> tuple[str, dict[str, Any] | None, dict[str, Any]]:
     if spec.setup is None:
-        return spec.path, spec.json_body, spec.form_data, {}
+        return spec.path, spec.json_body, {}
     params = dict(spec.setup(db_session))
     body = params.pop("json_body", spec.json_body)
-    form_data = params.pop("form_data", spec.form_data)
-    return spec.path.format(**params), body, form_data, params
+    return spec.path.format(**params), body, params
 
 
 def assert_route_permissions(
@@ -583,7 +529,7 @@ def assert_route_permissions(
     if not spec.public and not spec.allowed_roles:
         raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
 
-    resolved_path, body, form_data, params = _resolve_request(spec, db_session)
+    resolved_path, body, params = _resolve_request(spec, db_session)
     is_mutating = spec.method.upper() not in SAFE_METHODS
 
     client.cookies.clear()
@@ -592,8 +538,6 @@ def assert_route_permissions(
         spec.method,
         resolved_path,
         json=body,
-        data=form_data,
-        files=spec.files,
         headers=unauth_headers,
     )
 
@@ -630,8 +574,6 @@ def assert_route_permissions(
                 spec.method,
                 resolved_path,
                 json=body,
-                data=form_data,
-                files=spec.files,
                 headers=req_headers,
             )
             assert resp.status_code == 404, (
@@ -656,8 +598,6 @@ def assert_route_permissions(
             spec.method,
             resolved_path,
             json=body,
-            data=form_data,
-            files=spec.files,
             headers=req_headers,
         )
         if role in spec.allowed_roles:
