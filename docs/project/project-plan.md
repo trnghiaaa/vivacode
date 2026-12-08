@@ -306,6 +306,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] The backend container migrates and seeds on every start, so docker compose up is the only step
   - [x] The seed refuses the published password outside a laptop or CI (--ask-password)
   - [x] README and guide 1.2 list the demo accounts
+  - [x] A failed seed never stops the backend from starting (--on-start prints a warning and exits 0)
+  - [x] Renaming the demo course, assignment or teams in the app creates no duplicates on the next start
   - [ ] Each teammate pulls dev, runs docker compose up and signs in as lecturer@vivacode.test; use only the demo accounts in meetings
 - [ ] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Optional provider: Vertex AI, Secrets.
   - [ ] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts

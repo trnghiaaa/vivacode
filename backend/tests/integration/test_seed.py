@@ -8,7 +8,7 @@ from tests.factories import csrf_headers
 
 from vivacode import seed
 from vivacode.config import Settings
-from vivacode.models import Course, CourseMember, Team, TeamMember, User
+from vivacode.models import Assignment, Course, CourseMember, Team, TeamMember, User
 from vivacode.services.passwords import verify_password
 
 DEMO_EMAILS = [d.email for d in seed.DEMO_USERS]
@@ -93,6 +93,28 @@ def test_running_the_seed_again_creates_nothing_and_resets_the_demo_passwords(
     assert (lecturer.failed_logins, lecturer.locked_until) == (0, None)
 
 
+def test_renaming_the_course_assignment_and_teams_creates_nothing_new(
+    db_session: Session,
+) -> None:
+    first = seed.seed_demo_data(db_session)
+    models = (Course, CourseMember, Assignment, Team, TeamMember)
+    counts = {m: _count(db_session, m) for m in models}
+
+    first.course.code = "OOP2026"
+    first.course.name = "Renamed in a demo"
+    first.assignment.title = "Final project"
+    for team in db_session.scalars(select(Team)).all():
+        team.name = f"Renamed {team.name}"
+    db_session.commit()
+
+    second = seed.seed_demo_data(db_session)
+
+    assert second.created == []
+    assert {m: _count(db_session, m) for m in models} == counts
+    assert (second.course.id, second.assignment.id) == (first.course.id, first.assignment.id)
+    assert (second.course.code, second.assignment.title) == ("OOP2026", "Final project")
+
+
 def test_a_student_moved_to_another_team_stays_there(db_session: Session) -> None:
     result = seed.seed_demo_data(db_session)
     student1 = result.users["student1@vivacode.test"]
@@ -169,6 +191,44 @@ def test_main_refuses_the_shared_password_outside_a_laptop(
     assert seed.main([], session=db_session) == 1
     assert "--ask-password" in capsys.readouterr().err
     assert db_session.scalar(select(User).where(User.email.in_(DEMO_EMAILS))) is None
+
+
+def test_main_on_start_skips_the_seed_outside_a_laptop_and_exits_0(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    db_session: Session,
+    test_settings: Settings,
+) -> None:
+    settings = test_settings.model_copy(update={"frontend_url": "http://192.168.1.20:3000"})
+    monkeypatch.setattr(seed, "get_settings", lambda: settings)
+
+    assert seed.main(["--on-start"], session=db_session) == 0
+    err = capsys.readouterr().err
+    assert "Warning" in err and "--ask-password" in err
+    assert db_session.scalar(select(User).where(User.email.in_(DEMO_EMAILS))) is None
+
+
+def test_main_on_start_exits_0_when_the_seed_fails(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    db_session: Session,
+    test_settings: Settings,
+) -> None:
+    monkeypatch.setattr(seed, "get_settings", lambda: test_settings)
+
+    def broken_seed(*args: object, **kwargs: object) -> seed.SeedResult:
+        raise RuntimeError("database is not ready")
+
+    monkeypatch.setattr(seed, "seed_demo_data", broken_seed)
+
+    assert seed.main(["--on-start"], session=db_session) == 0
+    err = capsys.readouterr().err
+    assert "database is not ready" in err
+    assert "server starts anyway" in err
+
+    # Run by hand, the same failure still stops with the error.
+    with pytest.raises(RuntimeError):
+        seed.main([], session=db_session)
 
 
 def test_main_with_ask_password_uses_the_typed_password(
