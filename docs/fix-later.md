@@ -58,6 +58,31 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 - **Change:** either turn it off with `agentRules: false` in `next.config.ts`, or add `AGENTS.md` to `frontend/.gitignore`. Turning it off is simpler.
 - **Where:** `frontend/next.config.ts`, or `frontend/.gitignore`.
 
+## Demo data
+
+Added with the shared demo seed (PBI-03, week 6).
+
+### The demo viva window is never moved forward
+
+- **Fix when:** before the demo (week 10), or with the full seed (week 9, PBI-43).
+- **Now:** the seed creates the demo assignment once, with its viva window open from yesterday to 21 days after the first seed. A later start never moves it, so on a database seeded in week 6 the window is closed by the week 11 demo and the student pages refuse to start a viva.
+- **Change:** on every run, move the window forward while it is still the seed's assignment and no viva has started (or reset only the dates), or document `docker compose down -v` before the demo.
+- **Where:** `backend/src/vivacode/seed.py`, `seed_demo_data()`.
+
+### A demo email that already exists keeps its own role
+
+- **Fix when:** any time; low priority, with the full seed (week 9, PBI-43).
+- **Now:** if a demo email already belongs to an account with a different role (say `tutor@vivacode.test` was registered as a student), the seed keeps that account's role but gives it a course membership with the demo role, so the two disagree.
+- **Change:** set the account's role to the demo role, or skip the membership and print a warning.
+- **Where:** `backend/src/vivacode/seed.py`, `_ensure_user()` and `_ensure_member()`.
+
+### The seed docstring names the wrong file
+
+- **Fix when:** any time; next change to `seed.py`.
+- **Now:** the module docstring says Docker Compose runs the seed from `docker-compose.yml`. It is the dev stage `CMD` in `backend/Dockerfile`.
+- **Change:** point the docstring at `backend/Dockerfile`.
+- **Where:** `backend/src/vivacode/seed.py`, module docstring.
+
 ## Background jobs
 
 Added with the job table and worker (PBI-04, week 5).
