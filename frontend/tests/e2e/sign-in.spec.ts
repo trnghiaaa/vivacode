@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { expectNoAxeViolations } from "./support/axe";
 import { DEMO_LECTURER, DEMO_STUDENT, DEMO_TUTOR } from "./support/demo";
 import { fillSignIn, signIn } from "./support/sign-in";
 
@@ -26,6 +27,7 @@ test("a wrong password keeps the person on Sign in with an error", async ({ page
 
   await expect(page.getByText("That email and password do not match.")).toBeVisible();
   await expect(page).toHaveURL(/\/login/);
+  await expectNoAxeViolations(page, "P1 Sign in, wrong password");
 });
 
 test("a signed-out visit to a staff page signs in first, then returns to it", async ({ page }) => {

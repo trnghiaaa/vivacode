@@ -329,10 +329,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Sign-in and the redirect by role
   - [x] Invite acceptance, including an existing account joining in one click; password reset
   - [ ] Repo import with a fixture repo
-  - [ ] axe checks stay in each page's end-to-end test from now on
+  - [x] axe checks stay in each page's end-to-end test from now on
 - [ ] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
   - [ ] Add axe to Playwright (@axe-core/playwright)
-  - [ ] axe checks on P1-P4 and ST1-ST5
+  - [x] axe checks on P1-P4 and ST1 (ST2-ST5 moved to week 7's core gate test: no viva can be opened before then)
   - [ ] Log each problem as a Jira Bug
 
 **Week 6 is done when:**
@@ -463,6 +463,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
   - [ ] Import a fixture repo and approve questions
   - [ ] A full voice viva with the fake microphone
+  - [ ] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
   - [ ] Scoring, review and decision
   - [ ] Runs in CI on every merge to dev
   - [ ] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing

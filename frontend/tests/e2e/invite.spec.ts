@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 import { AppApi } from "./support/api";
+import { expectNoAxeViolations } from "./support/axe";
 import { freshPassword, uniqueEmail } from "./support/demo";
 import { Inbox } from "./support/mailpit";
 
@@ -29,6 +30,7 @@ test("a new student creates an account from the invite and the link then stops w
     await expect(page.getByLabel("Email")).toHaveValue(email);
     // Students are told what is recorded before they make the account.
     await expect(page.getByRole("link", { name: "Read the privacy notice" })).toBeVisible();
+    await expectNoAxeViolations(page, "P2 Accept invite, new account");
     await page.getByLabel("Your name").fill("Invite Tester");
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByLabel("Confirm password").fill(PASSWORD);
@@ -39,6 +41,7 @@ test("a new student creates an account from the invite and the link then stops w
 
     await page.goto(link);
     await expect(page.getByRole("heading", { name: "This invite link no longer works" })).toBeVisible();
+    await expectNoAxeViolations(page, "P2 Accept invite, used link");
   } finally {
     if (studentId) await lecturer.removeMember(courseId, studentId);
     await inbox.dispose();
@@ -74,6 +77,7 @@ test("a tutor who already has an account joins with only their password", async 
 
     await expect(page.getByRole("heading", { level: 1, name: /^Sign in to join / })).toBeVisible();
     await expect(page.getByLabel("Your name")).toHaveCount(0);
+    await expectNoAxeViolations(page, "P2 Accept invite, existing account");
     await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
     await page.getByRole("button", { name: "Sign in and join" }).click();
 
