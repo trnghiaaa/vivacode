@@ -916,7 +916,6 @@
       "importedAt": "Imported {date}",
       "lastGood": "Last successful import: commit {sha} ({date}), imported {imported}. It stays in use until a new import succeeds.",
       "assessed": "Assessed commit {sha}, {date}",
-      "waitsForMapping": "waits for author mapping",
       "failed": "The import stopped: {message}",
       "retry": "Retry",
       "retrying": "Retrying…",
@@ -928,7 +927,7 @@
       "label": "Git authors",
       "loading": "Loading Git authors…",
       "loadError": "The Git authors could not be loaded",
-      "waiting": "The Git authors found in the repository show here once the import has read its history.",
+      "waiting": "The Git authors found in the repository show here once an import has finished.",
       "none": "The import found no Git authors.",
       "columns": {
         "author": "Git name and email",
@@ -943,7 +942,9 @@
       "unmapped": "Not mapped. Blocks question generation.",
       "notMapped": "Not mapped",
       "save": "Save mapping",
-      "saving": "Saving…"
+      "saving": "Saving…",
+      "importing": "An import is running. Save the mapping once it ends.",
+      "goneAuthor": "One of these Git authors is no longer in the repository. The list has been loaded again; check it and save."
     },
     "exclude": {
       "title": "Excluded paths for this team",
@@ -979,6 +980,28 @@
     "changeHint": "change in the filter",
     "hotSpots": "Hot spots",
     "noHotSpots": "No hot spots for this student.",
+    "hotSpotsPending": "Hot spots are not picked yet.",
+    "noShares": "No student lines",
+    "bestEffort": "best effort",
+    "bestEffortLanguage": "{language}, best effort",
+    "outline": {
+      "owned": "owned by {name}, {percent}%",
+      "shared": "shared: {shares}",
+      "nobody": "no student lines",
+      "block": "30-line block",
+      "notebook_cell": "notebook cell"
+    },
+    "skipped": {
+      "lfs": "Skipped: Git LFS file",
+      "submodule": "Skipped: submodule",
+      "binary": "Skipped: binary file",
+      "too_large": "Skipped: too large"
+    },
+    "skippedBody": "It is listed but not read, so it has no authors and is never a hot spot.",
+    "previous": {
+      "running": "A re-import is running. This map shows the last successful import until the new one succeeds.",
+      "failed": "The last re-import failed. This map shows the last successful import."
+    },
     "signals": {
       "complexity": "Complexity {value}",
       "churn": "{count, plural, one {changed # time} other {changed # times}}",
