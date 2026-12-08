@@ -187,13 +187,6 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** refuse repositories over a set size before or during the clone, for example by reading the size from the GitHub API first, or by watching the temporary folder's size and stopping git when it passes a limit. Show a plain error like the 50,000-line one.
 - **Where:** `backend/src/vivacode/analysis/clone.py`, `import_and_inspect_repo()` and `_run_git()`.
 
-### L7's author mapping errors once a repository is imported
-
-- **Fix when:** "Connect L7 author mapping and L8" (week 6, Frontend, PBI-15), once `GET /repositories/{id}/authors` is on dev.
-- **Now:** once a team's repository has been imported (or while the page is still loading the import job of a team that has an older successful import), "4 · Author mapping" calls `GET /repositories/{id}/authors`, which does not exist yet, so it shows "The Git authors could not be loaded". "Open the authorship map" also leads to L8, which errors for the same reason.
-- **Change:** nothing to change on L7 if the route lands with the shape in `GitAuthor`; switch `GitAuthor` and `SaveAuthorsRequest` to the generated types and check the section against the real route. If the route slips, hide the section and the map link until it exists.
-- **Where:** `frontend/src/features/teams/team-setup.tsx`, `historyRead()` and `useAuthors()`; `frontend/src/features/teams/team-authors.tsx`; `frontend/src/lib/api/teams.ts`, `useAuthors()`.
-
 ### Retry stays on L7 after the last import retry
 
 - **Fix when:** the Job shape is next changed, or if lecturers find the refused Retry confusing in testing (week 9).
@@ -226,6 +219,20 @@ Added with the repository import job (PBI-08, week 6).
 
 Added with the authorship analysis (PBI-15, week 6).
 
+### L8 shows no hot spots until their route exists
+
+- **Fix when:** the hot-spot scoring merges with `GET /repositories/{id}/hotspots` (week 7, Backend core: "Hot-spot scoring", PBI-16). No Frontend task connects it yet, so do it in the same pull request or add a step to "Generate from the real hot spots".
+- **Now:** L8 doesn't call `GET /repositories/{id}/hotspots` and passes `hotSpots={null}`, so a student's panel says "Hot spots are not picked yet." `HotSpot` in `types.ts` is still hand-written.
+- **Change:** load the hot spots with the overview, pass them to `AuthorshipMap`, and switch `HotSpot` to the generated type (check its `signals` against the real schema).
+- **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `HotSpot`.
+
+### L8 shows no flags until their route exists
+
+- **Fix when:** "Connect the L8 flags" (week 9, Frontend, PBI-30), once `GET /repositories/{id}/flags` is on dev.
+- **Now:** L8 doesn't call `GET /repositories/{id}/flags` and passes `flags={[]}`, so no flags show. `AnalysisFlag` in `types.ts` is still hand-written.
+- **Change:** load the flags with the overview, pass them to `AuthorshipMap`, and switch `AnalysisFlag` to the generated type.
+- **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `AnalysisFlag`.
+
 ### Lines from ignored Git emails still count in a function's share
 
 - **Fix when:** before the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16), since ownership decides which functions can be hot spots.
@@ -246,6 +253,13 @@ Added with the authorship analysis (PBI-15, week 6).
 - **Now:** the analysis starts a Java method at its signature line and leaves annotations above it out, which matches the fixtures README rule. Only a unit test checks this (`test_languages_and_functions.py`, the `Order.java` source with `@Override`); the fixtures still avoid annotations, so the five fixture repos never test it.
 - **Change:** add one annotated method (for example an `@Override toString()`) to a Java fixture, with its `start_line` on the signature in `expected.yaml`, and change the README line "the fixtures avoid them".
 - **Where:** `backend/tests/fixtures/repos/*/script.yaml` and `expected.yaml` (`functions`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make").
+
+### L8 initials assume the given name comes last
+
+- **Fix when:** decide before the demo (week 10), or when the demo seed's names are settled.
+- **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
+- **Option:** keep it and write demo names family name first, or take the initial from a field the student sets, or show two letters when two members' initials clash.
+- **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
 
 ## Consent
 

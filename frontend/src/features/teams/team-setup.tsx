@@ -21,7 +21,8 @@ import { signInPathFor } from "@/lib/auth/routes";
  *
  * 1 · Members, 2 · Repository, 3 · Import, 4 · Author mapping, then the
  * paths the analysis skips for this team. The page follows the team's
- * import job; the Git authors show once the import has read the history.
+ * import job; the Git authors show once an import has succeeded (an import
+ * saves them only at its end).
  */
 export function TeamSetup({ teamId }: { teamId: string }) {
   return (
@@ -31,10 +32,15 @@ export function TeamSetup({ teamId }: { teamId: string }) {
   );
 }
 
-/** The import has read the history once it is done, or waiting on the authors to be mapped. */
-const historyRead = (team: TeamDetail, job: Job | null) =>
-  team.repository !== null &&
-  (job ? job.status === "done" || job.current_step === "picking_hot_spots" : team.repository.imported_at !== null);
+/**
+ * The Git authors exist once an import has succeeded: during a re-import, or
+ * after one fails, they are the last good import's, like the map (L8).
+ */
+const authorsReady = (team: TeamDetail, job: Job | null) =>
+  team.repository !== null && (team.repository.imported_at !== null || job?.status === "done");
+
+/** The server refuses to save a mapping while an import is queued or running (409). */
+const importing = (job: Job | null) => job?.status === "queued" || job?.status === "running";
 
 function Setup({ team }: { team: TeamDetail }) {
   const [jobId, setJobId] = useState<string | undefined>(team.import_job?.id);
@@ -42,8 +48,7 @@ function Setup({ team }: { team: TeamDetail }) {
   const retry = useRetryImport({ id: team.id, assignmentId: team.assignment.id });
   const tErrors = useTranslations("apiErrors");
   const currentJob = job.data ?? null;
-  const authors = useAuthors(team.id, team.repository?.id, historyRead(team, currentJob));
-  const unmapped = (authors.data ?? []).filter((a) => !a.ignored && !a.user_id).length;
+  const authors = useAuthors(team.id, team.repository?.id, authorsReady(team, currentJob));
 
   return (
     <>
@@ -51,7 +56,6 @@ function Setup({ team }: { team: TeamDetail }) {
       <TeamRepository
         team={team}
         job={currentJob}
-        unmappedAuthors={unmapped}
         retrying={retry.isPending}
         retryError={retry.error ? retryMessage(retry.error, tErrors) : null}
         onStarted={(id) => {
@@ -69,7 +73,7 @@ function Setup({ team }: { team: TeamDetail }) {
           })
         }
       />
-      <TeamAuthors team={team} authors={authors} />
+      <TeamAuthors team={team} authors={authors} importing={importing(currentJob)} />
       <ExcludedPaths team={team} />
     </>
   );

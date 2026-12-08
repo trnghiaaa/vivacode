@@ -252,9 +252,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Connect ST2 and ST3** (PBI-10 Consent and microphone check). Read: guide 6.4.
   - [ ] Generated types for the student viva
   - [ ] Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes
-- [ ] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
-  - [ ] Generated types for authors and authorship
-  - [ ] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data
+- [x] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
+  - [x] Generated types for authors and authorship
+  - [x] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data
 - [x] **Timing rules and estimate** (PBI-19 Answer time limits and settings). Read: §6 timing table; §1 M13 (specified in §6); §12 timing-estimate.
   - [x] Allowed ranges validated on save: thinking time 10 s by default (0-30 s), answer time 90 s by default (45-120 s); the PDF said thinking time is off by default, but the design docs say 10 s
   - [x] Derived values from the §6 timing table
