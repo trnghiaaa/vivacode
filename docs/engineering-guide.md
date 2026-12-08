@@ -617,8 +617,8 @@ docker compose exec backend coverage report --fail-under=80 \
 ### 7.2 Frontend
 
 - **Unit and component tests:** Vitest and React Testing Library, next to the file (`audio-recorder.test.tsx`). Run `npm test`.
-- **End-to-end:** Playwright in `frontend/tests/e2e/`. Run `npm run test:e2e` with the stack running and the fake AI provider.
-- **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic.
+- **End-to-end:** Playwright in `frontend/tests/e2e/`. Install Chromium once with `npx playwright install chromium`, start the stack with `docker compose up` (it seeds the demo accounts, which the tests sign in with) and the fake AI provider, then run `npm run test:e2e`; `npm run test:e2e:report` opens the report with a trace of each failed test. Tests run one at a time because they share the demo data. In CI, `.github/workflows/e2e.yml` starts the same stack and runs them on every push to `dev` and `main` and on pull requests into `main`; when it fails, download the `playwright-report` artifact.
+- **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic. `answer.wav` is a 7-second spoken sample answer (16 kHz mono); without it Chromium's fake mic only beeps, so the config stops with an error if the file is missing. `fake-microphone.spec.ts` checks the browser really hears it.
 - **Accessibility:** each main page has an axe check in its end-to-end test.
 - **Design tokens:** `npm run lint:tokens` runs `scripts/check-design-tokens.mjs`, which fails on hard-coded colours outside `src/styles/globals.css` ([UI style guide](ui-style-guide.md), rule 1). Its own tests are in `scripts/check-design-tokens.test.mjs` and run with `npm test`.
 

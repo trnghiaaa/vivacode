@@ -319,12 +319,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
-- [ ] **Playwright with a fake microphone** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Testing strategy; guide 7.
-  - [ ] Install Playwright with Chromium; fill playwright.config.ts
-  - [ ] Fake-microphone flags and a sample answer.wav
-  - [ ] A first test that opens the sign-in page
-  - [ ] The end-to-end job in CI
-  - [ ] .github/workflows/e2e.yml: Playwright on every push to dev and main and on pull requests into main
+- [x] **Playwright with a fake microphone** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Testing strategy; guide 7.
+  - [x] Install Playwright with Chromium; fill playwright.config.ts
+  - [x] Fake-microphone flags and a sample answer.wav
+  - [x] A first test that opens the sign-in page
+  - [x] The end-to-end job in CI
+  - [x] .github/workflows/e2e.yml: Playwright on every push to dev and main and on pull requests into main
 - [ ] **End-to-end tests for sign-in, setup and import** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §16 End to end; guide 7.
   - [ ] Sign-in and the redirect by role
   - [ ] Invite acceptance, including an existing account joining in one click; password reset
