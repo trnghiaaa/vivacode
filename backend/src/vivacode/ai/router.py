@@ -6,15 +6,22 @@ from dataclasses import dataclass, replace
 from uuid import UUID
 
 import httpx
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
+from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
+from vivacode.ai.fake import FakeProvider
+from vivacode.ai.openai_compatible import OpenAICompatibleProvider
 from vivacode.ai.provider import LLMProvider, LLMResult, Message, ProviderError, Task
+from vivacode.ai.vertex import VertexProvider
 from vivacode.config import Settings, get_settings
 from vivacode.errors import AppError
 from vivacode.models import Course, LLMCall
 
 logger = logging.getLogger(__name__)
+
+RETRY_AFTER_CAP_SECONDS = 5.0
+FOLLOW_UP_RETRY_AFTER_CAP_SECONDS = 1.0
 
 
 @dataclass(frozen=True)
@@ -29,17 +36,11 @@ type RouteTable = Mapping[str, Mapping[str, tuple[Route, ...]]]
 ROUTING_TABLE: RouteTable = {
     "demo": {
         "question_generation": (Route("gemini", None), Route("groq", "groq_chat_model")),
-        "follow_up": (Route("groq", "groq_chat_model"), Route("gemini", None)),
         "follow_up_decision": (Route("groq", "groq_chat_model"), Route("gemini", None)),
         "scoring": (Route("groq", "groq_chat_model"), Route("gemini", None)),
-        "rubric_scoring": (Route("groq", "groq_chat_model"), Route("gemini", None)),
     },
     "real": {
         "question_generation": (
-            Route("groq", "groq_chat_model"),
-            Route("groq", "groq_fallback_model"),
-        ),
-        "follow_up": (
             Route("groq", "groq_chat_model"),
             Route("groq", "groq_fallback_model"),
         ),
@@ -51,27 +52,19 @@ ROUTING_TABLE: RouteTable = {
             Route("groq", "groq_chat_model"),
             Route("groq", "groq_fallback_model"),
         ),
-        "rubric_scoring": (
-            Route("groq", "groq_chat_model"),
-            Route("groq", "groq_fallback_model"),
-        ),
     },
 }
 
 VERTEX_ROUTING_TABLE: RouteTable = {
     "demo": {
         "question_generation": (Route("vertex", "vertex_model"), Route("groq", "groq_chat_model")),
-        "follow_up": (Route("groq", "groq_chat_model"), Route("vertex", "vertex_model")),
         "follow_up_decision": (Route("groq", "groq_chat_model"), Route("vertex", "vertex_model")),
         "scoring": (Route("vertex", "vertex_model"), Route("groq", "groq_chat_model")),
-        "rubric_scoring": (Route("vertex", "vertex_model"), Route("groq", "groq_chat_model")),
     },
     "real": {
         "question_generation": (Route("vertex", "vertex_model"), Route("groq", "groq_chat_model")),
-        "follow_up": (Route("groq", "groq_chat_model"), Route("vertex", "vertex_model")),
         "follow_up_decision": (Route("groq", "groq_chat_model"), Route("vertex", "vertex_model")),
         "scoring": (Route("vertex", "vertex_model"), Route("groq", "groq_chat_model")),
-        "rubric_scoring": (Route("vertex", "vertex_model"), Route("groq", "groq_chat_model")),
     },
 }
 
@@ -87,6 +80,7 @@ class LLMRouter:
         settings: Settings | None = None,
         backoff_seconds: float = 0.1,
         sleep: Callable[[float], None] = time.sleep,
+        log_session_factory: Callable[[], Session] | None = None,
     ) -> None:
         if backoff_seconds < 0:
             raise ValueError("backoff_seconds must be non-negative")
@@ -95,6 +89,7 @@ class LLMRouter:
         self.settings = settings
         self.backoff_seconds = backoff_seconds
         self.sleep = sleep
+        self.log_session_factory = log_session_factory or self._new_log_session
 
     def complete(
         self,
@@ -126,6 +121,7 @@ class LLMRouter:
 
             for attempt in range(2):
                 started = time.monotonic()
+                result: LLMResult | None = None
                 try:
                     result = provider.complete(task, messages, schema, model=model)
                     if not isinstance(result, LLMResult):
@@ -148,11 +144,14 @@ class LLMRouter:
                     self._log_call(
                         task=task,
                         provider=route.provider,
-                        model=model,
+                        model=result.model if result is not None else model,
                         course_id=course_id,
-                        prompt_version=prompt_version,
+                        prompt_version=(result.prompt_version if result is not None else None)
+                        or prompt_version,
                         latency_ms=latency_ms,
-                        success=False,
+                        ok=False,
+                        tokens_in=result.tokens_in if result is not None else None,
+                        tokens_out=result.tokens_out if result is not None else None,
                         error=self._safe_error_label(exc),
                     )
                     logger.warning(
@@ -161,8 +160,8 @@ class LLMRouter:
                         route.provider,
                         type(exc).__name__,
                     )
-                    if attempt == 0:
-                        self.sleep(self._retry_delay(exc, self.backoff_seconds))
+                    if attempt == 0 and self._should_retry(exc):
+                        self.sleep(self._retry_delay(exc, self.backoff_seconds, task))
                         continue
                     break
 
@@ -176,14 +175,14 @@ class LLMRouter:
                     tokens_in=result.tokens_in,
                     tokens_out=result.tokens_out,
                     latency_ms=latency_ms,
-                    success=True,
+                    ok=True,
                 )
                 return result
 
         raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
 
     def _resolve_data_mode(self, course_id: UUID | None, data_mode: str | None) -> str:
-        mode = data_mode if data_mode is not None else "demo"
+        mode = data_mode if data_mode is not None else "real"
         if course_id is not None and self.session is not None:
             course = self.session.get(Course, course_id)
             mode = course.data_mode if course is not None else "real"
@@ -206,37 +205,62 @@ class LLMRouter:
         course_id: UUID | None,
         prompt_version: str | None,
         latency_ms: int,
-        success: bool,
+        ok: bool,
         tokens_in: int | None = None,
         tokens_out: int | None = None,
         error: str | None = None,
     ) -> None:
-        self.session.add(
-            LLMCall(
-                task=task,
-                provider=provider,
-                model=model or "",
-                course_id=course_id,
-                prompt_version=prompt_version,
-                tokens_in=tokens_in,
-                tokens_out=tokens_out,
-                latency_ms=latency_ms,
-                success=success,
-                error=error,
+        log_session = self.log_session_factory()
+        try:
+            log_session.add(
+                LLMCall(
+                    task=task,
+                    provider=provider,
+                    model=model or "",
+                    course_id=course_id,
+                    prompt_version=prompt_version,
+                    tokens_in=tokens_in,
+                    tokens_out=tokens_out,
+                    latency_ms=latency_ms,
+                    ok=ok,
+                    error=error,
+                )
             )
-        )
-        self.session.flush()
+            log_session.commit()
+        finally:
+            log_session.close()
 
     @staticmethod
-    def _retry_delay(exc: Exception, default: float) -> float:
+    def _should_retry(exc: Exception) -> bool:
+        if isinstance(exc, ProviderError):
+            return exc.retryable or exc.status_code == 429
+        if isinstance(exc, (httpx.TimeoutException, TimeoutError, ValidationError)):
+            return True
+        if isinstance(exc, httpx.HTTPStatusError):
+            return exc.response.status_code == 429
+        return False
+
+    @staticmethod
+    def _retry_delay(exc: Exception, default: float, task: Task) -> float:
+        cap = (
+            FOLLOW_UP_RETRY_AFTER_CAP_SECONDS
+            if task == "follow_up_decision"
+            else RETRY_AFTER_CAP_SECONDS
+        )
         if isinstance(exc, ProviderError) and exc.retry_after is not None:
-            return max(0.0, min(exc.retry_after, 30.0))
+            return max(0.0, min(exc.retry_after, cap))
         if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:
             retry_after = exc.response.headers.get("Retry-After")
             if retry_after is not None:
                 with suppress(ValueError):
-                    return max(0.0, min(float(retry_after), 30.0))
+                    return max(0.0, min(float(retry_after), cap))
         return default
+
+    def _new_log_session(self) -> Session:
+        bind = self.session.get_bind()
+        if isinstance(bind, Connection):
+            bind = bind.engine
+        return Session(bind=bind, autoflush=False, expire_on_commit=False)
 
     @staticmethod
     def _safe_error_label(exc: Exception) -> str:
@@ -245,3 +269,23 @@ class LLMRouter:
         if isinstance(exc, httpx.HTTPStatusError):
             return f"{type(exc).__name__}:{exc.response.status_code}"
         return type(exc).__name__
+
+
+def get_router(session: Session) -> LLMRouter:
+    """Build the configured provider set and router for a database session."""
+    settings = get_settings()
+    if settings.llm_provider_override == "fake":
+        return LLMRouter(
+            {"fake": FakeProvider()},
+            session=session,
+            settings=settings,
+        )
+
+    providers: dict[str, LLMProvider] = {}
+    if settings.groq_api_key.get_secret_value():
+        providers["groq"] = OpenAICompatibleProvider.groq(settings)
+    if settings.gemini_api_key.get_secret_value():
+        providers["gemini"] = OpenAICompatibleProvider.gemini(settings)
+    if settings.vertex_enabled:
+        providers["vertex"] = VertexProvider(settings)
+    return LLMRouter(providers, session=session, settings=settings)

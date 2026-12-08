@@ -11,7 +11,7 @@ from vivacode.config import Settings
 
 
 class VertexProvider:
-    """Optional Gemini provider using Google Vertex AI and ADC credentials."""
+    """Gemini provider using Google Vertex AI and ADC credentials."""
 
     name = "vertex"
 
@@ -31,9 +31,7 @@ class VertexProvider:
             from google import genai
             from google.auth import load_credentials_from_file
         except ImportError as exc:
-            raise RuntimeError(
-                "Vertex AI requires the optional google-genai dependency"
-            ) from exc
+            raise RuntimeError("Vertex AI requires the google-genai dependency") from exc
 
         credentials_path = settings.google_application_credentials
         if credentials_path:
@@ -116,6 +114,8 @@ class VertexProvider:
         audio: bytes,
         language: str,
         *,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
         model: str | None = None,
     ) -> Transcript:
         selected_model = model or self.default_model
@@ -129,7 +129,7 @@ class VertexProvider:
                 model=selected_model,
                 contents=[
                     f"Transcribe this audio in {language}. Return only the spoken words.",
-                    types.Part.from_bytes(data=audio, mime_type="audio/wav"),
+                    types.Part.from_bytes(data=audio, mime_type=content_type),
                 ],
                 config=types.GenerateContentConfig(temperature=0.0),
             )

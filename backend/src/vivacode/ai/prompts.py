@@ -12,6 +12,7 @@ _SECTION_RE = re.compile(r"(?im)^## (System|Data)\s*$")
 _DATA_MARKER = "{{data}}"
 _DATA_START = "<STUDENT_DATA>"
 _DATA_END = "</STUDENT_DATA>"
+_DATA_DELIMITER_RE = re.compile(r"</?STUDENT_DATA\b[^>]*>", re.IGNORECASE)
 
 
 class PromptError(ValueError):
@@ -32,7 +33,11 @@ class Prompt:
     def build_messages(self, data: str) -> list[Message]:
         if not isinstance(data, str):
             raise TypeError("Prompt data must be text")
-        delimited_data = f"{_DATA_START}\n{data}\n{_DATA_END}"
+        escaped_data = _DATA_DELIMITER_RE.sub(
+            lambda match: match.group().replace("<", "&lt;").replace(">", "&gt;"),
+            data,
+        )
+        delimited_data = f"{_DATA_START}\n{escaped_data}\n{_DATA_END}"
         data_message = self.data_template.replace(_DATA_MARKER, delimited_data, 1)
         return [
             {"role": "system", "content": self.system},
@@ -47,7 +52,7 @@ class PromptLoader:
         self.prompt_dir = (
             Path(prompt_dir)
             if prompt_dir is not None
-            else Path(__file__).resolve().parents[2] / "prompts"
+            else Path(__file__).resolve().parents[3] / "prompts"
         )
 
     def load(self, task: Task, version: int | None = None) -> Prompt:

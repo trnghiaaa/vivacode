@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel
 
-type Task = str
+type Task = Literal[
+    "question_generation",
+    "follow_up_decision",
+    "scoring",
+    "transcription",
+]
 type Message = dict[str, str]
 
 
@@ -38,10 +43,12 @@ class ProviderError(Exception):
         *,
         status_code: int | None = None,
         retry_after: float | None = None,
+        retryable: bool = False,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retry_after = retry_after
+        self.retryable = retryable
 
 
 class LLMProvider(Protocol):
@@ -63,5 +70,7 @@ class LLMProvider(Protocol):
         audio: bytes,
         language: str,
         *,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
         model: str | None = None,
     ) -> Transcript: ...

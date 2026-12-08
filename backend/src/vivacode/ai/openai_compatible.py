@@ -122,6 +122,8 @@ class OpenAICompatibleProvider:
         audio: bytes,
         language: str,
         *,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
         model: str | None = None,
     ) -> Transcript:
         if self.name != "groq":
@@ -139,7 +141,7 @@ class OpenAICompatibleProvider:
                 "language": language,
                 "response_format": "verbose_json",
             },
-            files={"file": ("audio.wav", audio, "audio/wav")},
+            files={"file": (filename, audio, content_type)},
         )
         try:
             body = response.json()
@@ -170,7 +172,7 @@ class OpenAICompatibleProvider:
                 **kwargs,
             )
         except httpx.TimeoutException as exc:
-            raise ProviderError("Provider request timed out") from exc
+            raise ProviderError("Provider request timed out", retryable=True) from exc
         except httpx.HTTPError as exc:
             raise ProviderError("Provider request failed") from exc
 

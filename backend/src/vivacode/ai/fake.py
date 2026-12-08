@@ -22,14 +22,10 @@ FIXED_ANSWERS: dict[str, str] = {
             ]
         }
     ),
-    "follow_up": json.dumps(
-        {"action": "next", "reason": "The answer addresses the question.", "follow_up_text": ""}
-    ),
     "follow_up_decision": json.dumps(
         {"action": "next", "reason": "The answer addresses the question.", "follow_up_text": ""}
     ),
     "scoring": json.dumps({"scores": []}),
-    "rubric_scoring": json.dumps({"scores": []}),
 }
 
 
@@ -69,6 +65,8 @@ class FakeProvider:
         audio: bytes,
         language: str,
         *,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
         model: str | None = None,
     ) -> Transcript:
         return Transcript(text=self.transcript)
