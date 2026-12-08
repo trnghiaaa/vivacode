@@ -95,7 +95,6 @@ class Invite(Base):
     course_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("course.id", ondelete="CASCADE"),
         nullable=False,
-        index=True,
     )
     email: Mapped[str] = mapped_column(Text, nullable=False)
     role: Mapped[str] = mapped_column(Text, nullable=False)

@@ -296,12 +296,12 @@ def verify_user_password_with_lockout(
     *,
     action_label: str,
     now: datetime | None = None,
-) -> tuple[str | None, str | None]:
+) -> str | None:
     """Verify a user's password with shared lockout tracking and no DB locks during Argon2.
 
     On success, resets `failed_logins` and `locked_until` (and applies any `updated_hash`)
-    in a short transaction before returning `(effective_hash, None)` so the caller can
-    re-check `user.password_hash == effective_hash` after reacquiring row locks.
+    in a short transaction before returning `effective_hash` so the caller can re-check
+    `user.password_hash == effective_hash` after reacquiring row locks.
     """
     user = session.execute(
         select(User)
@@ -364,7 +364,7 @@ def verify_user_password_with_lockout(
     user.failed_logins = 0
     user.locked_until = None
     session.commit()
-    return effective_hash, None
+    return effective_hash
 
 
 def authenticate_login(

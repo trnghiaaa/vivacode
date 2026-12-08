@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from tests.factories import create_course, create_user, csrf_headers, sign_in
 
 from vivacode.db import get_session
 
@@ -165,3 +166,30 @@ def test_check_constraint_integrity_error_returns_500_safely(
         "CheckViolation" in record.getMessage() and "ck_test_score_positive" in record.getMessage()
         for record in caplog.records
     )
+
+
+def test_db_engine_sets_session_timezone_to_utc(
+    client: TestClient,
+    db_session: Session,
+) -> None:
+    tz = db_session.execute(text("SHOW TIMEZONE")).scalar_one()
+    assert tz == "UTC"
+
+    lecturer = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=lecturer)
+    sign_in(client, lecturer)
+
+    resp = client.post(
+        f"/api/v1/courses/{course.id}/assignments",
+        json={
+            "title": "Timezone Check",
+            "deadline": "2027-03-10T16:59:00+07:00",
+            "viva_opens_at": "2027-03-11T00:00:00+07:00",
+            "viva_closes_at": "2027-03-18T23:59:00+07:00",
+        },
+        headers=csrf_headers(client),
+    )
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    for field in ("deadline", "viva_opens_at", "viva_closes_at"):
+        assert body[field].endswith("Z") or body[field].endswith("+00:00")

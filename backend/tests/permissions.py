@@ -109,6 +109,21 @@ def _repository(db_session: Session) -> dict[str, Any]:
     return {"course_id": assignment.course_id, "repository_id": repo.id}
 
 
+def _analysed_repository(db_session: Session) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    assignment = create_assignment(db_session)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(
+        db_session,
+        team=team,
+        commit_sha="a" * 40,
+        commit_committed_at=now - timedelta(hours=1),
+        status="analysed",
+        analysed_at=now,
+    )
+    return {"course_id": assignment.course_id, "repository_id": repo.id}
+
+
 def _team_and_free_student(db_session: Session) -> dict[str, Any]:
     params = _team(db_session)
     course = db_session.get(Course, params["course_id"])
@@ -399,6 +414,28 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/repositories/{repository_id}",
         allowed_roles=_STAFF,
         setup=_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}/authors",
+        allowed_roles=_STAFF,
+        setup=_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PUT",
+        path="/api/v1/repositories/{repository_id}/authors",
+        allowed_roles=_LECTURER,
+        json_body={"authors": []},
+        setup=_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}/authorship",
+        allowed_roles=_STAFF,
+        setup=_analysed_repository,
         member_setup=join_course(),
     ),
     RoutePermission(

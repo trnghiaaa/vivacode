@@ -568,6 +568,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/repositories/{repository_id}/authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository Authors
+         * @description Git author identities discovered in the repository, mapped or unmapped.
+         */
+        get: operations["get_repository_authors_api_v1_repositories__repository_id__authors_get"];
+        /**
+         * Put Repository Authors
+         * @description Save manual Git author-to-student mappings and recompute authorship shares.
+         */
+        put: operations["put_repository_authors_api_v1_repositories__repository_id__authors_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}/authorship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository Authorship
+         * @description Authorship overview for L8, or a single file's code, line authors, and functions.
+         */
+        get: operations["get_repository_authorship_api_v1_repositories__repository_id__authorship_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -908,6 +952,81 @@ export interface components {
             progress: components["schemas"]["AssignmentProgress"];
         };
         /**
+         * AuthorshipFileSummary
+         * @description Per-file summary row on L8's file list (including skipped LFS/binary/submodule files).
+         */
+        AuthorshipFileSummary: {
+            /** Path */
+            path: string;
+            /** Lines */
+            lines: number;
+            /** Shares */
+            shares: components["schemas"]["OwnershipPart"][];
+            /** Language */
+            language?: string | null;
+            /**
+             * Best Effort
+             * @default false
+             */
+            best_effort: boolean;
+            /** Skip Reason */
+            skip_reason?: ("lfs" | "submodule" | "binary" | "too_large") | null;
+        };
+        /**
+         * AuthorshipMember
+         * @description Team member entry in roster order (sets swatch colours on L8).
+         */
+        AuthorshipMember: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /**
+         * AuthorshipOverview
+         * @description GET /repositories/{id}/authorship (without ?file=): repo authorship overview for L8.
+         */
+        AuthorshipOverview: {
+            commit: components["schemas"]["AssessedCommit"];
+            totals: components["schemas"]["AuthorshipTotals"];
+            /** Members */
+            members: components["schemas"]["AuthorshipMember"][];
+            /** Files */
+            files: components["schemas"]["AuthorshipFileSummary"][];
+            /** Students */
+            students: components["schemas"]["AuthorshipStudentStats"][];
+        };
+        /**
+         * AuthorshipStudentStats
+         * @description Per-student authorship summary on L8.
+         */
+        AuthorshipStudentStats: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Lines */
+            lines: number;
+            /** Owned */
+            owned: number;
+            /** Shared */
+            shared: number;
+        };
+        /**
+         * AuthorshipTotals
+         * @description Analysed source file and line totals for the repository.
+         */
+        AuthorshipTotals: {
+            /** Files */
+            files: number;
+            /** Lines */
+            lines: number;
+        };
+        /**
          * CommitChoice
          * @description Which commit to assess (M3): the last one before the deadline (value null),
          *     or a named branch, tag or hash.
@@ -1174,6 +1293,80 @@ export interface components {
             message: string;
         };
         /**
+         * FileAuthorship
+         * @description GET /repositories/{id}/authorship?file=<path>: code, line authors, and functions.
+         */
+        FileAuthorship: {
+            /** Path */
+            path: string;
+            /** Language */
+            language?: string | null;
+            /**
+             * Best Effort
+             * @default false
+             */
+            best_effort: boolean;
+            /** Skip Reason */
+            skip_reason?: ("lfs" | "submodule" | "binary" | "too_large") | null;
+            /** Code */
+            code: string;
+            /** Line Authors */
+            line_authors: (string | null)[];
+            /** Functions */
+            functions: components["schemas"]["FileFunctionAuthorship"][];
+        };
+        /**
+         * FileFunctionAuthorship
+         * @description One function, notebook cell, or 30-line fallback block within a file (L8).
+         */
+        FileFunctionAuthorship: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "function" | "block" | "notebook_cell";
+            /** Best Effort */
+            best_effort: boolean;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            /** Owner */
+            owner: string | null;
+            /** Shares */
+            shares: components["schemas"]["OwnershipPart"][];
+        };
+        /**
+         * GitAuthor
+         * @description One Git author identity discovered in the repository (GET /repositories/{id}/authors).
+         */
+        GitAuthor: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
+            /** Commits */
+            commits: number;
+            /** Lines */
+            lines: number;
+            /** User Id */
+            user_id: string | null;
+            /** Ignored */
+            ignored: boolean;
+        };
+        /**
          * HealthResponse
          * @description Health check response schema.
          */
@@ -1341,6 +1534,19 @@ export interface components {
             invite_accepted?: boolean | null;
             /** Viva Submitted */
             viva_submitted?: boolean | null;
+        };
+        /**
+         * OwnershipPart
+         * @description One member's ownership percentage (0 to 100) in a file or function, largest first.
+         */
+        OwnershipPart: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Percent */
+            percent: number;
         };
         /** Page[CourseSummary] */
         Page_CourseSummary_: {
@@ -1560,6 +1766,32 @@ export interface components {
             name: string;
             /** Levels */
             levels: string[];
+        };
+        /**
+         * SaveAuthorItem
+         * @description One author mapping entry submitted to PUT /repositories/{id}/authors.
+         */
+        SaveAuthorItem: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** User Id */
+            user_id?: string | null;
+            /**
+             * Ignored
+             * @default false
+             */
+            ignored: boolean;
+        };
+        /**
+         * SaveAuthorsRequest
+         * @description PUT /repositories/{id}/authors request body.
+         */
+        SaveAuthorsRequest: {
+            /** Authors */
+            authors: components["schemas"]["SaveAuthorItem"][];
         };
         /**
          * SaveRepositoryRequest
@@ -3680,6 +3912,186 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_authors_api_v1_repositories__repository_id__authors_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAuthor"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    put_repository_authors_api_v1_repositories__repository_id__authors_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SaveAuthorsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GitAuthor"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_authorship_api_v1_repositories__repository_id__authorship_get: {
+        parameters: {
+            query?: {
+                file?: string | null;
+            };
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorshipOverview"] | components["schemas"]["FileAuthorship"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Repository has not been analysed yet */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
