@@ -31,7 +31,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `Flag` | session_id, type, reason, severity, turn_id, marked_not_useful (bool) | Shown on the review page |
 | `Decision` | session_id, reviewer_id, outcome (accept, needs_follow_up, concern), note, decided_at | The latest row is the current decision; a change adds a row, never an edit |
 | `Appeal` | session_id, text, sent_at, reply, replied_by, replied_at | S19; one per session, sent after the decision |
-| `LLMCall` | task, provider, model, tokens_in, tokens_out, latency_ms, ok, error, session_id | Usage monitor and debugging |
+| `LLMCall` | task, provider, model, prompt_version, tokens_in, tokens_out, latency_ms, ok, error, session_id | Usage monitor and debugging |
 | `AuditLog` | actor_id, entity, entity_id, action, before (JSON), after (JSON), at | Insert-only |
 | `VivaSlot` | assignment_id, starts_at, ends_at, capacity | S13; times stored in UTC |
 | `SlotBooking` | slot_id, user_id, booked_at | One booking per student per assignment |
@@ -600,8 +600,9 @@ Index: (`status`, `created_at`) for the worker.
 | `task` | text | no |  | Check: `question_generation`, `follow_up_decision`, `scoring`, `transcription` |
 | `provider` | text | no |  | Check: `groq`, `gemini`, `vertex`, `fake` |
 | `model` | text | no |  | The exact model name used |
-| `tokens_in` | integer | no | 0 |  |
-| `tokens_out` | integer | no | 0 |  |
+| `prompt_version` | text | yes |  | The prompt file version used, for example `v1`; empty for transcription |
+| `tokens_in` | integer | yes |  | Empty when the provider reported no usage (failed or timed-out calls) |
+| `tokens_out` | integer | yes |  | Empty when the provider reported no usage (failed or timed-out calls) |
 | `audio_seconds` | numeric(6,2) | yes |  | Transcription calls only |
 | `latency_ms` | integer | no |  |  |
 | `ok` | boolean | no |  |  |

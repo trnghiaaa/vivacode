@@ -233,7 +233,7 @@ vivacode/
 │   ├── provider.py      #   LLMProvider protocol
 │   ├── openai_compatible.py  vertex.py  fake.py
 │   ├── router.py        #   routing table, retries, fallback, LLMCall logging
-│   ├── prompts.py       #   loads backend/prompts/*.md
+│   ├── prompts.py       #   loads backend/prompts/<task>.v<N>.md
 │   └── redaction.py     #   strips names, emails and secrets before any AI call
 ├── jobs/                # background work stored in the Job table
 │   └── worker.py  handlers.py
@@ -318,9 +318,11 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 
 ### 4.2 AI calls
 
-- Call AI only through `ai.router.complete(task, messages, schema)` and `ai.router.transcribe(audio, language)`. Tasks are `question_generation`, `follow_up_decision` and `scoring`.
-- The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs every call in `LLMCall`.
+- Call AI only through the router: `router = get_router(session)` from `ai/router.py`, then `router.complete(task, messages, schema, course_id=..., prompt_version=...)`. Pass `course_id` so the router can pick providers by the course's data mode; without it, the router uses the real-student routing. Tasks are `question_generation`, `follow_up_decision` and `scoring`. Transcription doesn't go through the router yet; it comes with the transcription and mic-check routes (PBI-10).
+- The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs each attempt's task, provider, model, usage, latency and outcome in `LLMCall` (never prompt or response content).
 - Pass a Pydantic model as `schema` to get validated output. Never parse AI JSON by hand.
+- `PromptLoader` reads versioned Markdown with `## System` then `## Data`; put exactly one `{{data}}` marker in the Data section. `Prompt.build_messages(data)` wraps untrusted input in `<STUDENT_DATA>` delimiters. Pass `prompt.version_label` to the router so the selected version is included in the result and `LLMCall`.
+- `OpenAICompatibleProvider.groq(settings)` and `.gemini(settings)` use configured model names and a temperature of `0.2`. Vertex is selected only when `VERTEX_ENABLED=true`; its service-account file and project/location must be configured.
 - Everything sent to a provider goes through `ai/redaction.py` first (names, emails, Git author details, secrets).
 - `LLM_PROVIDER_OVERRIDE=fake` makes every call use `ai/fake.py`. Set it in your local `.env` (1.2); CI and the test suite always set it.
 
@@ -617,9 +619,9 @@ docker compose exec backend coverage report --fail-under=80 \
 ### 7.2 Frontend
 
 - **Unit and component tests:** Vitest and React Testing Library, next to the file (`audio-recorder.test.tsx`). Run `npm test`.
-- **End-to-end:** Playwright in `frontend/tests/e2e/`. Install Chromium once with `npx playwright install chromium`, start the stack with `docker compose up` (it seeds the demo accounts, which the tests sign in with) and the fake AI provider, then run `npm run test:e2e`; `npm run test:e2e:report` opens the report with a trace of each failed test. Tests run one at a time because they share the demo data. In CI, `.github/workflows/e2e.yml` starts the same stack and runs them on every push to `dev` and `main` and on pull requests into `main`; when it fails, download the `playwright-report` artifact.
+- **End-to-end:** Playwright in `frontend/tests/e2e/`. Install Chromium once with `npx playwright install chromium`, start the stack with `docker compose up` (it seeds the demo accounts, which the tests sign in with) and the fake AI provider, then run `npm run test:e2e`; `npm run test:e2e:report` opens the report with a trace of each failed test. Tests run one at a time because they share the demo data. Helpers are in `tests/e2e/support/`: `AppApi` sets up data through the API as the demo lecturer (adding a student, sending an invite) with the same `Origin` and `X-CSRF-Token` headers the browser sends, and `Inbox` reads the emails in Mailpit (`E2E_MAILPIT_URL`, default `http://127.0.0.1:8025`) so a test opens invite and reset links the way a person would. A test that adds people uses a fresh `e2e-…@vivacode.test` email, never changes a demo account's password, and takes everyone it added out of the demo course at the end. In CI, `.github/workflows/e2e.yml` starts the same stack and runs them on every push to `dev` and `main` and on pull requests into `main`; when it fails, download the `playwright-report` artifact.
 - **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic. `answer.wav` is a 7-second spoken sample answer (16 kHz mono); without it Chromium's fake mic only beeps, so the config stops with an error if the file is missing. `fake-microphone.spec.ts` checks the browser really hears it.
-- **Accessibility:** each main page has an axe check in its end-to-end test.
+- **Accessibility:** each main page has an axe check in its end-to-end test: call `expectNoAxeViolations(page, "P2 Accept invite, new account")` from `tests/e2e/support/axe.ts` once the page has loaded, and again for each state worth checking (an error, a second step). It runs axe's WCAG 2.1 A and AA rules ([design section 14](design/10-quality-security-privacy.md)) and attaches the full report to the test. A problem already logged in [bug.md](bug.md) can go in `KNOWN_ISSUES` in the same file, so the tests stay green while it waits for a fix; remove it in the pull request that fixes it.
 - **Design tokens:** `npm run lint:tokens` runs `scripts/check-design-tokens.mjs`, which fails on hard-coded colours outside `src/styles/globals.css` ([UI style guide](ui-style-guide.md), rule 1). Its own tests are in `scripts/check-design-tokens.test.mjs` and run with `npm test`.
 
 ### 7.3 Prompt and load tests

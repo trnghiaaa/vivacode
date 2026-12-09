@@ -162,20 +162,20 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Provider interface, fake provider and router** (PBI-09 AI provider layer). Read: §9 Provider routing, Provider interface; §11 LLMCall.
-  - [ ] The LLMProvider interface (ai/provider.py)
-  - [ ] The fake provider with fixed answers (ai/fake.py)
-  - [ ] The router (ai/router.py): routing table, one retry with backoff, then the fallback; 429 handling
-  - [ ] LLMCall table and a row for every call
-  - [ ] Routing follows the course's data mode (demo or real): real-student courses never use the free Gemini key
-  - [ ] Tests: a 429, a timeout and invalid JSON each retry once and then use the fallback; all providers down gives ai_unavailable
-- [ ] **Groq and Gemini providers and prompt loader** (PBI-09 AI provider layer). Read: §9 Provider routing, Prompts; §8 AI services.
-  - [ ] Groq and Gemini through the OpenAI-compatible client (ai/openai_compatible.py)
-  - [ ] Model names from settings (GROQ_CHAT_MODEL, GEMINI_MODEL and so on), never hard-coded
-  - [ ] Optional Vertex AI behind VERTEX_ENABLED (ai/vertex.py)
-  - [ ] Prompt loader for backend/prompts/&lt;task>.v&lt;N>.md
-  - [ ] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
-  - [ ] The prompt version is stored with every output
+- [x] **Provider interface, fake provider and router** (PBI-09 AI provider layer). Read: §9 Provider routing, Provider interface; §11 LLMCall.
+  - [x] The LLMProvider interface (ai/provider.py)
+  - [x] The fake provider with fixed answers (ai/fake.py)
+  - [x] The router (ai/router.py): routing table, one retry with backoff, then the fallback; 429 handling
+  - [x] LLMCall table and a row for every call
+  - [x] Routing follows the course's data mode (demo or real): real-student courses never use the free Gemini key
+  - [x] Tests: a 429, a timeout and invalid JSON each retry once and then use the fallback; all providers down gives ai_unavailable
+- [x] **Groq and Gemini providers and prompt loader** (PBI-09 AI provider layer). Read: §9 Provider routing, Prompts; §8 AI services.
+  - [x] Groq and Gemini through the OpenAI-compatible client (ai/openai_compatible.py)
+  - [x] Model names from settings (GROQ_CHAT_MODEL, GEMINI_MODEL and so on), never hard-coded
+  - [x] Optional Vertex AI behind VERTEX_ENABLED (ai/vertex.py)
+  - [x] Prompt loader for backend/prompts/&lt;task>.v&lt;N>.md
+  - [x] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
+  - [x] The prompt version is stored with every output
 - [ ] **Transcription and mic-check routes** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §9; §12 mic-check.
   - [ ] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
   - [ ] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
@@ -310,12 +310,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Renaming the demo course, assignment or teams in the app creates no duplicates on the next start
   - [ ] Each teammate pulls dev, runs docker compose up and signs in as lecturer@vivacode.test; use only the demo accounts in meetings
 - [ ] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Optional provider: Vertex AI, Secrets.
-  - [ ] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
-  - [ ] Production Groq account with Zero Data Retention turned on
-  - [ ] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
+  - [x] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
+  - [x] Production Groq account with Zero Data Retention turned on
+  - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
-  - [ ] Add every account to the account list
-  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender
+  - [x] Add every account to the account list
+  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender. Waits for a team decision: Resend sends only from a verified domain (a cheap one costs a few dollars a year), and the backend sends production email only through Resend, so a single-sender service would need a change to the email code
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
@@ -326,14 +326,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] The end-to-end job in CI
   - [x] .github/workflows/e2e.yml: Playwright on every push to dev and main and on pull requests into main
 - [ ] **End-to-end tests for sign-in, setup and import** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §16 End to end; guide 7.
-  - [ ] Sign-in and the redirect by role
-  - [ ] Invite acceptance, including an existing account joining in one click; password reset
+  - [x] Sign-in and the redirect by role
+  - [x] Invite acceptance, including an existing account joining in one click; password reset
   - [ ] Repo import with a fixture repo
-  - [ ] axe checks stay in each page's end-to-end test from now on
-- [ ] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
-  - [ ] Add axe to Playwright (@axe-core/playwright)
-  - [ ] axe checks on P1-P4 and ST1-ST5
-  - [ ] Log each problem as a Jira Bug
+  - [x] axe checks stay in each page's end-to-end test from now on
+- [x] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
+  - [x] Add axe to Playwright (@axe-core/playwright)
+  - [x] axe checks on P1-P4 and ST1 (ST2-ST5 moved to week 7's core gate test: no viva can be opened before then)
+  - [x] Log each problem in docs/bug.md
 
 **Week 6 is done when:**
 
@@ -463,6 +463,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
   - [ ] Import a fixture repo and approve questions
   - [ ] A full voice viva with the fake microphone
+  - [ ] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
   - [ ] Scoring, review and decision
   - [ ] Runs in CI on every merge to dev
   - [ ] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing
@@ -473,6 +474,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check grounding, valid JSON, no answer leaks, and 'ignore your instructions' in a transcript
   - [ ] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
+  - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
   - [ ] Render deploys the backend from main
   - [ ] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention)
   - [ ] tick.yml: every 15 minutes with the X-Cron-Secret header

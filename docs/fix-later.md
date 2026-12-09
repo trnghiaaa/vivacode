@@ -83,6 +83,17 @@ Added with the shared demo seed (PBI-03, week 6).
 - **Change:** point the docstring at `backend/Dockerfile`.
 - **Where:** `backend/src/vivacode/seed.py`, module docstring.
 
+## End-to-end tests
+
+Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
+
+### Repo import has no end-to-end test yet
+
+- **Fix when:** the team has a public GitHub repo for fixtures (week 6, Testing and ops: "End-to-end tests for sign-in, setup and import", PBI-13).
+- **Now:** the running app only clones `https://github.com/owner/repo` URLs, and on purpose its git calls ignore every `GIT_*` variable and global git config and allow only https (`analysis/clone.py`, `_build_git_env()`), so a test cannot point an import at a fixture repo on disk. Import is covered by the backend tests, which use the `_clone_source_resolver` test hook, but not through L7 in the browser.
+- **Change:** push one fixture (`single_author`, built by `backend/tests/fixtures/build_repos.py`) to a small public repo the team owns, then add `frontend/tests/e2e/repo-import.spec.ts`: import it on L7 at its last commit and check the authorship on L8 against its `expected.yaml`. Leave the clone rules as they are: an offline switch would loosen a security check in Backend core's code for the sake of a test.
+- **Where:** `frontend/tests/e2e/`, `docs/project/project-plan.md` (week 6, PBI-13).
+
 ## Background jobs
 
 Added with the job table and worker (PBI-04, week 5).
@@ -111,6 +122,13 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Now:** the limit of 3 reset requests per email per hour is counted in the backend process. With one instance that is enough; a restart clears the counts, which at worst allows a few extra emails.
 - **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
 - **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
+
+### Production email has no verified sender yet
+
+- **Fix when:** before the first live version (week 8, "Production setup", PBI-42), since invites and password reset must reach real students. The week 6 step "Resend (or another sender)" (PBI-01) waits on this.
+- **Now:** the backend sends production email only through `ResendBackend`. Resend sends only from a verified domain; without one it can only email the account owner, so invites and reset links would never arrive.
+- **Change:** get a domain and verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. A cheap domain costs a few dollars a year; check the GitHub Student Developer Pack first, which may include one free for the first year. Choosing a single-sender service instead would need a new email backend, which belongs to Backend core. Tick the PBI-01 step once it's done.
+- **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
 
 ## Invites
 
@@ -294,6 +312,31 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
 
+## AI provider layer
+
+Added with the AI provider layer (PBI-09, week 5).
+
+### Provider clients are never closed
+
+- **Fix when:** the first code that calls `get_router()` for each request or job (question generation, PBI-11).
+- **Now:** every `get_router(session)` call builds new Groq and Gemini providers, and each one opens its own `httpx.Client`. Nothing calls `close()`, so open connections pile up until Python's garbage collector frees them.
+- **Change:** build the providers once per process (for example a cached function keyed on the settings) and give each new `LLMRouter` the shared providers, or close them when the request or job ends.
+- **Where:** `backend/src/vivacode/ai/router.py` (`get_router()`), `backend/src/vivacode/ai/openai_compatible.py` (`OpenAICompatibleProvider.close()`).
+
+### The question generation prompt is a placeholder
+
+- **Fix when:** "Question prompt and output schema" (PBI-11, week 6).
+- **Now:** `prompts/question_generation.v1.md` is a two-line test prompt ("Return a concise response.") so the prompt loader has a real file to load. It has no rules and no output format.
+- **Change:** replace it with the real prompt from design section 9 (Question generation output). Nothing has used v1 yet, so it can be rewritten as v1 rather than added as v2.
+- **Where:** `backend/prompts/question_generation.v1.md`.
+
+### Coding errors look like an AI outage
+
+- **Fix when:** before the first live version (week 8), or sooner if a real bug hides behind `ai_unavailable`.
+- **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
+- **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
+- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+
 ## Worth a second look
 
 ### Pages loaded only on the server don't renew the session
@@ -303,10 +346,3 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
 - **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
-
-### Postgres version must match Supabase
-
-- **Fix when:** the Supabase project is created (week 6, Testing and ops: "Hosting, AI and GitHub accounts", PBI-01).
-- **Now:** local Docker and CI both use `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. Dependabot is set to skip Postgres major versions, so this check is the only thing that changes it.
-- **Change:** check the Supabase Postgres version (Project Settings → Infrastructure, or `select version();` in the SQL editor). If it isn't 16, change Docker Compose and CI to that version, update the design doc, and have everyone run `docker compose down -v` once, because a version 16 data volume won't start on a newer version.
-- **Where:** `docker-compose.yml` (the `db` image), `.github/workflows/ci.yml` (the `postgres` service image), `docs/design/04-architecture-and-stack.md` (the "PostgreSQL 16" row in the stack table).
