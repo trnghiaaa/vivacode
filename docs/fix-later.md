@@ -152,13 +152,6 @@ Added with invites (PBI-06, week 5).
 
 Added with the fixture repos (PBI-12, week 5).
 
-### Low contribution validator check waits for PBI-17
-
-- **Fix when:** Backend AI builds question validation (week 7, PBI-17).
-- **Now:** the hot-spot picker raises `low_contribution` when a student has fewer than 4 suitable candidates even after the 30% shared-function fallback (M5). The second trigger — raising `low_contribution` when fewer than 8 valid questions survive validation — is not built yet.
-- **Change:** in the validator / question-generation service, raise `AnalysisFlag(type="low_contribution")` when fewer than 8 valid questions survive for a student.
-- **Where:** `backend/src/vivacode/questions/validator.py` and the question-generation job (Backend AI, PBI-17).
-
 ### No fixture has a forged `--author` commit
 
 - **Fix when:** before the commit checks are written (week 9, Backend core: "Commit and comment checks", PBI-30).
@@ -272,6 +265,13 @@ Added with the authorship analysis (PBI-15, week 6).
 ## Hot-spot scoring
 
 Added with the hot-spot picker and recompute (PBI-16, week 7).
+
+### Low contribution validator check waits for PBI-17
+
+- **Fix when:** Backend AI builds question validation (week 7, PBI-17).
+- **Now:** the hot-spot picker raises `low_contribution` when a student has fewer than 4 suitable candidates even after the 30% shared-function fallback (M5). The second trigger — raising `low_contribution` when fewer than 8 valid questions survive validation — is not built yet.
+- **Change:** in the validator / question-generation service, raise `AnalysisFlag(type="low_contribution")` when fewer than 8 valid questions survive for a student.
+- **Where:** `backend/src/vivacode/questions/validator.py` and the question-generation job (Backend AI, PBI-17).
 
 ### Recomputing hot spots will collide with `Question.hotspot_id`
 
