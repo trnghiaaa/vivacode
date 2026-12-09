@@ -329,6 +329,31 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
 
+## AI provider layer
+
+Added with the AI provider layer (PBI-09, week 5).
+
+### Provider clients are never closed
+
+- **Fix when:** the first code that calls `get_router()` for each request or job (question generation, PBI-11).
+- **Now:** every `get_router(session)` call builds new Groq and Gemini providers, and each one opens its own `httpx.Client`. Nothing calls `close()`, so open connections pile up until Python's garbage collector frees them.
+- **Change:** build the providers once per process (for example a cached function keyed on the settings) and give each new `LLMRouter` the shared providers, or close them when the request or job ends.
+- **Where:** `backend/src/vivacode/ai/router.py` (`get_router()`), `backend/src/vivacode/ai/openai_compatible.py` (`OpenAICompatibleProvider.close()`).
+
+### The question generation prompt is a placeholder
+
+- **Fix when:** "Question prompt and output schema" (PBI-11, week 6).
+- **Now:** `prompts/question_generation.v1.md` is a two-line test prompt ("Return a concise response.") so the prompt loader has a real file to load. It has no rules and no output format.
+- **Change:** replace it with the real prompt from design section 9 (Question generation output). Nothing has used v1 yet, so it can be rewritten as v1 rather than added as v2.
+- **Where:** `backend/prompts/question_generation.v1.md`.
+
+### Coding errors look like an AI outage
+
+- **Fix when:** before the first live version (week 8), or sooner if a real bug hides behind `ai_unavailable`.
+- **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
+- **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
+- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+
 ## Worth a second look
 
 ### Pages loaded only on the server don't renew the session

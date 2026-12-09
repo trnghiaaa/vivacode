@@ -295,9 +295,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
   - [ ] Start from the fixtures' expected hot spots; switch to the real picker in week 7
 - [ ] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
-  - [x] The 5 checks (questions/validator.py)
+  - [ ] The 5 checks (questions/validator.py)
   - [ ] Regenerate up to 2 times with the error included, then drop and log
-  - [x] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
+  - [ ] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
 
 #### Testing and ops
 

@@ -318,7 +318,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 
 ### 4.2 AI calls
 
-- Call AI only through `ai.router.complete(task, messages, schema)` and `ai.router.transcribe(audio, language)`. Tasks are `question_generation`, `follow_up_decision` and `scoring`.
+- Call AI only through the router: `router = get_router(session)` from `ai/router.py`, then `router.complete(task, messages, schema, course_id=..., prompt_version=...)`. Pass `course_id` so the router can pick providers by the course's data mode; without it, the router uses the real-student routing. Tasks are `question_generation`, `follow_up_decision` and `scoring`. Transcription doesn't go through the router yet; it comes with the transcription and mic-check routes (PBI-10).
 - The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs each attempt's task, provider, model, usage, latency and outcome in `LLMCall` (never prompt or response content).
 - Pass a Pydantic model as `schema` to get validated output. Never parse AI JSON by hand.
 - `PromptLoader` reads versioned Markdown with `## System` then `## Data`; put exactly one `{{data}}` marker in the Data section. `Prompt.build_messages(data)` wraps untrusted input in `<STUDENT_DATA>` delimiters. Pass `prompt.version_label` to the router so the selected version is included in the result and `LLMCall`.
