@@ -582,7 +582,7 @@ export interface paths {
         get: operations["get_repository_authors_api_v1_repositories__repository_id__authors_get"];
         /**
          * Put Repository Authors
-         * @description Save manual Git author-to-student mappings and recompute authorship shares.
+         * @description Save manual Git author-to-student mappings and recompute authorship & hot spots.
          */
         put: operations["put_repository_authors_api_v1_repositories__repository_id__authors_put"];
         post?: never;
@@ -604,6 +604,46 @@ export interface paths {
          * @description Authorship overview for L8, or a single file's code, line authors, and functions.
          */
         get: operations["get_repository_authorship_api_v1_repositories__repository_id__authorship_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}/hotspots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository Hotspots
+         * @description Chosen hot spots per student with their scoring signals (L8, M5).
+         */
+        get: operations["get_repository_hotspots_api_v1_repositories__repository_id__hotspots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repositories/{repository_id}/flags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Repository Flags
+         * @description Pre-viva analysis flags for the repository and its students (L8, M4/M5).
+         */
+        get: operations["get_repository_flags_api_v1_repositories__repository_id__flags_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -747,6 +787,30 @@ export interface components {
         AddTeamRequest: {
             /** Name */
             name: string;
+        };
+        /**
+         * AnalysisFlag
+         * @description One pre-viva analysis flag (GET /repositories/{id}/flags, M4/M5).
+         */
+        AnalysisFlag: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "commit_mismatch" | "late_push" | "instruction_comment" | "low_contribution";
+            /** User Id */
+            user_id: string | null;
+            /** File Path */
+            file_path: string | null;
+            /** Line */
+            line: number | null;
+            /** Detail */
+            detail: string;
         };
         /** AssessedCommit */
         AssessedCommit: {
@@ -1381,6 +1445,53 @@ export interface components {
              * @enum {string}
              */
             database: "ok" | "unreachable";
+        };
+        /**
+         * HotSpot
+         * @description One chosen hot spot for a student (GET /repositories/{id}/hotspots, M5).
+         */
+        HotSpot: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Name */
+            name: string;
+            /** File Path */
+            file_path: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            /** Score */
+            score: number;
+            /** Rank */
+            rank: number;
+            signals: components["schemas"]["HotSpotSignals"];
+        };
+        /**
+         * HotSpotSignals
+         * @description Signal breakdown shown on L8 beside each hot spot.
+         */
+        HotSpotSignals: {
+            /** Complexity */
+            complexity: number | null;
+            /** Lines */
+            lines: number;
+            /** Churn */
+            churn: number;
+            /** Late Commit */
+            late_commit: boolean;
+            /** Shared */
+            shared: boolean;
+            /** Ownership */
+            ownership: number;
         };
         /**
          * InviteCourseSummary
@@ -4070,6 +4181,122 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorshipOverview"] | components["schemas"]["FileAuthorship"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Repository has not been analysed yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_hotspots_api_v1_repositories__repository_id__hotspots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HotSpot"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Repository has not been analysed yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_repository_flags_api_v1_repositories__repository_id__flags_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repository_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisFlag"][];
                 };
             };
             /** @description Unauthorized */

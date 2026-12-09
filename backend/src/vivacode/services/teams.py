@@ -6,6 +6,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
+from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.models import (
     Assignment,
@@ -29,9 +30,11 @@ from vivacode.schemas.teams import (
     TeamMemberOut,
     TeamRef,
 )
+from vivacode.services.authorship import recompute_repository_authorship
 from vivacode.services.courses import Access, cancel_open_vivas, require_course_access
+from vivacode.services.hotspots import recompute_repository_hotspots
 from vivacode.services.jobs import job_to_schema, latest_jobs_by_target
-from vivacode.services.repositories import repository_to_info
+from vivacode.services.repositories import has_active_import_job, repository_to_info
 
 
 def _not_found() -> AppError:
@@ -170,16 +173,67 @@ def _team_member(session: Session, team: Team, member_user_id: uuid.UUID) -> Tea
     return member
 
 
+def _recompute_analysed_team_repo(
+    session: Session,
+    repo: Repository | None,
+    *,
+    settings: Settings,
+) -> None:
+    if repo is None or repo.analysed_at is None:
+        return
+    recompute_repository_authorship(session, repository_id=repo.id, team_id=repo.team_id)
+    recompute_repository_hotspots(
+        session,
+        repository_id=repo.id,
+        team_id=repo.team_id,
+        settings=settings,
+    )
+
+
 def remove_member(
     session: Session,
     user: User,
     team_id: uuid.UUID,
     member_user_id: uuid.UUID,
+    settings: Settings,
 ) -> None:
-    """Take a student out of the team and cancel their open viva for this
-    assignment (design section 10, "Student removed")."""
+    """Take a student out of the team, unmap/audit their aliases, cancel open vivas, and
+    recompute any analysed repository."""
     team, assignment, course, _ = get_team(session, user, team_id, "write")
+    repo = session.scalar(select(Repository).where(Repository.team_id == team.id).with_for_update())
+    if repo is not None and has_active_import_job(session, repo.id):
+        raise AppError(
+            "conflict",
+            "Cannot remove a team member while a repository import is in progress.",
+        )
+
     member = _team_member(session, team, member_user_id)
+    aliases = list(
+        session.scalars(
+            select(GitAlias)
+            .where(GitAlias.team_id == team.id, GitAlias.user_id == member_user_id)
+            .order_by(GitAlias.id.asc())
+            .with_for_update()
+        ).all()
+    )
+    for alias in aliases:
+        before = {"user_id": str(alias.user_id), "ignored": alias.ignored}
+        alias.user_id = None
+        write_audit(
+            session,
+            course_id=course.id,
+            actor_id=user.id,
+            entity="GitAlias",
+            entity_id=alias.id,
+            action="unmap_author",
+            before=before,
+            after={
+                "user_id": None,
+                "ignored": alias.ignored,
+                "reason": "team member removed",
+            },
+        )
+
     cancel_open_vivas(
         session,
         course_id=course.id,
@@ -199,6 +253,8 @@ def remove_member(
         after=None,
     )
     session.delete(member)
+    session.flush()
+    _recompute_analysed_team_repo(session, repo, settings=settings)
     session.commit()
 
 
@@ -208,9 +264,10 @@ def move_member(
     team_id: uuid.UUID,
     member_user_id: uuid.UUID,
     payload: MoveTeamMemberRequest,
+    settings: Settings,
 ) -> None:
     """Move a student to another team of the same assignment, with their mapped
-    Git emails, before questions are generated (M2)."""
+    Git emails (without overwriting manual target choices), before questions are generated (M2)."""
     team, assignment, course, _ = get_team(session, user, team_id, "write")
     target = session.get(Team, payload.team_id)
     if target is None or target.assignment_id != assignment.id:
@@ -221,6 +278,22 @@ def move_member(
             "Invalid request.",
             fields={"team_id": "The student is already in this team."},
         )
+
+    locked_repos = list(
+        session.scalars(
+            select(Repository)
+            .where(Repository.team_id.in_([team.id, target.id]))
+            .order_by(Repository.id.asc())
+            .with_for_update()
+        ).all()
+    )
+    for locked_repo in locked_repos:
+        if has_active_import_job(session, locked_repo.id):
+            raise AppError(
+                "conflict",
+                "Cannot move a team member while a repository import is in progress.",
+            )
+
     member = _team_member(session, team, member_user_id)
     # A viva can only start once questions exist, so this refuses every move after
     # one has started. The check on generated questions comes with the Question table.
@@ -230,23 +303,50 @@ def move_member(
             "This student can't move: their questions have already been generated.",
         )
 
-    aliases = session.scalars(
-        select(GitAlias).where(GitAlias.team_id == team.id, GitAlias.user_id == member_user_id)
-    ).all()
+    locked_aliases = list(
+        session.scalars(
+            select(GitAlias)
+            .where(GitAlias.team_id.in_([team.id, target.id]))
+            .order_by(GitAlias.id.asc())
+            .with_for_update()
+        ).all()
+    )
+    aliases = [
+        item
+        for item in locked_aliases
+        if item.team_id == team.id and item.user_id == member_user_id
+    ]
+    target_by_email = {item.git_email: item for item in locked_aliases if item.team_id == target.id}
+
+    moved_aliases = 0
     for alias in aliases:
-        existing = session.scalar(
-            select(GitAlias).where(
-                GitAlias.team_id == target.id,
-                GitAlias.git_email == alias.git_email,
-            )
-        )
+        existing = target_by_email.get(alias.git_email)
         if existing is None:
             alias.team_id = target.id
-        else:
-            # The new team's repo already has this email: map it there, drop the old row.
+            moved_aliases += 1
+        elif existing.user_id is None and not existing.ignored:
+            # Target repo already has this email unmapped: map it to the moving student.
             existing.user_id = member_user_id
-            existing.ignored = False
             session.delete(alias)
+            moved_aliases += 1
+        else:
+            # Never overwrite a lecturer's manual choice (mapped to someone else or ignored).
+            before = {"user_id": str(alias.user_id), "ignored": alias.ignored}
+            alias.user_id = None
+            write_audit(
+                session,
+                course_id=course.id,
+                actor_id=user.id,
+                entity="GitAlias",
+                entity_id=alias.id,
+                action="unmap_author",
+                before=before,
+                after={
+                    "user_id": None,
+                    "ignored": alias.ignored,
+                    "reason": "team member moved",
+                },
+            )
 
     member.team_id = target.id
     write_audit(
@@ -257,6 +357,9 @@ def move_member(
         entity_id=member.id,
         action="move",
         before={"team_id": str(team.id)},
-        after={"team_id": str(target.id), "git_aliases": len(aliases)},
+        after={"team_id": str(target.id), "git_aliases": moved_aliases},
     )
+    session.flush()
+    for locked_repo in locked_repos:
+        _recompute_analysed_team_repo(session, locked_repo, settings=settings)
     session.commit()

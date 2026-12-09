@@ -279,6 +279,7 @@ def create_function_unit(
     end_line: int = 5,
     complexity: int | None = None,
     churn: int = 0,
+    late_commit: bool = False,
 ) -> FunctionUnit:
     repository = repository or create_repository(session)
     row = FunctionUnit(
@@ -292,6 +293,7 @@ def create_function_unit(
         end_line=end_line,
         complexity=complexity,
         churn=churn,
+        late_commit=late_commit,
     )
     return _save(session, row)
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from decimal import Decimal
 from typing import cast
 
@@ -18,7 +19,9 @@ from vivacode.analysis.blame import (
     decode_line_emails,
     encode_line_emails,
 )
+from vivacode.analysis.complexity import UnitKey, UnitMetrics, unit_key
 from vivacode.audit import write_audit
+from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.models import (
     Assignment,
@@ -48,6 +51,7 @@ from vivacode.schemas.authorship import (
 )
 from vivacode.schemas.repositories import AssessedCommit
 from vivacode.services.courses import Access, require_course_access
+from vivacode.services.hotspots import recompute_repository_hotspots
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +126,7 @@ def persist_authorship_analysis(
     repository_id: uuid.UUID,
     team_id: uuid.UUID,
     analysis: CheckoutAnalysis,
+    unit_metrics: Mapping[UnitKey, UnitMetrics] | None = None,
 ) -> None:
     """Replace RepositoryFile, FunctionUnit, and Authorship rows and upsert GitAliases.
 
@@ -208,6 +213,7 @@ def persist_authorship_analysis(
             )
         )
         for unit in analysed.units:
+            metrics = unit_metrics.get(unit_key(unit)) if unit_metrics is not None else None
             unit_row = FunctionUnit(
                 repository_id=repository_id,
                 file_path=unit.file_path,
@@ -217,8 +223,9 @@ def persist_authorship_analysis(
                 name=unit.name,
                 start_line=unit.start_line,
                 end_line=unit.end_line,
-                complexity=None,
-                churn=0,
+                complexity=metrics.complexity if metrics is not None else None,
+                churn=metrics.churn if metrics is not None else 0,
+                late_commit=metrics.late_commit if metrics is not None else False,
             )
             session.add(unit_row)
             unit_pairs.append((unit_row, analysed.line_emails))
@@ -329,8 +336,9 @@ def save_repository_authors(
     user: User,
     repository_id: uuid.UUID,
     payload: SaveAuthorsRequest,
+    settings: Settings,
 ) -> list[GitAuthor]:
-    """PUT /repositories/{id}/authors: save manual author mappings, audit, and recompute shares."""
+    """PUT /repositories/{id}/authors: save mappings, audit, and recompute shares/hotspots."""
     from vivacode.services.repositories import has_active_import_job
 
     repo, team, _, course = _get_repo_context(
@@ -394,6 +402,13 @@ def save_repository_authors(
 
     if changed:
         recompute_repository_authorship(session, repository_id=repo.id, team_id=team.id)
+        if repo.analysed_at is not None:
+            recompute_repository_hotspots(
+                session,
+                repository_id=repo.id,
+                team_id=team.id,
+                settings=settings,
+            )
 
     session.commit()
     logger.info("Saved author mappings repository_id=%s changed=%s", repo.id, changed)
