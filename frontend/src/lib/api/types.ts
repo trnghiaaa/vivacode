@@ -350,29 +350,14 @@ export type SkipReason = NonNullable<AuthorshipFileSummary["skip_reason"]>;
 export type FileAuthorship = Schemas["FileAuthorship"];
 export type FileFunction = Schemas["FileFunctionAuthorship"];
 
-/** One hot spot (GET /repositories/{id}/hotspots, M5): a function worth asking about, and why. */
-export type HotSpot = {
-  id: string;
-  user_id: string;
-  /** "Cart.total()" */
-  name: string;
-  file_path: string;
-  start_line: number;
-  end_line: number;
-  /** 0 to 1, higher is more worth asking about. */
-  score: number;
-  signals: {
-    /** Cyclomatic complexity, or null where it cannot be measured. */
-    complexity: number | null;
-    /** How many commits changed it. */
-    churn: number;
-    /** Changed in the last 48 hours before the deadline. */
-    late_commit: boolean;
-    /** No one wrote 60% of it; `ownership` is this student's part, 0 to 1. */
-    shared: boolean;
-    ownership: number;
-  };
-};
+/**
+ * One hot spot (GET /repositories/{id}/hotspots, M5): a function worth asking
+ * about, and why. `rank` is 1 for the best one for that student; `score` is 0
+ * to 1. In `signals`, `complexity` is null where lizard cannot measure the
+ * language, and `shared` means no one wrote 60% of it (`ownership` is this
+ * student's part, 0 to 1).
+ */
+export type HotSpot = Schemas["HotSpot"];
 
 /** An analysis flag (GET /repositories/{id}/flags): a reason to look, linked to the code it is about. */
 export type AnalysisFlag = {

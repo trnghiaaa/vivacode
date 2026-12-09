@@ -81,7 +81,7 @@ export function AuthorshipMap({
   file: FileAuthorship | null;
   /** The file's lines, highlighted on the server, each with its author. */
   lines: CodeLine[];
-  /** null until the server picks hot spots (GET /repositories/{id}/hotspots). */
+  /** Every student's hot spots (GET /repositories/{id}/hotspots); null while none are picked (not analysed yet). */
   hotSpots: HotSpot[] | null;
   flags: AnalysisFlag[];
   selection: AuthorshipSelection;
@@ -240,7 +240,8 @@ export function AuthorshipMap({
             student={student}
             person={person(student)}
             stats={overview.students.find((s) => s.user_id === student)}
-            hotSpots={hotSpots && hotSpots.filter((h) => h.user_id === student).sort((a, b) => b.score - a.score)}
+            // By the server's rank (1 is best): score order, with ties broken the same way the picker breaks them.
+            hotSpots={hotSpots && hotSpots.filter((h) => h.user_id === student).sort((a, b) => a.rank - b.rank)}
           />
         ) : (
           <AllStudents teamId={team.id} overview={overview} file={selection.file} />

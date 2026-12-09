@@ -12,7 +12,7 @@ import { TeamShell } from "@/components/staff-shell";
 import { AuthorshipMap, initialOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
 import { ApiError } from "@/lib/api/client";
 import { serverGet } from "@/lib/api/server";
-import type { AuthorshipOverview, FileAuthorship, TeamDetail } from "@/lib/api/types";
+import type { AuthorshipOverview, FileAuthorship, HotSpot, TeamDetail } from "@/lib/api/types";
 import { loadSignedInUser } from "@/lib/auth/current-user";
 import { signInPathFor } from "@/lib/auth/routes";
 import { highlightLines } from "@/lib/code/highlight";
@@ -23,9 +23,9 @@ import { highlightLines } from "@/lib/code/highlight";
  * highlighted (engineering guide 4.3); the address says which student, file
  * and lines are shown, so the page is just links (see AuthorshipMap).
  *
- * Hot spots and flags have no routes yet (GET /repositories/{id}/hotspots,
- * week 7; GET /repositories/{id}/flags, week 9): the map shows "not picked
- * yet" and no flags until then (docs/fix-later.md).
+ * Hot spots load with the overview (GET /repositories/{id}/hotspots, M5).
+ * Flags have no route yet (GET /repositories/{id}/flags, week 9): the map
+ * shows no flags until then (docs/fix-later.md).
  */
 type Search = { student?: string | string[]; file?: string | string[]; lines?: string | string[] };
 
@@ -146,10 +146,18 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
 
   const repo = `/repositories/${encodeURIComponent(repository.id)}`;
   let overview: AuthorshipOverview;
+  let hotSpots: HotSpot[] | null;
   let file: FileAuthorship | null = null;
   let lines: CodeLine[] = [];
   try {
-    overview = await serverGet<AuthorshipOverview>(`${repo}/authorship`);
+    // A 409 for the hot spots alone (not analysed yet) means "not picked yet", not a failed page.
+    [overview, hotSpots] = await Promise.all([
+      serverGet<AuthorshipOverview>(`${repo}/authorship`),
+      serverGet<HotSpot[]>(`${repo}/hotspots`).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === "conflict") return null;
+        throw error;
+      }),
+    ]);
 
     // The file asked for, even outside the student's files (a flag's "Show
     // line" can point there); otherwise the first listed file that was read
@@ -187,7 +195,7 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
       overview={overview}
       file={file}
       lines={lines}
-      hotSpots={null}
+      hotSpots={hotSpots}
       flags={[]}
       // Lines asked for in another file (one that is not there) are not highlighted in this one.
       selection={{
