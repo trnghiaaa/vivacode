@@ -40,9 +40,6 @@ hotspots:
       - src/main/java/library/FeeCalculator.java#lateFee
       - src/main/java/library/Library.java#checkout
       - src/main/java/library/Library.java#returnBook
-    # Design section 5 does not say whether best-effort blocks can be hot spots.
-    # Either answer passes until Backend core decides.
-    allowed_extra:
       - legacy/ReportExport.vb#block
 
 analysis_flags: []

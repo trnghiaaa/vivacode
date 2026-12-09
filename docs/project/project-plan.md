@@ -403,12 +403,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 #### Backend core
 
 - [ ] **Hot-spot scoring** (PBI-16 Hot-spot picker). Read: §5 M5; §11 HotSpot.
-  - [ ] lizard complexity where it is supported and git log -L churn (FunctionUnit.complexity and FunctionUnit.churn, moved from the authorship analysis)
-  - [ ] Score by complexity, size, change history, late commits (last 48 h, 100+ lines) and ownership; weights in settings
-  - [ ] Skip tiny functions, tests and simple getters; at least 2 files
-  - [ ] Low-contribution rule and flag
-  - [ ] HotSpot table; GET /repositories/{id}/hotspots
-  - [ ] Check the results match each fixture's expected.yaml
+  - [x] lizard complexity where it is supported and git log -L churn (FunctionUnit.complexity and FunctionUnit.churn, moved from the authorship analysis)
+  - [x] Score by complexity, size, change history, late commits (last 48 h, 100+ lines) and ownership; weights in settings
+  - [x] Skip tiny functions, tests and simple getters; at least 2 files
+  - [x] Low-contribution rule and flag
+  - [x] HotSpot table; GET /repositories/{id}/hotspots
+  - [x] Check the results match each fixture's expected.yaml
   - [ ] A tutor rates the picks for 5 sample students: at least 4 of 5 must be worth asking about (M5 done-when)
 - [ ] **Viva state machine** (PBI-20 Voice viva). Read: §10 Viva state machine.
   - [ ] Every stored state as a check-constrained value (§10)

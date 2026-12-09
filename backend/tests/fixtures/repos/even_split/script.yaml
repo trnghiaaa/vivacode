@@ -1,6 +1,7 @@
 # even_split (Java): two students, about half each.
 # - Cart.total is shared: Binh wrote it, Chi rewrote 5 of its 9 lines, so nobody
-#   reaches 60% (M4) and it is nobody's hot spot.
+#   reaches 60% (M4). Binh owns only 3 non-short candidates, so he falls back to
+#   Cart.total (44% >= 30%, M5); Chi owns 4, so she does not.
 # - Binh's later commit uses a GitHub noreply email, matched to him through the
 #   GitHub API (M3); both emails are Binh's.
 # - Payment.charge holds an instruction-like comment that must be flagged (M4).
@@ -213,14 +214,8 @@ commits:
             }
 
             public boolean cancel(String reason) {
-                if (!status.equals("placed")) {
-                    return false;
-                }
-                if (reason == null || reason.isBlank()) {
-                    throw new IllegalArgumentException("reason required");
-                }
-                status = "cancelled";
-                return true;
+                if (!status.equals("placed") || reason == null || reason.isBlank()) return false;
+                status = "cancelled"; return true;
             }
         }
 

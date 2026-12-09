@@ -9,10 +9,13 @@ from tests.factories import (
     add_course_member,
     add_team_member,
     create_assignment,
+    create_authorship,
     create_course,
+    create_function_unit,
     create_git_alias,
     create_job,
     create_repository,
+    create_repository_file,
     create_team,
     create_user,
     create_viva_session,
@@ -22,11 +25,16 @@ from tests.factories import (
 
 from vivacode.config import Settings
 from vivacode.models import (
+    AnalysisFlag,
     Assignment,
     AuditLog,
+    Authorship,
     Course,
+    FunctionUnit,
     GitAlias,
+    HotSpot,
     Job,
+    Repository,
     Team,
     TeamMember,
     User,
@@ -414,7 +422,8 @@ def test_move_member_moves_team_and_mapped_git_emails(
     teammate = s.member(s.team, "Teammate")
     own_alias = create_git_alias(db_session, team=s.team, user=student, git_email="me@laptop.dev")
     clash = create_git_alias(db_session, team=s.team, user=student, git_email="me@uni.edu")
-    target_same = create_git_alias(db_session, team=s.other, git_email="me@uni.edu", ignored=True)
+    # Unmapped target alias with the same email gets mapped to the moved student.
+    target_same = create_git_alias(db_session, team=s.other, git_email="me@uni.edu", ignored=False)
     teammate_alias = create_git_alias(db_session, team=s.team, user=teammate)
     unmapped = create_git_alias(db_session, team=s.team)
     sign_in(client, s.owner)
@@ -496,3 +505,360 @@ def test_move_member_to_same_team_or_another_assignment_is_refused(
     assert same.json()["error"]["fields"] == {"team_id": "The student is already in this team."}
     assert other_assignment.status_code == 404
     assert not_member.status_code == 404
+
+
+def _seed_analysed_repo_with_unit(
+    db_session: Session,
+    *,
+    team: Team,
+    file_path: str,
+    unit_name: str,
+    email: str,
+    user: User | None,
+    ignored: bool = False,
+) -> tuple[Repository, GitAlias, FunctionUnit]:
+    now = datetime.now(UTC)
+    repo = create_repository(
+        db_session,
+        team=team,
+        commit_sha="b" * 40,
+        commit_committed_at=now - timedelta(hours=1),
+        status="analysed",
+        analysed_at=now,
+    )
+    alias = create_git_alias(
+        db_session,
+        team=team,
+        user=user,
+        git_email=email,
+        git_name="Author",
+        ignored=ignored,
+    )
+    code = "public class App {\n" + "\n".join("    int x = 1;" for _ in range(10)) + "\n}\n"
+    create_repository_file(
+        db_session,
+        repository=repo,
+        file_path=file_path,
+        language="java",
+        line_count=12,
+        content=code,
+        line_emails={"emails": [email], "lines": [0] * 12},
+    )
+    unit = create_function_unit(
+        db_session,
+        repository=repo,
+        file_path=file_path,
+        name=unit_name,
+        start_line=2,
+        end_line=11,
+        complexity=3,
+        churn=2,
+    )
+    if user is not None and not ignored:
+        create_authorship(db_session, function_unit=unit, user=user, lines=10, share="1.0000")
+        db_session.add(
+            HotSpot(
+                function_id=unit.id,
+                user_id=user.id,
+                score=0.5,
+                rank=1,
+                signals={
+                    "complexity": 3,
+                    "lines": 10,
+                    "churn": 2,
+                    "late_commit": False,
+                    "shared": False,
+                    "ownership": 1.0,
+                },
+                late_commit=False,
+            )
+        )
+    db_session.flush()
+    return repo, alias, unit
+
+
+def test_remove_member_unmaps_audits_and_recomputes_analysed_repository(
+    client: TestClient, db_session: Session
+) -> None:
+    s = _Setup(db_session)
+    student = s.member(s.team, "Student One")
+    teammate = s.member(s.team, "Student Two")
+    repo, alias, unit = _seed_analysed_repo_with_unit(
+        db_session,
+        team=s.team,
+        file_path="src/App.java",
+        unit_name="work",
+        email="s1@example.edu",
+        user=student,
+    )
+    sign_in(client, s.owner)
+
+    resp = _send(client, "DELETE", f"/teams/{s.team.id}/members/{student.id}")
+
+    assert resp.status_code == 204
+    db_session.expire_all()
+    refreshed_alias = db_session.get(GitAlias, alias.id)
+    assert refreshed_alias is not None
+    assert refreshed_alias.user_id is None
+    assert refreshed_alias.ignored is False
+
+    # Authorship and HotSpot for removed student are cleared; teammate gets low_contribution.
+    assert (
+        db_session.scalars(select(Authorship).where(Authorship.function_id == unit.id)).all() == []
+    )
+    assert db_session.scalars(select(HotSpot).where(HotSpot.function_id == unit.id)).all() == []
+    flags = db_session.scalars(
+        select(AnalysisFlag).where(AnalysisFlag.repository_id == repo.id)
+    ).all()
+    assert [(f.type, f.user_id) for f in flags] == [("low_contribution", teammate.id)]
+
+    alias_audit = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.course_id == s.course.id,
+            AuditLog.entity == "GitAlias",
+            AuditLog.entity_id == alias.id,
+        )
+    ).one()
+    assert alias_audit.action == "unmap_author"
+    assert alias_audit.before == {"user_id": str(student.id), "ignored": False}
+    assert alias_audit.after == {
+        "user_id": None,
+        "ignored": False,
+        "reason": "team member removed",
+    }
+    assert "s1@example.edu" not in str(alias_audit.after)
+
+
+def test_remove_and_move_member_refuse_when_import_job_is_active(
+    client: TestClient, db_session: Session
+) -> None:
+    s = _Setup(db_session)
+    student = s.member(s.team)
+    source_alias = create_git_alias(
+        db_session, team=s.team, user=student, git_email="src@example.edu"
+    )
+    target_alias = create_git_alias(
+        db_session, team=s.other, user=None, git_email="src@example.edu"
+    )
+    repo = create_repository(db_session, team=s.team, status="importing")
+    create_job(db_session, course=s.course, job_type="import", target_id=repo.id, status="running")
+    sign_in(client, s.owner)
+
+    rm_resp = _send(client, "DELETE", f"/teams/{s.team.id}/members/{student.id}")
+    mv_resp = _send(
+        client,
+        "POST",
+        f"/teams/{s.team.id}/members/{student.id}/move",
+        {"team_id": str(s.other.id)},
+    )
+    assert rm_resp.status_code == 409
+    assert mv_resp.status_code == 409
+
+    db_session.expire_all()
+    member_row = db_session.scalar(select(TeamMember).where(TeamMember.user_id == student.id))
+    assert member_row is not None and member_row.team_id == s.team.id
+    refreshed_src = db_session.get(GitAlias, source_alias.id)
+    refreshed_dst = db_session.get(GitAlias, target_alias.id)
+    assert refreshed_src is not None
+    assert (refreshed_src.team_id, refreshed_src.user_id) == (s.team.id, student.id)
+    assert refreshed_dst is not None
+    assert (refreshed_dst.team_id, refreshed_dst.user_id) == (s.other.id, None)
+
+    # Also refuses when only the target team has an active queued job (and remove on queued).
+    s2 = _Setup(db_session)
+    student2 = s2.member(s2.team)
+    target_student = s2.member(s2.other, "Target Student")
+    source_alias2 = create_git_alias(
+        db_session, team=s2.team, user=student2, git_email="s2@example.edu"
+    )
+    target_alias2 = create_git_alias(
+        db_session, team=s2.other, user=None, git_email="s2@example.edu"
+    )
+    target_repo = create_repository(db_session, team=s2.other, status="pending")
+    create_job(
+        db_session, course=s2.course, job_type="import", target_id=target_repo.id, status="queued"
+    )
+    sign_in(client, s2.owner)
+    mv_target_resp = _send(
+        client,
+        "POST",
+        f"/teams/{s2.team.id}/members/{student2.id}/move",
+        {"team_id": str(s2.other.id)},
+    )
+    rm_queued_resp = _send(client, "DELETE", f"/teams/{s2.other.id}/members/{target_student.id}")
+    assert mv_target_resp.status_code == 409
+    assert rm_queued_resp.status_code == 409
+
+    db_session.expire_all()
+    m2 = db_session.scalar(select(TeamMember).where(TeamMember.user_id == student2.id))
+    mt = db_session.scalar(select(TeamMember).where(TeamMember.user_id == target_student.id))
+    assert m2 is not None and m2.team_id == s2.team.id
+    assert mt is not None and mt.team_id == s2.other.id
+    refreshed_src2 = db_session.get(GitAlias, source_alias2.id)
+    refreshed_dst2 = db_session.get(GitAlias, target_alias2.id)
+    assert refreshed_src2 is not None
+    assert (refreshed_src2.team_id, refreshed_src2.user_id) == (s2.team.id, student2.id)
+    assert refreshed_dst2 is not None
+    assert (refreshed_dst2.team_id, refreshed_dst2.user_id) == (s2.other.id, None)
+
+
+def test_remove_and_move_member_succeed_when_import_job_is_done_or_failed(
+    client: TestClient, db_session: Session
+) -> None:
+    for job_status in ("done", "failed"):
+        repo_status = "analysed" if job_status == "done" else "failed"
+
+        s_rm = _Setup(db_session)
+        rm_student = s_rm.member(s_rm.team)
+        rm_repo = create_repository(db_session, team=s_rm.team, status=repo_status)
+        create_job(
+            db_session,
+            course=s_rm.course,
+            job_type="import",
+            target_id=rm_repo.id,
+            status=job_status,
+        )
+        sign_in(client, s_rm.owner)
+        rm_resp = _send(client, "DELETE", f"/teams/{s_rm.team.id}/members/{rm_student.id}")
+        assert rm_resp.status_code == 204
+        db_session.expire_all()
+        assert (
+            db_session.scalar(select(TeamMember).where(TeamMember.user_id == rm_student.id)) is None
+        )
+
+        s_mv = _Setup(db_session)
+        mv_student = s_mv.member(s_mv.team)
+        src_repo = create_repository(db_session, team=s_mv.team, status=repo_status)
+        dst_repo = create_repository(db_session, team=s_mv.other, status=repo_status)
+        create_job(
+            db_session,
+            course=s_mv.course,
+            job_type="import",
+            target_id=src_repo.id,
+            status=job_status,
+        )
+        create_job(
+            db_session,
+            course=s_mv.course,
+            job_type="import",
+            target_id=dst_repo.id,
+            status=job_status,
+        )
+        sign_in(client, s_mv.owner)
+        mv_resp = _send(
+            client,
+            "POST",
+            f"/teams/{s_mv.team.id}/members/{mv_student.id}/move",
+            {"team_id": str(s_mv.other.id)},
+        )
+        assert mv_resp.status_code == 204
+        db_session.expire_all()
+        moved_row = db_session.scalar(select(TeamMember).where(TeamMember.user_id == mv_student.id))
+        assert moved_row is not None and moved_row.team_id == s_mv.other.id
+
+
+def test_move_member_recomputes_both_repos_and_never_overwrites_target_manual_choices(
+    client: TestClient, db_session: Session
+) -> None:
+    s = _Setup(db_session)
+    student = s.member(s.team, "Moving Student")
+    target_peer = s.member(s.other, "Target Peer")
+
+    source_repo, ignored_clash, source_unit = _seed_analysed_repo_with_unit(
+        db_session,
+        team=s.team,
+        file_path="src/Source.java",
+        unit_name="sourceWork",
+        email="ignored-at-target@example.edu",
+        user=student,
+    )
+    mapped_clash = create_git_alias(
+        db_session,
+        team=s.team,
+        user=student,
+        git_email="mapped-at-target@example.edu",
+        git_name="Mapped Elsewhere",
+    )
+    target_repo, target_ignored, _ = _seed_analysed_repo_with_unit(
+        db_session,
+        team=s.other,
+        file_path="src/Target.java",
+        unit_name="targetWork",
+        email="ignored-at-target@example.edu",
+        user=None,
+        ignored=True,
+    )
+    target_mapped = create_git_alias(
+        db_session,
+        team=s.other,
+        user=target_peer,
+        git_email="mapped-at-target@example.edu",
+        git_name="Peer Email",
+    )
+    # Also give moving student an unmapped email on target_repo's file so move creates a HotSpot.
+    moved_alias = create_git_alias(
+        db_session,
+        team=s.team,
+        user=student,
+        git_email="moving-own@example.edu",
+        git_name="Moving Own",
+    )
+    sign_in(client, s.owner)
+
+    resp = _send(
+        client,
+        "POST",
+        f"/teams/{s.team.id}/members/{student.id}/move",
+        {"team_id": str(s.other.id)},
+    )
+    assert resp.status_code == 204
+    db_session.expire_all()
+
+    # Lecturer's manual choices on the target team stay untouched.
+    refreshed_target_ignored = db_session.get(GitAlias, target_ignored.id)
+    refreshed_target_mapped = db_session.get(GitAlias, target_mapped.id)
+    assert refreshed_target_ignored is not None
+    assert refreshed_target_ignored.ignored is True
+    assert refreshed_target_ignored.user_id is None
+    assert refreshed_target_mapped is not None
+    assert refreshed_target_mapped.user_id == target_peer.id
+
+    # Clashing source aliases were unmapped on source team and audited.
+    refreshed_ignored_clash = db_session.get(GitAlias, ignored_clash.id)
+    refreshed_mapped_clash = db_session.get(GitAlias, mapped_clash.id)
+    assert refreshed_ignored_clash is not None and refreshed_ignored_clash.user_id is None
+    assert refreshed_mapped_clash is not None and refreshed_mapped_clash.user_id is None
+
+    # Non-clashing alias moved to target team.
+    refreshed_moved = db_session.get(GitAlias, moved_alias.id)
+    assert refreshed_moved is not None and refreshed_moved.team_id == s.other.id
+
+    # Both analysed repos recomputed: source HotSpot cleared, target flagged low_contribution.
+    assert (
+        db_session.scalars(select(HotSpot).where(HotSpot.function_id == source_unit.id)).all() == []
+    )
+    assert (
+        db_session.scalars(select(Authorship).where(Authorship.function_id == source_unit.id)).all()
+        == []
+    )
+    target_flags = db_session.scalars(
+        select(AnalysisFlag).where(AnalysisFlag.repository_id == target_repo.id)
+    ).all()
+    assert {f.user_id for f in target_flags if f.type == "low_contribution"} == {
+        student.id,
+        target_peer.id,
+    }
+    assert source_repo.analysed_at is not None
+
+    unmap_audits = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.course_id == s.course.id,
+            AuditLog.entity == "GitAlias",
+            AuditLog.action == "unmap_author",
+        )
+    ).all()
+    assert len(unmap_audits) == 2
+    assert all(
+        a.after == {"user_id": None, "ignored": False, "reason": "team member moved"}
+        for a in unmap_audits
+    )

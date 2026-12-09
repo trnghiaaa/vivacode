@@ -2497,7 +2497,7 @@
           "repositories"
         ],
         "summary": "Put Repository Authors",
-        "description": "Save manual Git author-to-student mappings and recompute authorship shares.",
+        "description": "Save manual Git author-to-student mappings and recompute authorship & hot spots.",
         "operationId": "put_repository_authors_api_v1_repositories__repository_id__authors_put",
         "parameters": [
           {
@@ -2640,6 +2640,162 @@
                     }
                   ],
                   "title": "Response Get Repository Authorship Api V1 Repositories  Repository Id  Authorship Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Repository has not been analysed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/hotspots": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository Hotspots",
+        "description": "Chosen hot spots per student with their scoring signals (L8, M5).",
+        "operationId": "get_repository_hotspots_api_v1_repositories__repository_id__hotspots_get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/HotSpot"
+                  },
+                  "title": "Response Get Repository Hotspots Api V1 Repositories  Repository Id  Hotspots Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "description": "Repository has not been analysed yet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/repositories/{repository_id}/flags": {
+      "get": {
+        "tags": [
+          "repositories"
+        ],
+        "summary": "Get Repository Flags",
+        "description": "Pre-viva analysis flags for the repository and its students (L8, M4/M5).",
+        "operationId": "get_repository_flags_api_v1_repositories__repository_id__flags_get",
+        "parameters": [
+          {
+            "name": "repository_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Repository Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AnalysisFlag"
+                  },
+                  "title": "Response Get Repository Flags Api V1 Repositories  Repository Id  Flags Get"
                 }
               }
             }
@@ -3111,6 +3267,74 @@
         ],
         "title": "AddTeamRequest",
         "description": "POST /assignments/{id}/teams: one team; members and the repo are set on L7."
+      },
+      "AnalysisFlag": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "commit_mismatch",
+              "late_push",
+              "instruction_comment",
+              "low_contribution"
+            ],
+            "title": "Type"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "file_path": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "File Path"
+          },
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "user_id",
+          "file_path",
+          "line",
+          "detail"
+        ],
+        "title": "AnalysisFlag",
+        "description": "One pre-viva analysis flag (GET /repositories/{id}/flags, M4/M5)."
       },
       "AssessedCommit": {
         "properties": {
@@ -4622,6 +4846,107 @@
         ],
         "title": "HealthResponse",
         "description": "Health check response schema."
+      },
+      "HotSpot": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "rank": {
+            "type": "integer",
+            "title": "Rank"
+          },
+          "signals": {
+            "$ref": "#/components/schemas/HotSpotSignals"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "name",
+          "file_path",
+          "start_line",
+          "end_line",
+          "score",
+          "rank",
+          "signals"
+        ],
+        "title": "HotSpot",
+        "description": "One chosen hot spot for a student (GET /repositories/{id}/hotspots, M5)."
+      },
+      "HotSpotSignals": {
+        "properties": {
+          "complexity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Complexity"
+          },
+          "lines": {
+            "type": "integer",
+            "title": "Lines"
+          },
+          "churn": {
+            "type": "integer",
+            "title": "Churn"
+          },
+          "late_commit": {
+            "type": "boolean",
+            "title": "Late Commit"
+          },
+          "shared": {
+            "type": "boolean",
+            "title": "Shared"
+          },
+          "ownership": {
+            "type": "number",
+            "title": "Ownership"
+          }
+        },
+        "type": "object",
+        "required": [
+          "complexity",
+          "lines",
+          "churn",
+          "late_commit",
+          "shared",
+          "ownership"
+        ],
+        "title": "HotSpotSignals",
+        "description": "Signal breakdown shown on L8 beside each hot spot."
       },
       "InviteCourseSummary": {
         "properties": {
