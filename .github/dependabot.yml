@@ -46,8 +46,8 @@ updates:
   # Image upgrades to a new major version (Postgres, Node) or a new Python
   # version are a team decision, not a Dependabot pull request: Postgres must
   # match Supabase (17), and a new Postgres major won't start on an old data
-  # volume (docker-compose.yml names the volume after the major version). Python 3.12 -> 3.13 counts as a minor update, hence the
-  # second rule.
+  # volume (docker-compose.yml names the volume after the major version).
+  # Python 3.12 -> 3.13 counts as a minor update, hence the second rule.
   - package-ecosystem: docker
     directories: [/backend, /frontend]
     target-branch: dev
