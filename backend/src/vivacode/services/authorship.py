@@ -146,10 +146,15 @@ def persist_authorship_analysis(
         seen_emails.add(discovered.email)
         existing = by_email.get(discovered.email)
         if existing is not None:
-            # Preserve existing manual user_id and ignored state across re-imports.
+            # Preserve existing manual user_id and ignored state across re-imports,
+            # while auto-matching aliases that are still unmapped and not ignored.
             existing.git_name = discovered.name
             existing.commits = discovered.commits
             existing.lines = discovered.lines
+            if existing.user_id is None and not existing.ignored:
+                matched_user_id = member_by_email.get(discovered.email)
+                if matched_user_id is not None:
+                    existing.user_id = matched_user_id
             active_aliases.append(existing)
         else:
             # Auto-match newly discovered emails that exactly match a team member's email.

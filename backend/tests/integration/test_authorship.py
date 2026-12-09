@@ -911,3 +911,181 @@ def test_reimport_keeps_last_successful_authorship_readable_and_url_change_clear
                 )
                 assert cleared.status_code == 409
                 assert cleared.json()["error"]["code"] == "conflict"
+
+
+def test_reimport_auto_matches_newly_joined_member_and_preserves_manual_choices(
+    db_engine: Engine,
+    test_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    repo_dir = tmp_path / "reimport_team_repo"
+    repo_dir.mkdir()
+    git(repo_dir, "init")
+
+    git(repo_dir, "config", "user.name", "An")
+    git(repo_dir, "config", "user.email", "an@example.edu")
+    (repo_dir / "App.java").write_text(
+        "public class App {\n"
+        "    int one() {\n"
+        "        int a = 1;\n"
+        "        return a + 1;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    git(repo_dir, "add", "App.java")
+    git(repo_dir, "commit", "-m", "Add App")
+
+    git(repo_dir, "config", "user.name", "Binh")
+    git(repo_dir, "config", "user.email", "binh@example.edu")
+    (repo_dir / "Helper.java").write_text(
+        "public class Helper {\n"
+        "    int help() {\n"
+        "        int x = 2;\n"
+        "        return x * 3;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    git(repo_dir, "add", "Helper.java")
+    git(repo_dir, "commit", "-m", "Add Helper")
+
+    git(repo_dir, "config", "user.name", "Bot")
+    git(repo_dir, "config", "user.email", "bot@example.edu")
+    (repo_dir / "Bot.java").write_text(
+        "public class Bot {\n    int run() {\n        return 0;\n    }\n}\n",
+        encoding="utf-8",
+    )
+    git(repo_dir, "add", "Bot.java")
+    git(repo_dir, "commit", "-m", "Add Bot")
+
+    git(repo_dir, "config", "user.name", "An Laptop")
+    git(repo_dir, "config", "user.email", "an.laptop@example.edu")
+    (repo_dir / "Extra.java").write_text(
+        "public class Extra {\n"
+        "    int extra() {\n"
+        "        int y = 4;\n"
+        "        return y + 5;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    git(repo_dir, "add", "Extra.java")
+    git(repo_dir, "commit", "-m", "Add Extra")
+
+    with _cleanup_committed_records(db_engine) as tracker:
+        course_id, _, team_id, repo_id, student_ids = _setup_committed_team_repo(
+            db_engine,
+            tracker,
+            students=[("An Nguyen", "an@example.edu")],
+            commit_ref_kind="before_deadline",
+        )
+        an_id = student_ids["an@example.edu"]
+
+        handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: repo_dir,
+        )
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+        worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
+        assert worker.run_once() is True
+
+        app = create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with session_factory() as s:
+                lecturer = s.get(User, tracker["users"][0])
+                assert lecturer is not None
+                sign_in(client, lecturer)
+
+            # First import: An auto-matched; Binh, Bot, and An Laptop are unmapped.
+            authors_before = {
+                a["email"]: a for a in client.get(f"/api/v1/repositories/{repo_id}/authors").json()
+            }
+            assert authors_before["an@example.edu"]["user_id"] == str(an_id)
+            assert authors_before["binh@example.edu"]["user_id"] is None
+            assert authors_before["bot@example.edu"]["user_id"] is None
+            assert authors_before["an.laptop@example.edu"]["user_id"] is None
+
+            # Lecturer ignores Bot and manually maps An Laptop -> An; leave Binh unmapped.
+            put_resp = client.put(
+                f"/api/v1/repositories/{repo_id}/authors",
+                json={
+                    "authors": [
+                        {"id": authors_before["bot@example.edu"]["id"], "ignored": True},
+                        {
+                            "id": authors_before["an.laptop@example.edu"]["id"],
+                            "user_id": str(an_id),
+                        },
+                    ]
+                },
+                headers=csrf_headers(client),
+            )
+            assert put_resp.status_code == 200
+
+            with session_factory() as s:
+                audit_count_before = len(
+                    s.scalars(
+                        select(AuditLog).where(
+                            AuditLog.course_id == course_id,
+                            AuditLog.entity == "GitAlias",
+                        )
+                    ).all()
+                )
+            assert audit_count_before == 2
+
+            # Binh joins the course & team, then the lecturer triggers a re-import.
+            with session_factory() as s:
+                course = s.get(Course, course_id)
+                team = s.get(Team, team_id)
+                assert course is not None and team is not None
+                binh = create_user(
+                    s,
+                    role="student",
+                    display_name="Binh Tran",
+                    email="binh@example.edu",
+                )
+                tracker["users"].append(binh.id)
+                add_course_member(s, course=course, user=binh, role="student")
+                add_team_member(s, team=team, user=binh)
+                binh_id = binh.id
+
+            reimport_resp = client.post(
+                f"/api/v1/teams/{team_id}/repository",
+                json={
+                    "url": "https://github.com/example-org/fixture-repo",
+                    "commit": {"kind": "before_deadline", "value": None},
+                    "exclude_patterns": [],
+                },
+                headers=csrf_headers(client),
+            )
+            assert reimport_resp.status_code == 202
+            assert worker.run_once() is True
+
+            # Binh's previously unmapped alias is auto-matched; manual choices stay intact.
+            authors_after = {
+                a["email"]: a for a in client.get(f"/api/v1/repositories/{repo_id}/authors").json()
+            }
+            assert authors_after["binh@example.edu"]["user_id"] == str(binh_id)
+            assert authors_after["binh@example.edu"]["ignored"] is False
+            assert authors_after["bot@example.edu"]["user_id"] is None
+            assert authors_after["bot@example.edu"]["ignored"] is True
+            assert authors_after["an.laptop@example.edu"]["user_id"] == str(an_id)
+
+            # Auto-matching on re-import writes no extra AuditLog row.
+            with session_factory() as s:
+                audit_count_after = len(
+                    s.scalars(
+                        select(AuditLog).where(
+                            AuditLog.course_id == course_id,
+                            AuditLog.entity == "GitAlias",
+                        )
+                    ).all()
+                )
+            assert audit_count_after == audit_count_before
+
+            # Authorship reflects Binh's newly matched ownership in Helper.java.
+            helper = client.get(
+                f"/api/v1/repositories/{repo_id}/authorship",
+                params={"file": "Helper.java"},
+            ).json()
+            assert helper["functions"][0]["owner"] == str(binh_id)
