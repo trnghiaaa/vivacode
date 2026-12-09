@@ -44,6 +44,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 - Each student can have several Git email aliases, because people commit from different machines.
 - **Viva window:** every assignment has a viva open and close date and time, and vivas can only start inside it. [Section 10](06-viva-state-machine.md) covers what happens when it closes.
 - **Moving a student:** a student can be moved to another team before questions are generated; their mapped Git emails move with them.
+- **Removing a student:** removing a student from a team unmaps their Git email aliases on that team (and recomputes any analysed repository), so Assignment overview (L5) shows "Authors mapped" as incomplete until the lecturer ignores or remaps those emails.
 - **Done when:** a lecturer sets up a course with 3 teams of 4 from a CSV in under 5 minutes.
 
 ### M3 · GitHub repository import

@@ -236,6 +236,7 @@ Added with the authorship analysis (PBI-15, week 6).
 - **Now:** L8 doesn't call `GET /repositories/{id}/flags` and passes `flags={[]}`, so no flags show. `AnalysisFlag` in `types.ts` is still hand-written.
 - **Change:** load the flags with the overview, pass them to `AuthorshipMap`, and switch `AnalysisFlag` to the generated type.
 - **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `AnalysisFlag`.
+
 ### No fixture has an annotated Java method
 
 - **Fix when:** any time; low priority, next time a fixture changes (for example with the hot-spot scoring, week 7, PBI-16).
@@ -249,6 +250,24 @@ Added with the authorship analysis (PBI-15, week 6).
 - **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
 - **Option:** keep it and write demo names family name first, or take the initial from a field the student sets, or show two letters when two members' initials clash.
 - **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
+
+## Hot-spot scoring
+
+Added with the hot-spot picker and recompute (PBI-16, week 7).
+
+### Recomputing hot spots will collide with `Question.hotspot_id`
+
+- **Fix when:** the `Question` table and question-generation job merge (week 7, Backend AI / Frontend: PBI-17).
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. Once `Question.hotspot_id` references `hot_spot.id`, deleting hot spots will fail on the foreign key or cascade-delete the student's questions.
+- **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
+
+### Recomputing hot spots deletes all `low_contribution` flags
+
+- **Fix when:** Backend AI builds question validation (week 7, PBI-17), alongside "Low contribution validator check waits for PBI-17" above.
+- **Now:** `recompute_repository_hotspots()` deletes every `AnalysisFlag` with `type == "low_contribution"` for the repository before writing the picker's flags. Once PBI-17 also raises `low_contribution` when fewer than 8 valid questions survive validation, a recompute will wipe those validator flags too.
+- **Change:** distinguish picker-raised and validator-raised `low_contribution` flags so `recompute_repository_hotspots()` only replaces the picker's own flags.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/questions/validator.py` (Backend AI, PBI-17).
 
 ## Consent
 

@@ -354,6 +354,7 @@ Unique: (`repository_id`, `file_path`).
 | `end_line` | integer | no |  | Check: ≥ `start_line` |
 | `complexity` | smallint | yes |  | Cyclomatic complexity from lizard; empty where lizard has no support |
 | `churn` | integer | no | 0 | Number of commits that changed these lines |
+| `late_commit` | boolean | no | false | Changed in the last 48 hours before the deadline by a 100+ line commit |
 
 Index: (`repository_id`, `file_path`).
 
@@ -668,7 +669,7 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 
 **`User.notification_prefs`**: `{"invite_accepted": true, "viva_submitted": true}`. Missing keys count as true.
 
-**`HotSpot.signals`**: `{"complexity": 9, "lines": 42, "churn": 6, "late_commit": true, "ownership": 0.92}`.
+**`HotSpot.signals`**: `{"complexity": 9, "lines": 42, "churn": 6, "late_commit": true, "shared": false, "ownership": 0.92}`.
 
 **`Question.expected_points`**: `["Uses the order ID as the idempotency key", "So a retry cannot charge twice"]`.
 
