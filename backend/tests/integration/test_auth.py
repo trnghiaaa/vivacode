@@ -1405,6 +1405,7 @@ def test_patch_me_password_change_emits_single_cookie_revokes_old_and_resets_loc
     assert client.get("/api/v1/me").status_code == 200
 
     # Old session JWT is rejected.
+    client.cookies.clear()
     client.cookies.set(auth_service.SESSION_COOKIE_NAME, old_session_token)
     assert client.get("/api/v1/me").status_code == 401
 

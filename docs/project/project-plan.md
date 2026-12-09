@@ -162,20 +162,20 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Provider interface, fake provider and router** (PBI-09 AI provider layer). Read: §9 Provider routing, Provider interface; §11 LLMCall.
-  - [ ] The LLMProvider interface (ai/provider.py)
-  - [ ] The fake provider with fixed answers (ai/fake.py)
-  - [ ] The router (ai/router.py): routing table, one retry with backoff, then the fallback; 429 handling
-  - [ ] LLMCall table and a row for every call
-  - [ ] Routing follows the course's data mode (demo or real): real-student courses never use the free Gemini key
-  - [ ] Tests: a 429, a timeout and invalid JSON each retry once and then use the fallback; all providers down gives ai_unavailable
-- [ ] **Groq and Gemini providers and prompt loader** (PBI-09 AI provider layer). Read: §9 Provider routing, Prompts; §8 AI services.
-  - [ ] Groq and Gemini through the OpenAI-compatible client (ai/openai_compatible.py)
-  - [ ] Model names from settings (GROQ_CHAT_MODEL, GEMINI_MODEL and so on), never hard-coded
-  - [ ] Optional Vertex AI behind VERTEX_ENABLED (ai/vertex.py)
-  - [ ] Prompt loader for backend/prompts/&lt;task>.v&lt;N>.md
-  - [ ] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
-  - [ ] The prompt version is stored with every output
+- [x] **Provider interface, fake provider and router** (PBI-09 AI provider layer). Read: §9 Provider routing, Provider interface; §11 LLMCall.
+  - [x] The LLMProvider interface (ai/provider.py)
+  - [x] The fake provider with fixed answers (ai/fake.py)
+  - [x] The router (ai/router.py): routing table, one retry with backoff, then the fallback; 429 handling
+  - [x] LLMCall table and a row for every call
+  - [x] Routing follows the course's data mode (demo or real): real-student courses never use the free Gemini key
+  - [x] Tests: a 429, a timeout and invalid JSON each retry once and then use the fallback; all providers down gives ai_unavailable
+- [x] **Groq and Gemini providers and prompt loader** (PBI-09 AI provider layer). Read: §9 Provider routing, Prompts; §8 AI services.
+  - [x] Groq and Gemini through the OpenAI-compatible client (ai/openai_compatible.py)
+  - [x] Model names from settings (GROQ_CHAT_MODEL, GEMINI_MODEL and so on), never hard-coded
+  - [x] Optional Vertex AI behind VERTEX_ENABLED (ai/vertex.py)
+  - [x] Prompt loader for backend/prompts/&lt;task>.v&lt;N>.md
+  - [x] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
+  - [x] The prompt version is stored with every output
 - [ ] **Transcription and mic-check routes** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §9; §12 mic-check.
   - [ ] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
   - [ ] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
@@ -295,9 +295,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
   - [ ] Start from the fixtures' expected hot spots; switch to the real picker in week 7
 - [ ] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
-  - [ ] The 5 checks (questions/validator.py)
+  - [x] The 5 checks (questions/validator.py)
   - [ ] Regenerate up to 2 times with the error included, then drop and log
-  - [ ] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
+  - [x] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
 
 #### Testing and ops
 
