@@ -182,8 +182,9 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
 
   const sendOne = (student: CourseStudent) =>
     run(`send:${student.id}`, "students", async () => {
-      await sendInvites.mutateAsync({ student_ids: [student.id] });
-      return t("done.inviteSent", { name: student.name });
+      // The server counts the emails that went out; 0 when the email failed or the hourly limit is used up.
+      const result = await sendInvites.mutateAsync({ student_ids: [student.id] });
+      return result.sent > 0 ? t("done.inviteSent", { name: student.name }) : t("done.inviteNotSent", { name: student.name });
     });
 
   const resend = (inviteId: string, name: string, section: Section) =>
@@ -215,6 +216,7 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
     run("send:all", "students", async () => {
       const result = await sendInvites.mutateAsync({ student_ids: sendBatch.map((s) => s.id) });
       const left = notSent.length - sendBatch.length;
+      if (result.sent === 0) return t("done.invitesNoneSent");
       return left > 0
         ? t("done.invitesSentSome", { count: result.sent, left })
         : t("done.invitesSent", { count: result.sent });

@@ -425,6 +425,8 @@
       "invitesSent": "{count, plural, one {# invite sent.} other {# invites sent.}}",
       "invitesSentSome": "{count, plural, one {# invite sent.} other {# invites sent.}} {left, plural, one {# student still needs an invite.} other {# students still need an invite.}} A course can send 100 invites an hour, so send the rest later.",
       "inviteSent": "Invite sent to {name}.",
+      "inviteNotSent": "The invite email to {name} could not be sent. Try again later, or copy their invite link and send it yourself.",
+      "invitesNoneSent": "No invite email could be sent. Try again later.",
       "inviteResent": "Invite sent again to {name}.",
       "linkCopied": "Link for {name} copied. It works once, expires on {date}, and replaces the link in the earlier email.",
       "linkToCopy": "Copy this link and send it to {name}. It works once, expires on {date}, and replaces the link in the earlier email:",

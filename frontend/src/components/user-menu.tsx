@@ -26,7 +26,7 @@ export function UserMenu({
   name: string;
   /** Staff only. Students have no account page. */
   accountHref?: string;
-  /** A server action that ends the session and redirects to sign in. */
+  /** Ends the session and loads Sign in (useSignOutAction in lib/api/auth.ts). */
   signOutAction?: SignOutAction;
   className?: string;
 }) {
@@ -48,13 +48,9 @@ export function UserMenu({
         ) : null}
         {accountHref && signOutAction ? <DropdownMenuSeparator /> : null}
         {signOutAction ? (
-          <form action={signOutAction}>
-            <DropdownMenuItem asChild>
-              <button type="submit" className="w-full border-0 bg-transparent text-left">
-                {t("signOut")}
-              </button>
-            </DropdownMenuItem>
-          </form>
+          // Not a form: choosing an item closes the menu, which unmounts a form
+          // before the browser submits it, so the click would do nothing.
+          <DropdownMenuItem onSelect={() => void signOutAction()}>{t("signOut")}</DropdownMenuItem>
         ) : null}
       </DropdownMenuContent>
     </DropdownMenu>

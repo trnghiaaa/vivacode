@@ -110,6 +110,20 @@ describe("apiRequest", () => {
     expect(error.hasServerMessage).toBe(true);
   });
 
+  it("reads a malformed id in a page's address as not found, but only for a GET", async () => {
+    const badId = () =>
+      jsonResponse(
+        { error: { code: "validation_error", message: "Invalid request.", fields: { course_id: "Input should be a valid UUID" } } },
+        { status: 422, headers: { "X-Request-ID": "req-7" } },
+      );
+    fetchMock.mockImplementation(async () => badId());
+
+    const read = await caught(apiRequest("/courses/abc"));
+    expect(read.code).toBe("not_found");
+    expect(read.requestId).toBe("req-7");
+    expect((await caught(apiRequest("/courses/abc", { method: "PATCH", body: {} }))).code).toBe("validation_error");
+  });
+
   it("treats a 5xx without the shared shape as an unreachable backend", async () => {
     fetchMock.mockResolvedValue(new Response("Internal Server Error", { status: 500 }));
     expect((await caught(apiRequest("/me"))).code).toBe("network_error");

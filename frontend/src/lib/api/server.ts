@@ -2,7 +2,7 @@ import "server-only";
 
 import { cookies } from "next/headers";
 
-import { ApiError, toApiError } from "@/lib/api/client";
+import { ApiError, asNotFoundIfBadId, toApiError } from "@/lib/api/client";
 
 /*
  * API calls from server components (engineering guide 4.3).
@@ -30,6 +30,6 @@ export async function serverGet<T>(path: string): Promise<T> {
     throw new ApiError({ code: "network_error", status: 0 });
   }
 
-  if (!response.ok) throw await toApiError(response);
+  if (!response.ok) throw asNotFoundIfBadId(await toApiError(response), "GET");
   return (await response.json()) as T;
 }

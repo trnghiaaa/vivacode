@@ -303,7 +303,7 @@ function SettingsForm({ assignment }: { assignment: AssignmentDetail }) {
         }
       },
     });
-  });
+  }, () => setFormError(null));
 
   const number = (name: "thinking" | "answer" | "perQuestion" | "perViva" | "cap" | keyof QuestionMix) =>
     register(name, { valueAsNumber: true });

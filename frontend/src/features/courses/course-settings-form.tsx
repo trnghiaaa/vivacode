@@ -149,7 +149,7 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
   const onSubmit = handleSubmit((values) => {
     if (course.data_mode === "real" && values.data_mode === "demo") setPendingDemo(values);
     else save(values);
-  });
+  }, () => setFormError(null));
 
   return (
     <form noValidate onSubmit={onSubmit} aria-busy={busy} className="max-w-[860px]">

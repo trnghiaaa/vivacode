@@ -101,7 +101,7 @@ export function StaffInviteForm({
         }
       },
     });
-  });
+  }, () => setFormError(null));
 
   const message = emailError ?? formError?.message;
 

@@ -91,7 +91,7 @@ export function AddTeamForm({ assignmentId, onAdded }: { assignmentId: string; o
         }
       },
     });
-  });
+  }, () => setFormError(null));
 
   return (
     <form noValidate onSubmit={onSubmit} aria-busy={busy} className="mt-4 flex flex-col gap-4.5">
