@@ -2,14 +2,6 @@
 
 Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged into `dev`. Placeholders and decisions to revisit, which aren't bugs, go in [fix-later.md](fix-later.md) instead.
 
-### Links inside a sentence are not underlined
-
-- **Found:** PBI-13, adding axe checks to the end-to-end tests, week 6.
-- **What happens:** on Accept invite (P2), the new-account form for a student ends its privacy note with "Read the privacy notice", a link that differs from the sentence around it only by colour. axe reports it as `link-in-text-block` (serious, WCAG 2.1 1.4.1 Use of colour): someone who cannot tell the colours apart cannot see the link.
-- **Why:** Tailwind's base styles remove link underlines, and the `a` rule in `globals.css` sets a colour and an underline offset but no underline. Every link placed inside running text has the same problem; P2 is just the first page where axe met one.
-- **Fix:** underline links inside text, for example `text-decoration: underline` on `a` in `globals.css` with `no-underline` on navigation and button-like links, or the existing `link` utility on the links in sentences. Then remove the entry from `KNOWN_ISSUES` in `frontend/tests/e2e/support/axe.ts`, so the axe check covers it again.
-- **Where:** `frontend/src/styles/globals.css` (the `a` rule), `frontend/src/features/auth/accept-invite-forms.tsx` (`NewAccountForm`, the privacy note).
-
 ### A server error stays on a form after a later check fails
 
 - **Found:** PBI-07, connecting L1-L5 and L7 to the backend, week 6.

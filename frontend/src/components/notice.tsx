@@ -30,8 +30,9 @@ export function Notice({
       </p>
     );
   }
+  // Links inside the sentence are underlined, not told apart by colour alone (WCAG 1.4.1).
   return (
-    <p role={status ? "status" : undefined} className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft", className)}>
+    <p role={status ? "status" : undefined} className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft [&_a]:underline", className)}>
       {lead ? <strong>{lead} </strong> : null}
       {children}
     </p>

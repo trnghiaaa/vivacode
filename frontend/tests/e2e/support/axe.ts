@@ -15,13 +15,7 @@ const WCAG_21_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
  * out so the tests stay green, while any new problem still fails. Remove an
  * entry in the pull request that fixes it.
  */
-const KNOWN_ISSUES: { rule: string; target: string; bug: string }[] = [
-  {
-    rule: "link-in-text-block",
-    target: 'p > a[href$="privacy"]',
-    bug: "docs/bug.md: Links inside a sentence are not underlined",
-  },
-];
+const KNOWN_ISSUES: { rule: string; target: string; bug: string }[] = [];
 
 function isKnown(rule: string, target: string): boolean {
   return KNOWN_ISSUES.some((issue) => issue.rule === rule && issue.target === target);

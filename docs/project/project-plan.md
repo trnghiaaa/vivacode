@@ -330,10 +330,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Invite acceptance, including an existing account joining in one click; password reset
   - [ ] Repo import with a fixture repo
   - [x] axe checks stay in each page's end-to-end test from now on
-- [ ] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
-  - [ ] Add axe to Playwright (@axe-core/playwright)
+- [x] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
+  - [x] Add axe to Playwright (@axe-core/playwright)
   - [x] axe checks on P1-P4 and ST1 (ST2-ST5 moved to week 7's core gate test: no viva can be opened before then)
-  - [ ] Log each problem as a Jira Bug
+  - [x] Log each problem in docs/bug.md
 
 **Week 6 is done when:**
 
