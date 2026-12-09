@@ -234,13 +234,6 @@ Added with the repository import job (PBI-08, week 6).
 
 Added with the authorship analysis (PBI-15, week 6).
 
-### L8 shows no hot spots until their route exists
-
-- **Fix when:** the hot-spot scoring merges with `GET /repositories/{id}/hotspots` (week 7, Backend core: "Hot-spot scoring", PBI-16). No Frontend task connects it yet, so do it in the same pull request or add a step to "Generate from the real hot spots".
-- **Now:** L8 doesn't call `GET /repositories/{id}/hotspots` and passes `hotSpots={null}`, so a student's panel says "Hot spots are not picked yet." `HotSpot` in `types.ts` is still hand-written.
-- **Change:** load the hot spots with the overview, pass them to `AuthorshipMap`, and switch `HotSpot` to the generated type (check its `signals` against the real schema).
-- **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `HotSpot`.
-
 ### L8 shows no flags until their route exists
 
 - **Fix when:** "Connect the L8 flags" (week 9, Frontend, PBI-30), once `GET /repositories/{id}/flags` is on dev.

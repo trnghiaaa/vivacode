@@ -376,6 +376,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [x] **UI: L10 Vivas list and L11 Viva review** (PBI-24 Lecturer review page).
   - [x] L10 Vivas list (commit 8806311)
   - [x] L11 Viva review (commit 33b9a15)
+- [ ] **Connect the L8 hot spots** (PBI-16 Hot-spot picker). Read: §5 M5; guide 6.4.
+  - [x] Load GET /repositories/{id}/hotspots with the overview; a 409 (not analysed) shows "not picked yet"
+  - [x] Generated type for HotSpot; sort by rank
+  - [ ] Check owned, shared and no-complexity hot spots on L8 (unit tests; by hand on a demo team after an import)
 - [ ] **Question routes** (PBI-18 Question approval). Read: §5 M8; §12 Questions.
   - [ ] GET /students/{id}/questions?assignment= (the pool with code)
   - [ ] PATCH /questions/{id} (edit re-runs the validator; select, unselect, drop); POST /questions/{id}/regenerate

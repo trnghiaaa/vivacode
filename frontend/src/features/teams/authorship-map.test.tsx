@@ -112,7 +112,20 @@ const LINES: CodeLine[] = [
   { number: 3, tokens: [{ content: "}" }] },
 ];
 
+// As GET /repositories/{id}/hotspots sends them; out of rank order here to check the sort.
 const HOT_SPOTS: HotSpot[] = [
+  {
+    id: "h3",
+    user_id: "sA",
+    name: "render_receipt",
+    file_path: "templates/receipt.hbs",
+    start_line: 1,
+    end_line: 30,
+    // Same score as h2, ranked after it by the picker; lizard can't measure the language.
+    score: 0.64,
+    rank: 3,
+    signals: { complexity: null, lines: 30, churn: 2, late_commit: false, shared: false, ownership: 0.9 },
+  },
   {
     id: "h2",
     user_id: "sA",
@@ -121,7 +134,8 @@ const HOT_SPOTS: HotSpot[] = [
     start_line: 10,
     end_line: 30,
     score: 0.64,
-    signals: { complexity: 5, churn: 4, late_commit: false, shared: true, ownership: 0.38 },
+    rank: 2,
+    signals: { complexity: 5, lines: 21, churn: 4, late_commit: false, shared: true, ownership: 0.38 },
   },
   {
     id: "h1",
@@ -131,7 +145,8 @@ const HOT_SPOTS: HotSpot[] = [
     start_line: 1,
     end_line: 3,
     score: 0.82,
-    signals: { complexity: 4, churn: 7, late_commit: true, shared: false, ownership: 0.67 },
+    rank: 1,
+    signals: { complexity: 4, lines: 3, churn: 7, late_commit: true, shared: false, ownership: 0.67 },
   },
   {
     id: "h9",
@@ -141,7 +156,8 @@ const HOT_SPOTS: HotSpot[] = [
     start_line: 5,
     end_line: 9,
     score: 0.5,
-    signals: { complexity: 2, churn: 1, late_commit: false, shared: false, ownership: 1 },
+    rank: 1,
+    signals: { complexity: 2, lines: 5, churn: 1, late_commit: false, shared: false, ownership: 1 },
   },
 ];
 
@@ -225,7 +241,7 @@ describe("AuthorshipMap", () => {
     );
   });
 
-  it("narrows to one student: their files, numbers and hot spots, best first", () => {
+  it("narrows to one student: their files, numbers and hot spots, by rank", () => {
     render({ student: "sA" });
 
     const files = screen.getByRole("navigation", { name: "Files" });
@@ -240,6 +256,8 @@ describe("AuthorshipMap", () => {
     expect(spots.map((li) => li.textContent)).toEqual([
       "Cart.total()0.82Complexity 4 · changed 7 times · late commit",
       "CouponService.apply()0.64Shared, A wrote 38% · changed 4 times",
+      // No complexity where lizard can't measure it.
+      "render_receipt0.64changed 2 times",
     ]);
     expect(within(spots[0]!).getByRole("link", { name: "Cart.total()" })).toHaveAttribute(
       "href",
@@ -301,6 +319,13 @@ describe("AuthorshipMap", () => {
   it("says hot spots are not picked yet until the server has them", () => {
     render({ student: "sA" }, { hotSpots: null });
     expect(screen.getByRole("complementary", { name: "Student A" })).toHaveTextContent("Hot spots are not picked yet.");
+  });
+
+  it("says a student has no hot spots when the picker found none for them", () => {
+    render({ student: "sD" });
+    const panel = screen.getByRole("complementary", { name: "Student D" });
+    expect(panel).toHaveTextContent("No hot spots for this student.");
+    expect(within(panel).queryByRole("listitem")).not.toBeInTheDocument();
   });
 
   it("says the map is the last good import while a re-import runs or after it failed", () => {
