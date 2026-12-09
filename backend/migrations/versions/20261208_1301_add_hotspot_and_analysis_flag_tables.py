@@ -1,7 +1,7 @@
 """add hotspot and analysis flag tables
 
 Revision ID: 60a6d10d1031
-Revises: 1ff6ce2ea67e
+Revises: 18c4f087a921
 Create Date: 2026-12-08 13:01:30.920832+00:00
 """
 
@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "60a6d10d1031"
-down_revision: str | Sequence[str] | None = "1ff6ce2ea67e"
+down_revision: str | Sequence[str] | None = "18c4f087a921"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
