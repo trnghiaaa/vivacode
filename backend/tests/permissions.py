@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from tests.factories import (
     add_course_member,
     add_team_member,
+    create_answer_with_audio,
     create_assignment,
     create_course,
     create_invite,
@@ -47,7 +48,7 @@ from tests.factories import (
     csrf_headers,
 )
 
-from vivacode.models import Course, CourseMember, VivaSession
+from vivacode.models import Assignment, Course, CourseMember, VivaSession
 from vivacode.models.users import USER_ROLES, User
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -226,6 +227,16 @@ def join_viva(db_session: Session, user: User, params: dict[str, Any]) -> None:
         assert viva is not None
         viva.user_id = user.id
         db_session.commit()
+
+
+def _answer_audio(db_session: Session) -> dict[str, Any]:
+    """A submitted viva's answer with its audio saved."""
+    answer = create_answer_with_audio(db_session)
+    viva = db_session.get(VivaSession, answer.session_id)
+    assert viva is not None and viva.assignment_id is not None
+    assignment = db_session.get(Assignment, viva.assignment_id)
+    assert assignment is not None
+    return {"course_id": assignment.course_id, "turn_id": answer.id}
 
 
 _STAFF = frozenset({"lecturer", "tutor"})
@@ -519,6 +530,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_open_viva,
         member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/turns/{turn_id}/audio",
+        allowed_roles=_STAFF,
+        setup=_answer_audio,
+        member_setup=join_course(),
     ),
 )
 

@@ -1,6 +1,9 @@
+import os
+import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 from itertools import count
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -26,6 +29,12 @@ from vivacode.models import (
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import hash_token
 from vivacode.services.passwords import hash_password, normalize_email
+from vivacode.storage import LocalAudioStorage, answer_audio_key
+
+# The test app keeps answer audio here (conftest's client), never in backend/.data/audio/.
+TEST_AUDIO_DIR = Path(tempfile.gettempdir()) / f"vivacode-test-audio-{os.getpid()}"
+# Stands in for a recording: nothing in the tests decodes it.
+FAKE_WEBM = b"fake webm audio"
 
 _user_seq = count(1)
 _seq = count(1)
@@ -357,6 +366,29 @@ def create_turn(
         reply_to_turn_id=reply_to.id if reply_to else None,
     )
     return _save(session, turn)
+
+
+def create_answer_with_audio(
+    session: Session,
+    *,
+    viva_session: VivaSession | None = None,
+    data: bytes = FAKE_WEBM,
+    content_type: str = "audio/webm",
+) -> Turn:
+    """A question and its spoken answer, with the audio saved where the test app looks."""
+    viva_session = viva_session or create_viva_session(session, state="submitted")
+    question = create_turn(session, viva_session=viva_session, seq=1)
+    answer = create_turn(
+        session,
+        viva_session=viva_session,
+        seq=2,
+        kind="answer",
+        text="It counts the lines each author wrote.",
+        reply_to=question,
+    )
+    answer.audio_key = answer_audio_key(viva_session.id, answer.id, content_type)
+    LocalAudioStorage(TEST_AUDIO_DIR).save(answer.audio_key, data)
+    return _save(session, answer)
 
 
 def create_job(

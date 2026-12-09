@@ -3168,6 +3168,70 @@
           }
         }
       }
+    },
+    "/api/v1/turns/{turn_id}/audio": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Get Turn Audio",
+        "description": "An answer's audio for staff of its course (L10). The review page uses this\nroute as the audio src, so every play gets a fresh signed link (5 minutes).\nLocally the file is sent directly, with range requests for seeking.",
+        "operationId": "get_turn_audio_api_v1_turns__turn_id__audio_get",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turn Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The audio itself, in local development",
+            "content": {
+              "audio/webm": {},
+              "audio/mp4": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "307": {
+            "description": "A redirect to a signed link that works for 5 minutes"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

@@ -54,6 +54,7 @@ SIGNUP_EMAIL_DOMAINS=        # C8 only: allowed university email domains, comma-
 
 # Storage (Supabase Storage or any S3-compatible service)
 STORAGE_ENDPOINT=
+STORAGE_REGION=              # the Supabase project's region; signing fails with any other
 STORAGE_BUCKET=
 STORAGE_KEY_ID=
 STORAGE_SECRET=

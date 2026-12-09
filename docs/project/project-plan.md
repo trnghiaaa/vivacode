@@ -458,10 +458,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 - [ ] **End-to-end test: question review** (PBI-18 Question approval). Read: §16 End to end.
   - [ ] Select, edit, drop, auto-select, approve, open vivas
-- [ ] **Audio storage** (PBI-21 Answer transcripts and audio). Read: §11 (object storage); §15 Security controls; §12 GET /turns/{id}/audio.
-  - [ ] storage module: local disk in development (backend/.data/audio/), S3-compatible (Supabase Storage, STORAGE_* settings) in production
-  - [ ] GET /turns/{id}/audio: the review page uses each turn's audio_url directly as the audio src, so make audio_url this route and answer with a redirect to a fresh short-lived signed link
-  - [ ] Test: another course's staff get 404
+- [x] **Audio storage** (PBI-21 Answer transcripts and audio). Read: §11 (object storage); §15 Security controls; §12 GET /turns/{id}/audio.
+  - [x] storage module: local disk in development (backend/.data/audio/), S3-compatible (Supabase Storage, STORAGE_* settings) in production
+  - [x] GET /turns/{id}/audio: the review page uses each turn's audio_url directly as the audio src, so make audio_url this route and answer with a redirect to a fresh short-lived signed link
+  - [x] Test: another course's staff get 404
 - [ ] **End-to-end test: review page** (PBI-24 Lecturer review page). Read: §16 End to end.
   - [ ] Open a scored viva, play audio, override a score, record a decision
 - [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
