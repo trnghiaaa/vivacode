@@ -110,19 +110,36 @@ def test_fixture_hotspots_are_owned_candidates_in_two_files(
         f["user"] for f in repo.expected["analysis_flags"] if f["type"] == "low_contribution"
     }
 
+    test_files = set(repo.expected.get("test_files", []))
     assert set(repo.expected["hotspots"]) == set(repo.expected["authors"])
     for student, picks in repo.expected["hotspots"].items():
         required = picks["required"]
-        candidates = [
+        owned_candidates = [
             ref
             for ref, fn in functions.items()
-            if fn["owner"] == student
-            and "skip" not in fn
-            and fn["file"] not in repo.expected["test_files"]
+            if fn["owner"] == student and "skip" not in fn and fn["file"] not in test_files
         ]
-        # 4-6 owned candidates, so the expected set does not depend on weights.
+        owned_candidates.extend(
+            f"{unit['file']}#block"
+            for unit in repo.expected.get("other_units", [])
+            if unit["kind"] == "block"
+            and unit.get("owner") == student
+            and unit["file"] not in test_files
+        )
+        candidates = list(owned_candidates)
+        if len(owned_candidates) < 4:
+            candidates.extend(
+                ref
+                for ref, fn in functions.items()
+                if fn["owner"] is None
+                and "skip" not in fn
+                and fn["file"] not in test_files
+                and sum(fn["lines"].values()) > 0
+                and fn["lines"].get(student, 0) / sum(fn["lines"].values()) >= 0.30
+            )
+        # 4-6 candidates (after 30% fallback when needed), so the set doesn't depend on weights.
         assert sorted(required) == sorted(candidates), student
-        if required:
+        if len(candidates) >= 4:
             assert 4 <= len(required) <= 6, student
             assert len({ref.split("#")[0] for ref in required}) >= 2, student
             assert student not in flagged_low

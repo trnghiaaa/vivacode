@@ -311,11 +311,11 @@ def test_import_job_populates_authorship_auto_maps_exact_emails_and_maps_noreply
             assert overview_resp.status_code == 200
             ov = overview_resp.json()
             assert ov["commit"]["sha"] == fixture.commits["c4"]
-            assert ov["totals"] == {"files": 4, "lines": 132}
+            assert ov["totals"] == {"files": 4, "lines": 126}
             by_student = {s["user_id"]: s for s in ov["students"]}
             assert by_student[str(binh_id)] == {
                 "user_id": str(binh_id),
-                "lines": 72,
+                "lines": 66,
                 "owned": 5,
                 "shared": 1,
             }

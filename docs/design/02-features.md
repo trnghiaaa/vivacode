@@ -65,7 +65,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 ### M4 · Authorship map
 
 - Runs `git blame -w -M -C` on the chosen commit: `-w` ignores whitespace changes, `-M` and `-C` follow code moved or copied between files.
-- Lines are grouped into functions and methods with tree-sitter, using tree-sitter-language-pack (grammars for over 100 languages). Where no grammar fits, lines are grouped into blocks of about 30 lines instead. Each function or block gets an owner share per student.
+- Lines are grouped into functions and methods with tree-sitter, using tree-sitter-language-pack (grammars for over 100 languages). Where no grammar fits, lines are grouped into blocks of about 30 lines instead. Each function or block gets an owner share per student, counting all non-template lines in the denominator (lines from ignored or unmapped Git emails stay in the denominator; only `template_commit_sha` lines are excluded).
 - A function is **owned** by a student if they wrote at least 60% of its lines, and **shared** if no one reaches 60%.
 - Skipped: lockfiles, generated code, vendored libraries, binary files, and files listed in an optional `.vivaignore`.
 - Unmapped Git emails are shown to the lecturer and must be mapped or ignored before questions are generated.
@@ -75,18 +75,18 @@ A co-owner is any other lecturer member of the course; they can do everything th
 
 ### M5 · Hot-spot picker
 
-Each owned function gets a score from five signals. Each signal is scaled to 0–1 across that student's functions, and the five are added with equal weights to start; the weights live in configuration and are tuned on the fixture repos. The top 4–6 per student, from at least 2 different files, become hot spots.
+Each owned function gets a score from five signals. Each signal is min-max scaled to 0–1 across that student's candidate functions (when all candidates for a student have the same value, the scaled value is `1.0` if that value is greater than `0` and `0.0` if it is `0`; complexity is omitted when lizard does not support the language), and the available signals are combined with weights from configuration (equal weights of `1.0` to start). Best-effort 30-line blocks (languages with no grammar) and notebook cells can also be hot spots when they meet the size and ownership rules, keeping their `best_effort` marker. The picker chooses all suitable candidates up to 6 per student (with a minimum of 4 when available), spanning at least 2 different files whenever candidates span 2 or more files.
 
 | Signal | Why it matters | Source |
 | --- | --- | --- |
 | Cyclomatic complexity | Branching code needs real understanding to explain | lizard (about 20 languages; left out where unsupported) |
 | Length (lines) | Bigger functions have more to explain; very short ones are skipped | tree-sitter |
 | Churn (times changed) | Code reworked many times shows the student's decisions | git log |
-| Late large commit | A big commit near the deadline is worth a closer look; "late" means changed in the last 48 hours before the deadline, in a commit of 100 or more lines | git log |
+| Late large commit | A big commit near the deadline is worth a closer look; "late" means changed in the last 48 hours before the deadline, in a commit of 100 or more lines. Commits dated after the deadline do not set `late_commit` here; post-deadline pushes are covered separately by PBI-30's `late_push` check | git log |
 | Ownership share | Higher share means a fairer question to that student | Authorship map |
 
 - Functions under 5 lines, test files and simple getters are skipped.
-- **Too little code to ask about:** if a student owns fewer than 4 suitable functions (for example, they wrote mostly HTML and CSS, or very little code), the picker also uses shared functions where they wrote at least 30% of the lines. If fewer than 8 valid questions can still be built, the lecturer sees a **Low contribution** flag and chooses: approve a shorter viva, add questions by hand (S8), or meet the student in person.
+- **Too little code to ask about:** if a student owns fewer than 4 suitable functions (for example, they wrote mostly HTML and CSS, or very little code), the picker also uses shared functions where they wrote at least 30% of the lines. A **Low contribution** flag is raised in both places: by the picker when a student still has fewer than 4 candidates even after the 30% shared-function fallback, and by the question validator (PBI-17) when fewer than 8 valid questions can be built. The lecturer then chooses: approve a shorter viva, add questions by hand (S8), or meet the student in person.
 - **Done when:** a tutor agrees the picked functions are "worth asking about" for at least 4 of 5 students in a sample.
 
 ### M6 · Grounded question generation

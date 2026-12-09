@@ -132,28 +132,14 @@ Added with invites (PBI-06, week 5).
 
 ## Fixture repos
 
-Added with the fixture repos (PBI-12, week 5). Each `expected.yaml` holds the answers the analysis must match exactly, so the decisions below are baked into the tests until Backend core confirms or changes them. The fixtures' README lists the first three under "Decisions the fixtures make".
+Added with the fixture repos (PBI-12, week 5).
 
-### Can best-effort blocks be hot spots?
+### Low contribution validator check waits for PBI-17
 
-- **Fix when:** before the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16).
-- **Now:** design M5 doesn't say whether a 30-line block from a language with no grammar can be a hot spot. `single_author/expected.yaml` lists `legacy/ReportExport.vb#block` under `allowed_extra`, so the fixture passes either way.
-- **Change:** decide yes or no and record it in design M5 (and remove the open question in design section 20). Then move the block into `required` or drop `allowed_extra` from `single_author/expected.yaml`.
-- **Where:** `backend/tests/fixtures/repos/single_author/expected.yaml` (`hotspots.an`), `docs/design/02-features.md` (M5), `docs/design/13-risks-and-open-questions.md` (section 20).
-
-### "Top 4–6 hot spots" means every candidate when a student has 4–6
-
-- **Fix when:** before the hot-spot scoring merges (week 7, PBI-16). The week 6 generation job also starts from these expected hot spots.
-- **Now:** design M5 says "the top 4–6 per student" without saying how many of 4–6 to pick. The fixtures read it as "all of them when a student owns 4–6 candidates", so each expected set is exact and doesn't depend on the weights. Lan, Giang and Hoa have 5 candidates and Minh has 6, so a picker that always takes 4 fails `late_large_commit` and `squashed_merge`, and one that always takes 5 fails `late_large_commit`.
-- **Change:** Backend core decides the rule (for example "all candidates up to 6, at least 4"), records it in design M5 (and removes the open question in design section 20), and the fixtures are adjusted if the rule differs.
-- **Where:** `backend/tests/fixtures/repos/*/expected.yaml` (`hotspots`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make"), `docs/design/02-features.md` (M5).
-
-### Low contribution is decided at analysis time in the fixtures
-
-- **Fix when:** before the hot-spot scoring merges (week 7, PBI-16, step "Low-contribution rule and flag").
-- **Now:** design M5 raises Low contribution when fewer than 8 valid questions can be built, which is only known after question generation and validation. The fixtures raise it in the analysis when a student owns no candidate functions (Khanh in `squashed_merge`). `test_fixture_hotspots_are_owned_candidates_in_two_files()` also assumes the hot spots are exactly the owned candidates. It ignores M5's fallback to shared functions where the student wrote at least 30%, and it passes only because no fixture has a student with fewer than 4 owned candidates and a 30% share in a shared function.
-- **Change:** decide where the flag is raised: by the picker when a student has fewer than 4 candidates even after the fallback, by the validator when fewer than 8 questions survive, or both. Update the fixtures and the design M5 wording to match. Add a student who needs the 30% fallback (for example, give `even_split`'s Binh only 3 owned candidates; he has 44% of the shared `Cart.total`), and make the test include shared functions where a student with fewer than 4 owned candidates has 30% or more.
-- **Where:** `backend/tests/unit/test_fixture_repos.py`, `test_fixture_hotspots_are_owned_candidates_in_two_files()`; `backend/tests/fixtures/repos/squashed_merge/expected.yaml` (`analysis_flags`); `docs/design/02-features.md` (M5).
+- **Fix when:** Backend AI builds question validation (week 7, PBI-17).
+- **Now:** the hot-spot picker raises `low_contribution` when a student has fewer than 4 suitable candidates even after the 30% shared-function fallback (M5). The second trigger — raising `low_contribution` when fewer than 8 valid questions survive validation — is not built yet.
+- **Change:** in the validator / question-generation service, raise `AnalysisFlag(type="low_contribution")` when fewer than 8 valid questions survive for a student.
+- **Where:** `backend/src/vivacode/questions/validator.py` and the question-generation job (Backend AI, PBI-17).
 
 ### No fixture has a forged `--author` commit
 
