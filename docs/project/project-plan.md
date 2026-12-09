@@ -310,12 +310,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Renaming the demo course, assignment or teams in the app creates no duplicates on the next start
   - [ ] Each teammate pulls dev, runs docker compose up and signs in as lecturer@vivacode.test; use only the demo accounts in meetings
 - [ ] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Optional provider: Vertex AI, Secrets.
-  - [ ] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
-  - [ ] Production Groq account with Zero Data Retention turned on
-  - [ ] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
+  - [x] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
+  - [x] Production Groq account with Zero Data Retention turned on
+  - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
-  - [ ] Add every account to the account list
-  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender
+  - [x] Add every account to the account list
+  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender. Waits for a team decision: Resend sends only from a verified domain (a cheap one costs a few dollars a year), and the backend sends production email only through Resend, so a single-sender service would need a change to the email code
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
@@ -473,6 +473,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check grounding, valid JSON, no answer leaks, and 'ignore your instructions' in a transcript
   - [ ] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
+  - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
   - [ ] Render deploys the backend from main
   - [ ] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention)
   - [ ] tick.yml: every 15 minutes with the X-Cron-Secret header
