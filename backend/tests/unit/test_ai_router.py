@@ -9,7 +9,7 @@ from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
 from vivacode.ai.fake import FakeProvider
-from vivacode.ai.provider import LLMResult, ProviderError
+from vivacode.ai.provider import LLMResult, ProviderError, Transcript
 from vivacode.ai.router import VERTEX_ROUTING_TABLE, LLMRouter, get_router
 from vivacode.errors import AppError
 from vivacode.models import LLMCall
@@ -35,6 +35,51 @@ class SequenceProvider:
 
     def transcribe(self, audio, language):
         raise NotImplementedError
+
+
+class RecordingTranscriptionProvider(FakeProvider):
+    name = "groq"
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.transcription_calls = []
+
+    def transcribe(self, audio, language, *, filename, content_type, model):
+        self.transcription_calls.append((audio, language, filename, content_type, model))
+        return Transcript(
+            text="A short test phrase.",
+            segments=({"start": 0.12, "end": 0.84, "text": "A short test phrase."},),
+        )
+
+
+def test_transcription_uses_groq_whisper_and_returns_segments(test_settings) -> None:
+    settings = test_settings.model_copy(update={"llm_provider_override": ""})
+    provider = RecordingTranscriptionProvider()
+    log_session = Mock(spec=Session)
+    router = LLMRouter(
+        {"groq": provider},
+        session=Mock(spec=Session),
+        settings=settings,
+        log_session_factory=lambda: log_session,
+    )
+
+    result = router.transcribe(
+        b"short recorded clip",
+        "en",
+        filename="check.wav",
+        content_type="audio/wav",
+    )
+
+    assert result.text == "A short test phrase."
+    assert result.segments == ({"start": 0.12, "end": 0.84, "text": "A short test phrase."},)
+    assert provider.transcription_calls == [
+        (b"short recorded clip", "en", "check.wav", "audio/wav", "whisper-large-v3-turbo")
+    ]
+    log_entry = log_session.add.call_args.args[0]
+    assert log_entry.task == "transcription"
+    assert log_entry.provider == "groq"
+    assert log_entry.model == "whisper-large-v3-turbo"
+    assert log_entry.ok is True
 
 
 @pytest.mark.parametrize(

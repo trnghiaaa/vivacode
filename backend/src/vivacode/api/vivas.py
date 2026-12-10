@@ -1,10 +1,19 @@
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, File, UploadFile
 
-from vivacode.api.deps import WRITE_ERRORS, DbSession, MailerDep, StudentUser
-from vivacode.schemas.vivas import ConsentRequest, VivaConsentOut
+from vivacode.api.deps import WRITE_ERRORS, DbSession, MailerDep, StudentUser, get_app_settings
+from vivacode.config import Settings
+from vivacode.errors import ErrorResponse
+from vivacode.schemas.vivas import (
+    ConsentRequest,
+    MicCheckConfirmOut,
+    MicCheckOut,
+    VivaConsentOut,
+)
 from vivacode.services import vivas as viva_service
+from vivacode.services.audio import read_audio_upload
 
 router = APIRouter(prefix="/vivas", tags=["vivas"])
 
@@ -37,3 +46,42 @@ def decline_consent(
     Repeating it is safe, and the student can still consent later while the
     window is open."""
     return viva_service.decline_consent(session, mailer, user, viva_id)
+
+
+@router.post(
+    "/{viva_id}/mic-check",
+    response_model=MicCheckOut,
+    responses=WRITE_ERRORS | {413: {"model": ErrorResponse}},
+)
+def mic_check(
+    viva_id: uuid.UUID,
+    upload: Annotated[UploadFile, File(alias="file")],
+    user: StudentUser,
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> MicCheckOut:
+    """Transcribe one mic-check clip; recordings are discarded after transcription."""
+    audio, content_type, filename = read_audio_upload(upload)
+    return viva_service.transcribe_mic_check(
+        session,
+        settings,
+        user,
+        viva_id,
+        audio,
+        filename=filename,
+        content_type=content_type,
+    )
+
+
+@router.post(
+    "/{viva_id}/mic-check/confirm",
+    response_model=MicCheckConfirmOut,
+    responses=WRITE_ERRORS,
+)
+def confirm_mic_check(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+) -> MicCheckConfirmOut:
+    """Store the student's confirmation that the transcript looks correct."""
+    return viva_service.confirm_mic_check(session, user, viva_id)

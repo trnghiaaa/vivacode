@@ -1,7 +1,11 @@
 """Consent and declining consent (M9, ST2, PBI-10): POST /vivas/{id}/consent and
 POST /vivas/{id}/decline-consent, on factory-made vivas (vivas open from week 7)."""
 
+import math
+import struct
+import wave
 from datetime import UTC, datetime, timedelta, timezone
+from io import BytesIO
 from typing import cast
 
 import httpx
@@ -25,6 +29,7 @@ from vivacode.errors import AppError
 from vivacode.models import AuditLog, EmailLog, VivaSession
 from vivacode.schemas.vivas import ConsentRequest
 from vivacode.services import vivas as viva_service
+from vivacode.services.audio import MAX_AUDIO_BYTES
 from vivacode.viva.consent import CONSENT_VERSION
 
 VIETNAM = timezone(timedelta(hours=7))
@@ -97,6 +102,98 @@ def _emails(db_session: Session, viva: VivaSession) -> list[EmailLog]:
             select(EmailLog).where(EmailLog.related_id == viva.id).order_by(EmailLog.to_email)
         ).all()
     )
+
+
+def _short_recorded_wav() -> bytes:
+    samples = [int(5000 * math.sin(2 * math.pi * 440 * index / 16_000)) for index in range(1600)]
+    output = BytesIO()
+    with wave.open(output, "wb") as clip:
+        clip.setnchannels(1)
+        clip.setsampwidth(2)
+        clip.setframerate(16_000)
+        clip.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
+    return output.getvalue()
+
+
+def _mic_check(
+    client: TestClient,
+    viva: VivaSession,
+    *,
+    data: bytes | None = None,
+    content_type: str = "audio/wav",
+) -> httpx.Response:
+    return client.post(
+        f"/api/v1/vivas/{viva.id}/mic-check",
+        files={"file": ("mic-check.wav", data or _short_recorded_wav(), content_type)},
+        headers=csrf_headers(client),
+    )
+
+
+def test_mic_check_transcribes_short_clip_and_decrements_tries(
+    client: TestClient, db_session: Session
+) -> None:
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+    assert _consent(client, setup.viva).status_code == 200
+
+    response = _mic_check(client, setup.viva)
+
+    assert response.status_code == 200, response.text
+    assert response.json() == {
+        "id": str(setup.viva.id),
+        "transcript": "Fake transcript.",
+        "segments": [],
+        "tries_left": 2,
+    }
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_tries == 1
+    assert setup.viva.mic_check_transcript == "Fake transcript."
+
+
+def test_mic_check_stops_after_three_attempts_and_confirmation_is_stored(
+    client: TestClient, db_session: Session
+) -> None:
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+    assert _consent(client, setup.viva).status_code == 200
+
+    responses = [_mic_check(client, setup.viva) for _ in range(3)]
+    assert [response.json()["tries_left"] for response in responses] == [2, 1, 0]
+    exhausted = _mic_check(client, setup.viva)
+    assert exhausted.status_code == 409
+    assert exhausted.json()["error"]["code"] == "conflict"
+
+    first_confirm = client.post(
+        f"/api/v1/vivas/{setup.viva.id}/mic-check/confirm", headers=csrf_headers(client)
+    )
+    second_confirm = client.post(
+        f"/api/v1/vivas/{setup.viva.id}/mic-check/confirm", headers=csrf_headers(client)
+    )
+    assert first_confirm.status_code == second_confirm.status_code == 200
+    assert first_confirm.json() == second_confirm.json()
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_confirmed_at is not None
+
+
+def test_mic_check_rejects_non_audio_and_files_over_five_mb(
+    client: TestClient, db_session: Session
+) -> None:
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+    assert _consent(client, setup.viva).status_code == 200
+
+    wrong_type = _mic_check(client, setup.viva, content_type="text/plain")
+    too_large = _mic_check(
+        client,
+        setup.viva,
+        data=b"0" * (MAX_AUDIO_BYTES + 1),
+    )
+
+    assert wrong_type.status_code == 422
+    assert too_large.status_code == 413
+    assert too_large.json()["error"]["code"] == "file_too_large"
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_tries == 0
 
 
 # Consent

@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from vivacode.ai.fake import FakeProvider
 from vivacode.ai.openai_compatible import OpenAICompatibleProvider
-from vivacode.ai.provider import LLMProvider, LLMResult, Message, ProviderError, Task
+from vivacode.ai.provider import LLMProvider, LLMResult, Message, ProviderError, Task, Transcript
 from vivacode.ai.vertex import VertexProvider
 from vivacode.config import Settings, get_settings
 from vivacode.errors import AppError
@@ -181,6 +181,70 @@ class LLMRouter:
 
         raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
 
+    def transcribe(
+        self,
+        audio: bytes,
+        language: str,
+        *,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
+    ) -> Transcript:
+        """Transcribe audio through the configured Whisper route and log each attempt."""
+        settings = self.settings or get_settings()
+        route = Route("fake", None) if settings.llm_provider_override == "fake" else Route(
+            "groq", "groq_stt_model"
+        )
+        provider = self.providers.get(route.provider)
+        if provider is None:
+            raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
+        model = self._model_for_route(route, settings)
+
+        for attempt in range(2):
+            started = time.monotonic()
+            try:
+                result = provider.transcribe(
+                    audio,
+                    language,
+                    filename=filename,
+                    content_type=content_type,
+                    model=model,
+                )
+                if not isinstance(result, Transcript):
+                    raise TypeError("provider.transcribe must return Transcript")
+            except (ProviderError, httpx.HTTPError, TimeoutError, ValueError, TypeError) as exc:
+                self._log_call(
+                    task="transcription",
+                    provider=route.provider,
+                    model=model,
+                    course_id=None,
+                    prompt_version=None,
+                    latency_ms=max(0, round((time.monotonic() - started) * 1000)),
+                    ok=False,
+                    error=self._safe_error_label(exc),
+                )
+                logger.warning(
+                    "AI provider attempt failed: task=transcription provider=%s error=%s",
+                    route.provider,
+                    type(exc).__name__,
+                )
+                if attempt == 0 and self._should_retry(exc):
+                    self.sleep(self._retry_delay(exc, self.backoff_seconds, "transcription"))
+                    continue
+                break
+
+            self._log_call(
+                task="transcription",
+                provider=route.provider,
+                model=model,
+                course_id=None,
+                prompt_version=None,
+                latency_ms=max(0, round((time.monotonic() - started) * 1000)),
+                ok=True,
+            )
+            return result
+
+        raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
+
     def _resolve_data_mode(self, course_id: UUID | None, data_mode: str | None) -> str:
         mode = data_mode if data_mode is not None else "real"
         if course_id is not None and self.session is not None:
@@ -284,9 +348,9 @@ class LLMRouter:
         return type(exc).__name__
 
 
-def get_router(session: Session) -> LLMRouter:
+def get_router(session: Session, settings: Settings | None = None) -> LLMRouter:
     """Build the configured provider set and router for a database session."""
-    settings = get_settings()
+    settings = settings or get_settings()
     if settings.llm_provider_override == "fake":
         return LLMRouter(
             {"fake": FakeProvider()},

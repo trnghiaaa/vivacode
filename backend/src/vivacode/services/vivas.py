@@ -11,11 +11,21 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from vivacode.ai.router import get_router
 from vivacode.audit import write_audit
+from vivacode.config import Settings
 from vivacode.email import Mailer, templates
 from vivacode.errors import AppError
 from vivacode.models import Assignment, Course, CourseMember, User, VivaSession
-from vivacode.schemas.vivas import ConsentRequest, VivaConsent, VivaConsentOut
+from vivacode.models.vivas import MIC_CHECK_MAX_TRIES
+from vivacode.schemas.vivas import (
+    ConsentRequest,
+    MicCheckConfirmOut,
+    MicCheckOut,
+    TranscriptSegmentOut,
+    VivaConsent,
+    VivaConsentOut,
+)
 from vivacode.viva import state_machine
 from vivacode.viva.consent import CONSENT_VERSION
 
@@ -100,6 +110,68 @@ def give_consent(
     )
     session.commit()
     return _out(viva)
+
+
+def transcribe_mic_check(
+    session: Session,
+    settings: Settings,
+    user: User,
+    viva_id: uuid.UUID,
+    audio: bytes,
+    *,
+    filename: str,
+    content_type: str,
+    now: datetime | None = None,
+) -> MicCheckOut:
+    """Transcribe a short test clip; persist only the transcript and attempt count."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva(session, user, viva_id)
+    if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
+        raise AppError("conflict", "Consent is required before the microphone check.")
+    if viva.mic_check_confirmed_at is not None:
+        raise AppError("conflict", "The microphone check is already confirmed.")
+    _check_window(viva, assignment, current_time)
+    if viva.mic_check_tries >= MIC_CHECK_MAX_TRIES:
+        raise AppError("conflict", "No microphone check attempts remain.")
+
+    transcript = get_router(session, settings).transcribe(
+        audio,
+        "en",
+        filename=filename,
+        content_type=content_type,
+    )
+    viva.mic_check_tries += 1
+    viva.mic_check_transcript = transcript.text
+    session.commit()
+    return MicCheckOut(
+        id=viva.id,
+        transcript=transcript.text,
+        segments=[TranscriptSegmentOut(**segment) for segment in transcript.segments],
+        tries_left=MIC_CHECK_MAX_TRIES - viva.mic_check_tries,
+    )
+
+
+def confirm_mic_check(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> MicCheckConfirmOut:
+    """Record that the student accepts the latest mic-check transcript."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva(session, user, viva_id)
+    if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
+        raise AppError("conflict", "Consent is required before confirming the microphone check.")
+    _check_window(viva, assignment, current_time)
+    if viva.mic_check_confirmed_at is None:
+        if viva.mic_check_tries == 0 or viva.mic_check_transcript is None:
+            raise AppError("conflict", "Transcribe a microphone check before confirming it.")
+        viva.mic_check_confirmed_at = current_time
+        session.commit()
+    else:
+        session.rollback()
+    return MicCheckConfirmOut(id=viva.id, confirmed_at=viva.mic_check_confirmed_at)
 
 
 def _course_lecturers(session: Session, course: Course) -> list[User]:
