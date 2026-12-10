@@ -305,6 +305,17 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
 
+## Viva state machine
+
+Added with the viva state machine (PBI-20, week 7).
+
+### Resetting a viva in `scoring` must not race the scoring job
+
+- **Fix when:** the scoring job (week 7, Backend AI, PBI-23) and the reset route (week 9, Backend core: "Reset route", PBI-35) are built.
+- **Now:** `ALLOWED_TRANSITIONS` allows `scoring -> reset` so a viva whose scoring job permanently fails after its retries is not trapped in `scoring`. Neither the reset route nor the scoring job exists yet.
+- **Change:** `POST /vivas/{id}/reset` must refuse with `conflict` while a `score` job for that viva is `queued` or `running`, and the scoring job must reload and lock (`SELECT ... FOR UPDATE`) the `VivaSession` before moving it to `submitted` so a reset and a finishing job cannot overwrite each other.
+- **Where:** `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), the future `POST /vivas/{id}/reset` service (PBI-35), and the future `score` job handler (PBI-23).
+
 ## AI provider layer
 
 Added with the AI provider layer (PBI-09, week 5).

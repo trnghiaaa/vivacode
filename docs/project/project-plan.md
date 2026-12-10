@@ -414,10 +414,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] HotSpot table; GET /repositories/{id}/hotspots
   - [x] Check the results match each fixture's expected.yaml
   - [ ] A tutor rates the picks for 5 sample students: at least 4 of 5 must be worth asking about (M5 done-when)
-- [ ] **Viva state machine** (PBI-20 Voice viva). Read: §10 Viva state machine.
-  - [ ] Every stored state as a check-constrained value (§10)
-  - [ ] Allowed transitions only; anything else returns conflict
-  - [ ] Unit tests for every allowed and forbidden transition
+- [x] **Viva state machine** (PBI-20 Voice viva). Read: §10 Viva state machine.
+  - [x] Every stored state as a check-constrained value (§10)
+  - [x] Allowed transitions only; anything else returns conflict
+  - [x] Unit tests for every allowed and forbidden transition
 - [ ] **Student viva routes** (PBI-20 Voice viva). Read: §12 Viva (student); guide 6.3.
   - [ ] GET /me/vivas, GET /vivas/current?assignment=, GET /vivas/{id}
   - [ ] IntegrityEvent and Flag tables (the events route, scoring and the integrity flags use them)
