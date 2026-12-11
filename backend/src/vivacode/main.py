@@ -23,6 +23,7 @@ from vivacode.api import (
     me,
     repositories,
     teams,
+    turns,
     vivas,
 )
 from vivacode.api.deps import verify_csrf
@@ -41,6 +42,7 @@ from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
 from vivacode.services.repositories import make_import_job_handler
+from vivacode.storage import build_audio_storage
 
 _app_instance: FastAPI | None = None
 access_logger = logging.getLogger("vivacode.access")
@@ -263,6 +265,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     )
     application.state.settings = cfg
     application.state.mailer = build_mailer(cfg)
+    application.state.audio_storage = build_audio_storage(cfg)
     application.state.password_reset_limiter = new_reset_limiter()
     application.state.start_worker = start_worker
     application.state.job_worker = None
@@ -301,6 +304,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(repositories.router)
     api_v1.include_router(jobs.router)
     api_v1.include_router(vivas.router)
+    api_v1.include_router(turns.router)
     application.include_router(api_v1)
 
     def custom_openapi() -> dict[str, Any]:
