@@ -1,9 +1,10 @@
+import math
 from functools import lru_cache
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
-from pydantic import SecretStr, ValidationError, field_validator
+from pydantic import SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _SECRET_ENV_VARS = frozenset({"SESSION_SECRET", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET"})
@@ -73,6 +74,13 @@ class Settings(BaseSettings):
 
     # Monitoring
     sentry_dsn: str = ""
+
+    # Hot-spot scoring weights (M5)
+    hotspot_weight_complexity: float = 1.0
+    hotspot_weight_lines: float = 1.0
+    hotspot_weight_churn: float = 1.0
+    hotspot_weight_late_commit: float = 1.0
+    hotspot_weight_ownership: float = 1.0
 
     @field_validator("database_url", mode="after")
     @classmethod
@@ -144,6 +152,33 @@ class Settings(BaseSettings):
         if value is None or value == "":
             return None
         return value
+
+    @field_validator(
+        "hotspot_weight_complexity",
+        "hotspot_weight_lines",
+        "hotspot_weight_churn",
+        "hotspot_weight_late_commit",
+        "hotspot_weight_ownership",
+        mode="after",
+    )
+    @classmethod
+    def _non_negative_finite_weight(cls, value: float) -> float:
+        if not math.isfinite(value) or value < 0:
+            raise ValueError("must be a finite number >= 0")
+        return value
+
+    @model_validator(mode="after")
+    def _require_positive_hotspot_weight_sum(self) -> "Settings":
+        total = (
+            self.hotspot_weight_complexity
+            + self.hotspot_weight_lines
+            + self.hotspot_weight_churn
+            + self.hotspot_weight_late_commit
+            + self.hotspot_weight_ownership
+        )
+        if total <= 0:
+            raise ValueError("at least one hotspot_weight_* must be > 0")
+        return self
 
 
 def _format_settings_error(exc: ValidationError) -> str:

@@ -8,8 +8,9 @@ from pathlib import Path
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from vivacode.analysis.blame import analyze_checkout
+from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
+from vivacode.analysis.complexity import measure_checkout_metrics
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.jobs.handlers import (
@@ -32,6 +33,7 @@ from vivacode.schemas.repositories import (
 from vivacode.services.authorship import persist_authorship_analysis
 from vivacode.services.courses import has_team_started_viva, require_course_access
 from vivacode.services.crypto import TokenDecryptionError, decrypt_token, encrypt_token
+from vivacode.services.hotspots import recompute_repository_hotspots
 from vivacode.services.jobs import enqueue_job, job_to_schema
 
 CloneSourceResolver = Callable[[Repository], Path | None]
@@ -303,9 +305,14 @@ def make_import_job_handler(
                     f"Mapped {len(analysis.authors)} Git authors and {total_units} code units.",
                 )
 
-                # Hook point for PBI-16 (Hot-spot picker): score functions using
-                # checkout.path here and persist HotSpot rows in the atomic commit below.
-                ctx.set_step("picking_hot_spots", 95, "Picking hot spots.")
+                ctx.set_step("picking_hot_spots", 90, "Picking hot spots.")
+                template_commits = read_template_commits(checkout.path, template_commit_sha)
+                unit_metrics = measure_checkout_metrics(
+                    checkout,
+                    analysis,
+                    deadline=deadline,
+                    template_commits=template_commits,
+                )
 
             with ctx.open_session() as session:
                 repo = session.get(Repository, ctx.target_id)
@@ -316,6 +323,13 @@ def make_import_job_handler(
                     repository_id=repo.id,
                     team_id=repo.team_id,
                     analysis=analysis,
+                    unit_metrics=unit_metrics,
+                )
+                recompute_repository_hotspots(
+                    session,
+                    repository_id=repo.id,
+                    team_id=repo.team_id,
+                    settings=settings,
                 )
                 repo.commit_sha = commit_sha
                 repo.commit_committed_at = committed_at

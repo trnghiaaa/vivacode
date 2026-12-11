@@ -1,6 +1,7 @@
 services:
   db:
-    image: postgres:16-alpine
+    # The same major version as production on Supabase (PostgreSQL 17) and as CI.
+    image: postgres:17-alpine
     environment:
       POSTGRES_USER: vivacode
       POSTGRES_PASSWORD: vivacode
@@ -8,7 +9,9 @@ services:
     ports:
       - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      # Named after the major version: a new major can't start on an old data
+      # volume, so a new name gives it an empty one and the seed fills it again.
+      - pgdata17:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vivacode -d vivacode"]
       interval: 5s
@@ -16,7 +19,7 @@ services:
       retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.34.0
+    image: axllent/mailpit:v1.34.1
     ports:
       - "127.0.0.1:1025:1025"
       - "127.0.0.1:8025:8025"
@@ -73,4 +76,4 @@ services:
         condition: service_started
 
 volumes:
-  pgdata:
+  pgdata17:

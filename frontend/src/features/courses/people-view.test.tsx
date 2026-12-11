@@ -195,6 +195,19 @@ describe("Invites", () => {
     expect(await screen.findByText("Invite sent to Student 7.")).toBeInTheDocument();
   });
 
+  it("says so when the invite email could not be sent", async () => {
+    backend({ routes: { "POST /courses/c1/invites": () => jsonResponse({ sent: 0 }) } });
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const user = userEvent.setup();
+
+    await user.click(within(await rowOf("Student 7")).getByRole("button", { name: "Send invite" }));
+    expect(
+      await screen.findByText(
+        "The invite email to Student 7 could not be sent. Try again later, or copy their invite link and send it yourself.",
+      ),
+    ).toBeInTheDocument();
+  });
+
   it("resends an invite", async () => {
     backend({ routes: { "POST /invites/i5/resend": () => new Response(null, { status: 204 }) } });
     renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
@@ -396,6 +409,12 @@ describe("Add a student", () => {
     await user.click(within(panel).getByRole("button", { name: "Add student" }));
 
     expect(await within(panel).findByRole("alert")).toHaveTextContent("already in ISYS2101");
+
+    // A later check that fails in the browser drops the server's old message.
+    fireEvent.input(within(panel).getByLabelText("Name"), { target: { value: "N".repeat(101) } });
+    await user.click(within(panel).getByRole("button", { name: "Add student" }));
+    expect(await within(panel).findByText("Use at most 100 characters.")).toBeInTheDocument();
+    expect(within(panel).queryByText(/already in ISYS2101/)).not.toBeInTheDocument();
   });
 });
 

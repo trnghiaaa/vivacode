@@ -33,8 +33,9 @@ import { formatDateTime } from "@/lib/time";
  * - Import (or Re-import) saves them and starts the import job. Re-importing
  *   replaces the team's questions, so once there are questions it asks
  *   first; once a member has started a viva it is no longer possible.
- * - The import's steps follow the job, checked every 2 seconds. "Picking hot
- *   spots" waits while Git authors are unmapped (M4). A failure shows its
+ * - The import's steps follow the job, checked every 2 seconds. The import
+ *   never waits for the Git authors: they are mapped on 4 · Author mapping
+ *   once it is done, and only question generation waits for them (M4). A failure shows its
  *   plain message and Retry. While a re-import runs or after it fails, the
  *   last successful import stays in use and is labelled as such; its commit
  *   only shows in the picker once an import has succeeded. Retry is for
@@ -59,7 +60,6 @@ type Outcome = { tone: "info" | "error"; message: string; requestId?: string | n
 export function TeamRepository({
   team,
   job,
-  unmappedAuthors,
   retrying,
   retryError,
   onStarted,
@@ -68,7 +68,6 @@ export function TeamRepository({
   team: TeamDetail;
   /** The import job the page follows. */
   job: Job | null;
-  unmappedAuthors: number;
   retrying: boolean;
   /** Why the last Retry was refused, for example no retries left. */
   retryError: string | null;
@@ -105,7 +104,6 @@ export function TeamRepository({
         <ImportProgress
           team={team}
           job={job}
-          unmappedAuthors={unmappedAuthors}
           canRetry={canManage}
           retrying={retrying}
           retryError={retryError}
@@ -366,7 +364,6 @@ function RepositoryForm({
 function ImportProgress({
   team,
   job,
-  unmappedAuthors,
   canRetry,
   retrying,
   retryError,
@@ -374,7 +371,6 @@ function ImportProgress({
 }: {
   team: TeamDetail;
   job: Job | null;
-  unmappedAuthors: number;
   canRetry: boolean;
   retrying: boolean;
   retryError: string | null;
@@ -392,8 +388,6 @@ function ImportProgress({
   }
 
   const current = job.current_step ? job.steps.indexOf(job.current_step) : -1;
-  // The last step, picking hot spots, needs every Git author mapped (M4, M5).
-  const waiting = job.status === "running" && job.current_step === "picking_hot_spots" && unmappedAuthors > 0;
   const steps: JobStep[] = job.steps.map((name, i) => {
     const done = job.status === "done" || i < current;
     const here = i === current && job.status !== "done";
@@ -403,10 +397,9 @@ function ImportProgress({
         ? "done"
         : here && job.status === "failed"
           ? "failed"
-          : here && job.status === "running" && !waiting
+          : here && job.status === "running"
             ? "running"
             : "waiting",
-      detail: here && waiting ? t("waitsForMapping") : undefined,
     };
   });
 
@@ -427,7 +420,7 @@ function ImportProgress({
       ) : null}
       <JobProgress
         steps={steps}
-        progress={job.status === "queued" || (job.status === "running" && !waiting) ? job.progress : undefined}
+        progress={job.status === "queued" || job.status === "running" ? job.progress : undefined}
         error={
           job.status === "failed" ? (
             <>

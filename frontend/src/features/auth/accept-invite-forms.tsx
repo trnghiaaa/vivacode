@@ -152,7 +152,7 @@ export function NewAccountForm({ token, email, role }: { token: string; email: s
         },
       },
     );
-  });
+  }, () => setFormError(null));
 
   return (
     <form
@@ -237,7 +237,7 @@ export function ExistingAccountForm({ token, email }: { token: string; email: st
         },
       },
     );
-  });
+  }, () => setFormError(null));
 
   return (
     <form

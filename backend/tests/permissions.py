@@ -440,6 +440,20 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
     ),
     RoutePermission(
         method="GET",
+        path="/api/v1/repositories/{repository_id}/hotspots",
+        allowed_roles=_STAFF,
+        setup=_analysed_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/repositories/{repository_id}/flags",
+        allowed_roles=_STAFF,
+        setup=_analysed_repository,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
         path="/api/v1/jobs/{job_id}",
         allowed_roles=_STAFF,
         setup=_job,

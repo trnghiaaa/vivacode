@@ -26,11 +26,19 @@ Windows users: clone the repo **inside WSL** (for example `~/code/vivacode`), no
 git clone <repo-url> vivacode && cd vivacode
 cp .env.example .env                 # then set the local values in the table below
 docker compose up --build -d         # Postgres, Mailpit, backend, frontend, in the background
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m vivacode.seed
 ```
 
 Follow the logs with `docker compose logs -f backend frontend`.
+
+On every start the backend container applies the migrations (`alembic upgrade head`) and runs the seed command (`python -m vivacode.seed`) before it starts the server, so every laptop has the same database schema and the same demo accounts. Use these accounts in meetings and demos instead of making your own; the password for all of them is `VivaCode-Demo-2026`:
+
+| Role | Email | Name |
+| --- | --- | --- |
+| Lecturer | `lecturer@vivacode.test` | Demo Lecturer (owns the course) |
+| Tutor | `tutor@vivacode.test` | Demo Tutor |
+| Student | `student1@vivacode.test` to `student4@vivacode.test` | An Nguyen, Binh Tran (Team 1); Chi Le, Dung Pham (Team 2) |
+
+The seed also creates the demo course `DEMO101` (demo mode), the assignment "Team project" with its viva window open, and the two teams. It is safe to run again: it creates only what is missing, gives the demo accounts their password back and clears a sign-in lockout. It does not find the course, assignment and teams by name, so renaming them in a demo creates nothing new on the next start: the course is the demo lecturer's first course, the assignment is that course's first assignment, and the teams are created only while the assignment has none. The password is published here on purpose and protects only local and CI data; outside a laptop (a `FRONTEND_URL` that is not localhost) the seed refuses it and asks for one with `--ask-password`. On container start the seed runs with `--on-start`, so it never stops the server: outside a laptop, or when seeding fails, it prints a warning in the backend log and the server starts without the demo data. The sample repos, question pools and a finished viva join the seed in week 9 (PBI-43).
 
 `.env.example` lists every setting from [design section 18](design/12-deployment.md), with secrets empty and defaults (model names, `VERTEX_ENABLED=false`) filled in. Docker Compose passes the repo-root `.env` to the backend, and `config.py` reads the same file when the backend runs outside Docker. For local development, set these and leave the rest as they are:
 
@@ -57,7 +65,7 @@ Then open:
 
 | URL | What |
 | --- | --- |
-| http://localhost:3000 | Frontend (sign in with the demo lecturer that the seed command prints) |
+| http://localhost:3000 | Frontend (sign in with a demo account from the table above; never open it at 127.0.0.1:3000, or the Origin check rejects every form) |
 | http://localhost:8000/api/v1/docs | Backend API docs (FastAPI) |
 | http://localhost:8025 | Mailpit inbox: every email the app sends locally lands here |
 | localhost:5432 | Postgres (user, password and database are all `vivacode`, set in `docker-compose.yml`) |
@@ -83,7 +91,8 @@ uv tool install pre-commit && pre-commit install
 | Apply migrations | `docker compose exec backend alembic upgrade head` |
 | Regenerate API types | See 6.4 (two commands) |
 | Create a lecturer account | `docker compose exec backend python -m vivacode.create_user --role lecturer` |
-| Reset demo data | `docker compose down -v && docker compose up -d && docker compose exec backend alembic upgrade head && docker compose exec backend python -m vivacode.seed` |
+| Reset demo data | `docker compose down -v && docker compose up -d` (the backend migrates and seeds again on start) |
+| Fix a locked or changed demo account | `docker compose exec backend python -m vivacode.seed` |
 
 ### 1.4 Running the backend outside Docker (optional)
 
@@ -309,7 +318,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 
 ### 4.2 AI calls
 
-- Call AI only through `ai.router.complete(task, messages, schema)` and `ai.router.transcribe(audio, language)`. Tasks are `question_generation`, `follow_up_decision` and `scoring`.
+- Call AI only through the router: `router = get_router(session)` from `ai/router.py`, then `router.complete(task, messages, schema, course_id=..., prompt_version=...)`. Pass `course_id` so the router can pick providers by the course's data mode; without it, the router uses the real-student routing. Tasks are `question_generation`, `follow_up_decision` and `scoring`. Transcription doesn't go through the router yet; it comes with the transcription and mic-check routes (PBI-10).
 - The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs each attempt's task, provider, model, usage, latency and outcome in `LLMCall` (never prompt or response content).
 - Pass a Pydantic model as `schema` to get validated output. Never parse AI JSON by hand.
 - `PromptLoader` reads versioned Markdown with `## System` then `## Data`; put exactly one `{{data}}` marker in the Data section. `Prompt.build_messages(data)` wraps untrusted input in `<STUDENT_DATA>` delimiters. Pass `prompt.version_label` to the router so the selected version is included in the result and `LLMCall`.
@@ -610,9 +619,9 @@ docker compose exec backend coverage report --fail-under=80 \
 ### 7.2 Frontend
 
 - **Unit and component tests:** Vitest and React Testing Library, next to the file (`audio-recorder.test.tsx`). Run `npm test`.
-- **End-to-end:** Playwright in `frontend/tests/e2e/`. Run `npm run test:e2e` with the stack running and the fake AI provider.
-- **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic.
-- **Accessibility:** each main page has an axe check in its end-to-end test.
+- **End-to-end:** Playwright in `frontend/tests/e2e/`. Install Chromium once with `npx playwright install chromium`, start the stack with `docker compose up` (it seeds the demo accounts, which the tests sign in with) and the fake AI provider, then run `npm run test:e2e`; `npm run test:e2e:report` opens the report with a trace of each failed test. Tests run one at a time because they share the demo data. Helpers are in `tests/e2e/support/`: `AppApi` sets up data through the API as the demo lecturer (adding a student, sending an invite) with the same `Origin` and `X-CSRF-Token` headers the browser sends, and `Inbox` reads the emails in Mailpit (`E2E_MAILPIT_URL`, default `http://127.0.0.1:8025`) so a test opens invite and reset links the way a person would. A test that adds people uses a fresh `e2e-…@vivacode.test` email, never changes a demo account's password, and takes everyone it added out of the demo course at the end. In CI, `.github/workflows/e2e.yml` starts the same stack and runs them on every push to `dev` and `main` and on pull requests into `main`; when it fails, download the `playwright-report` artifact.
+- **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic. `answer.wav` is a 7-second spoken sample answer (16 kHz mono); without it Chromium's fake mic only beeps, so the config stops with an error if the file is missing. `fake-microphone.spec.ts` checks the browser really hears it.
+- **Accessibility:** each main page has an axe check in its end-to-end test: call `expectNoAxeViolations(page, "P2 Accept invite, new account")` from `tests/e2e/support/axe.ts` once the page has loaded, and again for each state worth checking (an error, a second step). It runs axe's WCAG 2.1 A and AA rules ([design section 14](design/10-quality-security-privacy.md)) and attaches the full report to the test. A problem already logged in [bug.md](bug.md) can go in `KNOWN_ISSUES` in the same file, so the tests stay green while it waits for a fix; remove it in the pull request that fixes it.
 - **Design tokens:** `npm run lint:tokens` runs `scripts/check-design-tokens.mjs`, which fails on hard-coded colours outside `src/styles/globals.css` ([UI style guide](ui-style-guide.md), rule 1). Its own tests are in `scripts/check-design-tokens.test.mjs` and run with `npm test`.
 
 ### 7.3 Prompt and load tests

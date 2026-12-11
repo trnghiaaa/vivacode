@@ -118,7 +118,7 @@ export function SignInForm({ next }: { next?: string | null }) {
         }
       },
     });
-  });
+  }, () => setFormError(null));
 
   return (
     <form

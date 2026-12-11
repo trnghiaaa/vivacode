@@ -58,6 +58,42 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 - **Change:** either turn it off with `agentRules: false` in `next.config.ts`, or add `AGENTS.md` to `frontend/.gitignore`. Turning it off is simpler.
 - **Where:** `frontend/next.config.ts`, or `frontend/.gitignore`.
 
+## Demo data
+
+Added with the shared demo seed (PBI-03, week 6).
+
+### The demo viva window is never moved forward
+
+- **Fix when:** before the demo (week 10), or with the full seed (week 9, PBI-43).
+- **Now:** the seed creates the demo assignment once, with its viva window open from yesterday to 21 days after the first seed. A later start never moves it, so on a database seeded in week 6 the window is closed by the week 11 demo and the student pages refuse to start a viva.
+- **Change:** on every run, move the window forward while it is still the seed's assignment and no viva has started (or reset only the dates), or document `docker compose down -v` before the demo.
+- **Where:** `backend/src/vivacode/seed.py`, `seed_demo_data()`.
+
+### A demo email that already exists keeps its own role
+
+- **Fix when:** any time; low priority, with the full seed (week 9, PBI-43).
+- **Now:** if a demo email already belongs to an account with a different role (say `tutor@vivacode.test` was registered as a student), the seed keeps that account's role but gives it a course membership with the demo role, so the two disagree.
+- **Change:** set the account's role to the demo role, or skip the membership and print a warning.
+- **Where:** `backend/src/vivacode/seed.py`, `_ensure_user()` and `_ensure_member()`.
+
+### The seed docstring names the wrong file
+
+- **Fix when:** any time; next change to `seed.py`.
+- **Now:** the module docstring says Docker Compose runs the seed from `docker-compose.yml`. It is the dev stage `CMD` in `backend/Dockerfile`.
+- **Change:** point the docstring at `backend/Dockerfile`.
+- **Where:** `backend/src/vivacode/seed.py`, module docstring.
+
+## End-to-end tests
+
+Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
+
+### Repo import has no end-to-end test yet
+
+- **Fix when:** the team has a public GitHub repo for fixtures (week 6, Testing and ops: "End-to-end tests for sign-in, setup and import", PBI-13).
+- **Now:** the running app only clones `https://github.com/owner/repo` URLs, and on purpose its git calls ignore every `GIT_*` variable and global git config and allow only https (`analysis/clone.py`, `_build_git_env()`), so a test cannot point an import at a fixture repo on disk. Import is covered by the backend tests, which use the `_clone_source_resolver` test hook, but not through L7 in the browser.
+- **Change:** push one fixture (`single_author`, built by `backend/tests/fixtures/build_repos.py`) to a small public repo the team owns, then add `frontend/tests/e2e/repo-import.spec.ts`: import it on L7 at its last commit and check the authorship on L8 against its `expected.yaml`. Leave the clone rules as they are: an offline switch would loosen a security check in Backend core's code for the sake of a test.
+- **Where:** `frontend/tests/e2e/`, `docs/project/project-plan.md` (week 6, PBI-13).
+
 ## Background jobs
 
 Added with the job table and worker (PBI-04, week 5).
@@ -87,6 +123,13 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
 - **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
 
+### Production email has no verified sender yet
+
+- **Fix when:** before the first live version (week 8, "Production setup", PBI-42), since invites and password reset must reach real students. The week 6 step "Resend (or another sender)" (PBI-01) waits on this.
+- **Now:** the backend sends production email only through `ResendBackend`. Resend sends only from a verified domain; without one it can only email the account owner, so invites and reset links would never arrive.
+- **Change:** get a domain and verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. A cheap domain costs a few dollars a year; check the GitHub Student Developer Pack first, which may include one free for the first year. Choosing a single-sender service instead would need a new email backend, which belongs to Backend core. Tick the PBI-01 step once it's done.
+- **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
+
 ## Invites
 
 Added with invites (PBI-06, week 5).
@@ -107,28 +150,7 @@ Added with invites (PBI-06, week 5).
 
 ## Fixture repos
 
-Added with the fixture repos (PBI-12, week 5). Each `expected.yaml` holds the answers the analysis must match exactly, so the decisions below are baked into the tests until Backend core confirms or changes them. The fixtures' README lists the first three under "Decisions the fixtures make".
-
-### Can best-effort blocks be hot spots?
-
-- **Fix when:** before the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16).
-- **Now:** design M5 doesn't say whether a 30-line block from a language with no grammar can be a hot spot. `single_author/expected.yaml` lists `legacy/ReportExport.vb#block` under `allowed_extra`, so the fixture passes either way.
-- **Change:** decide yes or no and record it in design M5 (and remove the open question in design section 20). Then move the block into `required` or drop `allowed_extra` from `single_author/expected.yaml`.
-- **Where:** `backend/tests/fixtures/repos/single_author/expected.yaml` (`hotspots.an`), `docs/design/02-features.md` (M5), `docs/design/13-risks-and-open-questions.md` (section 20).
-
-### "Top 4–6 hot spots" means every candidate when a student has 4–6
-
-- **Fix when:** before the hot-spot scoring merges (week 7, PBI-16). The week 6 generation job also starts from these expected hot spots.
-- **Now:** design M5 says "the top 4–6 per student" without saying how many of 4–6 to pick. The fixtures read it as "all of them when a student owns 4–6 candidates", so each expected set is exact and doesn't depend on the weights. Lan, Giang and Hoa have 5 candidates and Minh has 6, so a picker that always takes 4 fails `late_large_commit` and `squashed_merge`, and one that always takes 5 fails `late_large_commit`.
-- **Change:** Backend core decides the rule (for example "all candidates up to 6, at least 4"), records it in design M5 (and removes the open question in design section 20), and the fixtures are adjusted if the rule differs.
-- **Where:** `backend/tests/fixtures/repos/*/expected.yaml` (`hotspots`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make"), `docs/design/02-features.md` (M5).
-
-### Low contribution is decided at analysis time in the fixtures
-
-- **Fix when:** before the hot-spot scoring merges (week 7, PBI-16, step "Low-contribution rule and flag").
-- **Now:** design M5 raises Low contribution when fewer than 8 valid questions can be built, which is only known after question generation and validation. The fixtures raise it in the analysis when a student owns no candidate functions (Khanh in `squashed_merge`). `test_fixture_hotspots_are_owned_candidates_in_two_files()` also assumes the hot spots are exactly the owned candidates. It ignores M5's fallback to shared functions where the student wrote at least 30%, and it passes only because no fixture has a student with fewer than 4 owned candidates and a 30% share in a shared function.
-- **Change:** decide where the flag is raised: by the picker when a student has fewer than 4 candidates even after the fallback, by the validator when fewer than 8 questions survive, or both. Update the fixtures and the design M5 wording to match. Add a student who needs the 30% fallback (for example, give `even_split`'s Binh only 3 owned candidates; he has 44% of the shared `Cart.total`), and make the test include shared functions where a student with fewer than 4 owned candidates has 30% or more.
-- **Where:** `backend/tests/unit/test_fixture_repos.py`, `test_fixture_hotspots_are_owned_candidates_in_two_files()`; `backend/tests/fixtures/repos/squashed_merge/expected.yaml` (`analysis_flags`); `docs/design/02-features.md` (M5).
+Added with the fixture repos (PBI-12, week 5).
 
 ### No fixture has a forged `--author` commit
 
@@ -166,13 +188,6 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** in `POST /vivas/{id}/start`, set `VivaSession.started_at` when the student clicks Start viva — including when the session enters `waiting` because the concurrency cap is full (design sections 11 and 12) — and add a test that re-importing the team's repository is refused after `/start`.
 - **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/courses.py`, `has_team_started_viva()`; `backend/src/vivacode/services/repositories.py`; `backend/src/vivacode/services/jobs.py`.
 
-### The hot-spot import step does nothing yet
-
-- **Fix when:** the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16).
-- **Now:** the `mapping` step (PBI-15) runs `git blame`, function extraction, and persists `RepositoryFile`, `GitAlias`, `FunctionUnit`, and `Authorship` rows, leaving `FunctionUnit.complexity = None` and `FunctionUnit.churn = 0`. The `picking_hot_spots` step still logs "Picking hot spots." and creates no `HotSpot` rows.
-- **Change:** run `lizard` complexity, `git log -L` churn, and hot-spot scoring on `checkout.path` in the `picking_hot_spots` step, updating `FunctionUnit.complexity` / `churn` and replacing the team's old `HotSpot` rows atomically on success.
-- **Where:** `backend/src/vivacode/services/repositories.py`, `make_import_job_handler()`, `run_import_job()` (the `picking_hot_spots` hook point).
-
 ### `tree-sitter-language-pack` is pinned to `<1.0`
 
 - **Fix when:** only if we ever need a grammar added in `1.x` and pre-fetch grammars during the Docker build.
@@ -186,13 +201,6 @@ Added with the repository import job (PBI-08, week 6).
 - **Now:** the import clones the full history with only a 120-second timeout (`CLONE_TIMEOUT_SECONDS`). The 50,000-line limit is checked after the clone, so a repository with a very large history or large files can fill the temporary disk before it is refused.
 - **Change:** refuse repositories over a set size before or during the clone, for example by reading the size from the GitHub API first, or by watching the temporary folder's size and stopping git when it passes a limit. Show a plain error like the 50,000-line one.
 - **Where:** `backend/src/vivacode/analysis/clone.py`, `import_and_inspect_repo()` and `_run_git()`.
-
-### L7's author mapping errors once a repository is imported
-
-- **Fix when:** "Connect L7 author mapping and L8" (week 6, Frontend, PBI-15), once `GET /repositories/{id}/authors` is on dev.
-- **Now:** once a team's repository has been imported (or while the page is still loading the import job of a team that has an older successful import), "4 · Author mapping" calls `GET /repositories/{id}/authors`, which does not exist yet, so it shows "The Git authors could not be loaded". "Open the authorship map" also leads to L8, which errors for the same reason.
-- **Change:** nothing to change on L7 if the route lands with the shape in `GitAuthor`; switch `GitAuthor` and `SaveAuthorsRequest` to the generated types and check the section against the real route. If the route slips, hide the section and the map link until it exists.
-- **Where:** `frontend/src/features/teams/team-setup.tsx`, `historyRead()` and `useAuthors()`; `frontend/src/features/teams/team-authors.tsx`; `frontend/src/lib/api/teams.ts`, `useAuthors()`.
 
 ### Retry stays on L7 after the last import retry
 
@@ -226,19 +234,12 @@ Added with the repository import job (PBI-08, week 6).
 
 Added with the authorship analysis (PBI-15, week 6).
 
-### Lines from ignored Git emails still count in a function's share
+### L8 shows no flags until their route exists
 
-- **Fix when:** before the hot-spot scoring merges (week 7, Backend core: "Hot-spot scoring", PBI-16), since ownership decides which functions can be hot spots.
-- **Now:** a function's share is a student's lines divided by all its non-template lines, including lines from ignored or unmapped Git emails, which belong to nobody. A function with 4 lines from a student and 4 from an ignored bot is 50%, so it is shared, not owned. `test_compute_unit_shares_counts_all_non_template_lines_and_60_percent_boundary()` asserts this. Design M4 doesn't say which is meant.
-- **Option:** keep it and say so in design M4, or leave ignored emails out of the total like template lines (unmapped emails stay in, because they must be mapped or ignored before questions are generated). The L8 file shares should follow the same rule.
-- **Where:** `backend/src/vivacode/analysis/blame.py`, `compute_unit_shares()`; `backend/src/vivacode/services/authorship.py`, `_compute_file_shares()`; `docs/design/02-features.md` (M4).
-
-### A Git email is auto-matched only the first time it is found
-
-- **Fix when:** before the first live version (week 8), or earlier if a student joins a team after its repository was imported.
-- **Now:** an import maps a new Git email to the team member with the same email. An email found by an earlier import keeps its old mapping, so if it was unmapped because the student had not joined the team yet, a re-import leaves it unmapped and the lecturer has to map it by hand on L7.
-- **Change:** on re-import, also auto-match existing aliases that are still unmapped and not ignored (never change a mapping or ignore the lecturer set), and add a test that adds a member between two imports.
-- **Where:** `backend/src/vivacode/services/authorship.py`, `persist_authorship_analysis()`.
+- **Fix when:** "Connect the L8 flags" (week 9, Frontend, PBI-30), once `GET /repositories/{id}/flags` is on dev.
+- **Now:** L8 doesn't call `GET /repositories/{id}/flags` and passes `flags={[]}`, so no flags show. `AnalysisFlag` in `types.ts` is still hand-written.
+- **Change:** load the flags with the overview, pass them to `AuthorshipMap`, and switch `AnalysisFlag` to the generated type.
+- **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `AnalysisFlag`.
 
 ### No fixture has an annotated Java method
 
@@ -246,6 +247,38 @@ Added with the authorship analysis (PBI-15, week 6).
 - **Now:** the analysis starts a Java method at its signature line and leaves annotations above it out, which matches the fixtures README rule. Only a unit test checks this (`test_languages_and_functions.py`, the `Order.java` source with `@Override`); the fixtures still avoid annotations, so the five fixture repos never test it.
 - **Change:** add one annotated method (for example an `@Override toString()`) to a Java fixture, with its `start_line` on the signature in `expected.yaml`, and change the README line "the fixtures avoid them".
 - **Where:** `backend/tests/fixtures/repos/*/script.yaml` and `expected.yaml` (`functions`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make").
+
+### L8 initials assume the given name comes last
+
+- **Fix when:** decide before the demo (week 10), or when the demo seed's names are settled.
+- **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
+- **Option:** keep it and write demo names family name first, or take the initial from a field the student sets, or show two letters when two members' initials clash.
+- **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
+
+## Hot-spot scoring
+
+Added with the hot-spot picker and recompute (PBI-16, week 7).
+
+### Low contribution validator check waits for PBI-17
+
+- **Fix when:** Backend AI builds question validation (week 7, PBI-17).
+- **Now:** the hot-spot picker raises `low_contribution` when a student has fewer than 4 suitable candidates even after the 30% shared-function fallback (M5). The second trigger — raising `low_contribution` when fewer than 8 valid questions survive validation — is not built yet.
+- **Change:** in the validator / question-generation service, raise `AnalysisFlag(type="low_contribution")` when fewer than 8 valid questions survive for a student.
+- **Where:** `backend/src/vivacode/questions/validator.py` and the question-generation job (Backend AI, PBI-17).
+
+### Recomputing hot spots will collide with `Question.hotspot_id`
+
+- **Fix when:** the `Question` table and question-generation job merge (week 7, Backend AI / Frontend: PBI-17).
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. Once `Question.hotspot_id` references `hot_spot.id`, deleting hot spots will fail on the foreign key or cascade-delete the student's questions.
+- **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
+
+### Recomputing hot spots deletes all `low_contribution` flags
+
+- **Fix when:** Backend AI builds question validation (week 7, PBI-17), alongside "Low contribution validator check waits for PBI-17" above.
+- **Now:** `recompute_repository_hotspots()` deletes every `AnalysisFlag` with `type == "low_contribution"` for the repository before writing the picker's flags. Once PBI-17 also raises `low_contribution` when fewer than 8 valid questions survive validation, a recompute will wipe those validator flags too.
+- **Change:** distinguish picker-raised and validator-raised `low_contribution` flags so `recompute_repository_hotspots()` only replaces the picker's own flags.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/questions/validator.py` (Backend AI, PBI-17).
 
 ## Consent
 
@@ -272,6 +305,31 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
 
+## AI provider layer
+
+Added with the AI provider layer (PBI-09, week 5).
+
+### Provider clients are never closed
+
+- **Fix when:** the first code that calls `get_router()` for each request or job (question generation, PBI-11).
+- **Now:** every `get_router(session)` call builds new Groq and Gemini providers, and each one opens its own `httpx.Client`. Nothing calls `close()`, so open connections pile up until Python's garbage collector frees them.
+- **Change:** build the providers once per process (for example a cached function keyed on the settings) and give each new `LLMRouter` the shared providers, or close them when the request or job ends.
+- **Where:** `backend/src/vivacode/ai/router.py` (`get_router()`), `backend/src/vivacode/ai/openai_compatible.py` (`OpenAICompatibleProvider.close()`).
+
+### The question generation prompt is a placeholder
+
+- **Fix when:** "Question prompt and output schema" (PBI-11, week 6).
+- **Now:** `prompts/question_generation.v1.md` is a two-line test prompt ("Return a concise response.") so the prompt loader has a real file to load. It has no rules and no output format.
+- **Change:** replace it with the real prompt from design section 9 (Question generation output). Nothing has used v1 yet, so it can be rewritten as v1 rather than added as v2.
+- **Where:** `backend/prompts/question_generation.v1.md`.
+
+### Coding errors look like an AI outage
+
+- **Fix when:** before the first live version (week 8), or sooner if a real bug hides behind `ai_unavailable`.
+- **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
+- **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
+- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+
 ## Worth a second look
 
 ### Pages loaded only on the server don't renew the session
@@ -281,10 +339,3 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
 - **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
-
-### Postgres version must match Supabase
-
-- **Fix when:** the Supabase project is created (week 6, Testing and ops: "Hosting, AI and GitHub accounts", PBI-01).
-- **Now:** local Docker and CI both use `postgres:16-alpine` and the design doc says PostgreSQL 16, but nobody has checked which version Supabase runs. Dependabot is set to skip Postgres major versions, so this check is the only thing that changes it.
-- **Change:** check the Supabase Postgres version (Project Settings → Infrastructure, or `select version();` in the SQL editor). If it isn't 16, change Docker Compose and CI to that version, update the design doc, and have everyone run `docker compose down -v` once, because a version 16 data volume won't start on a newer version.
-- **Where:** `docker-compose.yml` (the `db` image), `.github/workflows/ci.yml` (the `postgres` service image), `docs/design/04-architecture-and-stack.md` (the "PostgreSQL 16" row in the stack table).

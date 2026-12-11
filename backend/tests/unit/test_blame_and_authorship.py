@@ -78,6 +78,18 @@ def test_compute_unit_shares_counts_all_non_template_lines_and_60_percent_bounda
     assert owned_shares[0][2] >= OWNERSHIP_THRESHOLD
 
 
+def test_compute_unit_shares_keeps_ignored_emails_in_denominator() -> None:
+    """D1: ignored/unmapped emails stay in the denominator; only template lines are excluded."""
+    u_a = uuid.uuid4()
+    email_map = {"a@example.edu": u_a}
+
+    ignored_lines = ["ignored-bot@example.edu"] * 9 + ["a@example.edu"]
+    assert compute_unit_shares(1, 10, ignored_lines, email_map) == [(u_a, 1, Decimal("0.1000"))]
+
+    template_lines: list[str | None] = [None] * 9 + ["a@example.edu"]
+    assert compute_unit_shares(1, 10, template_lines, email_map) == [(u_a, 1, Decimal("1.0000"))]
+
+
 def test_analyze_checkout_excludes_template_commit_and_keeps_skipped_files(tmp_path: Path) -> None:
     src = tmp_path / "src"
     src.mkdir()

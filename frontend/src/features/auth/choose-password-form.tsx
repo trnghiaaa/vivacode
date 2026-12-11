@@ -92,7 +92,8 @@ export function ChoosePasswordForm({ token }: { token: string }) {
         },
       },
     );
-  });
+    // A dead link stays dead: keep saying so while the fields are fixed.
+  }, () => setFormError((error) => (error?.kind === "linkInvalid" ? error : null)));
 
   return (
     <form noValidate onSubmit={onSubmit} aria-busy={busy} className="flex flex-col gap-4.5">

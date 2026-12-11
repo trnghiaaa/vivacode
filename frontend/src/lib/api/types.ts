@@ -323,73 +323,41 @@ export type TeamImportResult = { teams_created: number; students_placed: number;
 export type OpenVivasRequest = { student_ids: string[] };
 export type OpenVivasResponse = { opened: number };
 
-/** One Git author found in the repository (GET /repositories/{id}/authors). */
-export type GitAuthor = {
-  id: string;
-  name: string;
-  email: string;
-  commits: number;
-  lines: number;
-  /** The team member it is mapped to, or null. */
-  user_id: string | null;
-  /** Marked "ignore", for example a bot. */
-  ignored: boolean;
-};
+/** One Git author found in the repository (GET /repositories/{id}/authors): mapped to `user_id`, ignored, or neither. */
+export type GitAuthor = Schemas["GitAuthor"];
 
 /** PUT /repositories/{id}/authors: every author's mapping. An author with neither is left unmapped. */
-export type SaveAuthorsRequest = { authors: { id: string; user_id: string | null; ignored: boolean }[] };
+export type SaveAuthorsRequest = Schemas["SaveAuthorsRequest"];
 
 /** One member's part of a file or function, 0 to 100, largest first. */
-export type OwnershipPart = { user_id: string; percent: number };
+export type OwnershipPart = Schemas["OwnershipPart"];
 
 /**
  * GET /repositories/{id}/authorship: the authorship map's overview (L8, M4).
- * `members` is the roster order, which also sets each member's colour.
+ * `members` is the roster order, which also sets each member's colour;
+ * `files` includes skipped files (LFS, submodule, binary, too large), with
+ * `skip_reason` set, no lines and no shares.
  */
-export type AuthorshipOverview = {
-  commit: { sha: string; committed_at: string };
-  totals: { files: number; lines: number };
-  members: { id: string; name: string }[];
-  files: { path: string; lines: number; shares: OwnershipPart[] }[];
-  /** Per member: lines written, functions owned (60% or more) and shared (no one reaches 60%). */
-  students: { user_id: string; lines: number; owned: number; shared: number }[];
-};
+export type AuthorshipOverview = Schemas["AuthorshipOverview"];
+export type AuthorshipFileSummary = Schemas["AuthorshipFileSummary"];
+export type SkipReason = NonNullable<AuthorshipFileSummary["skip_reason"]>;
 
 /**
  * GET /repositories/{id}/authorship?file=: one file's code at the assessed
- * commit, who wrote each line (null for template code or a blank line), and
- * its functions with their owner and shares.
+ * commit, who wrote each line (null for template code, and for unmapped or
+ * ignored Git emails), and its functions, notebook cells or 30-line blocks.
  */
-export type FileAuthorship = {
-  path: string;
-  code: string;
-  line_authors: (string | null)[];
-  functions: { name: string; start_line: number; end_line: number; owner: string | null; shares: OwnershipPart[] }[];
-};
+export type FileAuthorship = Schemas["FileAuthorship"];
+export type FileFunction = Schemas["FileFunctionAuthorship"];
 
-/** One hot spot (GET /repositories/{id}/hotspots, M5): a function worth asking about, and why. */
-export type HotSpot = {
-  id: string;
-  user_id: string;
-  /** "Cart.total()" */
-  name: string;
-  file_path: string;
-  start_line: number;
-  end_line: number;
-  /** 0 to 1, higher is more worth asking about. */
-  score: number;
-  signals: {
-    /** Cyclomatic complexity, or null where it cannot be measured. */
-    complexity: number | null;
-    /** How many commits changed it. */
-    churn: number;
-    /** Changed in the last 48 hours before the deadline. */
-    late_commit: boolean;
-    /** No one wrote 60% of it; `ownership` is this student's part, 0 to 1. */
-    shared: boolean;
-    ownership: number;
-  };
-};
+/**
+ * One hot spot (GET /repositories/{id}/hotspots, M5): a function worth asking
+ * about, and why. `rank` is 1 for the best one for that student; `score` is 0
+ * to 1. In `signals`, `complexity` is null where lizard cannot measure the
+ * language, and `shared` means no one wrote 60% of it (`ownership` is this
+ * student's part, 0 to 1).
+ */
+export type HotSpot = Schemas["HotSpot"];
 
 /** An analysis flag (GET /repositories/{id}/flags): a reason to look, linked to the code it is about. */
 export type AnalysisFlag = {

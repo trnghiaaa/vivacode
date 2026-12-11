@@ -1,12 +1,22 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
-import { CodeViewer, type CodeLine } from "@/components/code-viewer";
+import { CodeViewer, type CodeLine, type CodeOutline } from "@/components/code-viewer";
 import { FlagBadge, type FlagKind } from "@/components/flag-badge";
 import { AuthorSwatch, OwnershipBar, type OwnershipShare } from "@/components/ownership-bar";
+import { Notice } from "@/components/notice";
 import { Breadcrumbs, PageHeader } from "@/components/page-header";
 import { StudentFilter } from "@/features/teams/student-filter";
-import type { AnalysisFlag, AuthorshipOverview, FileAuthorship, HotSpot, OwnershipPart, TeamDetail } from "@/lib/api/types";
+import type {
+  AnalysisFlag,
+  AuthorshipFileSummary,
+  AuthorshipOverview,
+  FileAuthorship,
+  FileFunction,
+  HotSpot,
+  OwnershipPart,
+  TeamDetail,
+} from "@/lib/api/types";
 import { formatDateTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -18,13 +28,20 @@ import { cn } from "@/lib/utils";
  *   ?file=<path>   the file in the code panel (the first file otherwise)
  *   ?lines=40-51   a function to highlight, jumped to with #L40
  *
- * - Left: the files, by folder, each with its ownership bar.
- * - Centre: the file's code, each line marked with its author; under it,
+ * - Left: the files, by folder, each with its ownership bar. Skipped files
+ *   (LFS, submodules, binaries, too large) are listed with why, never
+ *   analysed; files read without a tested grammar say "best effort".
+ * - Centre: the file's code, each line marked with its author (none for
+ *   template code or an unmapped or ignored Git email), each function,
+ *   notebook cell or 30-line block outlined with its owner; under it,
  *   the analysis flags (commit mismatches, instruction-like comments, low
  *   contribution), each linked to its line.
  * - Right: the chosen student's lines, owned and shared functions, and hot
  *   spots with their signals; with no student chosen, every student.
  * Not here: approving claimed code (S4), beyond the 20 core features.
+ *
+ * During a re-import, or after one failed, the server keeps serving the last
+ * successful import; a note above the map says so.
  */
 
 export type AuthorshipSelection = { student: string | null; file: string | null; lines: { start: number; end: number } | null };
@@ -64,7 +81,8 @@ export function AuthorshipMap({
   file: FileAuthorship | null;
   /** The file's lines, highlighted on the server, each with its author. */
   lines: CodeLine[];
-  hotSpots: HotSpot[];
+  /** Every student's hot spots (GET /repositories/{id}/hotspots); null while none are picked (not analysed yet). */
+  hotSpots: HotSpot[] | null;
   flags: AnalysisFlag[];
   selection: AuthorshipSelection;
 }) {
@@ -86,6 +104,38 @@ export function AuthorshipMap({
   const fn = file && selection.lines
     ? file.functions.find((f) => f.start_line === selection.lines!.start && f.end_line === selection.lines!.end)
     : undefined;
+  const importJob = team.import_job;
+  const previous = importJob?.status === "failed" ? "failed" : importJob && importJob.status !== "done" ? "running" : null;
+
+  // "Cart.total() · owned by Student A, 72% · best effort", linked to highlight it.
+  const outlineOf = (f: FileFunction): CodeOutline => {
+    const owner = f.owner ? person(f.owner) : null;
+    const share = f.owner ? f.shares.find((p) => p.user_id === f.owner)?.percent ?? 0 : 0;
+    const parts = [
+      f.kind === "function" ? null : t(`outline.${f.kind}`),
+      owner
+        ? t("outline.owned", { name: owner.name, percent: Math.round(share) })
+        : f.shares.length > 0
+          ? t("outline.shared", { shares: sharesText(f.shares) })
+          : t("outline.nobody"),
+      f.best_effort ? t("bestEffort") : null,
+    ];
+    return {
+      start: f.start_line,
+      end: f.end_line,
+      label: (
+        <>
+          <Link
+            href={authorshipHref(team.id, { student, file: file!.path, lines: { start: f.start_line, end: f.end_line } })}
+            className="font-mono"
+          >
+            {f.name}
+          </Link>
+          {` · ${parts.filter(Boolean).join(" · ")}`}
+        </>
+      ),
+    };
+  };
 
   return (
     <>
@@ -115,6 +165,9 @@ export function AuthorshipMap({
           />
         }
       />
+      {previous ? (
+        <Notice className="mt-3.5">{t(`previous.${previous}`)}</Notice>
+      ) : null}
       <div role="note" aria-label={t("legend")} className="mt-3.5 flex flex-wrap gap-x-4.5 gap-y-1.5 text-13">
         {overview.members.map((m, index) => (
           <AuthorSwatch key={m.id} name={m.name} index={index} />
@@ -141,8 +194,7 @@ export function AuthorshipMap({
                   )}
                 >
                   <span className={cn("break-all", current && "font-semibold")}>{baseOf(f.path)}</span>
-                  <OwnershipBar shares={toShares(f.shares)} />
-                  <span className="text-12 text-ink-muted">{sharesText(f.shares)}</span>
+                  <FileShares file={f} shares={toShares(f.shares)} text={sharesText(f.shares)} />
                 </Link>
               </div>
             );
@@ -150,14 +202,29 @@ export function AuthorshipMap({
         </nav>
 
         <div className="min-w-0">
-          {file ? (
+          {file?.skip_reason ? (
+            <section aria-label={t("code", { file: baseOf(file.path) })} className="rounded-control border border-line bg-surface px-3.5 py-3">
+              <p className="m-0 font-mono text-13">{file.path}</p>
+              <p className="m-0 mt-1.5 text-ink-soft">
+                <strong className="font-semibold text-ink">{t(`skipped.${file.skip_reason}`)}.</strong> {t("skippedBody")}
+              </p>
+            </section>
+          ) : file ? (
             <CodeViewer
               fileName={baseOf(file.path)}
               directory={dirOf(file.path).replace(/\/$/, "")}
               lines={lines}
               highlight={selection.lines ? [selection.lines] : undefined}
+              outlines={file.functions.map(outlineOf)}
               // A hot spot's function is named on the right; a single line from a flag needs no label.
-              label={fn ? t("function", { name: fn.name, shares: sharesText(fn.shares) }) : <></>}
+              label={
+                [
+                  fn ? t("function", { name: fn.name, shares: sharesText(fn.shares) }) : null,
+                  file.best_effort ? (file.language ? t("bestEffortLanguage", { language: file.language }) : t("bestEffort")) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || <></>
+              }
               caption
               lineIdPrefix="L"
               ariaLabel={t("code", { file: baseOf(file.path) })}
@@ -173,12 +240,27 @@ export function AuthorshipMap({
             student={student}
             person={person(student)}
             stats={overview.students.find((s) => s.user_id === student)}
-            hotSpots={hotSpots.filter((h) => h.user_id === student).sort((a, b) => b.score - a.score)}
+            // By the server's rank (1 is best): score order, with ties broken the same way the picker breaks them.
+            hotSpots={hotSpots && hotSpots.filter((h) => h.user_id === student).sort((a, b) => a.rank - b.rank)}
           />
         ) : (
           <AllStudents teamId={team.id} overview={overview} file={selection.file} />
         )}
       </div>
+    </>
+  );
+}
+
+/* Under a file's name: its ownership bar and shares, why it was skipped, or that no student wrote it; and "best effort". */
+function FileShares({ file, shares, text }: { file: AuthorshipFileSummary; shares: OwnershipShare[]; text: string }) {
+  const t = useTranslations("authorship");
+  if (file.skip_reason) return <span className="text-12 text-ink-muted">{t(`skipped.${file.skip_reason}`)}</span>;
+  return (
+    <>
+      {shares.length > 0 ? <OwnershipBar shares={shares} /> : null}
+      <span className="text-12 text-ink-muted">
+        {[shares.length > 0 ? text : t("noShares"), file.best_effort ? t("bestEffort") : null].filter(Boolean).join(" · ")}
+      </span>
     </>
   );
 }
@@ -255,7 +337,7 @@ function StudentPanel({
   student: string;
   person: Person;
   stats: { lines: number; owned: number; shared: number } | undefined;
-  hotSpots: HotSpot[];
+  hotSpots: HotSpot[] | null;
 }) {
   const t = useTranslations("authorship");
   return (
@@ -266,7 +348,9 @@ function StudentPanel({
       </div>
       <StatGrid stats={stats} />
       <h3 className="m-0 mt-4 text-14 font-semibold">{t("hotSpots")}</h3>
-      {hotSpots.length === 0 ? (
+      {hotSpots === null ? (
+        <p className="m-0 mt-2 text-ink-muted">{t("hotSpotsPending")}</p>
+      ) : hotSpots.length === 0 ? (
         <p className="m-0 mt-2 text-ink-muted">{t("noHotSpots")}</p>
       ) : (
         <ul className="m-0 mt-1.5 list-none p-0">

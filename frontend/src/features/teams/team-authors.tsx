@@ -22,6 +22,10 @@ import { cn } from "@/lib/utils";
  * member or marked Ignore (a bot, for example). An unmapped author blocks
  * question generation, so its row is highlighted until it is mapped and
  * saved. Tutors see the mapping without changing it.
+ *
+ * The server refuses a save while an import is queued or running (409), so
+ * Save waits for the import to end; a student who left the team (422) or an
+ * author the list no longer has (404) gets its own message.
  */
 
 const IGNORE = "ignore";
@@ -34,10 +38,13 @@ const choiceOf = (author: GitAuthor): Choice => (author.ignored ? IGNORE : (auth
 export function TeamAuthors({
   team,
   authors,
+  importing,
 }: {
   team: TeamDetail;
-  /** The authors query, from the page, so the import above knows how many are unmapped. */
+  /** The authors query, from the page, which knows when an import has made them. */
   authors: UseQueryResult<GitAuthor[], ApiError>;
+  /** An import is queued or running, so the mapping cannot be saved yet. */
+  importing: boolean;
 }) {
   const t = useTranslations("team.authors");
   const tErrors = useTranslations("apiErrors");
@@ -73,6 +80,8 @@ export function TeamAuthors({
         key={authors.data!.map(choiceOf).join("|")}
         team={team}
         authors={authors.data!}
+        importing={importing}
+        onReload={() => void authors.refetch()}
         onOutcome={setOutcome}
         saved={
           outcome ? (
@@ -106,11 +115,16 @@ export function TeamAuthors({
 function MappingForm({
   team,
   authors,
+  importing,
+  onReload,
   onOutcome,
   saved,
 }: {
   team: TeamDetail;
   authors: GitAuthor[];
+  importing: boolean;
+  /** Loads the authors again, after the server no longer knew one of them. */
+  onReload: () => void;
   onOutcome: (outcome: Outcome | null) => void;
   /** The last save's message, drawn under the table. */
   saved: React.ReactNode;
@@ -147,14 +161,20 @@ function MappingForm({
         return;
       }
       const apiError = error instanceof ApiError ? error : null;
+      // 404: an author the server no longer has, so the list is loaded again.
+      if (apiError?.code === "not_found") onReload();
       onOutcome({
         tone: "error",
         message:
           apiError?.code === "network_error"
             ? tErrors("network_error")
-            : apiError?.hasServerMessage
-              ? apiError.message
-              : tErrors("internal_error"),
+            : apiError?.code === "not_found"
+              ? t("goneAuthor")
+              : apiError?.code === "validation_error" && apiError.fields.authors
+                ? apiError.fields.authors
+                : apiError?.hasServerMessage
+                  ? apiError.message
+                  : tErrors("internal_error"),
         requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
       });
     }
@@ -213,10 +233,15 @@ function MappingForm({
       </Table>
       {saved}
       {canManage ? (
-        <div className="mt-4">
-          <Button type="submit" disabled={save.isPending}>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={save.isPending || importing} aria-describedby={importing ? "authors-importing" : undefined}>
             {save.isPending ? t("saving") : t("save")}
           </Button>
+          {importing ? (
+            <span id="authors-importing" className="text-13 text-ink-muted">
+              {t("importing")}
+            </span>
+          ) : null}
         </div>
       ) : null}
     </form>

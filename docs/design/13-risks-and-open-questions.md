@@ -41,8 +41,6 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [ ] Does the university treat voice recordings as sensitive data with extra rules?
 - [ ] Which Gemini Flash model is on the free tier when we start? Pin its exact name in configuration.
 - [ ] Which Java versions and JavaScript styles (plain scripts, Node, React) appear in the pilot repos?
-- [ ] How many hot spots does the picker choose when a student has 4–6 candidates: all of them, or a fixed number (M5)? The fixture repos currently expect all of them.
-- [ ] Can a 30-line block from a best-effort language be a hot spot, or only functions found with a grammar (M5)? The fixture repos accept either answer for now.
 - [ ] Do Vertex AI's current terms confirm that prompts are not used for training? Does Gemini on Vertex need the trial upgraded to pay-as-you-go first?
 - [ ] Does the lecturer want Safe Exam Browser required (S12), and do any students use Linux? (S12 is not planned for this version, so this only matters if it is picked up later.)
 - [ ] Is one appeal note per viva enough, and who answers it: the reviewer or the course owner?
@@ -73,7 +71,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Concurrency cap | The most vivas allowed to run at the same time; others wait in a queue |
 | CSRF | Cross-site request forgery: another website tricking a signed-in browser into sending a request |
 | Attempt | One run of a student's viva; a reset (M20) starts a new attempt with unseen questions |
-| Low contribution | A flag when fewer than 8 valid questions can be built from a student's own code (M5) |
+| Low contribution | A flag raised by the picker when a student has fewer than 4 suitable candidates after the 30% shared-function fallback, or by the validator when fewer than 8 valid questions survive (M5) |
 | Safe Exam Browser (SEB) | A free lockdown browser that blocks other apps, websites and copy-paste during the viva (S12) |
 | Vertex AI | Google Cloud's AI service; runs Gemini as a paid service, paid here from the US$300 trial credit ([section 9](05-ai-design.md)) |
 | Response delay | Time from the start of recording (after the thinking time) to the student's first speech; feeds the slow start flag |

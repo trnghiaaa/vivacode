@@ -12,7 +12,7 @@ There are three environments. Each uses its own database and its own API keys, s
 | CI | GitHub Actions | Postgres service container | Fake provider only | Tests on every pull request |
 | Production | Vercel (frontend) + Render (backend) | Supabase Postgres + Supabase Storage | Team's production Groq key; Gemini key for demo mode; Vertex AI service account if enabled | Pilot, public demo, marking |
 
-**Demo data.** One command, `python -m vivacode.seed`, creates a demo lecturer, a demo course in demo mode, 2 sample repos (one Java, one JavaScript with HTML and CSS) with scripted commits from 4 fake students, their question pools, and one finished viva to review. The same sample repo powers the practice viva (ST6) and the final demo.
+**Demo data.** One command, `python -m vivacode.seed`, creates a demo lecturer, a demo course in demo mode, 2 sample repos (one Java, one JavaScript with HTML and CSS) with scripted commits from 4 fake students, their question pools, and one finished viva to review. The same sample repo powers the practice viva (ST6) and the final demo. Locally the backend container runs the seed on every start, so every laptop has the same demo accounts (a demo tutor and 4 demo students as well as the lecturer) with one shared password; it refuses that published password anywhere but a laptop or CI.
 
 ### Deployment flow
 
@@ -80,6 +80,13 @@ SMTP_PORT=
 
 # Monitoring
 SENTRY_DSN=
+
+# Hot-spot weights (M5)
+HOTSPOT_WEIGHT_COMPLEXITY=1.0
+HOTSPOT_WEIGHT_LINES=1.0
+HOTSPOT_WEIGHT_CHURN=1.0
+HOTSPOT_WEIGHT_LATE_COMMIT=1.0
+HOTSPOT_WEIGHT_OWNERSHIP=1.0
 ```
 
 Extra settings when the Vertex AI provider is used:

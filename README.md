@@ -26,11 +26,17 @@ See [docs/engineering-guide.md](docs/engineering-guide.md) for development rules
 
    ```bash
    docker compose up --build -d
-   docker compose exec backend alembic upgrade head
-   docker compose exec backend python -m vivacode.seed
    ```
 
-   Note: `python -m vivacode.seed` is currently a no-op stub until week 7.
+   On every start the backend applies the database migrations and runs `python -m vivacode.seed`, so every laptop has the same demo accounts. Sign in with any of them; the password for all of them is `VivaCode-Demo-2026`:
+
+   | Role | Email | Name |
+   | --- | --- | --- |
+   | Lecturer | `lecturer@vivacode.test` | Demo Lecturer (owns the course) |
+   | Tutor | `tutor@vivacode.test` | Demo Tutor |
+   | Student | `student1@vivacode.test` to `student4@vivacode.test` | An Nguyen, Binh Tran (Team 1); Chi Le, Dung Pham (Team 2) |
+
+   The seed also creates the demo course `DEMO101` with the assignment "Team project" (viva window open) and the two teams. Running it again creates nothing new, even after you rename the course, assignment or teams in the app, but it gives the demo accounts their password back and clears a sign-in lockout. If the seed fails, it prints a warning in the backend log and the server starts anyway. To start again from an empty database: `docker compose down -v && docker compose up -d`.
 
    If the app does not load, run `docker compose logs backend`.
 

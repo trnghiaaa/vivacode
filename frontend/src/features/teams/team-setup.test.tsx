@@ -139,10 +139,15 @@ describe("TeamSetup", () => {
     ).toBeInTheDocument();
 
     const steps = await screen.findByRole("list", { name: "Steps" });
-    await waitFor(() => expect(steps).toHaveTextContent("Picking hot spotswaits for author mapping"));
+    await waitFor(() => expect(steps).toHaveTextContent("Picking hot spots"));
     expect(steps).toHaveTextContent("Mapping functions");
+    // The import never waits for the mapping (only question generation does).
+    expect(steps).not.toHaveTextContent("waits for author mapping");
 
+    // The last successful import's authors, which cannot be saved until the re-import ends (409).
     const authors = await screen.findByRole("table", { name: "Git authors" });
+    expect(screen.getByRole("button", { name: "Save mapping" })).toBeDisabled();
+    expect(screen.getByText("An import is running. Save the mapping once it ends.")).toBeInTheDocument();
     expect(screen.getByText("2 of 3 mapped")).toBeInTheDocument();
     const laptop = within(authors).getByText(/laptop-user/).closest("tr")!;
     expect(laptop).toHaveTextContent("Not mapped. Blocks question generation.");
@@ -174,9 +179,20 @@ describe("TeamSetup", () => {
     renderWithProviders(<TeamSetup teamId="t6" />);
 
     expect(await screen.findByText("Add the repository above to import it.")).toBeInTheDocument();
-    expect(screen.getByText(/show here once the import has read its history/)).toBeInTheDocument();
+    expect(screen.getByText(/show here once an import has finished/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Import" })).toBeInTheDocument();
     expect(callsTo("GET", "/repositories/r6/authors")).toHaveLength(0);
+  });
+
+  it("waits for the first import to end before loading the authors", async () => {
+    const first = { ...TEAM, repository: { ...TEAM.repository!, assessed: null, imported_at: null } };
+    backend({ team: first, jobs: { j1: () => jsonResponse(importJob("running", { current_step: "mapping", progress: 60 })) } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    expect(await screen.findByText(/show here once an import has finished/)).toBeInTheDocument();
+    expect(await screen.findByRole("list", { name: "Steps" })).toHaveTextContent("Mapping functions");
+    expect(callsTo("GET", "/repositories/r6/authors")).toHaveLength(0);
+    expect(screen.queryByRole("link", { name: "Open the authorship map" })).not.toBeInTheDocument();
   });
 });
 
@@ -460,9 +476,62 @@ describe("Repository against the real routes", () => {
 });
 
 describe("Author mapping", () => {
+  const DONE = { ...TEAM, import_job: importJob("done", { progress: 100 }) };
+  const doneJobs = { j1: () => jsonResponse(importJob("done", { progress: 100 })) };
+  const apiError = (status: number, code: string, message: string, fields?: Record<string, string>) =>
+    jsonResponse({ error: { code, message, ...(fields ? { fields } : {}) } }, { status });
+
+  async function mapLaptopTo(name: string) {
+    const user = userEvent.setup();
+    const authors = await screen.findByRole("table", { name: "Git authors" });
+    await user.selectOptions(within(authors).getByLabelText("Maps to, for laptop-user <user@laptop.local>"), name);
+    await user.click(screen.getByRole("button", { name: "Save mapping" }));
+  }
+
+  it("says why the server refused a mapping: a student not in the team (422)", async () => {
+    backend({
+      team: DONE,
+      jobs: doneJobs,
+      routes: {
+        "PUT /repositories/r6/authors": () =>
+          apiError(422, "validation_error", "Invalid request.", { authors: "Selected student is not a member of this team." }),
+      },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    await mapLaptopTo("Student W");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Selected student is not a member of this team.");
+  });
+
+  it("says why the server refused a mapping: an import started meanwhile (409)", async () => {
+    backend({
+      team: DONE,
+      jobs: doneJobs,
+      routes: {
+        "PUT /repositories/r6/authors": () => apiError(409, "conflict", "Cannot update author mappings while an import is in progress."),
+      },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    await mapLaptopTo("Student W");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Cannot update author mappings while an import is in progress.");
+  });
+
+  it("loads the authors again when the server no longer has one (404)", async () => {
+    backend({
+      team: DONE,
+      jobs: doneJobs,
+      routes: { "PUT /repositories/r6/authors": () => apiError(404, "not_found", "Not found.") },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    await mapLaptopTo("Student W");
+    expect(await screen.findByRole("alert")).toHaveTextContent("One of these Git authors is no longer in the repository.");
+    await waitFor(() => expect(callsTo("GET", "/repositories/r6/authors").length).toBeGreaterThan(1));
+  });
+
   it("saves every author's mapping, and says so once the saved mapping is back", async () => {
     let held = AUTHORS;
     backend({
+      team: DONE,
+      jobs: doneJobs,
       authors: () => held,
       routes: {
         "PUT /repositories/r6/authors": (init) => {

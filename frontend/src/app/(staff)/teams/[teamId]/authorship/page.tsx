@@ -12,7 +12,7 @@ import { TeamShell } from "@/components/staff-shell";
 import { AuthorshipMap, initialOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
 import { ApiError } from "@/lib/api/client";
 import { serverGet } from "@/lib/api/server";
-import type { AnalysisFlag, AuthorshipOverview, FileAuthorship, HotSpot, TeamDetail } from "@/lib/api/types";
+import type { AuthorshipOverview, FileAuthorship, HotSpot, TeamDetail } from "@/lib/api/types";
 import { loadSignedInUser } from "@/lib/auth/current-user";
 import { signInPathFor } from "@/lib/auth/routes";
 import { highlightLines } from "@/lib/code/highlight";
@@ -22,6 +22,10 @@ import { highlightLines } from "@/lib/code/highlight";
  * Lecturers and tutors. Everything loads on the server, where the code is
  * highlighted (engineering guide 4.3); the address says which student, file
  * and lines are shown, so the page is just links (see AuthorshipMap).
+ *
+ * Hot spots load with the overview (GET /repositories/{id}/hotspots, M5).
+ * Flags have no route yet (GET /repositories/{id}/flags, week 9): the map
+ * shows no flags until then (docs/fix-later.md).
  */
 type Search = { student?: string | string[]; file?: string | string[]; lines?: string | string[] };
 
@@ -111,57 +115,67 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
     return failure(error, tTeam("loadError"));
   }
 
+  // No successful import yet: from the team, or from the server's 409 if an import finished since.
+  const notReady = () => (
+    <>
+      <Breadcrumbs
+        items={[
+          { label: tNav("courses"), href: "/courses" },
+          { label: team.course.code, href: `/courses/${team.course.id}` },
+          { label: team.assignment.title, href: `/assignments/${team.assignment.id}` },
+          { label: team.name, href: `/teams/${team.id}` },
+          { label: t("crumb") },
+        ]}
+      />
+      <PageHeader title={t("title", { team: team.name })} />
+      <EmptyState
+        title={t("notReadyTitle")}
+        action={
+          <Button asChild>
+            <Link href={`/teams/${team.id}`}>{t("toTeam", { team: team.name })}</Link>
+          </Button>
+        }
+      >
+        {t("notReadyBody")}
+      </EmptyState>
+    </>
+  );
+
   const repository = team.repository;
-  if (!repository?.assessed) {
-    return (
-      <>
-        <Breadcrumbs
-          items={[
-            { label: tNav("courses"), href: "/courses" },
-            { label: team.course.code, href: `/courses/${team.course.id}` },
-            { label: team.assignment.title, href: `/assignments/${team.assignment.id}` },
-            { label: team.name, href: `/teams/${team.id}` },
-            { label: t("crumb") },
-          ]}
-        />
-        <PageHeader title={t("title", { team: team.name })} />
-        <EmptyState
-          title={t("notReadyTitle")}
-          action={
-            <Button asChild>
-              <Link href={`/teams/${team.id}`}>{t("toTeam", { team: team.name })}</Link>
-            </Button>
-          }
-        >
-          {t("notReadyBody")}
-        </EmptyState>
-      </>
-    );
-  }
+  if (!repository?.assessed) return notReady();
 
   const repo = `/repositories/${encodeURIComponent(repository.id)}`;
   let overview: AuthorshipOverview;
-  let hotSpots: HotSpot[];
-  let flags: AnalysisFlag[];
+  let hotSpots: HotSpot[] | null;
   let file: FileAuthorship | null = null;
   let lines: CodeLine[] = [];
   try {
-    [overview, hotSpots, flags] = await Promise.all([
+    // A 409 for the hot spots alone (not analysed yet) means "not picked yet", not a failed page.
+    [overview, hotSpots] = await Promise.all([
       serverGet<AuthorshipOverview>(`${repo}/authorship`),
-      serverGet<HotSpot[]>(`${repo}/hotspots`),
-      serverGet<AnalysisFlag[]>(`${repo}/flags`),
+      serverGet<HotSpot[]>(`${repo}/hotspots`).catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === "conflict") return null;
+        throw error;
+      }),
     ]);
 
     // The file asked for, even outside the student's files (a flag's "Show
-    // line" can point there); otherwise the first of the listed files. A
-    // student who is not a member is ignored, as AuthorshipMap ignores them.
+    // line" can point there); otherwise the first listed file that was read
+    // (not skipped). A student who is not a member is ignored, as
+    // AuthorshipMap ignores them.
     const student = overview.members.some((m) => m.id === selection.student) ? selection.student : null;
     const listed = student
       ? overview.files.filter((f) => f.shares.some((s) => s.user_id === student && s.percent > 0))
       : overview.files;
-    const chosen = listed.find((f) => f.path === selection.file) ?? overview.files.find((f) => f.path === selection.file) ?? listed[0];
+    const chosen =
+      listed.find((f) => f.path === selection.file) ??
+      overview.files.find((f) => f.path === selection.file) ??
+      listed.find((f) => !f.skip_reason) ??
+      listed[0];
     if (chosen) {
       file = await serverGet<FileAuthorship>(`${repo}/authorship?file=${encodeURIComponent(chosen.path)}`);
+    }
+    if (file && !file.skip_reason) {
       const members = new Map(overview.members.map((m, index) => [m.id, { ...m, index }]));
       lines = (await highlightLines(file.code, file.path)).map((line, i) => {
         const author = members.get(file!.line_authors[i] ?? "");
@@ -171,6 +185,7 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
       });
     }
   } catch (error) {
+    if (error instanceof ApiError && error.code === "conflict") return notReady();
     return failure(error, t("loadError"));
   }
 
@@ -181,7 +196,7 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
       file={file}
       lines={lines}
       hotSpots={hotSpots}
-      flags={flags}
+      flags={[]}
       // Lines asked for in another file (one that is not there) are not highlighted in this one.
       selection={{
         ...selection,

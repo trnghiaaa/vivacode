@@ -25,6 +25,12 @@ REPOSITORY_COMMIT_KINDS: tuple[str, ...] = ("before_deadline", "branch", "tag", 
 REPOSITORY_STATUSES: tuple[str, ...] = ("pending", "importing", "analysed", "failed")
 FUNCTION_UNIT_KINDS: tuple[str, ...] = ("function", "block", "notebook_cell")
 SKIPPED_FILE_REASONS: tuple[str, ...] = ("lfs", "submodule", "binary", "too_large")
+ANALYSIS_FLAG_TYPES: tuple[str, ...] = (
+    "commit_mismatch",
+    "late_push",
+    "instruction_comment",
+    "low_contribution",
+)
 
 
 class Repository(Base):
@@ -207,6 +213,12 @@ class FunctionUnit(Base):
         default=0,
         server_default=text("0"),
     )
+    late_commit: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
 
 
 class Authorship(Base):
@@ -236,3 +248,61 @@ class Authorship(Base):
         default=False,
         server_default=text("false"),
     )
+
+
+class HotSpot(Base):
+    """A code unit picked as a viva hot spot for one student (M5)."""
+
+    __tablename__ = "hot_spot"
+    __table_args__ = (
+        CheckConstraint("score >= 0 AND score <= 1", name="score_range"),
+        CheckConstraint("rank >= 1", name="rank_positive"),
+        UniqueConstraint("function_id", "user_id"),
+    )
+
+    function_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("function_unit.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    score: Mapped[Decimal] = mapped_column(Numeric(6, 3), nullable=False)
+    rank: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    signals: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    late_commit: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+
+
+class AnalysisFlag(Base):
+    """A pre-viva flag raised on a repository or student during analysis (M4, M5)."""
+
+    __tablename__ = "analysis_flag"
+    __table_args__ = (
+        CheckConstraint(
+            "type IN ('commit_mismatch', 'late_push', 'instruction_comment', 'low_contribution')",
+            name="type",
+        ),
+        CheckConstraint("line IS NULL OR line >= 1", name="line_positive"),
+    )
+
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("repository.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
+    )
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
+    line: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    detail: Mapped[str] = mapped_column(Text, nullable=False)

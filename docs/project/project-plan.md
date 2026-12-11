@@ -252,9 +252,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Connect ST2 and ST3** (PBI-10 Consent and microphone check). Read: guide 6.4.
   - [ ] Generated types for the student viva
   - [ ] Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes
-- [ ] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
-  - [ ] Generated types for authors and authorship
-  - [ ] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data
+- [x] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
+  - [x] Generated types for authors and authorship
+  - [x] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data
 - [x] **Timing rules and estimate** (PBI-19 Answer time limits and settings). Read: §6 timing table; §1 M13 (specified in §6); §12 timing-estimate.
   - [x] Allowed ranges validated on save: thinking time 10 s by default (0-30 s), answer time 90 s by default (45-120 s); the PDF said thinking time is off by default, but the design docs say 10 s
   - [x] Derived values from the §6 timing table
@@ -295,37 +295,45 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
   - [ ] Start from the fixtures' expected hot spots; switch to the real picker in week 7
 - [ ] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
-  - [x] The 5 checks (questions/validator.py)
+  - [ ] The 5 checks (questions/validator.py)
   - [ ] Regenerate up to 2 times with the error included, then drop and log
-  - [x] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
+  - [ ] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
 
 #### Testing and ops
 
+- [ ] **Shared local database** (PBI-03 Docker Compose, CI and code checks). The lecturer's advice at the week-5 review: every laptop showed different accounts, so it looked as if there was no working database. Read: §18 Demo data; guide 1.2.
+  - [x] python -m vivacode.seed creates the same demo accounts on every laptop, with one shared password, plus the demo course, assignment and teams; safe to run again
+  - [x] The backend container migrates and seeds on every start, so docker compose up is the only step
+  - [x] The seed refuses the published password outside a laptop or CI (--ask-password)
+  - [x] README and guide 1.2 list the demo accounts
+  - [x] A failed seed never stops the backend from starting (--on-start prints a warning and exits 0)
+  - [x] Renaming the demo course, assignment or teams in the app creates no duplicates on the next start
+  - [ ] Each teammate pulls dev, runs docker compose up and signs in as lecturer@vivacode.test; use only the demo accounts in meetings
 - [ ] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Optional provider: Vertex AI, Secrets.
-  - [ ] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
-  - [ ] Production Groq account with Zero Data Retention turned on
-  - [ ] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
+  - [x] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
+  - [x] Production Groq account with Zero Data Retention turned on
+  - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
-  - [ ] Add every account to the account list
-  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender
+  - [x] Add every account to the account list
+  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender. Waits for a team decision: Resend sends only from a verified domain (a cheap one costs a few dollars a year), and the backend sends production email only through Resend, so a single-sender service would need a change to the email code
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
-- [ ] **Playwright with a fake microphone** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Testing strategy; guide 7.
-  - [ ] Install Playwright with Chromium; fill playwright.config.ts
-  - [ ] Fake-microphone flags and a sample answer.wav
-  - [ ] A first test that opens the sign-in page
-  - [ ] The end-to-end job in CI
-  - [ ] .github/workflows/e2e.yml: Playwright on every push to dev and main and on pull requests into main
+- [x] **Playwright with a fake microphone** (PBI-12 Test foundations: Playwright and fixture repos). Read: §16 Testing strategy; guide 7.
+  - [x] Install Playwright with Chromium; fill playwright.config.ts
+  - [x] Fake-microphone flags and a sample answer.wav
+  - [x] A first test that opens the sign-in page
+  - [x] The end-to-end job in CI
+  - [x] .github/workflows/e2e.yml: Playwright on every push to dev and main and on pull requests into main
 - [ ] **End-to-end tests for sign-in, setup and import** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §16 End to end; guide 7.
-  - [ ] Sign-in and the redirect by role
-  - [ ] Invite acceptance, including an existing account joining in one click; password reset
+  - [x] Sign-in and the redirect by role
+  - [x] Invite acceptance, including an existing account joining in one click; password reset
   - [ ] Repo import with a fixture repo
-  - [ ] axe checks stay in each page's end-to-end test from now on
-- [ ] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
-  - [ ] Add axe to Playwright (@axe-core/playwright)
-  - [ ] axe checks on P1-P4 and ST1-ST5
-  - [ ] Log each problem as a Jira Bug
+  - [x] axe checks stay in each page's end-to-end test from now on
+- [x] **Accessibility checks** (PBI-13 End-to-end and accessibility tests for sign-in, setup and import). Read: §14 Accessibility; §13 Screen sizes, accessibility and language.
+  - [x] Add axe to Playwright (@axe-core/playwright)
+  - [x] axe checks on P1-P4 and ST1 (ST2-ST5 moved to week 7's core gate test: no viva can be opened before then)
+  - [x] Log each problem in docs/bug.md
 
 **Week 6 is done when:**
 
@@ -368,6 +376,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [x] **UI: L10 Vivas list and L11 Viva review** (PBI-24 Lecturer review page).
   - [x] L10 Vivas list (commit 8806311)
   - [x] L11 Viva review (commit 33b9a15)
+- [ ] **Connect the L8 hot spots** (PBI-16 Hot-spot picker). Read: §5 M5; guide 6.4.
+  - [x] Load GET /repositories/{id}/hotspots with the overview; a 409 (not analysed) shows "not picked yet"
+  - [x] Generated type for HotSpot; sort by rank
+  - [ ] Check owned, shared and no-complexity hot spots on L8 (unit tests; by hand on a demo team after an import)
 - [ ] **Question routes** (PBI-18 Question approval). Read: §5 M8; §12 Questions.
   - [ ] GET /students/{id}/questions?assignment= (the pool with code)
   - [ ] PATCH /questions/{id} (edit re-runs the validator; select, unselect, drop); POST /questions/{id}/regenerate
@@ -395,12 +407,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 #### Backend core
 
 - [ ] **Hot-spot scoring** (PBI-16 Hot-spot picker). Read: §5 M5; §11 HotSpot.
-  - [ ] lizard complexity where it is supported and git log -L churn (FunctionUnit.complexity and FunctionUnit.churn, moved from the authorship analysis)
-  - [ ] Score by complexity, size, change history, late commits (last 48 h, 100+ lines) and ownership; weights in settings
-  - [ ] Skip tiny functions, tests and simple getters; at least 2 files
-  - [ ] Low-contribution rule and flag
-  - [ ] HotSpot table; GET /repositories/{id}/hotspots
-  - [ ] Check the results match each fixture's expected.yaml
+  - [x] lizard complexity where it is supported and git log -L churn (FunctionUnit.complexity and FunctionUnit.churn, moved from the authorship analysis)
+  - [x] Score by complexity, size, change history, late commits (last 48 h, 100+ lines) and ownership; weights in settings
+  - [x] Skip tiny functions, tests and simple getters; at least 2 files
+  - [x] Low-contribution rule and flag
+  - [x] HotSpot table; GET /repositories/{id}/hotspots
+  - [x] Check the results match each fixture's expected.yaml
   - [ ] A tutor rates the picks for 5 sample students: at least 4 of 5 must be worth asking about (M5 done-when)
 - [ ] **Viva state machine** (PBI-20 Voice viva). Read: §10 Viva state machine.
   - [ ] Every stored state as a check-constrained value (§10)
@@ -455,6 +467,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
   - [ ] Import a fixture repo and approve questions
   - [ ] A full voice viva with the fake microphone
+  - [ ] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
   - [ ] Scoring, review and decision
   - [ ] Runs in CI on every merge to dev
   - [ ] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing
@@ -465,6 +478,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check grounding, valid JSON, no answer leaks, and 'ignore your instructions' in a transcript
   - [ ] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
+  - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
   - [ ] Render deploys the backend from main
   - [ ] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention)
   - [ ] tick.yml: every 15 minutes with the X-Cron-Secret header
@@ -635,7 +649,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check the L4 audit log view and its filters against real entries
 - [ ] **Demo repos and seed** (PBI-43 Seed command and demo data). Read: §18 Demo data.
   - [ ] One Java repo and one JavaScript repo with HTML and CSS, with scripted commits from 4 fake students
-  - [ ] python -m vivacode.seed (seed.py) creates the demo lecturer and course
+  - [x] python -m vivacode.seed (seed.py) creates the demo lecturer and course (done in week 6 with the shared local database: demo lecturer, tutor, 4 students, course DEMO101, assignment and 2 teams; add the repos to Team 1 and Team 2)
   - [ ] Adds the 2 sample repos and their question pools, and one finished viva
   - [ ] python -m vivacode.seed --load-test adds 20 test students with open vivas (for the load test)
 

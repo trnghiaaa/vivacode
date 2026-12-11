@@ -115,6 +115,20 @@ export async function toApiError(response: Response): Promise<ApiError> {
   });
 }
 
+/**
+ * A GET for an address with a malformed id in it (/courses/abc) fails the
+ * backend's UUID check with a 422 on that path parameter. For the page it
+ * means the same as an id that does not exist, so it becomes `not_found`
+ * and shows the page's own "not found" state, not "something went wrong".
+ * Shared with lib/api/server.ts.
+ */
+export function asNotFoundIfBadId(error: ApiError, method: string): ApiError {
+  const fields = Object.keys(error.fields);
+  if (method !== "GET" || error.code !== "validation_error" || fields.length === 0) return error;
+  if (!fields.every((name) => name.endsWith("_id"))) return error;
+  return new ApiError({ code: "not_found", status: 404, requestId: error.requestId });
+}
+
 export type RequestOptions = {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   /** Sent as JSON, or as multipart form data when it is a FormData (a CSV upload). */
@@ -179,7 +193,7 @@ export async function apiRequest<T>(
     throw new ApiError({ code: "network_error", status: 0 });
   }
 
-  if (!response.ok) throw await toApiError(response);
+  if (!response.ok) throw asNotFoundIfBadId(await toApiError(response), method);
   // 204, or an "OK" with no body (password reset): nothing to parse.
   const text = response.status === 204 ? "" : await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
