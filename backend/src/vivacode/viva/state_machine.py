@@ -47,7 +47,9 @@ ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
     "consent": frozenset({MIC_CHECK, DECLINED, "expired", CANCELLED}),
     "declined": frozenset({MIC_CHECK, "expired", CANCELLED}),
     "mic_check": frozenset({"waiting", "question_shown", "expired", CANCELLED}),
-    "waiting": frozenset({"question_shown", "scoring", "reset", CANCELLED}),
+    # Still queued when the grace period ends: no question was seen, so nothing
+    # to score; the lecturer can reset an expired viva.
+    "waiting": frozenset({"question_shown", "expired", "reset", CANCELLED}),
     "question_shown": frozenset(
         {
             "thinking",
