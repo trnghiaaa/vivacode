@@ -17,6 +17,7 @@ from vivacode.models.ops import (
     EmailLog,
     Job,
 )
+from vivacode.models.questions import Question
 from vivacode.models.repos import (
     ANALYSIS_FLAG_TYPES,
     FUNCTION_UNIT_KINDS,
@@ -70,5 +71,6 @@ __all__ = [
     "JOB_TYPES",
     "JOB_STATUSES",
     "Job",
+    "Question",
     "LLMCall",
 ]

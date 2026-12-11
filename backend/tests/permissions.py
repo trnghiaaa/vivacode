@@ -538,6 +538,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_answer_audio,
         member_setup=join_course(),
     ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/assignments/{assignment_id}/questions/generate",
+        allowed_roles=_STAFF,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
 )
 
 
