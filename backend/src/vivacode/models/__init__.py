@@ -32,7 +32,7 @@ from vivacode.models.repos import (
     RepositoryFile,
 )
 from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
-from vivacode.models.vivas import Turn, VivaSession
+from vivacode.models.vivas import VIVA_STATES, Turn, VivaSession
 
 __all__ = [
     "Base",
@@ -60,6 +60,7 @@ __all__ = [
     "HotSpot",
     "AnalysisFlag",
     "GitAlias",
+    "VIVA_STATES",
     "VivaSession",
     "Turn",
     "AuditLog",
