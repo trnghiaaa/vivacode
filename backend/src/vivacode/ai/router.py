@@ -191,8 +191,10 @@ class LLMRouter:
     ) -> Transcript:
         """Transcribe audio through the configured Whisper route and log each attempt."""
         settings = self.settings or get_settings()
-        route = Route("fake", None) if settings.llm_provider_override == "fake" else Route(
-            "groq", "groq_stt_model"
+        route = (
+            Route("fake", None)
+            if settings.llm_provider_override == "fake"
+            else Route("groq", "groq_stt_model")
         )
         provider = self.providers.get(route.provider)
         if provider is None:

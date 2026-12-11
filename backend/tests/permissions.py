@@ -62,6 +62,7 @@ class RoutePermission:
     allowed_roles: frozenset[str] = frozenset()
     public: bool = False
     json_body: dict[str, Any] | None = None
+    files: dict[str, Any] | None = None
     setup: Callable[[Session], dict[str, Any]] | None = None
     member_setup: Callable[[Session, User, dict[str, Any]], None] | None = None
 
@@ -520,6 +521,21 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_open_viva,
         member_setup=join_viva,
     ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/mic-check",
+        allowed_roles=_STUDENT,
+        files={"file": ("mic-check.wav", b"short clip", "audio/wav")},
+        setup=_open_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/mic-check/confirm",
+        allowed_roles=_STUDENT,
+        setup=_open_viva,
+        member_setup=join_viva,
+    ),
 )
 
 
@@ -544,6 +560,9 @@ def assert_route_permissions(
         raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
 
     resolved_path, body, params = _resolve_request(spec, db_session)
+    payload_kwargs: dict[str, Any] = (
+        {"files": spec.files} if spec.files is not None else {"json": body}
+    )
     is_mutating = spec.method.upper() not in SAFE_METHODS
 
     client.cookies.clear()
@@ -551,7 +570,7 @@ def assert_route_permissions(
     unauth_resp = client.request(
         spec.method,
         resolved_path,
-        json=body,
+        **payload_kwargs,
         headers=unauth_headers,
     )
 
@@ -587,7 +606,7 @@ def assert_route_permissions(
             resp = client.request(
                 spec.method,
                 resolved_path,
-                json=body,
+                **payload_kwargs,
                 headers=req_headers,
             )
             assert resp.status_code == 404, (
@@ -611,7 +630,7 @@ def assert_route_permissions(
         resp = client.request(
             spec.method,
             resolved_path,
-            json=body,
+            **payload_kwargs,
             headers=req_headers,
         )
         if role in spec.allowed_roles:
