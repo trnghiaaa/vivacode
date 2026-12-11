@@ -43,7 +43,7 @@ class S3AudioStorage:
     def from_settings(cls, settings: "Settings") -> "S3AudioStorage":
         client = boto3.client(
             "s3",
-            endpoint_url=settings.storage_endpoint,
+            endpoint_url=settings.storage_endpoint.strip(),
             region_name=settings.storage_region,
             aws_access_key_id=settings.storage_key_id,
             aws_secret_access_key=settings.storage_secret.get_secret_value(),
@@ -88,9 +88,13 @@ class S3AudioStorage:
     def playback(self, key: str) -> SignedLink:
         """A link that works for SIGNED_LINK_SECONDS. It is not checked against the
         bucket first: a missing file answers 404 from the link itself."""
-        url = self._client.generate_presigned_url(
-            "get_object",
-            Params={"Bucket": self._bucket, "Key": check_key(key)},
-            ExpiresIn=SIGNED_LINK_SECONDS,
-        )
+        checked = check_key(key)
+        try:
+            url = self._client.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self._bucket, "Key": checked},
+                ExpiresIn=SIGNED_LINK_SECONDS,
+            )
+        except (BotoCoreError, ClientError) as exc:
+            raise StorageError(f"Signing the audio link failed ({_reason(exc)}).") from None
         return SignedLink(url=url)

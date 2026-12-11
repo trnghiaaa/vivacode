@@ -173,6 +173,29 @@ def test_s3_signed_link_is_path_style_v4_for_5_minutes() -> None:
     assert "test-key-secret" not in playback.url
 
 
+def test_a_blank_endpoint_uses_local_disk_and_spaces_are_trimmed() -> None:
+    assert isinstance(build_audio_storage(_settings(storage_endpoint="   ")), LocalAudioStorage)
+
+    storage = S3AudioStorage.from_settings(_bucket_settings(storage_endpoint=f"  {ENDPOINT}  "))
+
+    assert storage.playback(KEY).url.startswith(f"{ENDPOINT}/audio/")
+
+
+def test_s3_signing_failure_is_a_storage_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    storage = S3AudioStorage.from_settings(_bucket_settings())
+
+    def _fail(*_: Any, **__: Any) -> None:
+        raise EndpointConnectionError(endpoint_url=f"{ENDPOINT}/audio/{KEY}")
+
+    monkeypatch.setattr(storage._client, "generate_presigned_url", _fail)
+
+    with pytest.raises(StorageError) as caught:
+        storage.playback(KEY)
+
+    assert str(TURN_ID) not in str(caught.value)
+    assert caught.value.__cause__ is None
+
+
 def _stubbed() -> tuple[S3AudioStorage, Stubber]:
     storage = S3AudioStorage.from_settings(_bucket_settings())
     return storage, Stubber(storage._client)

@@ -42,7 +42,7 @@ __all__ = [
 
 def build_audio_storage(settings: "Settings") -> AudioStorage:
     """Local disk when STORAGE_ENDPOINT is empty, otherwise the S3-compatible bucket."""
-    if not settings.storage_endpoint:
+    if not settings.storage_endpoint.strip():
         return LocalAudioStorage(DEFAULT_AUDIO_DIR)
     # Imported here so local runs and tests don't load boto3 unless they use it.
     from vivacode.storage.s3 import S3AudioStorage

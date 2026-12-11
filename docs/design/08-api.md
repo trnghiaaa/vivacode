@@ -122,7 +122,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | --- | --- | --- |
 | GET | `/assignments/{id}/vivas` | All sessions with status and flags (S3 sorts flagged first) |
 | GET | `/vivas/{id}/review` | Transcript, audio links, code, scores, flags, timeline |
-| GET | `/turns/{id}/audio` | Short-lived signed link to an answer's audio |
+| GET | `/turns/{id}/audio` | An answer's audio: redirects (307) to a signed link that works for 5 minutes; in local development, sends the file itself |
 | POST | `/vivas/{id}/scores` | Human score override |
 | POST | `/vivas/{id}/decision` | Record or change the decision; sends the version it was based on, and an outdated one gets conflict |
 | GET | `/assignments/{id}/export.csv` | S7 export |
