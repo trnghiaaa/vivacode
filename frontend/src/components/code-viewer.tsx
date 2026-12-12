@@ -124,45 +124,48 @@ export function CodeViewer({
         onContextMenu={protect ? (e) => e.preventDefault() : undefined}
         onDragStart={protect ? (e) => e.preventDefault() : undefined}
       >
-        {lines.map((line) => {
-          const on = inRanges(line.number, highlight);
-          const starting = outlines?.filter((o) => o.start === line.number) ?? [];
-          return (
-            <div key={line.number} className="contents">
-              {starting.map((outline, i) => (
-                <div key={i} className="flex w-full">
-                  {gutter()}
-                  <span aria-hidden="true" className="w-10 flex-none" />
-                  <span className={cn(outlineClass(line.number), "pt-1 font-sans text-12 text-ink-muted")}>{outline.label}</span>
-                </div>
-              ))}
-              <div
-                id={lineIdPrefix ? `${lineIdPrefix}${line.number}` : undefined}
-                className={cn("flex w-full scroll-mt-12", on && "bg-highlight")}
-              >
-                {gutter(line.author)}
-                <span
-                  className={cn(
-                    "w-10 flex-none pr-3 text-right",
-                    on ? "border-r-3 border-ink font-medium text-ink" : "text-ink-faint",
-                  )}
+        {/* As wide as the longest line, so the highlight fill reaches the end of every row when the code scrolls sideways. */}
+        <div className="w-max min-w-full">
+          {lines.map((line) => {
+            const on = inRanges(line.number, highlight);
+            const starting = outlines?.filter((o) => o.start === line.number) ?? [];
+            return (
+              <div key={line.number} className="contents">
+                {starting.map((outline, i) => (
+                  <div key={i} className="flex w-full">
+                    {gutter()}
+                    <span aria-hidden="true" className="w-10 flex-none" />
+                    <span className={cn(outlineClass(line.number), "pt-1 font-sans text-12 text-ink-muted")}>{outline.label}</span>
+                  </div>
+                ))}
+                <div
+                  id={lineIdPrefix ? `${lineIdPrefix}${line.number}` : undefined}
+                  className={cn("flex w-full scroll-mt-12", on && "bg-highlight")}
                 >
-                  {line.number}
-                </span>
-                <span className={cn("whitespace-pre", outlineClass(line.number))}>
-                  {line.tokens.length === 0
-                    ? " "
-                    : line.tokens.map((token, i) => (
-                        // Token colours are CSS variables from the Shiki theme in lib/code/highlight.ts.
-                        <span key={i} style={token.color ? { color: token.color } : undefined}>
-                          {token.content}
-                        </span>
-                      ))}
-                </span>
+                  {gutter(line.author)}
+                  <span
+                    className={cn(
+                      "w-10 flex-none pr-3 text-right",
+                      on ? "border-r-3 border-ink font-medium text-ink" : "text-ink-faint",
+                    )}
+                  >
+                    {line.number}
+                  </span>
+                  <span className={cn("whitespace-pre", outlineClass(line.number))}>
+                    {line.tokens.length === 0
+                      ? " "
+                      : line.tokens.map((token, i) => (
+                          // Token colours are CSS variables from the Shiki theme in lib/code/highlight.ts.
+                          <span key={i} style={token.color ? { color: token.color } : undefined}>
+                            {token.content}
+                          </span>
+                        ))}
+                  </span>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
+        </div>
       </div>
 
       {caption ? (

@@ -132,7 +132,9 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
   const currentJob = job.data;
   const generating = currentJob?.status === "queued" || currentJob?.status === "running" || generate.isPending;
   const readyCount = assignment.teams.filter(isReady).length;
-  const allOpen = assignment.students.length > 0 && assignment.students.every((s) => s.viva_open);
+  // `students` lists the whole course; only those in a team of this assignment can have a viva.
+  const inTeams = assignment.students.filter((s) => s.team || s.viva_open);
+  const allOpen = inTeams.length > 0 && inTeams.every((s) => s.viva_open);
   const { progress } = assignment;
 
   function startGeneration() {
@@ -198,7 +200,7 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
         <Button variant="secondary" disabled={generating || readyCount === 0} onClick={startGeneration}>
           {generating ? t("generating") : t("generate")}
         </Button>
-        {canManage && !allOpen && assignment.students.length > 0 && panel !== "open" ? (
+        {canManage && !allOpen && inTeams.length > 0 && panel !== "open" ? (
           <Button ref={openButton} onClick={() => openPanel("open")}>
             {t("openVivas")}
           </Button>

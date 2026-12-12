@@ -721,6 +721,7 @@
       "ready": "Students ready",
       "when": "Each student chosen gets the “Vivas are open” email now. They can start between {start} and {end}.",
       "notReady": "{count, plural, one {# more student is not ready: their questions are not approved yet.} other {# more students are not ready: their questions are not approved yet.}}",
+      "noTeam": "{count, plural, one {# student is in no team for this assignment, so has no questions.} other {# students are in no team for this assignment, so have no questions.}}",
       "alreadyOpen": "{count, plural, one {# student already has an open viva.} other {# students already have an open viva.}}",
       "submit": "{count, plural, =0 {Choose at least one student} one {Open the viva for # student} other {Open vivas for # students}}",
       "submitting": "Opening…"

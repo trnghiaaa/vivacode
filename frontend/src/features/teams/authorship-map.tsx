@@ -152,7 +152,7 @@ export function AuthorshipMap({
         title={t("title", { team: team.name })}
         meta={t("meta", {
           sha: overview.commit.sha.slice(0, 7),
-          date: formatDateTime(overview.commit.committed_at),
+          date: formatDateTime(overview.commit.committed_at, { withYear: true }),
           files: overview.totals.files,
           lines: overview.totals.lines.toLocaleString("en"),
         })}
@@ -365,6 +365,8 @@ function StudentPanel({
                 </Link>
                 <span className="ml-auto font-semibold tabular-nums">{h.score.toFixed(2)}</span>
               </div>
+              {/* Two hot spots can share a name ("load", "block 2"); the path tells them apart. */}
+              <span className="break-all font-mono text-12 text-ink-muted">{h.file_path}</span>
               <span className="text-13 text-ink-muted">
                 <Signals hotSpot={h} initial={person.initial} />
               </span>

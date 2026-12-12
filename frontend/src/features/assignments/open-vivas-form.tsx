@@ -36,7 +36,9 @@ export function OpenVivasForm({
 
   const waiting = assignment.students.filter((s) => !s.viva_open);
   const ready = waiting.filter((s) => s.questions_approved);
-  const notReady = waiting.length - ready.length;
+  // The list has every student in the course; one in no team of this assignment has no questions to approve.
+  const noTeam = waiting.filter((s) => !s.questions_approved && !s.team).length;
+  const notReady = waiting.length - ready.length - noTeam;
   const alreadyOpen = assignment.students.length - waiting.length;
 
   const [chosen, setChosen] = useState<Set<string>>(() => new Set(ready.map((s) => s.id)));
@@ -80,6 +82,7 @@ export function OpenVivasForm({
   const others = (
     <>
       {notReady > 0 ? <p className="m-0 text-ink-soft">{t("notReady", { count: notReady })}</p> : null}
+      {noTeam > 0 ? <p className="m-0 text-ink-soft">{t("noTeam", { count: noTeam })}</p> : null}
       {alreadyOpen > 0 ? <p className="m-0 text-ink-soft">{t("alreadyOpen", { count: alreadyOpen })}</p> : null}
     </>
   );

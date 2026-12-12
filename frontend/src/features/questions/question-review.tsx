@@ -71,7 +71,8 @@ function Review({ assignment }: { assignment: AssignmentDetail }) {
   const router = useRouter();
   const pathname = usePathname();
   const search = useSearchParams();
-  const students = assignment.students;
+  // `students` lists the whole course; only those in a team of this assignment (or who already have questions) get a pool.
+  const students = assignment.students.filter((s) => s.team || s.question_status !== "waiting");
   const student = pickStudent(students, search.get("student"));
 
   if (!student) {

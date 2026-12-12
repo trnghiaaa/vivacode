@@ -203,7 +203,7 @@ describe("AuthorshipMap", () => {
     render();
 
     expect(screen.getByRole("heading", { level: 1, name: "Team 2 authorship" })).toBeInTheDocument();
-    expect(screen.getByText("Commit a1f3c9e, 10 Nov, 23:41 · 3 files, 3,920 lines")).toBeInTheDocument();
+    expect(screen.getByText("Commit a1f3c9e, 10 Nov 2026, 23:41 · 3 files, 3,920 lines")).toBeInTheDocument();
     expect(within(screen.getByRole("navigation", { name: "Breadcrumb" })).getByRole("link", { name: "Team 2" })).toHaveAttribute(
       "href",
       "/teams/t2",
@@ -254,10 +254,10 @@ describe("AuthorshipMap", () => {
     expect(panel).toHaveTextContent("Shared2");
     const spots = within(panel).getAllByRole("listitem");
     expect(spots.map((li) => li.textContent)).toEqual([
-      "Cart.total()0.82Complexity 4 · changed 7 times · late commit",
-      "CouponService.apply()0.64Shared, A wrote 38% · changed 4 times",
+      "Cart.total()0.82src/main/java/shop/Cart.javaComplexity 4 · changed 7 times · late commit",
+      "CouponService.apply()0.64src/main/java/shop/CouponService.javaShared, A wrote 38% · changed 4 times",
       // No complexity where lizard can't measure it.
-      "render_receipt0.64changed 2 times",
+      "render_receipt0.64templates/receipt.hbschanged 2 times",
     ]);
     expect(within(spots[0]!).getByRole("link", { name: "Cart.total()" })).toHaveAttribute(
       "href",
