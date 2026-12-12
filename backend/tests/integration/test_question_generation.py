@@ -3,6 +3,7 @@ from collections import Counter
 from decimal import Decimal
 
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 from sqlalchemy import delete, select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -25,8 +26,19 @@ from tests.fixtures.build_repos import BuiltRepo
 
 from vivacode.analysis.blame import encode_line_emails
 from vivacode.config import Settings
+from vivacode.errors import AppError
 from vivacode.jobs.worker import JobWorker
-from vivacode.models import Assignment, Course, HotSpot, Job, Question, Repository, User
+from vivacode.models import (
+    AnalysisFlag,
+    Assignment,
+    Course,
+    HotSpot,
+    Job,
+    Question,
+    Repository,
+    User,
+)
+from vivacode.services import questions as questions_service
 from vivacode.services.questions import make_question_generation_job_handler
 from vivacode.services.repositories import make_import_job_handler
 
@@ -66,9 +78,23 @@ def _add_analysed_student_repo(
 ) -> tuple[User, Assignment, Repository]:
     lecturer = create_user(db_session, role="lecturer", password=None)
     course = create_course(db_session, owner=lecturer)
+    assignment = create_assignment(db_session, course=course)
+    student, repository = _add_analysed_student_to_assignment(
+        db_session,
+        course=course,
+        assignment=assignment,
+    )
+    return student, assignment, repository
+
+
+def _add_analysed_student_to_assignment(
+    db_session: Session,
+    *,
+    course: Course,
+    assignment: Assignment,
+) -> tuple[User, Repository]:
     student = create_user(db_session, role="student", password=None)
     add_course_member(db_session, course=course, user=student, role="student")
-    assignment = create_assignment(db_session, course=course)
     team = create_team(db_session, assignment=assignment)
     add_team_member(db_session, team=team, user=student)
     repository = create_repository(db_session, team=team, status="analysed")
@@ -101,7 +127,7 @@ def _add_analysed_student_repo(
         )
     )
     db_session.commit()
-    return student, assignment, repository
+    return student, repository
 
 
 def test_generation_job_persists_a_grounded_twelve_question_pool(
@@ -150,6 +176,126 @@ def test_generation_job_persists_a_grounded_twelve_question_pool(
         "medium": 4,
         "hard": 4,
     }
+
+
+def test_generation_job_continues_when_one_student_fails(
+    db_session: Session,
+    test_settings: Settings,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    first_student, assignment, first_repo = _add_analysed_student_repo(db_session)
+    course = db_session.get(Course, assignment.course_id)
+    assert course is not None
+    second_student, second_repo = _add_analysed_student_to_assignment(
+        db_session,
+        course=course,
+        assignment=assignment,
+    )
+    ordered_students = sorted(
+        [(first_student, first_repo), (second_student, second_repo)],
+        key=lambda item: item[0].id,
+    )
+    failing_student, failing_repo = ordered_students[0]
+    passing_student, _ = ordered_students[1]
+
+    original_generate = questions_service.generate_question_pool
+    attempts = 0
+
+    def fail_first_student(router, prompt, context, hotspots, *, course_id):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
+        return original_generate(router, prompt, context, hotspots, course_id=course_id)
+
+    monkeypatch.setattr(questions_service, "generate_question_pool", fail_first_student)
+
+    job = create_job(
+        db_session,
+        course=course,
+        job_type="generate",
+        target_id=assignment.id,
+    )
+    factory = sessionmaker(
+        bind=db_session.connection(),
+        autoflush=False,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = JobWorker(
+        session_factory=factory,
+        handlers={"generate": make_question_generation_job_handler(test_settings)},
+    )
+
+    assert worker.run_once()
+
+    db_session.refresh(job)
+    assert job.status == "done"
+    assert f"Question generation failed for student {failing_student.id}" in job.log
+
+    questions = list(
+        db_session.scalars(select(Question).where(Question.assignment_id == assignment.id)).all()
+    )
+    assert len(questions) == 12
+    assert all(question.user_id == passing_student.id for question in questions)
+    assert all(question.status == "pool" for question in questions)
+
+    flag = db_session.scalar(
+        select(AnalysisFlag).where(
+            AnalysisFlag.repository_id == failing_repo.id,
+            AnalysisFlag.user_id == failing_student.id,
+            AnalysisFlag.type == "low_contribution",
+        )
+    )
+    assert flag is not None
+    assert "0 valid questions" in flag.detail
+
+
+def test_generation_job_fails_when_all_students_fail(
+    db_session: Session,
+    test_settings: Settings,
+    monkeypatch: MonkeyPatch,
+) -> None:
+    student, assignment, repository = _add_analysed_student_repo(db_session)
+    course = db_session.get(Course, assignment.course_id)
+    assert course is not None
+
+    def fail_always(*args, **kwargs):
+        raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
+
+    monkeypatch.setattr(questions_service, "generate_question_pool", fail_always)
+
+    job = create_job(
+        db_session,
+        course=course,
+        job_type="generate",
+        target_id=assignment.id,
+    )
+    factory = sessionmaker(
+        bind=db_session.connection(),
+        autoflush=False,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = JobWorker(
+        session_factory=factory,
+        handlers={"generate": make_question_generation_job_handler(test_settings)},
+    )
+
+    assert worker.run_once()
+
+    db_session.refresh(job)
+    assert job.status == "failed"
+    assert job.error == "No valid questions could be generated for this assignment."
+    flag = db_session.scalar(
+        select(AnalysisFlag).where(
+            AnalysisFlag.repository_id == repository.id,
+            AnalysisFlag.user_id == student.id,
+            AnalysisFlag.type == "low_contribution",
+        )
+    )
+    assert flag is not None
+    assert "0 valid questions" in flag.detail
 
 
 def test_fixture_repository_generates_question_pool_after_import(

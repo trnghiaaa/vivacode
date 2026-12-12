@@ -12,7 +12,7 @@ from alembic import op
 from sqlalchemy.dialects import postgresql
 
 revision: str = "7a2be89c1d34"
-down_revision: str | Sequence[str] | None = "60a6d10d1031"
+down_revision: str | Sequence[str] | None = "d07a2804067e"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

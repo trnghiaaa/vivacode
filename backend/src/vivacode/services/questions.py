@@ -322,11 +322,19 @@ def make_question_generation_job_handler(settings: Settings) -> JobHandler:
                         sources.hotspot_payload,
                         course_id=assignment.course_id,
                     )
-                except AppError as exc:
-                    raise JobFailure(
-                        "Question generation could not complete. Retry the job or "
-                        "review the repository."
-                    ) from exc
+                except AppError:
+                    _record_low_question_count(session, sources, student_id, 0)
+                    session.commit()
+                    context.append_log(
+                        f"Question generation failed for student {student_id}; "
+                        "continuing with the remaining students."
+                    )
+                    progress = min(90, 5 + round(index / len(students) * 85))
+                    context.set_progress(
+                        progress,
+                        "Skipped one student after an AI generation failure.",
+                    )
+                    continue
 
                 valid_count = 0
                 for result in generated:

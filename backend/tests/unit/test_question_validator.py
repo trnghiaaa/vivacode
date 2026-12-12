@@ -84,6 +84,24 @@ def test_invented_identifier_fails_identifier_check() -> None:
     assert result.checks[3].ok is False
 
 
+def test_backticked_call_present_in_source_passes_identifier_check() -> None:
+    question = {**QUESTION, "text": "What does `chargeOrder()` do with the gateway key?"}
+
+    result = validate_question(question, _context())
+
+    assert result.checks[3].check == "identifiers_exist"
+    assert result.checks[3].ok is True
+
+
+def test_plain_words_before_parentheses_are_not_code_identifiers() -> None:
+    question = {**QUESTION, "text": "What happens (step by step) before the loop?"}
+
+    result = validate_question(question, _context())
+
+    assert result.checks[3].check == "identifiers_exist"
+    assert result.checks[3].ok is True
+
+
 def test_broken_json_fails_shape_check_without_echoing_input() -> None:
     result = validate_question('{"text":"private student code', _context())
 

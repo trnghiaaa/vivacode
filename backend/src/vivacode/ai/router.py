@@ -284,9 +284,9 @@ class LLMRouter:
         return type(exc).__name__
 
 
-def get_router(session: Session) -> LLMRouter:
+def get_router(session: Session, settings: Settings | None = None) -> LLMRouter:
     """Build the configured provider set and router for a database session."""
-    settings = get_settings()
+    settings = settings or get_settings()
     if settings.llm_provider_override == "fake":
         return LLMRouter(
             {"fake": FakeProvider()},

@@ -11,7 +11,7 @@ from vivacode.schemas.questions import GeneratedQuestion
 _IDENTIFIER_RE = re.compile(r"\b[A-Za-z_][A-Za-z0-9_]*\b")
 _CAMEL_CASE_RE = re.compile(r"[a-z][A-Z]")
 _PASCAL_CASE_RE = re.compile(r"^[A-Z][a-z]+[A-Z]")
-_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\(")
 _BACKTICK_RE = re.compile(r"`([^`]+)`")
 
 
@@ -52,17 +52,18 @@ def _check(try_number: int, name: str, ok: bool, detail: str) -> ValidationCheck
 
 
 def _question_identifiers(text: str) -> set[str]:
-    identifiers = set(_BACKTICK_RE.findall(text))
+    identifiers = {
+        identifier
+        for backticked_text in _BACKTICK_RE.findall(text)
+        for identifier in _IDENTIFIER_RE.findall(backticked_text)
+    }
     for match in _IDENTIFIER_RE.finditer(text):
         token = match.group()
-        following = text[match.end() :]
         if (
             "_" in token
             or _CAMEL_CASE_RE.search(token)
             or _PASCAL_CASE_RE.search(token)
             or _CALL_RE.match(text[match.start() :])
-            or token in identifiers
-            or re.match(r"\s*\(", following)
         ):
             identifiers.add(token)
     return identifiers
