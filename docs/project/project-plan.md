@@ -380,16 +380,16 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Load GET /repositories/{id}/hotspots with the overview; a 409 (not analysed) shows "not picked yet"
   - [x] Generated type for HotSpot; sort by rank
   - [ ] Check owned, shared and no-complexity hot spots on L8 (unit tests; by hand on a demo team after an import)
-- [ ] **Question routes** (PBI-18 Question approval). Read: §5 M8; §12 Questions.
-  - [ ] GET /students/{id}/questions?assignment= (the pool with code)
-  - [ ] PATCH /questions/{id} (edit re-runs the validator; select, unselect, drop); POST /questions/{id}/regenerate
-  - [ ] POST /students/{id}/questions/regenerate?assignment= (the whole pool, as a job)
-  - [ ] POST /students/{id}/questions/selection: auto-select 8 that fit the mix, or approve
-  - [ ] PUT /students/{id}/accommodation?assignment= for the low-contribution shorter viva (M5)
-  - [ ] POST /assignments/{id}/vivas/open with the approval gate and the 'Vivas are open' email
-  - [ ] Edits refused once any student has seen the question; write_audit() on every action
+- [x] **Question routes** (PBI-18 Question approval). Read: §5 M8; §12 Questions.
+  - [x] GET /students/{id}/questions?assignment= (the pool with code)
+  - [x] PATCH /questions/{id} (edit re-runs the validator; select, unselect, drop); POST /questions/{id}/regenerate
+  - [x] POST /students/{id}/questions/regenerate?assignment= (the whole pool, as a job)
+  - [x] POST /students/{id}/questions/selection: auto-select 8 that fit the mix, or approve
+  - [x] PUT /students/{id}/accommodation?assignment= for the low-contribution shorter viva (M5)
+  - [x] POST /assignments/{id}/vivas/open with the approval gate and the 'Vivas are open' email
+  - [x] Edits refused once any student has seen the question; write_audit() on every action
 - [ ] **Connect L9 and the L5 actions** (PBI-18 Question approval). Read: guide 6.4.
-  - [ ] Generated types for questions
+  - [x] Generated types for questions
   - [ ] Check the counter, locked questions, auto-select, approve, approving a shorter viva for low contribution and Open vivas against real pools
 - [ ] **Connect ST1, ST4 and ST5** (PBI-20 Voice viva). Read: guide 6.4.
   - [ ] Generated types for the viva session (replace the hand-written ones in lib/api/types.ts)

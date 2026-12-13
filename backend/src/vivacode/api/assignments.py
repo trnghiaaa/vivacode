@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query
 
-from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, StaffUser
+from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, MailerDep, StaffUser
 from vivacode.schemas.assignments import (
     AddTeamRequest,
     AssignmentDetail,
@@ -13,7 +13,9 @@ from vivacode.schemas.assignments import (
     UpdateAssignmentRequest,
 )
 from vivacode.schemas.common import Job
+from vivacode.schemas.questions import OpenVivasRequest, OpenVivasResponse
 from vivacode.services import assignments as assignment_service
+from vivacode.services import question_approval
 from vivacode.services import questions as question_service
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
@@ -85,3 +87,21 @@ def add_team(
 ) -> TeamCreated:
     """Add one team (L5)."""
     return assignment_service.add_team(session, user, assignment_id, payload)
+
+
+@router.post(
+    "/{assignment_id}/vivas/open",
+    response_model=OpenVivasResponse,
+    responses=WRITE_ERRORS,
+)
+def open_vivas(
+    assignment_id: uuid.UUID,
+    payload: OpenVivasRequest,
+    user: StaffUser,
+    session: DbSession,
+    mailer: MailerDep,
+) -> OpenVivasResponse:
+    """Open the chosen students' vivas and send each the "Vivas are open" email
+    (L5). Lecturers only. Every chosen student needs approved questions (M8),
+    or nothing opens (conflict); after the window closes, viva_window_closed."""
+    return question_approval.open_vivas(session, mailer, user, assignment_id, payload)

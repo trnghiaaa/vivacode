@@ -18,6 +18,7 @@ from vivacode.models import (
     GitAlias,
     Invite,
     Job,
+    Question,
     Repository,
     RepositoryFile,
     Team,
@@ -389,6 +390,69 @@ def create_answer_with_audio(
     answer.audio_key = answer_audio_key(viva_session.id, answer.id, content_type)
     LocalAudioStorage(TEST_AUDIO_DIR).save(answer.audio_key, data)
     return _save(session, answer)
+
+
+PASSED_CHECKS: tuple[str, ...] = (
+    "file_exists",
+    "snippet_matches_lines",
+    "lines_owned_by_student",
+    "identifiers_exist",
+    "valid_question_shape",
+)
+
+
+def validation_log(*, passed: bool = True, try_number: int = 1) -> list[dict[str, Any]]:
+    """A validator log for one run; a failed run fails the identifier check."""
+    return [
+        {
+            "try_number": try_number,
+            "check": check,
+            "ok": passed or check != "identifiers_exist",
+            "detail": f"{check} detail",
+        }
+        for check in PASSED_CHECKS
+    ]
+
+
+def create_question(
+    session: Session,
+    *,
+    assignment: Assignment,
+    user: User,
+    type: str = "why",
+    difficulty: str = "medium",
+    status: str = "pool",
+    text: str = "Why does process_order return the order unchanged?",
+    file_path: str = "src/orders.py",
+    start_line: int = 1,
+    end_line: int = 2,
+    snippet: str = "def process_order(order):\n    return order",
+    passed: bool = True,
+    hotspot_id: uuid.UUID | None = None,
+    approved_at: datetime | None = None,
+    first_shown_at: datetime | None = None,
+    source: str = "ai",
+) -> Question:
+    question = Question(
+        user_id=user.id,
+        assignment_id=assignment.id,
+        hotspot_id=hotspot_id,
+        text=text,
+        type=type,
+        difficulty=difficulty,
+        file_path=file_path,
+        start_line=start_line,
+        end_line=end_line,
+        snippet=snippet,
+        expected_points=["It returns its input.", "Nothing is changed on the way."],
+        source=source,
+        status=status,
+        approved_at=approved_at,
+        first_shown_at=first_shown_at,
+        prompt_version="question_generation.v1" if source == "ai" else None,
+        validation_log=validation_log(passed=passed),
+    )
+    return _save(session, question)
 
 
 def create_job(

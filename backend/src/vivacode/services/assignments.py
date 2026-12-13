@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from vivacode.errors import AppError
 from vivacode.jobs.handlers import GENERIC_JOB_ERROR
 from vivacode.models import (
+    Accommodation,
     Assignment,
     Course,
     CourseMember,
@@ -52,7 +53,12 @@ from vivacode.services.courses import (
     get_course,
     require_course_access,
 )
-from vivacode.services.jobs import latest_jobs_by_target
+from vivacode.services.jobs import job_to_schema, latest_jobs_by_target
+from vivacode.services.question_approval import (
+    StudentQuestionState,
+    active_generation_job,
+    student_question_states,
+)
 from vivacode.viva import timing
 
 # Settings objects whose keys are merged one level deep on PATCH. Everything else,
@@ -164,10 +170,45 @@ def _team_pipeline_status(
         authors_mapped=authors_mapped,
         questions_generated="not_started",
         questions_approved="not_started",
+        # Placeholder: the viva steps wait for the student viva routes (docs/fix-later.md).
         vivas_done="not_started",
         reviewed="not_started",
     )
     return steps, failed_job
+
+
+def _team_question_steps(
+    analysed: PipelineState,
+    members: list[uuid.UUID],
+    states: dict[uuid.UUID, StudentQuestionState],
+    generation_job: Job | None,
+) -> tuple[PipelineState, PipelineState]:
+    """The team's `questions_generated` and `questions_approved` steps (L5).
+
+    Generated is `running` while any member's pool is being built, `done` once
+    every member has questions, and `failed` when the assignment's generation
+    job has finished (or failed) and left a member without any; each of those
+    gets a pool with Regenerate pool on L9. Approved is `done` once every
+    member's selection is approved, and `running` while some still need it.
+    """
+    if analysed != "done" or not members:
+        return "not_started", "not_started"
+    member_states = [states[m] for m in members if m in states]
+    generated: PipelineState
+    if any(state.status == "generating" for state in member_states):
+        generated = "running"
+    elif member_states and all(state.status != "waiting" for state in member_states):
+        generated = "done"
+    elif generation_job is not None and generation_job.status in ("done", "failed"):
+        generated = "failed"
+    else:
+        generated = "not_started"
+    if generated != "done":
+        return generated, "not_started"
+    approved: PipelineState = (
+        "done" if all(state.approved for state in member_states) else "running"
+    )
+    return generated, approved
 
 
 def _team_viva_counts(
@@ -198,8 +239,8 @@ def assignment_detail(
 ) -> AssignmentDetail:
     """The assignment with its team pipeline and students (L5).
 
-    Question and viva pipeline steps, `generate_job`, and student question fields
-    stay "not_started" / None / "waiting" until those tables and flows exist.
+    The viva steps (`vivas_done`, `reviewed`) stay "not_started" until the
+    student viva routes exist (docs/fix-later.md).
     """
     teams = session.scalars(
         select(Team).where(Team.assignment_id == assignment.id).order_by(Team.name)
@@ -278,6 +319,17 @@ def assignment_detail(
         or 0
     )
 
+    members_by_team_id: dict[uuid.UUID, list[uuid.UUID]] = {
+        team_id: [person.id for person in people] for team_id, people in members_by_team.items()
+    }
+    question_states = student_question_states(
+        session, assignment, sorted({*team_name_by_user, *(s[0] for s in students)})
+    )
+    latest_generation = latest_jobs_by_target(session, "generate", [assignment.id]).get(
+        assignment.id
+    )
+    generate_job = active_generation_job(session, assignment.id)
+
     team_pipelines: list[TeamPipeline] = []
     for team in teams:
         repo = repos_by_team.get(team.id)
@@ -288,6 +340,15 @@ def assignment_detail(
             latest_job,
             total_aliases=total_aliases.get(team.id, 0),
             unmapped_authors=unmapped_count,
+        )
+        generated, approved = _team_question_steps(
+            steps.analysed,
+            members_by_team_id.get(team.id, []),
+            question_states,
+            latest_generation,
+        )
+        steps = steps.model_copy(
+            update={"questions_generated": generated, "questions_approved": approved}
         )
         team_pipelines.append(
             TeamPipeline(
@@ -317,14 +378,14 @@ def assignment_detail(
                 id=student_id,
                 name=name,
                 team=team_name_by_user.get(student_id),
-                questions_approved=False,
+                questions_approved=question_states[student_id].approved,
                 viva_open=student_id in open_vivas,
-                question_status="waiting",
-                questions_selected=0,
+                question_status=question_states[student_id].status,
+                questions_selected=question_states[student_id].selected,
             )
             for student_id, name in students
         ],
-        generate_job=None,
+        generate_job=job_to_schema(generate_job) if generate_job is not None else None,
         settings=AssignmentSettingsPublic.from_stored(assignment.settings),
         settings_locked_at=assignment.settings_locked_at,
         vivas_started=vivas_started,
@@ -446,8 +507,7 @@ def timing_estimate(
     """What the given timings lead to (L6 live estimate, design section 6).
 
     Timings not given use the assignment's saved ones. Per-type timings (S16)
-    are not counted yet, and no student has extra time until accommodations
-    exist (docs/fix-later.md).
+    are not counted yet (docs/fix-later.md).
     """
     assignment, _, _ = get_assignment(session, user, assignment_id, "read")
     saved = timing.Timings.from_settings(
@@ -460,9 +520,17 @@ def timing_estimate(
         follow_ups_per_question=given.get("follow_ups_per_question", saved.follow_ups_per_question),
         follow_ups_per_viva=given.get("follow_ups_per_viva", saved.follow_ups_per_viva),
     )
-    # Placeholder: the largest extra time (S5) among the assignment's students,
-    # 0 until the Accommodation table exists.
-    values = timing.estimate(timings, max_extra_time_pct=0)
+    # The largest extra time (S5) among the assignment's students; 0 while S5
+    # is not built, since nothing sets it.
+    max_extra_time_pct = (
+        session.scalar(
+            select(func.max(Accommodation.extra_time_pct)).where(
+                Accommodation.assignment_id == assignment.id
+            )
+        )
+        or 0
+    )
+    values = timing.estimate(timings, max_extra_time_pct=max_extra_time_pct)
     return TimingEstimate(
         standard_minutes=values.standard_minutes,
         longest_minutes=values.longest_minutes,

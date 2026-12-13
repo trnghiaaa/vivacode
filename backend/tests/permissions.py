@@ -13,7 +13,8 @@ How route owners add their routes:
 4. For mutating endpoints that require a JSON body, pass `json_body={...}`.
 5. For routes with path parameters or database preconditions, pass `setup=fn` where
    `fn(db_session)` creates the required fixtures and returns a `dict` of path
-   parameter values (plus an optional `"json_body"` override).
+   parameter values (plus an optional `"json_body"` override and an optional
+   `"query"` dict for query parameters such as `?assignment=`).
 6. For course-scoped routes, pass `member_setup=fn`, where
    `fn(db_session, user, params)` runs for each signed-in role's new user with the
    params `setup` returned, so it can make that user a member of the course.
@@ -30,6 +31,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from urllib.parse import urlencode
 
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -41,6 +43,7 @@ from tests.factories import (
     create_course,
     create_invite,
     create_job,
+    create_question,
     create_repository,
     create_team,
     create_user,
@@ -237,6 +240,53 @@ def _answer_audio(db_session: Session) -> dict[str, Any]:
     assignment = db_session.get(Assignment, viva.assignment_id)
     assert assignment is not None
     return {"course_id": assignment.course_id, "turn_id": answer.id}
+
+
+def _student_with_question(db_session: Session) -> dict[str, Any]:
+    """A course student in a team with one valid pool question (L9 routes)."""
+    assignment = create_assignment(db_session)
+    course = db_session.get(Course, assignment.course_id)
+    assert course is not None
+    team = create_team(db_session, assignment=assignment)
+    member = add_course_member(db_session, course=course, role="student")
+    student = db_session.get(User, member.user_id)
+    assert student is not None
+    add_team_member(db_session, team=team, user=student)
+    question = create_question(db_session, assignment=assignment, user=student)
+    return {
+        "course_id": course.id,
+        "assignment_id": assignment.id,
+        "student_id": student.id,
+        "question_id": question.id,
+        "query": {"assignment": str(assignment.id)},
+    }
+
+
+def _question(db_session: Session) -> dict[str, Any]:
+    params = _student_with_question(db_session)
+    return {
+        "course_id": params["course_id"],
+        "question_id": params["question_id"],
+        "json_body": {"selected": True},
+    }
+
+
+def _student_pool(db_session: Session) -> dict[str, Any]:
+    params = _student_with_question(db_session)
+    return {
+        "course_id": params["course_id"],
+        "student_id": params["student_id"],
+        "query": params["query"],
+    }
+
+
+def _open_vivas_body(db_session: Session) -> dict[str, Any]:
+    params = _student_with_question(db_session)
+    return {
+        "course_id": params["course_id"],
+        "assignment_id": params["assignment_id"],
+        "json_body": {"student_ids": [str(params["student_id"])]},
+    }
 
 
 _STAFF = frozenset({"lecturer", "tutor"})
@@ -545,6 +595,57 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_assignment,
         member_setup=join_course(),
     ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/students/{student_id}/questions",
+        allowed_roles=_STAFF,
+        setup=_student_pool,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PATCH",
+        path="/api/v1/questions/{question_id}",
+        allowed_roles=_STAFF,
+        setup=_question,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/questions/{question_id}/regenerate",
+        allowed_roles=_STAFF,
+        setup=_question,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/students/{student_id}/questions/regenerate",
+        allowed_roles=_STAFF,
+        setup=_student_pool,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/students/{student_id}/questions/selection",
+        allowed_roles=_STAFF,
+        json_body={"action": "auto"},
+        setup=_student_pool,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PUT",
+        path="/api/v1/students/{student_id}/accommodation",
+        allowed_roles=_LECTURER,
+        json_body={"short_viva_questions": None},
+        setup=_student_pool,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/assignments/{assignment_id}/vivas/open",
+        allowed_roles=_LECTURER,
+        setup=_open_vivas_body,
+        member_setup=join_course(),
+    ),
 )
 
 
@@ -555,7 +656,11 @@ def _resolve_request(
         return spec.path, spec.json_body, {}
     params = dict(spec.setup(db_session))
     body = params.pop("json_body", spec.json_body)
-    return spec.path.format(**params), body, params
+    query = params.pop("query", None)
+    path = spec.path.format(**params)
+    if query:
+        path = f"{path}?{urlencode(query)}"
+    return path, body, params
 
 
 def assert_route_permissions(

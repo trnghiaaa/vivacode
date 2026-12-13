@@ -156,10 +156,7 @@ def assignment_progress(
     session: Session,
     assignment_ids: list[uuid.UUID],
 ) -> dict[uuid.UUID, AssignmentProgress]:
-    """Progress of each assignment (L2, L5).
-
-    Question sets approved count 0 done until the Question table exists.
-    """
+    """Progress of each assignment (L2, L5)."""
     if not assignment_ids:
         return {}
     teams = _counts_by_assignment(
@@ -181,6 +178,10 @@ def assignment_progress(
         .where(TeamMember.assignment_id.in_(assignment_ids))
         .group_by(TeamMember.assignment_id),
     )
+    # Imported here: question_approval builds on this module (course access).
+    from vivacode.services.question_approval import approved_student_counts
+
+    approved = approved_student_counts(session, assignment_ids)
     opened = _viva_counts(session, assignment_ids, VivaSession.state.not_in(NOT_OPENED_STATES))
     done = _viva_counts(session, assignment_ids, VivaSession.state.in_(DONE_STATES))
     reviewed = _viva_counts(session, assignment_ids, VivaSession.state == "reviewed")
@@ -190,7 +191,10 @@ def assignment_progress(
                 done=repos_imported.get(assignment_id, 0),
                 total=teams.get(assignment_id, 0),
             ),
-            questions_approved=ProgressCount(done=0, total=students.get(assignment_id, 0)),
+            questions_approved=ProgressCount(
+                done=approved.get(assignment_id, 0),
+                total=students.get(assignment_id, 0),
+            ),
             vivas_done=ProgressCount(
                 done=done.get(assignment_id, 0),
                 total=opened.get(assignment_id, 0),

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Any, cast
 from uuid import UUID
 
@@ -219,67 +219,139 @@ def generate_question_pool(
             hotspots=hotspots,
             try_number=1,
         )
-        validation_log: list[dict[str, Any]] = []
-        attempts_used = 0
-        latest_question = validation.question
-
-        while not validation.valid and attempts_used < MAX_REGENERATIONS:
-            validation_log.extend(asdict(check) for check in validation.checks)
-            attempts_used += 1
-            previous = latest_question.model_dump(mode="json") if latest_question else raw_question
-            regeneration_data = {
-                "operation": "regenerate",
-                "hotspots": hotspots,
-                "replacement": {
-                    "type": question_type,
-                    "difficulty": difficulty,
-                    "previous_question": previous,
-                    "validation_errors": [
-                        check.detail for check in validation.checks if not check.ok
-                    ],
-                },
-            }
-            try:
-                replacement_result = router.complete(
-                    "question_generation",
-                    prompt.build_messages(json.dumps(regeneration_data, ensure_ascii=False)),
-                    GeneratedQuestion,
-                    course_id=course_id,
-                    prompt_version=prompt_version,
-                )
-                replacement = replacement_result.parsed
-                raw_replacement: str | dict[str, Any] | BaseModel = (
-                    replacement if isinstance(replacement, GeneratedQuestion) else "{}"
-                )
-            except AppError:
-                raw_replacement = "{}"
-
-            validation = _slot_validation(
-                validate_question(raw_replacement, context, try_number=attempts_used + 1),
+        results.append(
+            _regenerate_until_valid(
+                router,
+                prompt,
+                context,
+                hotspots,
+                validation=validation,
+                previous=raw_question,
                 question_type=question_type,
                 difficulty=difficulty,
-                hotspots=hotspots,
-                try_number=attempts_used + 1,
+                course_id=course_id,
+                max_regenerations=MAX_REGENERATIONS,
             )
-            if validation.question is not None:
-                latest_question = validation.question
-
-        validation_log.extend(asdict(check) for check in validation.checks)
-        if not validation.valid:
-            validation_log.append(
-                {
-                    "try_number": attempts_used + 1,
-                    "check": "dropped",
-                    "ok": False,
-                    "detail": "Question was dropped after two regeneration attempts.",
-                }
-            )
-            final_validation = QuestionValidation(
-                question=latest_question,
-                checks=validation.checks,
-            )
-        else:
-            final_validation = validation
-        results.append(_result(final_validation, validation_log, attempts_used))
+        )
 
     return results
+
+
+def regenerate_question(
+    router: LLMRouter,
+    prompt: Prompt,
+    context: QuestionValidationContext,
+    hotspots: list[dict[str, Any]],
+    *,
+    previous: GeneratedQuestion,
+    reason: str,
+    course_id: UUID,
+) -> GeneratedQuestionResult:
+    """Replace one question with a new one of the same type and difficulty (M8).
+
+    Uses the prompt's `regenerate` operation with `reason` as the error to
+    avoid, then validates the replacement like any generated question,
+    regenerating it up to twice more when it fails (M7).
+    """
+    if not hotspots:
+        raise AppError("ai_unavailable", "No assessed code hot spots are available.")
+    rejected = QuestionValidation(
+        question=previous,
+        checks=(ValidationCheck(0, "replaced", False, reason),),
+    )
+    result = _regenerate_until_valid(
+        router,
+        prompt,
+        context,
+        hotspots,
+        validation=rejected,
+        previous=previous.model_dump(mode="json"),
+        question_type=previous.type,
+        difficulty=previous.difficulty,
+        course_id=course_id,
+        max_regenerations=MAX_REGENERATIONS + 1,
+        log_first=False,
+    )
+    # The first call is the replacement that was asked for; only the tries
+    # after it count as M7 regenerations (Question.attempts_used, 0-2).
+    return replace(result, attempts_used=max(0, result.attempts_used - 1))
+
+
+def _regenerate_until_valid(
+    router: LLMRouter,
+    prompt: Prompt,
+    context: QuestionValidationContext,
+    hotspots: list[dict[str, Any]],
+    *,
+    validation: QuestionValidation,
+    previous: Any,
+    question_type: QuestionType,
+    difficulty: QuestionDifficulty,
+    course_id: UUID,
+    max_regenerations: int,
+    log_first: bool = True,
+) -> GeneratedQuestionResult:
+    """Regenerate a failed question with its errors until it passes or the
+    tries run out; the result keeps the whole validation log."""
+    prompt_version = f"{prompt.task}.v{prompt.version}"
+    validation_log: list[dict[str, Any]] = []
+    attempts_used = 0
+    latest_question = validation.question
+    first = True
+
+    while not validation.valid and attempts_used < max_regenerations:
+        if log_first or not first:
+            validation_log.extend(asdict(check) for check in validation.checks)
+        first = False
+        attempts_used += 1
+        if latest_question is not None:
+            previous = latest_question.model_dump(mode="json")
+        regeneration_data = {
+            "operation": "regenerate",
+            "hotspots": hotspots,
+            "replacement": {
+                "type": question_type,
+                "difficulty": difficulty,
+                "previous_question": previous,
+                "validation_errors": [check.detail for check in validation.checks if not check.ok],
+            },
+        }
+        try:
+            replacement_result = router.complete(
+                "question_generation",
+                prompt.build_messages(json.dumps(regeneration_data, ensure_ascii=False)),
+                GeneratedQuestion,
+                course_id=course_id,
+                prompt_version=prompt_version,
+            )
+            replacement = replacement_result.parsed
+            raw_replacement: str | dict[str, Any] | BaseModel = (
+                replacement if isinstance(replacement, GeneratedQuestion) else "{}"
+            )
+        except AppError:
+            raw_replacement = "{}"
+
+        validation = _slot_validation(
+            validate_question(raw_replacement, context, try_number=attempts_used + 1),
+            question_type=question_type,
+            difficulty=difficulty,
+            hotspots=hotspots,
+            try_number=attempts_used + 1,
+        )
+        if validation.question is not None:
+            latest_question = validation.question
+
+    validation_log.extend(asdict(check) for check in validation.checks)
+    if not validation.valid:
+        validation_log.append(
+            {
+                "try_number": attempts_used + 1,
+                "check": "dropped",
+                "ok": False,
+                "detail": "Question was dropped after two regeneration attempts.",
+            }
+        )
+        final_validation = QuestionValidation(question=latest_question, checks=validation.checks)
+    else:
+        final_validation = validation
+    return _result(final_validation, validation_log, attempts_used)

@@ -467,6 +467,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assignments/{assignment_id}/vivas/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open Vivas
+         * @description Open the chosen students' vivas and send each the "Vivas are open" email
+         *     (L5). Lecturers only. Every chosen student needs approved questions (M8),
+         *     or nothing opens (conflict); after the window closes, viva_window_closed.
+         */
+        post: operations["open_vivas_api_v1_assignments__assignment_id__vivas_open_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teams/{team_id}": {
         parameters: {
             query?: never;
@@ -712,6 +734,135 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/questions/{question_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Question
+         * @description Select, unselect, edit the text or drop one question (L9, M8). A new text
+         *     is checked again by the validator; a failed question can't be selected.
+         *     Refused with conflict once a student has seen the question, and for a
+         *     selection change once the student's viva is open.
+         */
+        patch: operations["change_question_api_v1_questions__question_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/questions/{question_id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Question
+         * @description Replace one question with a new one of the same type and difficulty
+         *     (L9, M8). Returns the new question; the old one is dropped. Conflict when
+         *     no valid replacement could be built, ai_unavailable when the AI is down.
+         */
+        post: operations["regenerate_question_api_v1_questions__question_id__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{student_id}/questions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Question Pool
+         * @description One student's question pool with its code, status and mix (L9).
+         */
+        get: operations["get_question_pool_api_v1_students__student_id__questions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{student_id}/questions/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate Pool
+         * @description Build a new pool for one student as a job (L9). The old questions stay
+         *     until it succeeds. Repeating it while the job runs returns that job.
+         */
+        post: operations["regenerate_pool_api_v1_students__student_id__questions_regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{student_id}/questions/selection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Selection
+         * @description `auto` selects the questions that best fit the mix; `approve` approves
+         *     the selection once it fits the mix (M8). Refused once the viva is open.
+         */
+        post: operations["change_selection_api_v1_students__student_id__questions_selection_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/students/{student_id}/accommodation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Accommodation
+         * @description Approve a shorter viva of the selected questions (3 to 7) for a student
+         *     with the Low contribution flag, or withdraw it with null (M5). Lecturers
+         *     only. Extra time, a later deadline and text mode (S5) are not built.
+         */
+        put: operations["set_accommodation_api_v1_students__student_id__accommodation_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vivas/{viva_id}/consent": {
         parameters: {
             query?: never;
@@ -791,6 +942,41 @@ export interface components {
             password: string;
             /** Display Name */
             display_name?: string | null;
+        };
+        /** AccommodationOut */
+        AccommodationOut: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Short Viva Questions */
+            short_viva_questions: number | null;
+            /** Extra Time Pct */
+            extra_time_pct: number;
+            /** Extended Until */
+            extended_until: string | null;
+            /** Text Mode */
+            text_mode: boolean;
+            /** Note */
+            note: string | null;
+        };
+        /**
+         * AccommodationRequest
+         * @description PUT /students/{id}/accommodation?assignment=. Only the shorter viva for
+         *     low contribution (M5) for now; S5 (extra time, a later deadline, text mode)
+         *     adds its fields here. `null` withdraws the shorter viva.
+         */
+        AccommodationRequest: {
+            /** Short Viva Questions */
+            short_viva_questions: number | null;
+            /** Note */
+            note?: string | null;
         };
         /**
          * AddMemberRequest
@@ -1631,6 +1817,17 @@ export interface components {
             password: string;
         };
         /**
+         * LowContribution
+         * @description The low-contribution flag (M5), from the hot-spot picker or from
+         *     question generation (fewer than 8 valid questions).
+         */
+        LowContribution: {
+            /** Flagged */
+            flagged: boolean;
+            /** Detail */
+            detail: string | null;
+        };
+        /**
          * Me
          * @description Signed-in user profile returned by POST /auth/login, GET /me, and PATCH /me.
          */
@@ -1687,6 +1884,19 @@ export interface components {
             invite_accepted?: boolean | null;
             /** Viva Submitted */
             viva_submitted?: boolean | null;
+        };
+        /**
+         * OpenVivasRequest
+         * @description POST /assignments/{id}/vivas/open: the students whose vivas open now.
+         */
+        OpenVivasRequest: {
+            /** Student Ids */
+            student_ids: string[];
+        };
+        /** OpenVivasResponse */
+        OpenVivasResponse: {
+            /** Opened */
+            opened: number;
         };
         /**
          * OwnershipPart
@@ -1782,6 +1992,55 @@ export interface components {
             reviewed: "done" | "running" | "failed" | "not_started";
         };
         /**
+         * PoolQuestion
+         * @description One question in a student's pool (L9). Dropped questions are not listed.
+         */
+        PoolQuestion: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "explain" | "why" | "what_if" | "trace";
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
+            /** Text */
+            text: string;
+            /** File Path */
+            file_path: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            code: components["schemas"]["QuestionCode"];
+            /** Expected Points */
+            expected_points: string[];
+            validator: components["schemas"]["ValidatorResult"];
+            /** Selected */
+            selected: boolean;
+            /** Locked */
+            locked: boolean;
+        };
+        /** PoolStudent */
+        PoolStudent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Team */
+            team: string | null;
+        };
+        /**
          * ProgressCount
          * @description How many of how many are done.
          */
@@ -1790,6 +2049,31 @@ export interface components {
             done: number;
             /** Total */
             total: number;
+        };
+        /**
+         * QuestionChange
+         * @description PATCH /questions/{id}: exactly one of select or unselect, a new text
+         *     (validated again) or drop.
+         */
+        QuestionChange: {
+            /** Selected */
+            selected?: boolean | null;
+            /** Text */
+            text?: string | null;
+            /** Dropped */
+            dropped?: true | null;
+        };
+        /**
+         * QuestionCode
+         * @description The cited lines with a few lines around them, for the code beside the question.
+         */
+        QuestionCode: {
+            /** Path */
+            path: string;
+            /** First Line */
+            first_line: number;
+            /** Text */
+            text: string;
         };
         /**
          * QuestionMix
@@ -1832,6 +2116,27 @@ export interface components {
             what_if?: number | null;
             /** Trace */
             trace?: number | null;
+        };
+        /**
+         * QuestionPool
+         * @description GET /students/{id}/questions?assignment=: one student's pool (L9).
+         */
+        QuestionPool: {
+            student: components["schemas"]["PoolStudent"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "waiting" | "generating" | "needs_approval" | "approved";
+            mix: components["schemas"]["QuestionMix"];
+            /** Questions */
+            questions: components["schemas"]["PoolQuestion"][];
+            /** Approved At */
+            approved_at: string | null;
+            low_contribution: components["schemas"]["LowContribution"];
+            /** Short Viva Questions */
+            short_viva_questions: number | null;
+            regenerate_job: components["schemas"]["Job"] | null;
         };
         /** ReminderSettings */
         ReminderSettings: {
@@ -1979,6 +2284,18 @@ export interface components {
              * @default false
              */
             required: boolean;
+        };
+        /**
+         * SelectionRequest
+         * @description POST /students/{id}/questions/selection: `auto` selects the questions
+         *     that best fit the mix; `approve` approves the current selection.
+         */
+        SelectionRequest: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "auto" | "approve";
         };
         /**
          * SendInvitesRequest
@@ -2210,6 +2527,17 @@ export interface components {
             /** New Password */
             new_password?: string | null;
             notification_prefs?: components["schemas"]["NotificationPrefsUpdate"] | null;
+        };
+        /**
+         * ValidatorResult
+         * @description The line-reference validator's latest result (M7). A failed question
+         *     cannot be selected; `message` says which check failed.
+         */
+        ValidatorResult: {
+            /** Passed */
+            passed: boolean;
+            /** Message */
+            message: string | null;
         };
         /**
          * VivaConsent
@@ -3776,6 +4104,77 @@ export interface operations {
             };
         };
     };
+    open_vivas_api_v1_assignments__assignment_id__vivas_open_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenVivasRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenVivasResponse"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_team_api_v1_teams__team_id__get: {
         parameters: {
             query?: never;
@@ -4513,6 +4912,419 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_question_api_v1_questions__question_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuestionChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolQuestion"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    regenerate_question_api_v1_questions__question_id__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                question_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolQuestion"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_question_pool_api_v1_students__student_id__questions_get: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPool"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    regenerate_pool_api_v1_students__student_id__questions_regenerate_post: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_selection_api_v1_students__student_id__questions_selection_post: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SelectionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuestionPool"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    set_accommodation_api_v1_students__student_id__accommodation_put: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccommodationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccommodationOut"];
                 };
             };
             /** @description Unauthorized */

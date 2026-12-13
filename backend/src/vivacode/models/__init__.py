@@ -2,6 +2,7 @@ from vivacode.models.base import NAMING_CONVENTION, Base
 from vivacode.models.courses import (
     COURSE_DATA_MODES,
     COURSE_MEMBER_ROLES,
+    Accommodation,
     Assignment,
     Course,
     CourseMember,
@@ -19,6 +20,7 @@ from vivacode.models.ops import (
 )
 from vivacode.models.questions import Question
 from vivacode.models.repos import (
+    ANALYSIS_FLAG_SOURCES,
     ANALYSIS_FLAG_TYPES,
     FUNCTION_UNIT_KINDS,
     REPOSITORY_COMMIT_KINDS,
@@ -47,6 +49,7 @@ __all__ = [
     "Course",
     "CourseMember",
     "Assignment",
+    "Accommodation",
     "Team",
     "TeamMember",
     "REPOSITORY_COMMIT_KINDS",
@@ -54,6 +57,7 @@ __all__ = [
     "FUNCTION_UNIT_KINDS",
     "SKIPPED_FILE_REASONS",
     "ANALYSIS_FLAG_TYPES",
+    "ANALYSIS_FLAG_SOURCES",
     "Repository",
     "RepositoryFile",
     "FunctionUnit",

@@ -3,6 +3,7 @@
 import base64
 import json
 import smtplib
+from datetime import UTC, datetime
 from email.message import EmailMessage
 
 import httpx
@@ -84,7 +85,19 @@ def _all_emails() -> list[templates.RenderedEmail]:
             assignment_id="a1",
             course_name="ISYS2101",
         ),
+        _vivas_open(),
     ]
+
+
+def _vivas_open(student_name: str = "Lan") -> templates.RenderedEmail:
+    return templates.vivas_open(
+        frontend_url=FRONTEND,
+        student_name=student_name,
+        assignment_title="Group project",
+        course_name="ISYS2101",
+        viva_opens_at=datetime(2026, 12, 20, 2, 0, tzinfo=UTC),
+        viva_closes_at=datetime(2026, 12, 27, 10, 30, tzinfo=UTC),
+    )
 
 
 @pytest.mark.parametrize("email", _all_emails(), ids=lambda e: e.template)
@@ -111,6 +124,17 @@ def test_template_consent_declined_links_vivas_list_and_escapes_names() -> None:
     assert "https://vivacode.example.test/assignments/a1/vivas" in email.text
     assert "in-person viva" in email.text
     assert "<b>Lan</b>" not in email.html
+    assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
+
+
+def test_template_vivas_open_shows_the_window_in_vietnam_time_and_links_home() -> None:
+    email = _vivas_open("<b>Lan</b>")
+
+    assert email.template == "vivas_open"
+    assert email.subject == "Your viva for Group project is open"
+    assert "20 Dec 2026, 09:00 (Vietnam time)" in email.text
+    assert "27 Dec 2026, 17:30 (Vietnam time)" in email.text
+    assert "https://vivacode.example.test/home" in email.text
     assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
 
 

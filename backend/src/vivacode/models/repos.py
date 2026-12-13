@@ -31,6 +31,9 @@ ANALYSIS_FLAG_TYPES: tuple[str, ...] = (
     "instruction_comment",
     "low_contribution",
 )
+# Who raised an analysis flag: the repository analysis (authorship, hot-spot
+# picker) or the question-generation job (fewer than 8 valid questions, M5).
+ANALYSIS_FLAG_SOURCES: tuple[str, ...] = ("analysis", "question_generation")
 
 
 class Repository(Base):
@@ -290,6 +293,7 @@ class AnalysisFlag(Base):
             name="type",
         ),
         CheckConstraint("line IS NULL OR line >= 1", name="line_positive"),
+        CheckConstraint("source IN ('analysis', 'question_generation')", name="source"),
     )
 
     repository_id: Mapped[uuid.UUID] = mapped_column(
@@ -306,3 +310,9 @@ class AnalysisFlag(Base):
     file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     line: Mapped[int | None] = mapped_column(Integer, nullable=True)
     detail: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(
+        Text,
+        nullable=False,
+        default="analysis",
+        server_default=text("'analysis'"),
+    )

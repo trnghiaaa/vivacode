@@ -21,7 +21,9 @@ from vivacode.api import (
     invites,
     jobs,
     me,
+    questions,
     repositories,
+    students,
     teams,
     turns,
     vivas,
@@ -305,6 +307,8 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(teams.router)
     api_v1.include_router(repositories.router)
     api_v1.include_router(jobs.router)
+    api_v1.include_router(questions.router)
+    api_v1.include_router(students.router)
     api_v1.include_router(vivas.router)
     api_v1.include_router(turns.router)
     application.include_router(api_v1)

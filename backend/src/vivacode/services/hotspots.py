@@ -82,7 +82,7 @@ def recompute_repository_hotspots(
     team_id: uuid.UUID,
     settings: Settings,
 ) -> None:
-    """Recompute `HotSpot` and `low_contribution` `AnalysisFlag` rows strictly from the DB.
+    """Recompute `HotSpot` and the picker's `low_contribution` `AnalysisFlag` rows from the DB.
 
     Does not touch other `AnalysisFlag` types (`commit_mismatch`, `late_push`,
     `instruction_comment`), and never commits (caller owns the transaction).
@@ -114,6 +114,8 @@ def recompute_repository_hotspots(
         delete(AnalysisFlag).where(
             AnalysisFlag.repository_id == repository_id,
             AnalysisFlag.type == "low_contribution",
+            # The question-generation job's own flags stay (services/questions.py).
+            AnalysisFlag.source == "analysis",
         )
     )
     session.flush()
