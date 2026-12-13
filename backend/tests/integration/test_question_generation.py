@@ -247,8 +247,7 @@ def test_generation_job_continues_when_one_student_fails(
             AnalysisFlag.type == "low_contribution",
         )
     )
-    assert flag is not None
-    assert "0 valid questions" in flag.detail
+    assert flag is None
 
 
 def test_generation_job_fails_when_all_students_fail(
@@ -294,8 +293,7 @@ def test_generation_job_fails_when_all_students_fail(
             AnalysisFlag.type == "low_contribution",
         )
     )
-    assert flag is not None
-    assert "0 valid questions" in flag.detail
+    assert flag is None
 
 
 def test_fixture_repository_generates_question_pool_after_import(

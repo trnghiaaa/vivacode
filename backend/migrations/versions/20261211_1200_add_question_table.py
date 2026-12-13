@@ -1,7 +1,7 @@
 """add question table
 
 Revision ID: 7a2be89c1d34
-Revises: 60a6d10d1031
+Revises: d07a2804067e
 Create Date: 2026-12-11 12:00:00.000000
 """
 

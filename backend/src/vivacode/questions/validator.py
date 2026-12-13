@@ -52,9 +52,12 @@ def _check(try_number: int, name: str, ok: bool, detail: str) -> ValidationCheck
 
 
 def _question_identifiers(text: str) -> set[str]:
+    # A backticked span without spaces is code (`parse()`, `order.getId()`);
+    # a backticked phrase (`the loop`) gets the same rules as plain text below.
     identifiers = {
         identifier
         for backticked_text in _BACKTICK_RE.findall(text)
+        if not any(character.isspace() for character in backticked_text)
         for identifier in _IDENTIFIER_RE.findall(backticked_text)
     }
     for match in _IDENTIFIER_RE.finditer(text):
@@ -67,6 +70,15 @@ def _question_identifiers(text: str) -> set[str]:
         ):
             identifiers.add(token)
     return identifiers
+
+
+def _code_lines(snippet: str) -> list[str]:
+    """The snippet's lines without their leading and trailing whitespace (M7 check 2).
+
+    Models often re-indent code or swap tabs for spaces when they quote it, so
+    each line must match exactly apart from its indentation and line endings.
+    """
+    return [line.strip() for line in snippet.strip().splitlines()]
 
 
 def _source_identifiers(text: str) -> set[str]:
@@ -122,7 +134,9 @@ def validate_question(
     end = question.end_line
     range_is_valid = 0 <= start < end <= len(source_lines)
     actual_snippet = "\n".join(source_lines[start:end]) if range_is_valid else ""
-    snippet_matches = range_is_valid and actual_snippet.strip() == question.snippet.strip()
+    snippet_matches = range_is_valid and _code_lines(actual_snippet) == _code_lines(
+        question.snippet
+    )
     checks.append(
         _check(
             try_number,

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import asdict, dataclass
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -24,6 +25,7 @@ from vivacode.schemas.questions import (
 )
 
 MAX_REGENERATIONS = 2
+POOL_SIZE = 12
 QUESTION_TYPE_SLOTS: tuple[QuestionType, ...] = (
     "explain",
     "explain",
@@ -100,6 +102,71 @@ def _slot_validation(
     return QuestionValidation(question=question, checks=tuple(checks))
 
 
+def _declared(raw: Any) -> tuple[str | None, str | None]:
+    """The type and difficulty a raw question says it has, if they are text."""
+    if not isinstance(raw, dict):
+        return None, None
+    question_type = raw.get("type")
+    difficulty = raw.get("difficulty")
+    return (
+        question_type if isinstance(question_type, str) else None,
+        difficulty if isinstance(difficulty, str) else None,
+    )
+
+
+def _plan_pool(
+    raw_questions: list[Any],
+) -> list[tuple[Any, QuestionType, QuestionDifficulty]]:
+    """Pick 12 questions and give each the type and difficulty it should have.
+
+    The model is asked for the mix in order, but it may return the questions in
+    another order, or 11 or 13 of them. Questions that fit the 3/4/3/2 mix and
+    the 4/4/4 difficulty counts are kept as they are first; the rest fill what
+    the mix still needs and get regenerated, extras are left out, and a missing
+    question is regenerated from nothing.
+    """
+    types_left: Counter[str | None] = Counter(QUESTION_TYPE_SLOTS)
+    difficulties_left: Counter[str | None] = Counter(DIFFICULTY_SLOTS)
+    planned: list[tuple[Any, str | None, str | None]] = []
+    leftovers: list[Any] = []
+
+    for raw in raw_questions:
+        question_type, difficulty = _declared(raw)
+        fits = types_left[question_type] > 0 and difficulties_left[difficulty] > 0
+        if fits and len(planned) < POOL_SIZE:
+            types_left[question_type] -= 1
+            difficulties_left[difficulty] -= 1
+            planned.append((raw, question_type, difficulty))
+        else:
+            leftovers.append(raw)
+
+    for raw in leftovers:
+        if len(planned) == POOL_SIZE:
+            break
+        question_type, difficulty = _declared(raw)
+        kept_type = question_type if types_left[question_type] > 0 else None
+        kept_difficulty = difficulty if difficulties_left[difficulty] > 0 else None
+        if kept_type is not None:
+            types_left[kept_type] -= 1
+        if kept_difficulty is not None:
+            difficulties_left[kept_difficulty] -= 1
+        planned.append((raw, kept_type, kept_difficulty))
+
+    while len(planned) < POOL_SIZE:
+        planned.append(("{}", None, None))
+
+    spare_types = iter(types_left.elements())
+    spare_difficulties = iter(difficulties_left.elements())
+    return [
+        (
+            raw,
+            cast(QuestionType, question_type or next(spare_types)),
+            cast(QuestionDifficulty, difficulty or next(spare_difficulties)),
+        )
+        for raw, question_type, difficulty in planned
+    ]
+
+
 def _result(
     validation: QuestionValidation,
     validation_log: list[dict[str, Any]],
@@ -144,9 +211,7 @@ def generate_question_pool(
         raise AppError("ai_unavailable", "Question generation returned an invalid question pool.")
 
     results: list[GeneratedQuestionResult] = []
-    for index, raw_question in enumerate(batch.questions):
-        question_type = QUESTION_TYPE_SLOTS[index]
-        difficulty = DIFFICULTY_SLOTS[index]
+    for raw_question, question_type, difficulty in _plan_pool(batch.questions):
         validation = _slot_validation(
             validate_question(raw_question, context, try_number=1),
             question_type=question_type,

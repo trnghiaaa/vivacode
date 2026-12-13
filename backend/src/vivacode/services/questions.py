@@ -164,7 +164,13 @@ def _student_sources(
                 "name": unit.name,
                 "start_line": unit.start_line,
                 "end_line": unit.end_line,
-                "snippet": "\n".join(lines[unit.start_line - 1 : unit.end_line]),
+                # Numbered, so a question about part of a hot spot (a function
+                # inside a 30-line block of a language without a parser) can
+                # copy its line numbers instead of counting them.
+                "lines": {
+                    str(number): lines[number - 1]
+                    for number in range(unit.start_line, unit.end_line + 1)
+                },
             }
         )
     if not hotspot_payload:
@@ -323,8 +329,9 @@ def make_question_generation_job_handler(settings: Settings) -> JobHandler:
                         course_id=assignment.course_id,
                     )
                 except AppError:
-                    _record_low_question_count(session, sources, student_id, 0)
-                    session.commit()
+                    # An AI outage says nothing about the student's code, so no
+                    # Low contribution flag: that flag also lowers the ownership
+                    # threshold on the next run.
                     context.append_log(
                         f"Question generation failed for student {student_id}; "
                         "continuing with the remaining students."

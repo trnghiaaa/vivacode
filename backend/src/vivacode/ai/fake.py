@@ -30,6 +30,14 @@ FIXED_ANSWERS: dict[str, str] = {
 }
 
 
+def _hotspot_code(hotspot: Mapping[str, object]) -> str:
+    """A hot spot's code: its numbered `lines` joined, or a plain `snippet`."""
+    lines = hotspot.get("lines")
+    if isinstance(lines, Mapping):
+        return "\n".join(str(line) for line in lines.values())
+    return str(hotspot.get("snippet", ""))
+
+
 class FakeProvider:
     """Offline deterministic provider used by tests and local development."""
 
@@ -95,7 +103,7 @@ class FakeProvider:
                     "file_path": hotspot["file_path"],
                     "start_line": hotspot["start_line"],
                     "end_line": hotspot["end_line"],
-                    "snippet": hotspot["snippet"],
+                    "snippet": _hotspot_code(hotspot),
                     "expected_points": [
                         "It supports the behavior shown in this source.",
                         "Its effect follows from the values and control flow in the snippet.",
@@ -118,7 +126,7 @@ class FakeProvider:
                     "file_path": hotspot["file_path"],
                     "start_line": hotspot["start_line"],
                     "end_line": hotspot["end_line"],
-                    "snippet": hotspot["snippet"],
+                    "snippet": _hotspot_code(hotspot),
                     "expected_points": [
                         "It supports the behavior shown in this source.",
                         "Its effect follows from the values and control flow in the snippet.",

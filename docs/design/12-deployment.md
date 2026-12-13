@@ -62,7 +62,7 @@ STORAGE_SECRET=
 # AI providers
 GROQ_API_KEY=
 GROQ_CHAT_MODEL=openai/gpt-oss-120b
-GROQ_FALLBACK_MODEL=llama-3.3-70b-versatile
+GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
 GROQ_STT_MODEL=whisper-large-v3-turbo
 GEMINI_API_KEY=
 GEMINI_MODEL=

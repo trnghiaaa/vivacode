@@ -13,6 +13,12 @@ from vivacode.config import Settings
 GROQ_BASE_URL = "https://api.groq.com/openai/v1/"
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
 TEMPERATURE = 0.2
+# A 12-question pool is long JSON, and Groq's gpt-oss counts its reasoning
+# tokens against the same limit, so the batch was cut off mid-answer. Raise the
+# limit and keep reasoning short for this task only.
+GROQ_MAX_COMPLETION_TOKENS: Mapping[str, int] = {"question_generation": 8192}
+GROQ_LOW_REASONING_TASKS = frozenset({"question_generation"})
+GROQ_REASONING_MODEL_PREFIX = "openai/gpt-oss"
 
 
 class OpenAICompatibleProvider:
@@ -98,6 +104,14 @@ class OpenAICompatibleProvider:
         }
         if schema is not None:
             payload["response_format"] = {"type": "json_object"}
+        if self.name == "groq":
+            max_tokens = GROQ_MAX_COMPLETION_TOKENS.get(task)
+            if max_tokens is not None:
+                payload["max_completion_tokens"] = max_tokens
+            if task in GROQ_LOW_REASONING_TASKS and selected_model.startswith(
+                GROQ_REASONING_MODEL_PREFIX
+            ):
+                payload["reasoning_effort"] = "low"
 
         response = self._post("chat/completions", json=payload)
         try:

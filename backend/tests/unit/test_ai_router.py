@@ -244,6 +244,32 @@ def test_retry_after_is_capped_for_live_tasks(test_settings, task, expected_dela
     assert sleeps == [expected_delay]
 
 
+@pytest.mark.parametrize(("retry_after", "expected_delay"), [(30, 30.0), (90, 60.0)])
+def test_question_generation_waits_out_groq_rate_limits(
+    test_settings, retry_after, expected_delay
+) -> None:
+    settings = test_settings.model_copy(update={"llm_provider_override": ""})
+    groq = SequenceProvider(
+        [
+            ProviderError("rate limited", status_code=429, retry_after=retry_after),
+            '{"answer": "after the wait"}',
+        ]
+    )
+    sleeps = []
+    router = LLMRouter(
+        {"groq": groq},
+        settings=settings,
+        session=Mock(spec=Session),
+        sleep=sleeps.append,
+        log_session_factory=lambda: Mock(spec=Session),
+    )
+
+    result = router.complete("question_generation", [], Answer, data_mode="real")
+
+    assert result.parsed == Answer(answer="after the wait")
+    assert sleeps == [expected_delay]
+
+
 def test_timeout_uses_configured_backoff(test_settings) -> None:
     settings = test_settings.model_copy(update={"llm_provider_override": ""})
     groq = SequenceProvider([TimeoutError("timed out"), TimeoutError("timed out")])

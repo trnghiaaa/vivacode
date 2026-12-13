@@ -102,6 +102,64 @@ def test_plain_words_before_parentheses_are_not_code_identifiers() -> None:
     assert result.checks[3].ok is True
 
 
+def test_backticked_phrase_is_not_treated_as_code() -> None:
+    question = {**QUESTION, "text": "What does `the loop` do with the gateway key?"}
+
+    result = validate_question(question, _context())
+
+    assert result.checks[3].ok is True
+
+
+def test_backticked_invented_call_still_fails_identifier_check() -> None:
+    question = {**QUESTION, "text": "What does `refundOrder()` do with the gateway key?"}
+
+    result = validate_question(question, _context())
+
+    assert result.checks[3].ok is False
+
+
+def test_snippet_with_different_indentation_still_matches() -> None:
+    reindented = (
+        "public void chargeOrder(Order order) {\r\n"
+        "\tString key = order.getId();\n"
+        "  gateway.charge(order, key);   \n"
+        "}\n"
+    )
+    question = {**QUESTION, "snippet": reindented}
+
+    result = validate_question(question, _context())
+
+    assert result.checks[1].check == "snippet_matches_lines"
+    assert result.checks[1].ok is True
+
+
+def test_snippet_with_changed_code_still_fails() -> None:
+    changed_code = SNIPPET.replace("getId", "getKey")
+    changed_spacing = SNIPPET.replace("charge(order, key)", "charge(order,  key)")
+
+    for snippet in (changed_code, changed_spacing):
+        result = validate_question({**QUESTION, "snippet": snippet}, _context())
+
+        assert result.checks[1].ok is False
+
+
+def test_extra_expected_points_are_trimmed_to_four() -> None:
+    points = [f"Point {number}." for number in range(1, 7)]
+
+    result = validate_question({**QUESTION, "expected_points": points}, _context())
+
+    assert result.valid
+    assert result.question is not None
+    assert result.question.expected_points == points[:4]
+
+
+def test_a_single_expected_point_still_fails_the_shape_check() -> None:
+    result = validate_question({**QUESTION, "expected_points": ["Only one."]}, _context())
+
+    assert not result.valid
+    assert result.checks[0].check == "valid_question_shape"
+
+
 def test_broken_json_fails_shape_check_without_echoing_input() -> None:
     result = validate_question('{"text":"private student code', _context())
 

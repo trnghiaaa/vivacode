@@ -108,6 +108,86 @@ def test_invalid_question_is_retried_with_a_corrected_replacement() -> None:
     assert router.schemas == [GeneratedQuestions, *([GeneratedQuestion] * 1)]
 
 
+def test_questions_in_another_order_are_not_regenerated() -> None:
+    batch = [_candidate(index) for index in reversed(range(12))]
+    router = StubRouter(batch, [])
+
+    results = generate_question_pool(
+        router,
+        load_prompt("question_generation"),
+        _context(),
+        [HOTSPOT],
+        course_id=uuid4(),
+    )
+
+    assert all(result.valid for result in results)
+    assert all(result.attempts_used == 0 for result in results)
+    assert router.schemas == [GeneratedQuestions]
+
+
+def test_only_questions_outside_the_mix_are_regenerated() -> None:
+    batch = [_candidate(index) for index in range(12)]
+    # A fourth explain/easy question where the mix wants trace/hard.
+    batch[11] = _candidate(0)
+    router = StubRouter(batch, [_candidate(11)])
+
+    results = generate_question_pool(
+        router,
+        load_prompt("question_generation"),
+        _context(),
+        [HOTSPOT],
+        course_id=uuid4(),
+    )
+
+    assert all(result.valid for result in results)
+    assert [result.attempts_used for result in results] == [0] * 11 + [1]
+    assert results[11].question is not None
+    assert (results[11].question.type, results[11].question.difficulty) == ("trace", "hard")
+    assert Counter(r.question.type for r in results if r.question) == {
+        "explain": 3,
+        "why": 4,
+        "what_if": 3,
+        "trace": 2,
+    }
+
+
+def test_an_extra_question_is_left_out() -> None:
+    batch = [_candidate(index) for index in range(12)]
+    batch.insert(5, _candidate(0))  # a fourth explain/easy question
+    router = StubRouter(batch, [])
+
+    results = generate_question_pool(
+        router,
+        load_prompt("question_generation"),
+        _context(),
+        [HOTSPOT],
+        course_id=uuid4(),
+    )
+
+    assert len(results) == 12
+    assert all(result.valid and result.attempts_used == 0 for result in results)
+    assert router.schemas == [GeneratedQuestions]
+
+
+def test_a_missing_question_is_generated_for_the_gap() -> None:
+    batch = [_candidate(index) for index in range(11)]
+    router = StubRouter(batch, [_candidate(11)])
+
+    results = generate_question_pool(
+        router,
+        load_prompt("question_generation"),
+        _context(),
+        [HOTSPOT],
+        course_id=uuid4(),
+    )
+
+    assert len(results) == 12
+    assert all(result.valid for result in results)
+    assert results[11].attempts_used == 1
+    assert results[11].question is not None
+    assert (results[11].question.type, results[11].question.difficulty) == ("trace", "hard")
+
+
 def test_failed_question_is_dropped_after_two_regenerations() -> None:
     batch = [_candidate(index) for index in range(12)]
     batch[0] = _candidate(0, snippet="wrong source")
