@@ -8,20 +8,20 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 
 ### Team pipeline and question status on Assignment overview (L5)
 
-- **Fix when:** the Question table and the week 7 viva routes are merged (question pool work and PBI-20).
+- **Fix when:** the week 7 viva routes are merged (PBI-20). The Question table is merged (PBI-11), so `questions_generated` and `generate_job` can be filled in now.
 - **Now:** in `GET /assignments/{id}`, `repo_added`, `analysed`, `authors_mapped` and import `failed_job` come from `Repository`, `Job` and `GitAlias`, while `questions_generated`, `questions_approved`, `vivas_done` and `reviewed` stay `not_started`, `generate_job` stays null, and each student has `question_status: "waiting"`, `questions_approved: false` and `questions_selected: 0`.
 - **Change:** work out the remaining pipeline steps from questions and vivas; fill in `generate_job` and each student's question status.
 - **Where:** `backend/src/vivacode/services/assignments.py`, `assignment_detail()`.
 
 ### Progress counts on Course overview (L2) and Assignment overview (L5)
 
-- **Fix when:** the Question table is merged.
+- **Fix when:** now: the Question table is merged (PBI-11).
 - **Now:** `repos_imported` counts analysed repositories, while "questions approved" always counts 0 done; its total (students in teams) is real.
 - **Where:** `backend/src/vivacode/services/courses.py`, `assignment_progress()`.
 
 ### Moving a student "before questions are generated" (M2)
 
-- **Fix when:** the Question table is merged.
+- **Fix when:** now: the Question table is merged (PBI-11).
 - **Now:** a move is refused once the student has started a viva, which can only happen after their questions exist, so it allows some moves it should refuse. `questions_generated` on `GET /teams/{id}` is always false.
 - **Change:** refuse the move (409) once the student has questions for the assignment, and set `questions_generated` from the Question table.
 - **Where:** `backend/src/vivacode/services/teams.py`, `move_member()` and `get_team_detail()`.
@@ -259,26 +259,39 @@ Added with the authorship analysis (PBI-15, week 6).
 
 Added with the hot-spot picker and recompute (PBI-16, week 7).
 
-### Low contribution validator check waits for PBI-17
+### Recomputing hot spots unlinks a student's questions
 
-- **Fix when:** Backend AI builds question validation (week 7, PBI-17).
-- **Now:** the hot-spot picker raises `low_contribution` when a student has fewer than 4 suitable candidates even after the 30% shared-function fallback (M5). The second trigger — raising `low_contribution` when fewer than 8 valid questions survive validation — is not built yet.
-- **Change:** in the validator / question-generation service, raise `AnalysisFlag(type="low_contribution")` when fewer than 8 valid questions survive for a student.
-- **Where:** `backend/src/vivacode/questions/validator.py` and the question-generation job (Backend AI, PBI-17).
-
-### Recomputing hot spots will collide with `Question.hotspot_id`
-
-- **Fix when:** the `Question` table and question-generation job merge (week 7, Backend AI / Frontend: PBI-17).
-- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. Once `Question.hotspot_id` references `hot_spot.id`, deleting hot spots will fail on the foreign key or cascade-delete the student's questions.
-- **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached.
+- **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
+- **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
 - **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
 
-### Recomputing hot spots deletes all `low_contribution` flags
+### Picker and question-generation `low_contribution` flags can't be told apart
 
-- **Fix when:** Backend AI builds question validation (week 7, PBI-17), alongside "Low contribution validator check waits for PBI-17" above.
-- **Now:** `recompute_repository_hotspots()` deletes every `AnalysisFlag` with `type == "low_contribution"` for the repository before writing the picker's flags. Once PBI-17 also raises `low_contribution` when fewer than 8 valid questions survive validation, a recompute will wipe those validator flags too.
-- **Change:** distinguish picker-raised and validator-raised `low_contribution` flags so `recompute_repository_hotspots()` only replaces the picker's own flags.
-- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/questions/validator.py` (Backend AI, PBI-17).
+- **Fix when:** with per-student regeneration (week 7, PBI-18 "Question routes").
+- **Now:** both the hot-spot picker and the question-generation job raise `AnalysisFlag(type="low_contribution")` (the job when fewer than 8 valid questions survive, in `_record_low_question_count()`), and nothing records which one raised it. Two things follow:
+  - `recompute_repository_hotspots()` deletes every `low_contribution` flag for the repository before writing the picker's own, so a recompute also wipes the job's flags.
+  - `_student_sources()` lowers the validator's ownership threshold from 60% to 30% for any `low_contribution` flag, including one the job itself raised on an earlier run, and that flag is never removed after a later good run. Design 02 (M5) ties 30% only to the picker's shared-code fallback.
+- **Change:** tell the two apart (a source field on `AnalysisFlag` with a migration, or by `detail`), or base the threshold on whether the student's hot spots came from the shared-code fallback. Then have the recompute replace only the picker's flags, and have a later good generation run clear the job's flag.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/questions.py`, `_student_sources()` and `_record_low_question_count()`.
+
+## Question generation
+
+Added with question generation and the validator (PBI-11, PBI-17, week 6).
+
+### Student code goes to the AI provider unredacted
+
+- **Fix when:** "Redaction" (PBI-86).
+- **Now:** the generation job sends each hot spot's source lines to Groq or Gemini as they are, with no secret scan, so an API key or password in a student's code reaches the provider. Student names and emails are not added to the payload, but names in code comments go as written.
+- **Change:** pass the hot-spot payload through the redaction and secret scanner before `generate_question_pool()`, and make sure the validator still compares snippets against the redacted lines (or skips redacted lines), so check 2 doesn't fail on them.
+- **Where:** `backend/src/vivacode/services/questions.py`, `_student_sources()` (builds `hotspot_payload`); `backend/src/vivacode/questions/generator.py`.
+
+### The whole assignment can't be generated again
+
+- **Fix when:** "Question routes" (PBI-18), which decides how regeneration works.
+- **Now:** once a generation job has succeeded, `POST /assignments/{id}/questions/generate` returns that old job instead of starting a new one. After a re-import or students added to a team, the lecturer can't build pools for everyone again; only a failed job can be retried.
+- **Change:** allow a new job once the last one succeeded (it already deletes the old `pool` and `dropped` AI questions first), or leave it and rely on `POST /students/{id}/questions/regenerate`, and say which in L5.
+- **Where:** `backend/src/vivacode/services/questions.py`, `enqueue_question_generation()`.
 
 ## Consent
 
@@ -322,17 +335,10 @@ Added with the AI provider layer (PBI-09, week 5).
 
 ### Provider clients are never closed
 
-- **Fix when:** the first code that calls `get_router()` for each request or job (question generation, PBI-11).
+- **Fix when:** now: the question-generation job (PBI-11) calls `get_router()` once per student.
 - **Now:** every `get_router(session)` call builds new Groq and Gemini providers, and each one opens its own `httpx.Client`. Nothing calls `close()`, so open connections pile up until Python's garbage collector frees them.
 - **Change:** build the providers once per process (for example a cached function keyed on the settings) and give each new `LLMRouter` the shared providers, or close them when the request or job ends.
 - **Where:** `backend/src/vivacode/ai/router.py` (`get_router()`), `backend/src/vivacode/ai/openai_compatible.py` (`OpenAICompatibleProvider.close()`).
-
-### The question generation prompt is a placeholder
-
-- **Fix when:** "Question prompt and output schema" (PBI-11, week 6).
-- **Now:** `prompts/question_generation.v1.md` is a two-line test prompt ("Return a concise response.") so the prompt loader has a real file to load. It has no rules and no output format.
-- **Change:** replace it with the real prompt from design section 9 (Question generation output). Nothing has used v1 yet, so it can be rewritten as v1 rather than added as v2.
-- **Where:** `backend/prompts/question_generation.v1.md`.
 
 ### Coding errors look like an AI outage
 
