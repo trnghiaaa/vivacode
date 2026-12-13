@@ -12,7 +12,9 @@ from vivacode.schemas.assignments import (
     TimingEstimateQuery,
     UpdateAssignmentRequest,
 )
+from vivacode.schemas.common import Job
 from vivacode.services import assignments as assignment_service
+from vivacode.services import questions as question_service
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
@@ -25,6 +27,21 @@ def get_assignment(
 ) -> AssignmentDetail:
     """Details, settings, the team pipeline and the students (L5)."""
     return assignment_service.get_assignment_detail(session, user, assignment_id)
+
+
+@router.post(
+    "/{assignment_id}/questions/generate",
+    status_code=202,
+    response_model=Job,
+    responses=WRITE_ERRORS,
+)
+def generate_questions(
+    assignment_id: uuid.UUID,
+    user: StaffUser,
+    session: DbSession,
+) -> Job:
+    """Start one question-generation job for every student in the assignment (M6)."""
+    return question_service.enqueue_question_generation(session, user, assignment_id)
 
 
 @router.get(

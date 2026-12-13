@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     # AI providers
     groq_api_key: SecretStr = SecretStr("")
     groq_chat_model: str = "openai/gpt-oss-120b"
-    groq_fallback_model: str = "llama-3.3-70b-versatile"
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     groq_stt_model: str = "whisper-large-v3-turbo"
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""

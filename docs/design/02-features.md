@@ -104,7 +104,7 @@ Each owned function gets a score from five signals. Each signal is min-max scale
 Runs automatically after generation and after any lecturer edit. A question passes only if all checks pass:
 
 1. The file exists at the assessed commit.
-2. The quoted snippet matches those lines exactly (ignoring leading and trailing whitespace).
+2. The quoted snippet matches those lines exactly, line by line (ignoring each line's leading and trailing whitespace).
 3. At least 60% of those lines belong to the student, or to code they claimed (30% under the low-contribution rule in M5).
 4. Every code identifier in the question (function, variable, class names) appears in the snippet or the file.
 5. The JSON is complete and the type and difficulty values are valid.

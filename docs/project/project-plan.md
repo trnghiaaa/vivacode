@@ -286,18 +286,18 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Question prompt and output schema** (PBI-11 Grounded question generation). Read: §9 Prompts, Question generation output; §5 M6.
-  - [ ] prompts/question_generation.v1.md
-  - [ ] Pydantic schema: text, type, difficulty, file path, lines, snippet, 2-4 expected points
-  - [ ] One manual run on a fixture repo; results posted in the chat
-- [ ] **Generation job** (PBI-11 Grounded question generation). Read: §5 M6; §12 Questions.
-  - [ ] POST /assignments/{id}/questions/generate starts one job per assignment
-  - [ ] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
-  - [ ] Start from the fixtures' expected hot spots; switch to the real picker in week 7
-- [ ] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
-  - [ ] The 5 checks (questions/validator.py)
-  - [ ] Regenerate up to 2 times with the error included, then drop and log
-  - [ ] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
+- [x] **Question prompt and output schema** (PBI-11 Grounded question generation). Read: §9 Prompts, Question generation output; §5 M6.
+  - [x] prompts/question_generation.v1.md
+  - [x] Pydantic schema: text, type, difficulty, file path, lines, snippet, 2-4 expected points
+  - [x] One manual run on a fixture repo; results posted in the chat
+- [x] **Generation job** (PBI-11 Grounded question generation). Read: §5 M6; §12 Questions.
+  - [x] POST /assignments/{id}/questions/generate starts one job per assignment
+  - [x] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
+  - [x] Start from the fixtures' expected hot spots; switch to the real picker in week 7
+- [x] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
+  - [x] The 5 checks (questions/validator.py)
+  - [x] Regenerate up to 2 times with the error included, then drop and log
+  - [x] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
 
 #### Testing and ops
 
