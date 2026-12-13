@@ -6,16 +6,17 @@ import uuid
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
-from vivacode.ai.prompts import load_prompt
+from vivacode.ai.prompts import Prompt, load_prompt
 from vivacode.ai.router import get_router
 from vivacode.analysis.blame import decode_line_emails
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.jobs import JobContext, JobFailure, JobHandler
 from vivacode.models import (
+    Accommodation,
     AnalysisFlag,
     Assignment,
     Authorship,
@@ -29,11 +30,12 @@ from vivacode.models import (
     RepositoryFile,
     Team,
     TeamMember,
+    VivaSession,
 )
-from vivacode.questions.generator import generate_question_pool
+from vivacode.questions.generator import GeneratedQuestionResult, generate_question_pool
 from vivacode.questions.validator import QuestionValidationContext, SourceFile
 from vivacode.schemas.common import Job as JobOut
-from vivacode.services.courses import require_course_access
+from vivacode.services.courses import NOT_OPENED_STATES, require_course_access
 from vivacode.services.jobs import enqueue_job, job_to_schema
 
 
@@ -80,6 +82,24 @@ def enqueue_question_generation(
         session.rollback()
         return result
 
+    # A student's own pool regeneration (target: their TeamMember row) would
+    # race this job over the same questions.
+    regenerating = session.scalar(
+        select(
+            exists().where(
+                Job.type == "generate",
+                Job.status.in_(("queued", "running")),
+                Job.target_id.in_(
+                    select(TeamMember.id).where(TeamMember.assignment_id == assignment.id)
+                ),
+            )
+        )
+    )
+    if regenerating:
+        raise AppError(
+            "conflict", "A student's questions are being regenerated. Try again when it finishes."
+        )
+
     job = enqueue_job(
         session,
         job_type="generate",
@@ -101,7 +121,7 @@ def _students_for_assignment(session: Session, assignment_id: uuid.UUID) -> list
     )
 
 
-def _student_sources(
+def student_sources(
     session: Session,
     assignment_id: uuid.UUID,
     student_id: uuid.UUID,
@@ -220,6 +240,9 @@ def _student_sources(
                     AnalysisFlag.repository_id.in_(repository_ids),
                     AnalysisFlag.user_id == student_id,
                     AnalysisFlag.type == "low_contribution",
+                    # Only the picker's shared-code fallback lowers the threshold
+                    # (M5); the job's own flag says nothing about ownership.
+                    AnalysisFlag.source == "analysis",
                 )
             )
         )
@@ -239,7 +262,7 @@ def _student_sources(
     )
 
 
-def _hotspot_id_for_question(
+def hotspot_id_for_question(
     question: Any,
     hotspots: list[tuple[HotSpot, FunctionUnit]],
 ) -> uuid.UUID | None:
@@ -253,143 +276,351 @@ def _hotspot_id_for_question(
     return None
 
 
+LOW_QUESTION_FLAG_SOURCE = "question_generation"
+
+
 def _record_low_question_count(
     session: Session,
     sources: StudentQuestionSources,
     student_id: uuid.UUID,
     valid_count: int,
 ) -> None:
+    """Keep the job's own Low contribution flag in step with the last run (M5).
+
+    Fewer than 8 valid questions raises it, or updates its count; a later run
+    with 8 or more removes it. The picker's flags (`source="analysis"`) are
+    never touched here.
+    """
+    existing = list(
+        session.scalars(
+            select(AnalysisFlag).where(
+                AnalysisFlag.repository_id.in_(sources.repository_ids),
+                AnalysisFlag.user_id == student_id,
+                AnalysisFlag.type == "low_contribution",
+                AnalysisFlag.source == LOW_QUESTION_FLAG_SOURCE,
+            )
+        ).all()
+    )
     if valid_count >= 8:
+        for flag in existing:
+            session.delete(flag)
         return
-    existing = session.scalar(
-        select(AnalysisFlag.id).where(
-            AnalysisFlag.repository_id.in_(sources.repository_ids),
-            AnalysisFlag.user_id == student_id,
-            AnalysisFlag.type == "low_contribution",
+    detail = f"Only {valid_count} valid questions could be built; at least 8 are required."
+    if existing:
+        existing[0].detail = detail
+        for extra in existing[1:]:
+            session.delete(extra)
+        return
+    session.add(
+        AnalysisFlag(
+            repository_id=sources.repository_ids[0],
+            user_id=student_id,
+            type="low_contribution",
+            file_path=None,
+            line=None,
+            detail=detail,
+            source=LOW_QUESTION_FLAG_SOURCE,
         )
     )
-    if existing is None:
-        session.add(
-            AnalysisFlag(
-                repository_id=sources.repository_ids[0],
-                user_id=student_id,
-                type="low_contribution",
-                file_path=None,
-                line=None,
-                detail=(
-                    f"Only {valid_count} valid questions could be built; at least 8 are required."
-                ),
+
+
+# Shared with the question review routes ---------------------------------------------------
+
+
+def student_viva_opened(session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID) -> bool:
+    """True once the student's viva for the assignment has been opened (any
+    state but `not_open` and `cancelled`). Their selection is then frozen."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    VivaSession.assignment_id == assignment_id,
+                    VivaSession.user_id == student_id,
+                    VivaSession.state.not_in(NOT_OPENED_STATES),
+                )
             )
         )
+    )
+
+
+def student_has_seen_questions(
+    session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID
+) -> bool:
+    """True once the student has seen any of their questions (M8 lock)."""
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    Question.assignment_id == assignment_id,
+                    Question.user_id == student_id,
+                    Question.first_shown_at.is_not(None),
+                )
+            )
+        )
+    )
+
+
+def clear_approval(session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID) -> None:
+    """A changed selection needs approving again: clear `approved_at` and any
+    shorter viva approved for it (M5, M8)."""
+    session.execute(
+        update(Question)
+        .where(
+            Question.assignment_id == assignment_id,
+            Question.user_id == student_id,
+            Question.approved_at.is_not(None),
+        )
+        .values(approved_at=None)
+    )
+    session.execute(
+        update(Accommodation)
+        .where(
+            Accommodation.assignment_id == assignment_id,
+            Accommodation.user_id == student_id,
+            Accommodation.short_viva_questions.is_not(None),
+        )
+        .values(short_viva_questions=None)
+    )
+
+
+# The generation job ------------------------------------------------------------------------
+
+
+@dataclass
+class _StudentRun:
+    """One student's generated pool, before it is saved."""
+
+    sources: StudentQuestionSources | None
+    generated: list[GeneratedQuestionResult]
+    # Why nothing was generated: no analysed repository, no usable hot spot, or an AI failure.
+    skipped: str | None = None
+
+
+def _generate_for_student(
+    session: Session,
+    settings: Settings,
+    prompt: Prompt,
+    assignment: Assignment,
+    student_id: uuid.UUID,
+) -> _StudentRun:
+    sources = student_sources(session, assignment.id, student_id)
+    if sources is None:
+        return _StudentRun(None, [], skipped="no_repository")
+    if not sources.hotspot_payload:
+        return _StudentRun(sources, [], skipped="no_hotspots")
+    try:
+        generated = generate_question_pool(
+            get_router(session, settings),
+            prompt,
+            sources.validation_context,
+            sources.hotspot_payload,
+            course_id=assignment.course_id,
+        )
+    except AppError:
+        # An AI outage says nothing about the student's code, so no Low
+        # contribution flag.
+        return _StudentRun(sources, [], skipped="ai_failed")
+    return _StudentRun(sources, generated)
+
+
+def _save_pool(
+    session: Session,
+    context: JobContext,
+    prompt: Prompt,
+    assignment: Assignment,
+    student_id: uuid.UUID,
+    run: _StudentRun,
+) -> int:
+    """Add the generated questions and update the job's flag; returns how many are valid."""
+    assert run.sources is not None
+    valid_count = 0
+    for result in run.generated:
+        if result.question is None:
+            context.append_log(
+                f"Dropped an invalid question for student {student_id}; "
+                f"validation failed after {result.attempts_used} regenerations."
+            )
+            continue
+        session.add(
+            question_from_result(
+                result,
+                student_id=student_id,
+                assignment_id=assignment.id,
+                hotspot_id=hotspot_id_for_question(result.question, run.sources.hotspots),
+                prompt=prompt,
+            )
+        )
+        if result.valid:
+            valid_count += 1
+        else:
+            context.append_log(
+                f"Dropped a question for student {student_id} after "
+                f"{result.attempts_used} regenerations."
+            )
+    _record_low_question_count(session, run.sources, student_id, valid_count)
+    return valid_count
+
+
+def question_from_result(
+    result: GeneratedQuestionResult,
+    *,
+    student_id: uuid.UUID,
+    assignment_id: uuid.UUID,
+    hotspot_id: uuid.UUID | None,
+    prompt: Prompt,
+    status: str | None = None,
+) -> Question:
+    """A Question row for a generated question; invalid ones are saved as dropped."""
+    question = result.question
+    assert question is not None
+    return Question(
+        user_id=student_id,
+        assignment_id=assignment_id,
+        hotspot_id=hotspot_id,
+        text=question.text,
+        type=question.type,
+        difficulty=question.difficulty,
+        file_path=question.file_path,
+        start_line=question.start_line,
+        end_line=question.end_line,
+        snippet=question.snippet,
+        expected_points=question.expected_points,
+        source="ai",
+        status=status or ("pool" if result.valid else "dropped"),
+        prompt_version=f"question_generation.v{prompt.version}",
+        validation_log=result.validation_log,
+        attempts_used=result.attempts_used,
+    )
+
+
+def _run_assignment(
+    session: Session,
+    context: JobContext,
+    settings: Settings,
+    prompt: Prompt,
+    assignment: Assignment,
+) -> None:
+    """Build a pool for every student in the assignment (`target_id` is the assignment)."""
+    students = _students_for_assignment(session, assignment.id)
+    if not students:
+        raise JobFailure("There are no students in this assignment yet.")
+
+    session.execute(
+        delete(Question).where(
+            Question.assignment_id == assignment.id,
+            Question.source == "ai",
+            Question.status.in_(("pool", "dropped")),
+        )
+    )
+    session.commit()
+    context.set_step("generating", 5, f"Generating pools for {len(students)} students.")
+
+    total_valid = 0
+    for index, student_id in enumerate(students, start=1):
+        progress = min(90, 5 + round(index / len(students) * 85))
+        run = _generate_for_student(session, settings, prompt, assignment, student_id)
+        if run.skipped == "no_repository":
+            context.append_log(f"Student {student_id} has no analysed repository; skipped.")
+            continue
+        if run.skipped == "no_hotspots":
+            assert run.sources is not None
+            _record_low_question_count(session, run.sources, student_id, 0)
+            session.commit()
+            context.append_log(f"Student {student_id} has no valid hotspot source; skipped.")
+            continue
+        if run.skipped == "ai_failed":
+            context.append_log(
+                f"Question generation failed for student {student_id}; "
+                "continuing with the remaining students."
+            )
+            context.set_progress(progress, "Skipped one student after an AI generation failure.")
+            continue
+
+        valid_count = _save_pool(session, context, prompt, assignment, student_id, run)
+        total_valid += valid_count
+        session.commit()
+        context.set_progress(progress, f"Saved {valid_count} valid questions for one student.")
+
+    if total_valid == 0:
+        raise JobFailure("No valid questions could be generated for this assignment.")
+    context.set_step("validating", 95, f"Saved {total_valid} valid questions.")
+
+
+def _run_student(
+    session: Session,
+    context: JobContext,
+    settings: Settings,
+    prompt: Prompt,
+    member: TeamMember,
+) -> None:
+    """Regenerate one student's whole pool (`target_id` is their TeamMember row, L9).
+
+    The new pool is built first; only when it has a valid question does it
+    replace the student's AI questions, so a failure keeps the old ones.
+    """
+    assignment = session.get(Assignment, member.assignment_id)
+    if assignment is None:
+        raise JobFailure("The assignment for this job no longer exists.")
+    student_id = member.user_id
+    if student_viva_opened(session, assignment.id, student_id) or student_has_seen_questions(
+        session, assignment.id, student_id
+    ):
+        raise JobFailure("This student's viva is already open, so their questions are kept.")
+
+    context.set_step("generating", 5, "Generating a new pool for one student.")
+    run = _generate_for_student(session, settings, prompt, assignment, student_id)
+    if run.skipped == "no_repository":
+        raise JobFailure("This student's team has no analysed repository yet.")
+    if run.skipped == "no_hotspots":
+        assert run.sources is not None
+        _record_low_question_count(session, run.sources, student_id, 0)
+        session.commit()
+        raise JobFailure("None of this student's code could be used for questions.")
+    if run.skipped == "ai_failed":
+        raise JobFailure("The AI service is unavailable. Try again in a few minutes.")
+    if not any(result.valid for result in run.generated):
+        assert run.sources is not None
+        _record_low_question_count(session, run.sources, student_id, 0)
+        session.commit()
+        raise JobFailure("No valid questions could be generated for this student.")
+
+    context.set_step("validating", 90, "Replacing the old pool.")
+    session.execute(
+        delete(Question).where(
+            Question.assignment_id == assignment.id,
+            Question.user_id == student_id,
+            Question.source == "ai",
+        )
+    )
+    session.execute(
+        update(Question)
+        .where(Question.assignment_id == assignment.id, Question.user_id == student_id)
+        .values(status="pool")
+    )
+    clear_approval(session, assignment.id, student_id)
+    valid_count = _save_pool(session, context, prompt, assignment, student_id, run)
+    session.commit()
+    context.set_progress(95, f"Saved {valid_count} valid questions.")
 
 
 def make_question_generation_job_handler(settings: Settings) -> JobHandler:
-    """Build the `generate` job handler bound to the app's provider settings."""
+    """Build the `generate` job handler bound to the app's provider settings.
+
+    The job's target is the assignment (every student, M6) or one student's
+    TeamMember row (Regenerate pool on L9).
+    """
 
     def handle(context: JobContext) -> None:
         prompt = load_prompt("question_generation")
         with context.open_session() as session:
             assignment = session.get(Assignment, context.target_id)
-            if assignment is None:
-                raise JobFailure("The assignment for this job no longer exists.")
-            students = _students_for_assignment(session, assignment.id)
-            if not students:
-                raise JobFailure("There are no students in this assignment yet.")
-
-            session.execute(
-                delete(Question).where(
-                    Question.assignment_id == assignment.id,
-                    Question.source == "ai",
-                    Question.status.in_(("pool", "dropped")),
-                )
-            )
-            session.commit()
-            context.set_step("generating", 5, f"Generating pools for {len(students)} students.")
-
-            total_valid = 0
-            for index, student_id in enumerate(students, start=1):
-                sources = _student_sources(session, assignment.id, student_id)
-                if sources is None:
-                    context.append_log(f"Student {student_id} has no analysed repository; skipped.")
-                    continue
-                if not sources.hotspot_payload:
-                    _record_low_question_count(session, sources, student_id, 0)
-                    session.commit()
-                    context.append_log(
-                        f"Student {student_id} has no valid hotspot source; skipped."
-                    )
-                    continue
-
-                try:
-                    generated = generate_question_pool(
-                        get_router(session, settings),
-                        prompt,
-                        sources.validation_context,
-                        sources.hotspot_payload,
-                        course_id=assignment.course_id,
-                    )
-                except AppError:
-                    # An AI outage says nothing about the student's code, so no
-                    # Low contribution flag: that flag also lowers the ownership
-                    # threshold on the next run.
-                    context.append_log(
-                        f"Question generation failed for student {student_id}; "
-                        "continuing with the remaining students."
-                    )
-                    progress = min(90, 5 + round(index / len(students) * 85))
-                    context.set_progress(
-                        progress,
-                        "Skipped one student after an AI generation failure.",
-                    )
-                    continue
-
-                valid_count = 0
-                for result in generated:
-                    if result.question is None:
-                        context.append_log(
-                            f"Dropped an invalid question for student {student_id}; "
-                            f"validation failed after {result.attempts_used} regenerations."
-                        )
-                        continue
-                    question = result.question
-                    valid = result.valid
-                    session.add(
-                        Question(
-                            user_id=student_id,
-                            assignment_id=assignment.id,
-                            hotspot_id=_hotspot_id_for_question(question, sources.hotspots),
-                            text=question.text,
-                            type=question.type,
-                            difficulty=question.difficulty,
-                            file_path=question.file_path,
-                            start_line=question.start_line,
-                            end_line=question.end_line,
-                            snippet=question.snippet,
-                            expected_points=question.expected_points,
-                            source="ai",
-                            status="pool" if valid else "dropped",
-                            prompt_version=f"question_generation.v{prompt.version}",
-                            validation_log=result.validation_log,
-                            attempts_used=result.attempts_used,
-                        )
-                    )
-                    if valid:
-                        valid_count += 1
-                        total_valid += 1
-                    else:
-                        context.append_log(
-                            f"Dropped a question for student {student_id} after "
-                            f"{result.attempts_used} regenerations."
-                        )
-                _record_low_question_count(session, sources, student_id, valid_count)
-                session.commit()
-                progress = min(90, 5 + round(index / len(students) * 85))
-                context.set_progress(
-                    progress, f"Saved {valid_count} valid questions for one student."
-                )
-
-            if total_valid == 0:
-                raise JobFailure("No valid questions could be generated for this assignment.")
-            context.set_step("validating", 95, f"Saved {total_valid} valid questions.")
+            if assignment is not None:
+                _run_assignment(session, context, settings, prompt, assignment)
+                return
+            member = session.get(TeamMember, context.target_id)
+            if member is not None:
+                _run_student(session, context, settings, prompt, member)
+                return
+            raise JobFailure("The assignment or student for this job no longer exists.")
 
     return handle
