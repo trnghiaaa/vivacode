@@ -13,6 +13,7 @@ from vivacode.models import (
     Course,
     CourseMember,
     GitAlias,
+    Question,
     Repository,
     Team,
     TeamMember,
@@ -75,6 +76,22 @@ def _viva_started(session: Session, assignment_id: uuid.UUID, user_ids: list[uui
     )
 
 
+def _has_questions(session: Session, assignment_id: uuid.UUID, user_ids: list[uuid.UUID]) -> bool:
+    """True once any of the students has questions for the assignment (M2)."""
+    if not user_ids:
+        return False
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    Question.assignment_id == assignment_id,
+                    Question.user_id.in_(user_ids),
+                )
+            )
+        )
+    )
+
+
 def _students(session: Session, course: Course, *conditions: object) -> list[TeamMemberOut]:
     rows = session.execute(
         select(User.id, User.display_name, CourseMember.student_number)
@@ -89,10 +106,7 @@ def _students(session: Session, course: Course, *conditions: object) -> list[Tea
 
 
 def get_team_detail(session: Session, user: User, team_id: uuid.UUID) -> TeamDetail:
-    """One team for Team and repo setup (L7).
-
-    `questions_generated` stays false until the Question table exists.
-    """
+    """One team for Team and repo setup (L7)."""
     team, assignment, course, role = get_team(session, user, team_id, "read")
     in_this_team = exists().where(TeamMember.team_id == team.id, TeamMember.user_id == User.id)
     in_any_team = exists().where(
@@ -128,7 +142,7 @@ def get_team_detail(session: Session, user: User, team_id: uuid.UUID) -> TeamDet
         other_teams=[TeamRef(id=t.id, name=t.name) for t in other_teams],
         repository=repository,
         import_job=import_job,
-        questions_generated=False,
+        questions_generated=_has_questions(session, assignment.id, [m.id for m in members]),
         viva_started=_viva_started(session, assignment.id, [m.id for m in members]),
     )
 
@@ -295,9 +309,11 @@ def move_member(
             )
 
     member = _team_member(session, team, member_user_id)
-    # A viva can only start once questions exist, so this refuses every move after
-    # one has started. The check on generated questions comes with the Question table.
-    if _viva_started(session, assignment.id, [member_user_id]):
+    # A viva needs questions, so the first check covers a started viva too; the
+    # second keeps a started viva immovable even if its questions were removed.
+    if _has_questions(session, assignment.id, [member_user_id]) or _viva_started(
+        session, assignment.id, [member_user_id]
+    ):
         raise AppError(
             "conflict",
             "This student can't move: their questions have already been generated.",
