@@ -78,7 +78,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/students/{id}/questions?assignment=` | One student's question pool with code |
 | PATCH | `/questions/{id}` | Edit text, select, unselect or drop; edits re-run the validator |
 | POST | `/questions/{id}/regenerate` | Replace one question |
-| POST | `/students/{id}/questions/selection` | Auto-select 8 that fit the mix, or approve the current selection |
+| POST | `/students/{id}/questions/selection?assignment=` | Auto-select 8 that fit the mix, or approve the current selection |
 | POST | `/assignments/{id}/vivas/open` | Open vivas for all or selected students; sends the "vivas are open" email |
 | POST | `/students/{id}/questions/top-up` | Generate extra questions after a reset (M20); starts a job |
 | POST | `/claims/{id}/decision` | Approve or reject a shared-code claim (S4) |

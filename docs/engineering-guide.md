@@ -502,22 +502,21 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 
 `type` is `import`, `generate`, `top_up`, `score` or `export`, and `status` is `queued`, `running`, `done` or `failed` ([design section 11](design/07-data-model.md)). `progress` is 0–100. `steps` is not stored: it is a fixed list per job type, defined next to the job's handler in `jobs/handlers.py`, and the job writes `current_step` as it moves through them. On `failed`, `error` holds a message that is safe to show; the technical detail stays in `log`, which the API does not return.
 
-**Question** (one item from `GET /students/{id}/questions?assignment=`):
+**Question** (one item of `questions` in `GET /students/{id}/questions?assignment=`):
 
 ```json
 {
-  "id": "3f2c…", "user_id": "51d0…", "assignment_id": "e7a4…", "hotspot_id": "0b9e…",
-  "type": "why", "difficulty": "medium", "source": "ai", "status": "selected",
+  "id": "3f2c…", "type": "why", "difficulty": "medium",
   "text": "Why does chargeOrder pass order.getId() as the idempotency key to the gateway?",
   "file_path": "src/main/java/shop/payments/ChargeService.java", "start_line": 40, "end_line": 44,
-  "snippet": "for (int attempt = 0; attempt < 3; attempt++) { …",
+  "code": { "path": "src/main/java/shop/payments/ChargeService.java", "first_line": 34, "text": "public Receipt chargeOrder(Order order) { …" },
   "expected_points": ["A retry after a timeout could charge the customer twice", "The key lets the gateway recognise a repeated request"],
-  "validation_log": { "passed": true, "checks": [] },
-  "approved_at": null, "prompt_version": "question_generation.v3"
+  "validator": { "passed": true, "message": null },
+  "selected": true, "locked": false
 }
 ```
 
-`type` is `explain`, `why`, `what_if` or `trace`; `source` is `ai` or `manual` (then `hotspot_id` and `prompt_version` are `null`); `status` is `pool`, `selected` or `dropped`. `difficulty` is `easy`, `medium` or `hard`. When the validator fails, `checks` lists each failed check with a short reason, for example `{ "check": "lines_owned_by_student", "detail": "Lines 40–44 are 30% this student's" }`. The check names follow the five M7 checks in order: `file_exists`, `snippet_matches`, `lines_owned_by_student`, `identifiers_exist`, `json_complete`.
+`type` is `explain`, `why`, `what_if` or `trace`; `difficulty` is `easy`, `medium` or `hard`. `code` is the cited lines, or the hot-spot function around them, with a few lines either side; `first_line` is the file line number of its first line. Dropped questions are not listed. `validator` is the latest validator run: when it failed, `message` is the first failed check's reason, and the question can't be selected. The stored `validation_log` keeps every run, one entry per check, named after the five M7 checks in order: `file_exists`, `snippet_matches_lines`, `lines_owned_by_student`, `identifiers_exist`, `valid_question_shape`. `locked` is true once a student has seen the question in a viva; it can then no longer be edited, dropped or replaced (M8). The pool around the questions also has the student, its status (`waiting`, `generating`, `needs_approval`, `approved`), the mix, `approved_at`, the low-contribution flag, `short_viva_questions` and the student's pool regeneration job.
 
 **Next turn** (`GET /vivas/{id}/next`):
 

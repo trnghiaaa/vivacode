@@ -6,25 +6,12 @@ Things that work for now but must be revisited: placeholder values that wait for
 
 Added with the course, assignment and team routes (PBI-07, week 5). Each spot has a short comment in the code.
 
-### Team pipeline and question status on Assignment overview (L5)
+### Viva steps of the team pipeline on Assignment overview (L5)
 
-- **Fix when:** the week 7 viva routes are merged (PBI-20). The Question table is merged (PBI-11), so `questions_generated` and `generate_job` can be filled in now.
-- **Now:** in `GET /assignments/{id}`, `repo_added`, `analysed`, `authors_mapped` and import `failed_job` come from `Repository`, `Job` and `GitAlias`, while `questions_generated`, `questions_approved`, `vivas_done` and `reviewed` stay `not_started`, `generate_job` stays null, and each student has `question_status: "waiting"`, `questions_approved: false` and `questions_selected: 0`.
-- **Change:** work out the remaining pipeline steps from questions and vivas; fill in `generate_job` and each student's question status.
-- **Where:** `backend/src/vivacode/services/assignments.py`, `assignment_detail()`.
-
-### Progress counts on Course overview (L2) and Assignment overview (L5)
-
-- **Fix when:** now: the Question table is merged (PBI-11).
-- **Now:** `repos_imported` counts analysed repositories, while "questions approved" always counts 0 done; its total (students in teams) is real.
-- **Where:** `backend/src/vivacode/services/courses.py`, `assignment_progress()`.
-
-### Moving a student "before questions are generated" (M2)
-
-- **Fix when:** now: the Question table is merged (PBI-11).
-- **Now:** a move is refused once the student has started a viva, which can only happen after their questions exist, so it allows some moves it should refuse. `questions_generated` on `GET /teams/{id}` is always false.
-- **Change:** refuse the move (409) once the student has questions for the assignment, and set `questions_generated` from the Question table.
-- **Where:** `backend/src/vivacode/services/teams.py`, `move_member()` and `get_team_detail()`.
+- **Fix when:** the week 7 student viva routes are merged (PBI-20), and the review routes for `reviewed` (PBI-24).
+- **Now:** in `GET /assignments/{id}`, every team's `vivas_done` and `reviewed` steps stay `not_started`. The question steps, `generate_job` and each student's question status are real.
+- **Change:** work out `vivas_done` (every member's viva finished) and `reviewed` (every finished viva reviewed) from `VivaSession` and the review decision, like `_team_question_steps()` does for questions.
+- **Where:** `backend/src/vivacode/services/assignments.py`, `_team_pipeline_status()` and `assignment_detail()`.
 
 ## CI and tooling
 
@@ -209,13 +196,6 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** add `retries_left` (or `attempts`) to the `Job` schema, regenerate the API types, and on L7 hide Retry when none are left, with a line pointing to Re-import. L5's failed-job Retry can use the same field.
 - **Where:** `backend/src/vivacode/schemas/common.py` (`Job`), `backend/src/vivacode/services/jobs.py`, `job_to_schema()`; `frontend/src/features/teams/team-repository.tsx`, `ImportProgress`.
 
-### Extra time counts as 0 in the grace period
-
-- **Fix when:** the `Accommodation` table is merged (week 7, Frontend: "Question routes", `PUT /students/{id}/accommodation`). If S5 extra time stays unplanned, keep 0 and close this entry.
-- **Now:** design section 6 says the grace period is the longest viva with the largest extra time among the assignment's students, plus 15 minutes. `timing_estimate()` passes `max_extra_time_pct=0`, so the grace period ignores extra time.
-- **Change:** pass the largest `Accommodation.extra_time_pct` for the assignment (0 when there is none). Use the same value wherever the grace period decides when a started viva is closed (the "Viva not finished" scheduled task).
-- **Where:** `backend/src/vivacode/services/assignments.py`, `timing_estimate()`; `backend/src/vivacode/viva/timing.py`, `grace_minutes()`.
-
 ### Suggested cap uses estimated token numbers
 
 - **Fix when:** after the load test (week 9, Testing and ops: "Locust run", PBI-55), or once the AI usage page (S9) shows real tokens per follow-up call.
@@ -266,15 +246,6 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 - **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
 - **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
 
-### Picker and question-generation `low_contribution` flags can't be told apart
-
-- **Fix when:** with per-student regeneration (week 7, PBI-18 "Question routes").
-- **Now:** both the hot-spot picker and the question-generation job raise `AnalysisFlag(type="low_contribution")` (the job when fewer than 8 valid questions survive, in `_record_low_question_count()`), and nothing records which one raised it. Two things follow:
-  - `recompute_repository_hotspots()` deletes every `low_contribution` flag for the repository before writing the picker's own, so a recompute also wipes the job's flags.
-  - `_student_sources()` lowers the validator's ownership threshold from 60% to 30% for any `low_contribution` flag, including one the job itself raised on an earlier run, and that flag is never removed after a later good run. Design 02 (M5) ties 30% only to the picker's shared-code fallback.
-- **Change:** tell the two apart (a source field on `AnalysisFlag` with a migration, or by `detail`), or base the threshold on whether the student's hot spots came from the shared-code fallback. Then have the recompute replace only the picker's flags, and have a later good generation run clear the job's flag.
-- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/questions.py`, `_student_sources()` and `_record_low_question_count()`.
-
 ## Question generation
 
 Added with question generation and the validator (PBI-11, PBI-17, week 6).
@@ -286,12 +257,30 @@ Added with question generation and the validator (PBI-11, PBI-17, week 6).
 - **Change:** pass the hot-spot payload through the redaction and secret scanner before `generate_question_pool()`, and make sure the validator still compares snippets against the redacted lines (or skips redacted lines), so check 2 doesn't fail on them.
 - **Where:** `backend/src/vivacode/services/questions.py`, `_student_sources()` (builds `hotspot_payload`); `backend/src/vivacode/questions/generator.py`.
 
-### The whole assignment can't be generated again
+## Question review and approval
 
-- **Fix when:** "Question routes" (PBI-18), which decides how regeneration works.
-- **Now:** once a generation job has succeeded, `POST /assignments/{id}/questions/generate` returns that old job instead of starting a new one. After a re-import or students added to a team, the lecturer can't build pools for everyone again; only a failed job can be retried.
-- **Change:** allow a new job once the last one succeeded (it already deletes the old `pool` and `dropped` AI questions first), or leave it and rely on `POST /students/{id}/questions/regenerate`, and say which in L5.
-- **Where:** `backend/src/vivacode/services/questions.py`, `enqueue_question_generation()`.
+Added with the question routes (PBI-18, week 7).
+
+### The viva routes must mark a question as seen
+
+- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `GET /vivas/{id}/next`).
+- **Now:** L9 locks a question (no edit, drop or replace) once `Question.first_shown_at` is set, but nothing sets it yet, since no turn is served. A student's selection is already frozen from the moment their viva opens, so the open viva keeps its approved set either way.
+- **Change:** when `/next` first serves a question turn, set `Question.first_shown_at` (only if it is empty) in the same transaction as `Turn.shown_at`. Add a test that the question is then `locked` in `GET /students/{id}/questions` and that `PATCH /questions/{id}` answers 409.
+- **Where:** the service behind `GET /vivas/{id}/next`; the lock is read in `backend/src/vivacode/services/question_approval.py` (`change_question()`, `regenerate_question()`) and `services/questions.py` (`student_has_seen_questions()`).
+
+### The viva routes must ask the approved questions
+
+- **Fix when:** the student viva routes merge (week 7, PBI-20).
+- **Now:** Open vivas (`POST /assignments/{id}/vivas/open`) only opens a student whose selection passes the approval gate: questions with `status = "selected"` and `approved_at` set that fit the mix, or exactly `Accommodation.short_viva_questions` of them for a shorter viva (M5). Nothing reads them yet.
+- **Change:** `/start` and `/next` ask only the student's selected, approved questions, and as many as the shorter viva says when `short_viva_questions` is set. Use `is_approved()` rather than repeating the rule.
+- **Where:** the services behind `POST /vivas/{id}/start` and `GET /vivas/{id}/next`; `backend/src/vivacode/services/question_approval.py`, `is_approved()`.
+
+### L5 Generate after the first generation job
+
+- **Fix when:** "Connect L9 and the L5 actions" (week 7, Frontend, PBI-18).
+- **Now:** the assignment's generation job runs once. After it finishes, a team whose member has no pool (added later, or skipped by the job) shows `questions_generated: "failed"`, which makes L5 offer Generate questions again; pressing it gets the old finished job back and nothing happens. The per-student `POST /students/{id}/questions/regenerate` is the way to build those pools (decided in PBI-18).
+- **Change:** on L5, show Generate questions only while `generate_job` is null and no team has generated questions, or when the job failed; otherwise point teams with `questions_generated: "failed"` to Regenerate pool on Questions (L9) for the students marked "waiting for questions".
+- **Where:** `frontend/src/features/assignments/assignment-overview.tsx`, `isReady()` and `startGeneration()`.
 
 ## Consent
 

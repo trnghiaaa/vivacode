@@ -40,7 +40,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `SurveyResponse` | session_id, answers (JSON), comment, submitted_at | Pilot fairness survey (O7) |
 | `PasswordResetToken` | user_id, token_hash, expires_at, used_at | Reset password (P3); expires after 1 hour |
 | `EmailLog` | to_email, template, related_id, sent_at, status | Every email sent ([section 5](02-features.md)) |
-| `AnalysisFlag` | repository_id, user_id, type (commit_mismatch, late_push, instruction_comment, low_contribution), file_path, line, detail | Flags raised before the viva, shown on L8 and L9 |
+| `AnalysisFlag` | repository_id, user_id, type (commit_mismatch, late_push, instruction_comment, low_contribution), file_path, line, detail, source (analysis, question_generation) | Flags raised before the viva, shown on L8 and L9 |
 
 Relationships in short: a course has assignments; an assignment has teams; a team has members and one repository; a repository has functions with authorship. A student has hot spots, questions and, for each assignment, one viva session per attempt (a new attempt only after a reset). A session has turns, events, scores, flags, one decision and at most one appeal.
 
@@ -393,6 +393,7 @@ Unique: (`function_id`, `user_id`).
 | `file_path` | text | yes |  |  |
 | `line` | integer | yes |  |  |
 | `detail` | text | no |  | Plain explanation shown on L8 and L9 |
+| `source` | text | no | `analysis` | Check: `analysis`, `question_generation`. Who raised the flag: the repository analysis (including the hot-spot picker) or the question-generation job (fewer than 8 valid questions, M5). Only the picker's `low_contribution` flag lowers the ownership threshold to 30% |
 
 **`ClaimRequest`**
 
@@ -580,7 +581,7 @@ The latest row by `decided_at` is the current decision. Index: (`session_id`, `d
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `type` | text | no |  | Check: `import`, `generate`, `top_up`, `score`, `export` |
-| `target_id` | uuid | no |  | The record the job works on (repository, assignment, student or session); not a foreign key |
+| `target_id` | uuid | no |  | The record the job works on (repository, assignment, a student's `TeamMember` row for pool regeneration, or session); not a foreign key |
 | `course_id` | uuid | yes |  | FK `Course`, on delete cascade. So course deletion removes its jobs |
 | `status` | text | no | `queued` | Check: `queued`, `running`, `done`, `failed` |
 | `progress` | smallint | no | 0 | Check: 0–100 |
