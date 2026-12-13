@@ -320,8 +320,8 @@ export type TeamImportPreview = { rows: TeamImportRow[] };
 export type TeamImportResult = { teams_created: number; students_placed: number; skipped: number };
 
 /** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
-export type OpenVivasRequest = { student_ids: string[] };
-export type OpenVivasResponse = { opened: number };
+export type OpenVivasRequest = Schemas["OpenVivasRequest"];
+export type OpenVivasResponse = Schemas["OpenVivasResponse"];
 
 /** One Git author found in the repository (GET /repositories/{id}/authors): mapped to `user_id`, ignored, or neither. */
 export type GitAuthor = Schemas["GitAuthor"];
@@ -551,45 +551,21 @@ export type VivaSurvey = {
 
 export type QuestionType = keyof QuestionMix;
 
-/** One question in a student's pool (L9, M6 to M8). */
-export type PoolQuestion = {
-  id: string;
-  type: QuestionType;
-  difficulty: "easy" | "medium" | "hard";
-  text: string;
-  /** The cited lines, and a snippet with some lines around them. */
-  file_path: string;
-  start_line: number;
-  end_line: number;
-  code: { path: string; first_line: number; text: string };
-  /** 2 to 4 points a good answer covers (M6). */
-  expected_points: string[];
-  /** The line-reference validator (M7): a failed question cannot be selected. */
-  validator: { passed: boolean; message: string | null };
-  selected: boolean;
-  /** A student has seen it in a viva: it can no longer be edited, dropped or replaced (M8). */
-  locked: boolean;
-};
+/**
+ * One question in a student's pool (L9, M6 to M8). `code` holds the cited
+ * lines (or their function) with a few lines around them; a question that
+ * failed the validator (M7) cannot be selected; `locked` once a student has
+ * seen it in a viva: it can no longer be edited, dropped or replaced (M8).
+ */
+export type PoolQuestion = Schemas["PoolQuestion"];
 
 /**
  * GET /students/{id}/questions?assignment=: one student's pool, its status,
- * the mix to fit and, when fewer than 8 valid questions could be built, the
- * low-contribution flag (M5).
+ * the mix to fit, when the selection was approved, the low-contribution flag
+ * (M5), an approved shorter viva (3 to 7 questions) and the student's own
+ * pool regeneration job while it runs or if it failed.
  */
-export type QuestionPool = {
-  student: { id: string; name: string; team: string | null };
-  status: AssignmentStudent["question_status"];
-  mix: QuestionMix;
-  questions: PoolQuestion[];
-  /** When the selection was approved; a change to it after that needs approving again. */
-  approved_at: string | null;
-  /** Fewer than 8 valid questions could be built from the student's own code (M5). */
-  low_contribution: { flagged: boolean; detail: string | null };
-  /** A shorter viva the lecturer approved (3 to 7 questions), or null. */
-  short_viva_questions: number | null;
-  /** The whole pool being generated again, while it runs or if it failed. */
-  regenerate_job: Job | null;
-};
+export type QuestionPool = Schemas["QuestionPool"];
 
 /** A viva's status on the Vivas list (L10), from VivaSession.state. */
 export type VivaRowStatus =
