@@ -13,7 +13,6 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
-    Uuid,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -152,9 +151,8 @@ class Turn(Base):
         ForeignKey("viva_session.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # The foreign key to Question is added with the Question table.
     question_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True),
+        ForeignKey("question.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )
