@@ -275,6 +275,31 @@ Added with the question routes (PBI-18, week 7).
 - **Change:** `/start` and `/next` ask only the student's selected, approved questions, and as many as the shorter viva says when `short_viva_questions` is set. Use `is_approved()` rather than repeating the rule.
 - **Where:** the services behind `POST /vivas/{id}/start` and `GET /vivas/{id}/next`; `backend/src/vivacode/services/question_approval.py`, `is_approved()`.
 
+## Viva review
+
+Added with the review routes (PBI-24, week 7).
+
+### Review routes wait for the Score and Flag tables
+
+- **Fix when:** the scoring job merges with the `Score` table (week 7, Backend AI: "Scoring job", PBI-23) and the student viva routes merge with the `Flag` table (week 7, Backend core: "Student viva routes", PBI-20).
+- **Now:** `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
+- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's flags (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
+
+### Reset and Continue are never offered on L10 and L11
+
+- **Fix when:** the continue route (week 8, Backend core: "Attach, pause and continue", PBI-33) and the reset route (week 9, PBI-35).
+- **Now:** every row and review has `can_reset: false` and `can_continue: false`, so L10 and L11 never show Reset or Continue.
+- **Change:** `can_continue` when the viva is `paused`; `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
+
+### Two copies of "the cited code with lines around it"
+
+- **Fix when:** both the question routes (PBI-18) and the review routes (PBI-24) are on `dev`.
+- **Now:** L9 and L11 each build a question's code with a few lines either side, in their own helper. L9 widens it to the hot-spot function; L11 shows only the cited lines plus 3 either side.
+- **Change:** keep one helper (for example in `services/questions.py`) used by both, and decide whether L11 should show the whole function too.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_code()`; `backend/src/vivacode/services/question_approval.py`, `code_for()` inside `_pool_questions()`.
+
 ## Consent
 
 Added with the consent and decline routes (PBI-10, week 6).
