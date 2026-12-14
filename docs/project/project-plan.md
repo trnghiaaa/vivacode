@@ -481,8 +481,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
   - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
   - [ ] Render deploys the backend from main
-  - [ ] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention)
-  - [ ] tick.yml: every 15 minutes with the X-Cron-Secret header
+  - [x] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention). The first task deletes expired password reset links
+  - [x] tick.yml: every 15 minutes with the X-Cron-Secret header (does nothing until the PRODUCTION_API_URL and CRON_SECRET Actions secrets are set)
   - [ ] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept
   - [ ] Sentry (backend) and UptimeRobot connected
   - [ ] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code

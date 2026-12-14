@@ -18,6 +18,7 @@ from vivacode.api import (
     auth,
     courses,
     health,
+    internal,
     invites,
     jobs,
     me,
@@ -296,7 +297,6 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
 
     register_exception_handlers(application)
 
-    # Future /internal/tick mounts on a separate router without verify_csrf (uses X-Cron-Secret).
     api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_csrf)])
     api_v1.include_router(health.router)
     api_v1.include_router(auth.router)
@@ -312,6 +312,8 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(vivas.router)
     api_v1.include_router(turns.router)
     application.include_router(api_v1)
+    # The cron job is not a browser: no CSRF check, X-Cron-Secret instead (api/internal.py).
+    application.include_router(internal.router, prefix="/api/v1")
 
     def custom_openapi() -> dict[str, Any]:
         if application.openapi_schema is not None:
