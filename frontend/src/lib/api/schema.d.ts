@@ -489,6 +489,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assignments/{assignment_id}/vivas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Vivas
+         * @description Each student's latest viva with its status and decision, and how many
+         *     are running, waiting or paused (L10). Scores and viva flags come with their
+         *     tables.
+         */
+        get: operations["list_vivas_api_v1_assignments__assignment_id__vivas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/teams/{team_id}": {
         parameters: {
             query?: never;
@@ -907,6 +929,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Review
+         * @description Everything the review page shows (L11): transcript with audio links,
+         *     code, flags, attempts, the decision and its `version`.
+         */
+        get: operations["get_review_api_v1_vivas__viva_id__review_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Decision
+         * @description Record or change the decision on a submitted viva (M16). Send the
+         *     `version` from the review; an outdated one gets conflict.
+         */
+        post: operations["save_decision_api_v1_vivas__viva_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/turns/{turn_id}/audio": {
         parameters: {
             query?: never;
@@ -927,6 +991,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/turns/{turn_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Turn
+         * @description Mark an answer's transcript "not accurate", or clear the mark (L11).
+         */
+        patch: operations["change_turn_api_v1_turns__turn_id__patch"];
         trace?: never;
     };
 }
@@ -1109,6 +1193,16 @@ export interface components {
             vivas_done: components["schemas"]["ProgressCount"];
             vivas_reviewed: components["schemas"]["ProgressCount"];
         };
+        /** AssignmentRef */
+        AssignmentRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
         /**
          * AssignmentSettingsPatch
          * @description The settings PATCH /assignments/{id} may change. Each one sent replaces the
@@ -1243,6 +1337,19 @@ export interface components {
             viva_closes_at: string;
             progress: components["schemas"]["AssignmentProgress"];
         };
+        /** Attempt */
+        Attempt: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Number */
+            number: number;
+            /** Started At */
+            started_at: string | null;
+            reset: components["schemas"]["ResetInfo"] | null;
+        };
         /**
          * AuthorshipFileSummary
          * @description Per-file summary row on L8's file list (including skipped LFS/binary/submodule files).
@@ -1319,6 +1426,18 @@ export interface components {
             lines: number;
         };
         /**
+         * Averages
+         * @description Average of the question scores per criterion, 0 to 3 (M15).
+         */
+        Averages: {
+            /** Understanding */
+            understanding: number;
+            /** Reasoning */
+            reasoning: number;
+            /** Ownership */
+            ownership: number;
+        };
+        /**
          * CommitChoice
          * @description Which commit to assess (M3): the last one before the deadline (value null),
          *     or a named branch, tag or hash.
@@ -1339,6 +1458,16 @@ export interface components {
         ConsentRequest: {
             /** Consent Version */
             consent_version: string;
+        };
+        /** CourseCodeRef */
+        CourseCodeRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
         };
         /**
          * CourseDetail
@@ -1547,6 +1676,48 @@ export interface components {
              */
             data_mode: "demo" | "real";
         };
+        /** DecisionOut */
+        DecisionOut: {
+            /**
+             * Value
+             * @enum {string}
+             */
+            value: "accept" | "needs_follow_up" | "concern";
+            /** Note */
+            note: string;
+            /** By */
+            by: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * DecisionRequest
+         * @description POST /vivas/{id}/decision: the decision, a note, and the `version` from
+         *     the review it was based on.
+         */
+        DecisionRequest: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept" | "needs_follow_up" | "concern";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /** Version */
+            version: number;
+        };
+        /** DecisionSaved */
+        DecisionSaved: {
+            decision: components["schemas"]["DecisionOut"];
+            /** Version */
+            version: number;
+        };
         /**
          * ErrorDetail
          * @description Inner error payload matching the shared API error contract.
@@ -1634,6 +1805,13 @@ export interface components {
             owner: string | null;
             /** Shares */
             shares: components["schemas"]["OwnershipPart"][];
+        };
+        /** FlagCounts */
+        FlagCounts: {
+            /** Review */
+            review: number;
+            /** Info */
+            info: number;
         };
         /**
          * GitAuthor
@@ -1806,6 +1984,15 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** LiveCounts */
+        LiveCounts: {
+            /** In Progress */
+            in_progress: number;
+            /** Waiting */
+            waiting: number;
+            /** Paused */
+            paused: number;
+        };
         /**
          * LoginRequest
          * @description Credentials payload for POST /auth/login.
@@ -1898,6 +2085,18 @@ export interface components {
             /** Opened */
             opened: number;
         };
+        /** Override */
+        Override: {
+            /** By */
+            by: string;
+            /** Note */
+            note: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /**
          * OwnershipPart
          * @description One member's ownership percentage (0 to 100) in a file or function, largest first.
@@ -1939,6 +2138,19 @@ export interface components {
         PasswordResetRequest: {
             /** Email */
             email: string;
+        };
+        /**
+         * Paused
+         * @description Why a paused viva stopped, and at which question.
+         */
+        Paused: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "interruptions" | "technical_problem";
+            /** Question */
+            question: number;
         };
         /** PersonRef */
         PersonRef: {
@@ -2039,6 +2251,20 @@ export interface components {
             name: string;
             /** Team */
             team: string | null;
+        };
+        /**
+         * Position
+         * @description This viva's place in the assignment's list, for Previous and Next viva.
+         */
+        Position: {
+            /** Index */
+            index: number;
+            /** Total */
+            total: number;
+            /** Previous Id */
+            previous_id: string | null;
+            /** Next Id */
+            next_id: string | null;
         };
         /**
          * ProgressCount
@@ -2211,6 +2437,127 @@ export interface components {
             /** Imported At */
             imported_at: string | null;
         };
+        /** ResetInfo */
+        ResetInfo: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "technical" | "second_chance";
+            /** Note */
+            note: string;
+            /** By */
+            by: string;
+        };
+        /** ReviewCode */
+        ReviewCode: {
+            /** Path */
+            path: string;
+            /** First Line */
+            first_line: number;
+            /** Text */
+            text: string;
+        };
+        /**
+         * ReviewFlag
+         * @description A viva flag (M14) or an analysis flag (M4), linked to its moment when it has one.
+         */
+        ReviewFlag: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "review" | "info";
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            /** Question */
+            question: number | null;
+            /** At Seconds */
+            at_seconds: number | null;
+        };
+        /** ReviewQuestion */
+        ReviewQuestion: {
+            /** Index */
+            index: number;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "explain" | "why" | "what_if" | "trace";
+            /** Text */
+            text: string;
+            /** File Path */
+            file_path: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            code: components["schemas"]["ReviewCode"];
+            /** Turns */
+            turns: components["schemas"]["ReviewTurn"][];
+            /** Scores */
+            scores: components["schemas"]["ReviewScore"][];
+        };
+        /**
+         * ReviewScore
+         * @description One criterion's score for one question (M15), with the AI's evidence and any override.
+         */
+        ReviewScore: {
+            /**
+             * Criterion
+             * @enum {string}
+             */
+            criterion: "understanding" | "reasoning" | "ownership";
+            /** Score */
+            score: number;
+            /** Ai Score */
+            ai_score: number;
+            /** Level Text */
+            level_text: string;
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Quote */
+            quote: string | null;
+            overridden: components["schemas"]["Override"] | null;
+        };
+        /**
+         * ReviewTurn
+         * @description One spoken (or typed) answer: to the question, or to a follow-up (M12).
+         */
+        ReviewTurn: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "answer" | "follow_up";
+            /** Question */
+            question: string | null;
+            /** Offset Seconds */
+            offset_seconds: number;
+            /** Audio Seconds */
+            audio_seconds: number;
+            /** Audio Url */
+            audio_url: string | null;
+            /** Transcript */
+            transcript: string;
+            /** Not Accurate */
+            not_accurate: boolean;
+        };
         /** Rubric */
         Rubric: {
             /** Criteria */
@@ -2344,6 +2691,16 @@ export interface components {
              */
             role: "lecturer" | "tutor";
         };
+        /** StudentRef */
+        StudentRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
         /** TeamAssignment */
         TeamAssignment: {
             /**
@@ -2476,6 +2833,24 @@ export interface components {
             /** Follow Ups */
             follow_ups: number;
         };
+        /**
+         * TurnChange
+         * @description PATCH /turns/{id}: mark a transcript "not accurate", or clear the mark.
+         */
+        TurnChange: {
+            /** Not Accurate */
+            not_accurate: boolean;
+        };
+        /** TurnOut */
+        TurnOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Not Accurate */
+            not_accurate: boolean;
+        };
         /** TypeTiming */
         TypeTiming: {
             /** Thinking Seconds */
@@ -2563,6 +2938,92 @@ export interface components {
             /** State */
             state: string;
             consent: components["schemas"]["VivaConsent"];
+        };
+        /**
+         * VivaList
+         * @description GET /assignments/{id}/vivas: every student's viva and the live counts.
+         */
+        VivaList: {
+            /** Items */
+            items: components["schemas"]["VivaRow"][];
+            live: components["schemas"]["LiveCounts"];
+        };
+        /**
+         * VivaReview
+         * @description GET /vivas/{id}/review: everything the review page (L11) shows.
+         */
+        VivaReview: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            student: components["schemas"]["StudentRef"];
+            /** Team */
+            team: string | null;
+            assignment: components["schemas"]["AssignmentRef"];
+            course: components["schemas"]["CourseCodeRef"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "waiting" | "in_progress" | "interrupted" | "paused" | "submitted" | "reviewed" | "expired" | "declined" | "cancelled";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "voice" | "text";
+            /** Started At */
+            started_at: string | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            averages: components["schemas"]["Averages"] | null;
+            /** Questions */
+            questions: components["schemas"]["ReviewQuestion"][];
+            /** Flags */
+            flags: components["schemas"]["ReviewFlag"][];
+            /** Attempts */
+            attempts: components["schemas"]["Attempt"][];
+            decision: components["schemas"]["DecisionOut"] | null;
+            /** Version */
+            version: number;
+            paused: components["schemas"]["Paused"] | null;
+            /** Can Reset */
+            can_reset: boolean;
+            /** Can Continue */
+            can_continue: boolean;
+            position: components["schemas"]["Position"];
+        };
+        /**
+         * VivaRow
+         * @description One student's viva on the Vivas list (L10): their latest attempt.
+         */
+        VivaRow: {
+            /** Id */
+            id: string | null;
+            student: components["schemas"]["StudentRef"];
+            /** Team */
+            team: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "waiting" | "in_progress" | "interrupted" | "paused" | "submitted" | "reviewed" | "expired" | "declined" | "cancelled";
+            /** Attempt */
+            attempt: number;
+            /** Started At */
+            started_at: string | null;
+            /** Duration Seconds */
+            duration_seconds: number | null;
+            averages: components["schemas"]["Averages"] | null;
+            flags: components["schemas"]["FlagCounts"];
+            /** Decision */
+            decision: ("accept" | "needs_follow_up" | "concern") | null;
+            paused: components["schemas"]["Paused"] | null;
+            /** Can Reset */
+            can_reset: boolean;
+            /** Can Continue */
+            can_continue: boolean;
         };
     };
     responses: never;
@@ -4175,6 +4636,55 @@ export interface operations {
             };
         };
     };
+    list_vivas_api_v1_assignments__assignment_id__vivas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaList"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_team_api_v1_teams__team_id__get: {
         parameters: {
             query?: never;
@@ -5512,6 +6022,126 @@ export interface operations {
             };
         };
     };
+    get_review_api_v1_vivas__viva_id__review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaReview"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    save_decision_api_v1_vivas__viva_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DecisionSaved"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_turn_audio_api_v1_turns__turn_id__audio_get: {
         parameters: {
             query?: never;
@@ -5551,6 +6181,77 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_turn_api_v1_turns__turn_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                turn_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TurnChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TurnOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -1498,7 +1498,7 @@
     "noFlags": "None",
     "decision": {
       "accept": "Accept",
-      "follow_up": "Needs follow-up",
+      "needs_follow_up": "Needs follow-up",
       "concern": "Concern"
     },
     "notDecided": "Not decided",
@@ -1639,7 +1639,7 @@
       "title": "Decision",
       "options": {
         "accept": "Accept",
-        "follow_up": "Needs follow-up (meet in person)",
+        "needs_follow_up": "Needs follow-up (meet in person)",
         "concern": "Concern"
       },
       "note": "Note, optional",

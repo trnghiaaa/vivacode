@@ -2110,6 +2110,70 @@
         }
       }
     },
+    "/api/v1/assignments/{assignment_id}/vivas": {
+      "get": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "List Vivas",
+        "description": "Each student's latest viva with its status and decision, and how many\nare running, waiting or paused (L10). Scores and viva flags come with their\ntables.",
+        "operationId": "list_vivas_api_v1_assignments__assignment_id__vivas_get",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaList"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teams/{team_id}": {
       "get": {
         "tags": [
@@ -3911,6 +3975,164 @@
         }
       }
     },
+    "/api/v1/vivas/{viva_id}/review": {
+      "get": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Get Review",
+        "description": "Everything the review page shows (L11): transcript with audio links,\ncode, flags, attempts, the decision and its `version`.",
+        "operationId": "get_review_api_v1_vivas__viva_id__review_get",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaReview"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/decision": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Save Decision",
+        "description": "Record or change the decision on a submitted viva (M16). Send the\n`version` from the review; an outdated one gets conflict.",
+        "operationId": "save_decision_api_v1_vivas__viva_id__decision_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionSaved"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/turns/{turn_id}/audio": {
       "get": {
         "tags": [
@@ -3961,6 +4183,100 @@
           },
           "307": {
             "description": "A redirect to a signed link that works for 5 minutes"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/turns/{turn_id}": {
+      "patch": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Change Turn",
+        "description": "Mark an answer's transcript \"not accurate\", or clear the mark (L11).",
+        "operationId": "change_turn_api_v1_turns__turn_id__patch",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turn Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TurnChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TurnOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "description": "Validation Error",
@@ -4407,6 +4723,25 @@
         "title": "AssignmentProgress",
         "description": "Each step counts against what can be done so far: repos against teams,\napproved question sets against students in teams, finished vivas against\nopened ones, reviewed vivas against finished ones."
       },
+      "AssignmentRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "AssignmentRef"
+      },
       "AssignmentSettingsPatch": {
         "properties": {
           "thinking_seconds": {
@@ -4792,6 +5127,49 @@
         "title": "AssignmentSummary",
         "description": "An assignment as Course overview (L2) lists it."
       },
+      "Attempt": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "number": {
+            "type": "integer",
+            "title": "Number"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "reset": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResetInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "number",
+          "started_at",
+          "reset"
+        ],
+        "title": "Attempt"
+      },
       "AuthorshipFileSummary": {
         "properties": {
           "path": {
@@ -4962,6 +5340,30 @@
         "title": "AuthorshipTotals",
         "description": "Analysed source file and line totals for the repository."
       },
+      "Averages": {
+        "properties": {
+          "understanding": {
+            "type": "number",
+            "title": "Understanding"
+          },
+          "reasoning": {
+            "type": "number",
+            "title": "Reasoning"
+          },
+          "ownership": {
+            "type": "number",
+            "title": "Ownership"
+          }
+        },
+        "type": "object",
+        "required": [
+          "understanding",
+          "reasoning",
+          "ownership"
+        ],
+        "title": "Averages",
+        "description": "Average of the question scores per criterion, 0 to 3 (M15)."
+      },
       "CommitChoice": {
         "properties": {
           "kind": {
@@ -5010,6 +5412,25 @@
         ],
         "title": "ConsentRequest",
         "description": "POST /vivas/{id}/consent: the consent text version the student read on ST2."
+      },
+      "CourseCodeRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code"
+        ],
+        "title": "CourseCodeRef"
       },
       "CourseDetail": {
         "properties": {
@@ -5455,6 +5876,89 @@
         "title": "CreateCourseRequest",
         "description": "POST /courses. The creator becomes the owner; the retention date defaults."
       },
+      "DecisionOut": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "needs_follow_up",
+              "concern"
+            ],
+            "title": "Value"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "note",
+          "by",
+          "at"
+        ],
+        "title": "DecisionOut"
+      },
+      "DecisionRequest": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "needs_follow_up",
+              "concern"
+            ],
+            "title": "Decision"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Note",
+            "default": ""
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "decision",
+          "version"
+        ],
+        "title": "DecisionRequest",
+        "description": "POST /vivas/{id}/decision: the decision, a note, and the `version` from\nthe review it was based on."
+      },
+      "DecisionSaved": {
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/DecisionOut"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "version"
+        ],
+        "title": "DecisionSaved"
+      },
       "ErrorDetail": {
         "description": "Inner error payload matching the shared API error contract.",
         "properties": {
@@ -5675,6 +6179,24 @@
         ],
         "title": "FileFunctionAuthorship",
         "description": "One function, notebook cell, or 30-line fallback block within a file (L8)."
+      },
+      "FlagCounts": {
+        "properties": {
+          "review": {
+            "type": "integer",
+            "title": "Review"
+          },
+          "info": {
+            "type": "integer",
+            "title": "Info"
+          }
+        },
+        "type": "object",
+        "required": [
+          "review",
+          "info"
+        ],
+        "title": "FlagCounts"
       },
       "GitAuthor": {
         "properties": {
@@ -6038,6 +6560,29 @@
         "title": "Job",
         "description": "A background job as GET /jobs/{id} returns it (engineering guide 6.3)."
       },
+      "LiveCounts": {
+        "properties": {
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress"
+          },
+          "waiting": {
+            "type": "integer",
+            "title": "Waiting"
+          },
+          "paused": {
+            "type": "integer",
+            "title": "Paused"
+          }
+        },
+        "type": "object",
+        "required": [
+          "in_progress",
+          "waiting",
+          "paused"
+        ],
+        "title": "LiveCounts"
+      },
       "LoginRequest": {
         "properties": {
           "email": {
@@ -6220,6 +6765,30 @@
         ],
         "title": "OpenVivasResponse"
       },
+      "Override": {
+        "properties": {
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "by",
+          "note",
+          "at"
+        ],
+        "title": "Override"
+      },
       "OwnershipPart": {
         "properties": {
           "user_id": {
@@ -6307,6 +6876,29 @@
         ],
         "title": "PasswordResetRequest",
         "description": "Payload for POST /auth/password-reset (P3 step 1)."
+      },
+      "Paused": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "enum": [
+              "interruptions",
+              "technical_problem"
+            ],
+            "title": "Reason"
+          },
+          "question": {
+            "type": "integer",
+            "title": "Question"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "question"
+        ],
+        "title": "Paused",
+        "description": "Why a paused viva stopped, and at which question."
       },
       "PersonRef": {
         "properties": {
@@ -6525,6 +7117,51 @@
           "team"
         ],
         "title": "PoolStudent"
+      },
+      "Position": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "previous_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Id"
+          },
+          "next_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "total",
+          "previous_id",
+          "next_id"
+        ],
+        "title": "Position",
+        "description": "This viva's place in the assignment's list, for Previous and Next viva."
       },
       "ProgressCount": {
         "properties": {
@@ -6995,6 +7632,313 @@
         "title": "RepositoryInfo",
         "description": "A team's repository (L7). The token itself never comes back, only whether\none is saved."
       },
+      "ResetInfo": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "technical",
+              "second_chance"
+            ],
+            "title": "Type"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          }
+        },
+        "type": "object",
+        "required": [
+          "type",
+          "note",
+          "by"
+        ],
+        "title": "ResetInfo"
+      },
+      "ReviewCode": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "first_line": {
+            "type": "integer",
+            "title": "First Line"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "first_line",
+          "text"
+        ],
+        "title": "ReviewCode"
+      },
+      "ReviewFlag": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "review",
+              "info"
+            ],
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "at_seconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "At Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "description",
+          "question",
+          "at_seconds"
+        ],
+        "title": "ReviewFlag",
+        "description": "A viva flag (M14) or an analysis flag (M4), linked to its moment when it has one."
+      },
+      "ReviewQuestion": {
+        "properties": {
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "explain",
+              "why",
+              "what_if",
+              "trace"
+            ],
+            "title": "Type"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          },
+          "code": {
+            "$ref": "#/components/schemas/ReviewCode"
+          },
+          "turns": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewTurn"
+            },
+            "type": "array",
+            "title": "Turns"
+          },
+          "scores": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewScore"
+            },
+            "type": "array",
+            "title": "Scores"
+          }
+        },
+        "type": "object",
+        "required": [
+          "index",
+          "type",
+          "text",
+          "file_path",
+          "start_line",
+          "end_line",
+          "code",
+          "turns",
+          "scores"
+        ],
+        "title": "ReviewQuestion"
+      },
+      "ReviewScore": {
+        "properties": {
+          "criterion": {
+            "type": "string",
+            "enum": [
+              "understanding",
+              "reasoning",
+              "ownership"
+            ],
+            "title": "Criterion"
+          },
+          "score": {
+            "type": "integer",
+            "title": "Score"
+          },
+          "ai_score": {
+            "type": "integer",
+            "title": "Ai Score"
+          },
+          "level_text": {
+            "type": "string",
+            "title": "Level Text"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence"
+          },
+          "quote": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quote"
+          },
+          "overridden": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Override"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "criterion",
+          "score",
+          "ai_score",
+          "level_text",
+          "confidence",
+          "quote",
+          "overridden"
+        ],
+        "title": "ReviewScore",
+        "description": "One criterion's score for one question (M15), with the AI's evidence and any override."
+      },
+      "ReviewTurn": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "answer",
+              "follow_up"
+            ],
+            "title": "Kind"
+          },
+          "question": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Question"
+          },
+          "offset_seconds": {
+            "type": "number",
+            "title": "Offset Seconds"
+          },
+          "audio_seconds": {
+            "type": "number",
+            "title": "Audio Seconds"
+          },
+          "audio_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Audio Url"
+          },
+          "transcript": {
+            "type": "string",
+            "title": "Transcript"
+          },
+          "not_accurate": {
+            "type": "boolean",
+            "title": "Not Accurate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "question",
+          "offset_seconds",
+          "audio_seconds",
+          "audio_url",
+          "transcript",
+          "not_accurate"
+        ],
+        "title": "ReviewTurn",
+        "description": "One spoken (or typed) answer: to the question, or to a follow-up (M12)."
+      },
       "Rubric": {
         "properties": {
           "criteria": {
@@ -7271,6 +8215,25 @@
         ],
         "title": "StaffInviteRequest",
         "description": "POST /courses/{id}/staff-invites: invite a co-owner lecturer or a tutor."
+      },
+      "StudentRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "StudentRef"
       },
       "TeamAssignment": {
         "properties": {
@@ -7571,6 +8534,40 @@
         "title": "TimingEstimate",
         "description": "What the given timings lead to (design section 6 table; L6 live estimate)."
       },
+      "TurnChange": {
+        "properties": {
+          "not_accurate": {
+            "type": "boolean",
+            "title": "Not Accurate"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "not_accurate"
+        ],
+        "title": "TurnChange",
+        "description": "PATCH /turns/{id}: mark a transcript \"not accurate\", or clear the mark."
+      },
+      "TurnOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "not_accurate": {
+            "type": "boolean",
+            "title": "Not Accurate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "not_accurate"
+        ],
+        "title": "TurnOut"
+      },
       "TypeTiming": {
         "properties": {
           "thinking_seconds": {
@@ -7869,6 +8866,331 @@
         ],
         "title": "VivaConsentOut",
         "description": "POST /vivas/{id}/consent and /decline-consent: where the viva stands now.\nThe pages reload the full viva (GET /vivas/{id}) afterwards."
+      },
+      "VivaList": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/VivaRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "live": {
+            "$ref": "#/components/schemas/LiveCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "live"
+        ],
+        "title": "VivaList",
+        "description": "GET /assignments/{id}/vivas: every student's viva and the live counts."
+      },
+      "VivaReview": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "student": {
+            "$ref": "#/components/schemas/StudentRef"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/AssignmentRef"
+          },
+          "course": {
+            "$ref": "#/components/schemas/CourseCodeRef"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "waiting",
+              "in_progress",
+              "interrupted",
+              "paused",
+              "submitted",
+              "reviewed",
+              "expired",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "text"
+            ],
+            "title": "Mode"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "averages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Averages"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewQuestion"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewFlag"
+            },
+            "type": "array",
+            "title": "Flags"
+          },
+          "attempts": {
+            "items": {
+              "$ref": "#/components/schemas/Attempt"
+            },
+            "type": "array",
+            "title": "Attempts"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecisionOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paused"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_reset": {
+            "type": "boolean",
+            "title": "Can Reset"
+          },
+          "can_continue": {
+            "type": "boolean",
+            "title": "Can Continue"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Position"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "student",
+          "team",
+          "assignment",
+          "course",
+          "status",
+          "mode",
+          "started_at",
+          "duration_seconds",
+          "averages",
+          "questions",
+          "flags",
+          "attempts",
+          "decision",
+          "version",
+          "paused",
+          "can_reset",
+          "can_continue",
+          "position"
+        ],
+        "title": "VivaReview",
+        "description": "GET /vivas/{id}/review: everything the review page (L11) shows."
+      },
+      "VivaRow": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "student": {
+            "$ref": "#/components/schemas/StudentRef"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "waiting",
+              "in_progress",
+              "interrupted",
+              "paused",
+              "submitted",
+              "reviewed",
+              "expired",
+              "declined",
+              "cancelled"
+            ],
+            "title": "Status"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "averages": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Averages"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "flags": {
+            "$ref": "#/components/schemas/FlagCounts"
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "accept",
+                  "needs_follow_up",
+                  "concern"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision"
+          },
+          "paused": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Paused"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "can_reset": {
+            "type": "boolean",
+            "title": "Can Reset"
+          },
+          "can_continue": {
+            "type": "boolean",
+            "title": "Can Continue"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "student",
+          "team",
+          "status",
+          "attempt",
+          "started_at",
+          "duration_seconds",
+          "averages",
+          "flags",
+          "decision",
+          "paused",
+          "can_reset",
+          "can_continue"
+        ],
+        "title": "VivaRow",
+        "description": "One student's viva on the Vivas list (L10): their latest attempt."
       }
     }
   }
