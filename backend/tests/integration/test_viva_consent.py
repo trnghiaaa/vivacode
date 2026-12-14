@@ -1,11 +1,7 @@
 """Consent and declining consent (M9, ST2, PBI-10): POST /vivas/{id}/consent and
 POST /vivas/{id}/decline-consent, on factory-made vivas (vivas open from week 7)."""
 
-import math
-import struct
-import wave
 from datetime import UTC, datetime, timedelta, timezone
-from io import BytesIO
 from typing import cast
 
 import httpx
@@ -104,15 +100,9 @@ def _emails(db_session: Session, viva: VivaSession) -> list[EmailLog]:
     )
 
 
-def _short_recorded_wav() -> bytes:
-    samples = [int(5000 * math.sin(2 * math.pi * 440 * index / 16_000)) for index in range(1600)]
-    output = BytesIO()
-    with wave.open(output, "wb") as clip:
-        clip.setnchannels(1)
-        clip.setsampwidth(2)
-        clip.setframerate(16_000)
-        clip.writeframes(b"".join(struct.pack("<h", sample) for sample in samples))
-    return output.getvalue()
+def _short_recorded_webm() -> bytes:
+    """A short clip's bytes; the fake transcriber never decodes them."""
+    return b"\x1aE\xdf\xa3fake webm audio bytes"
 
 
 def _mic_check(
@@ -120,11 +110,11 @@ def _mic_check(
     viva: VivaSession,
     *,
     data: bytes | None = None,
-    content_type: str = "audio/wav",
+    content_type: str = "audio/webm",
 ) -> httpx.Response:
     return client.post(
         f"/api/v1/vivas/{viva.id}/mic-check",
-        files={"file": ("mic-check.wav", data or _short_recorded_wav(), content_type)},
+        files={"file": ("mic-check.webm", data or _short_recorded_webm(), content_type)},
         headers=csrf_headers(client),
     )
 
@@ -194,6 +184,78 @@ def test_mic_check_rejects_non_audio_and_files_over_five_mb(
     assert too_large.json()["error"]["code"] == "file_too_large"
     db_session.refresh(setup.viva)
     assert setup.viva.mic_check_tries == 0
+
+
+def test_mic_check_before_consent_is_a_conflict(client: TestClient, db_session: Session) -> None:
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+
+    response = _mic_check(client, setup.viva)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "conflict"
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_tries == 0
+
+
+def test_confirming_before_any_mic_check_is_a_conflict(
+    client: TestClient, db_session: Session
+) -> None:
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+    assert _consent(client, setup.viva).status_code == 200
+
+    response = client.post(
+        f"/api/v1/vivas/{setup.viva.id}/mic-check/confirm", headers=csrf_headers(client)
+    )
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "conflict"
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_confirmed_at is None
+
+
+def test_mic_check_outside_the_window_is_refused(client: TestClient, db_session: Session) -> None:
+    now = datetime.now(UTC)
+    setup = Setup(
+        db_session,
+        state="mic_check",
+        viva_opens_at=now - timedelta(days=7),
+        viva_closes_at=now - timedelta(minutes=1),
+    )
+    setup.viva.consent_at = now - timedelta(days=6)
+    setup.viva.consent_version = CONSENT_VERSION
+    db_session.commit()
+    sign_in(client, setup.student)
+
+    response = _mic_check(client, setup.viva)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "viva_window_closed"
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_tries == 0
+
+
+def test_failed_transcription_does_not_use_up_a_try(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+    assert _consent(client, setup.viva).status_code == 200
+
+    class _FailingRouter:
+        def transcribe(self, *args: object, **kwargs: object) -> None:
+            raise AppError("ai_unavailable", "AI services are temporarily unavailable.")
+
+    monkeypatch.setattr(viva_service, "get_router", lambda session, settings: _FailingRouter())
+
+    response = _mic_check(client, setup.viva)
+
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "ai_unavailable"
+    db_session.refresh(setup.viva)
+    assert setup.viva.mic_check_tries == 0
+    assert setup.viva.mic_check_transcript is None
 
 
 # Consent

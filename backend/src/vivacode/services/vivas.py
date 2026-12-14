@@ -42,13 +42,13 @@ def _own_viva(
     """The student's own viva for an assignment, locked for this transaction.
 
     Someone else's viva answers not_found, like a missing one. Practice vivas
-    (S1) have no assignment and their own notice, so they never take consent here.
+    (S1) have no assignment, so they never take this step.
     """
     viva = session.scalar(select(VivaSession).where(VivaSession.id == viva_id).with_for_update())
     if viva is None or viva.user_id != user.id:
         raise _not_found()
     if viva.assignment_id is None:
-        raise AppError("conflict", "A practice viva doesn't need consent here.")
+        raise AppError("conflict", "A practice viva doesn't use this step.")
     assignment = session.get(Assignment, viva.assignment_id)
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
@@ -139,6 +139,7 @@ def transcribe_mic_check(
         "en",
         filename=filename,
         content_type=content_type,
+        course_id=assignment.course_id,
     )
     viva.mic_check_tries += 1
     viva.mic_check_transcript = transcript.text

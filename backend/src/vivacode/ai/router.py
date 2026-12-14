@@ -192,6 +192,7 @@ class LLMRouter:
         *,
         filename: str = "audio.wav",
         content_type: str = "audio/wav",
+        course_id: UUID | None = None,
     ) -> Transcript:
         """Transcribe audio through the configured Whisper route and log each attempt."""
         settings = self.settings or get_settings()
@@ -222,7 +223,7 @@ class LLMRouter:
                     task="transcription",
                     provider=route.provider,
                     model=model,
-                    course_id=None,
+                    course_id=course_id,
                     prompt_version=None,
                     latency_ms=max(0, round((time.monotonic() - started) * 1000)),
                     ok=False,
@@ -242,7 +243,7 @@ class LLMRouter:
                 task="transcription",
                 provider=route.provider,
                 model=model,
-                course_id=None,
+                course_id=course_id,
                 prompt_version=None,
                 latency_ms=max(0, round((time.monotonic() - started) * 1000)),
                 ok=True,

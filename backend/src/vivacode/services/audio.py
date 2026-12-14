@@ -1,15 +1,16 @@
 from fastapi import UploadFile
 
 from vivacode.errors import AppError
+from vivacode.storage import AUDIO_CONTENT_TYPES, base_content_type
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024
 
 
 def read_audio_upload(upload: UploadFile) -> tuple[bytes, str, str]:
     """Validate and read a bounded audio upload for mic checks and answer turns."""
-    content_type = (upload.content_type or "").split(";", maxsplit=1)[0].strip().lower()
-    if not content_type.startswith("audio/") or not content_type.removeprefix("audio/"):
-        raise AppError("validation_error", "Only audio files are allowed.")
+    content_type = base_content_type(upload.content_type or "")
+    if content_type not in AUDIO_CONTENT_TYPES:
+        raise AppError("validation_error", "Only audio/webm and audio/mp4 are allowed.")
 
     audio = upload.file.read(MAX_AUDIO_BYTES + 1)
     if len(audio) > MAX_AUDIO_BYTES:

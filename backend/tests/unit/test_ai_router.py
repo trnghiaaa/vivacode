@@ -62,12 +62,14 @@ def test_transcription_uses_groq_whisper_and_returns_segments(test_settings) -> 
         settings=settings,
         log_session_factory=lambda: log_session,
     )
+    course_id = uuid4()
 
     result = router.transcribe(
         b"short recorded clip",
         "en",
         filename="check.wav",
         content_type="audio/wav",
+        course_id=course_id,
     )
 
     assert result.text == "A short test phrase."
@@ -79,6 +81,7 @@ def test_transcription_uses_groq_whisper_and_returns_segments(test_settings) -> 
     assert log_entry.task == "transcription"
     assert log_entry.provider == "groq"
     assert log_entry.model == "whisper-large-v3-turbo"
+    assert log_entry.course_id == course_id
     assert log_entry.ok is True
 
 

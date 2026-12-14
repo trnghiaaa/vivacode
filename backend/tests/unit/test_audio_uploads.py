@@ -31,8 +31,12 @@ def test_audio_reader_rejects_non_audio_and_files_over_five_mb() -> None:
         read_audio_upload(_upload(b"not audio", "text/plain"))
     assert wrong_type.value.code == "validation_error"
 
-    at_limit = read_audio_upload(_upload(b"0" * MAX_AUDIO_BYTES, "audio/wav"))[0]
+    with pytest.raises(AppError) as wrong_audio_type:
+        read_audio_upload(_upload(b"not webm or mp4", "audio/wav"))
+    assert wrong_audio_type.value.code == "validation_error"
+
+    at_limit = read_audio_upload(_upload(b"0" * MAX_AUDIO_BYTES, "audio/webm"))[0]
     assert len(at_limit) == MAX_AUDIO_BYTES
     with pytest.raises(AppError) as too_large:
-        read_audio_upload(_upload(b"0" * (MAX_AUDIO_BYTES + 1), "audio/wav"))
+        read_audio_upload(_upload(b"0" * (MAX_AUDIO_BYTES + 1), "audio/webm"))
     assert too_large.value.code == "file_too_large"
