@@ -1702,6 +1702,90 @@
         }
       }
     },
+    "/api/v1/assignments/{assignment_id}/questions/generate": {
+      "post": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Generate Questions",
+        "description": "Start one question-generation job for every student in the assignment (M6).",
+        "operationId": "generate_questions_api_v1_assignments__assignment_id__questions_generate_post",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assignments/{assignment_id}/timing-estimate": {
       "get": {
         "tags": [
@@ -1875,6 +1959,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TeamCreated"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments/{assignment_id}/vivas/open": {
+      "post": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Open Vivas",
+        "description": "Open the chosen students' vivas and send each the \"Vivas are open\" email\n(L5). Lecturers only. Every chosen student needs approved questions (M8),\nor nothing opens (conflict); after the window closes, viva_window_closed.",
+        "operationId": "open_vivas_api_v1_assignments__assignment_id__vivas_open_post",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenVivasRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenVivasResponse"
                 }
               }
             }
@@ -2991,6 +3169,570 @@
         }
       }
     },
+    "/api/v1/questions/{question_id}": {
+      "patch": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Change Question",
+        "description": "Select, unselect, edit the text or drop one question (L9, M8). A new text\nis checked again by the validator; a failed question can't be selected.\nRefused with conflict once a student has seen the question, and for a\nselection change once the student's viva is open.",
+        "operationId": "change_question_api_v1_questions__question_id__patch",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolQuestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/questions/{question_id}/regenerate": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Regenerate Question",
+        "description": "Replace one question with a new one of the same type and difficulty\n(L9, M8). Returns the new question; the old one is dropped. Conflict when\nno valid replacement could be built, ai_unavailable when the AI is down.",
+        "operationId": "regenerate_question_api_v1_questions__question_id__regenerate_post",
+        "parameters": [
+          {
+            "name": "question_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Question Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolQuestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student_id}/questions": {
+      "get": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Get Question Pool",
+        "description": "One student's question pool with its code, status and mix (L9).",
+        "operationId": "get_question_pool_api_v1_students__student_id__questions_get",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionPool"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student_id}/questions/regenerate": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Regenerate Pool",
+        "description": "Build a new pool for one student as a job (L9). The old questions stay\nuntil it succeeds. Repeating it while the job runs returns that job.",
+        "operationId": "regenerate_pool_api_v1_students__student_id__questions_regenerate_post",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Job"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student_id}/questions/selection": {
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Change Selection",
+        "description": "`auto` selects the questions that best fit the mix; `approve` approves\nthe selection once it fits the mix (M8). Refused once the viva is open.",
+        "operationId": "change_selection_api_v1_students__student_id__questions_selection_post",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelectionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuestionPool"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/students/{student_id}/accommodation": {
+      "put": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Set Accommodation",
+        "description": "Approve a shorter viva of the selected questions (3 to 7) for a student\nwith the Low contribution flag, or withdraw it with null (M5). Lecturers\nonly. Extra time, a later deadline and text mode (S5) are not built.",
+        "operationId": "set_accommodation_api_v1_students__student_id__accommodation_put",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccommodationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccommodationOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vivas/{viva_id}/consent": {
       "post": {
         "tags": [
@@ -3356,6 +4098,70 @@
           }
         }
       }
+    },
+    "/api/v1/turns/{turn_id}/audio": {
+      "get": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Get Turn Audio",
+        "description": "An answer's audio for staff of its course (L10). The review page uses this\nroute as the audio src, so every play gets a fresh signed link (5 minutes).\nLocally the file is sent directly, with range requests for seeking.",
+        "operationId": "get_turn_audio_api_v1_turns__turn_id__audio_get",
+        "parameters": [
+          {
+            "name": "turn_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Turn Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The audio itself, in local development",
+            "content": {
+              "audio/webm": {},
+              "audio/mp4": {}
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "307": {
+            "description": "A redirect to a signed link that works for 5 minutes"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3387,6 +4193,109 @@
         ],
         "title": "AcceptInviteRequest",
         "description": "POST /invites/{token}/accept: create an account or sign in and join."
+      },
+      "AccommodationOut": {
+        "properties": {
+          "student_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Student Id"
+          },
+          "assignment_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Assignment Id"
+          },
+          "short_viva_questions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Viva Questions"
+          },
+          "extra_time_pct": {
+            "type": "integer",
+            "title": "Extra Time Pct"
+          },
+          "extended_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Extended Until"
+          },
+          "text_mode": {
+            "type": "boolean",
+            "title": "Text Mode"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "student_id",
+          "assignment_id",
+          "short_viva_questions",
+          "extra_time_pct",
+          "extended_until",
+          "text_mode",
+          "note"
+        ],
+        "title": "AccommodationOut"
+      },
+      "AccommodationRequest": {
+        "properties": {
+          "short_viva_questions": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 7.0,
+                "minimum": 3.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Viva Questions"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "short_viva_questions"
+        ],
+        "title": "AccommodationRequest",
+        "description": "PUT /students/{id}/accommodation?assignment=. Only the shorter viva for\nlow contribution (M5) for now; S5 (extra time, a later deadline, text mode)\nadds its fields here. `null` withdraws the shorter viva."
       },
       "AddMemberRequest": {
         "properties": {
@@ -5353,6 +6262,32 @@
         "title": "LoginRequest",
         "description": "Credentials payload for POST /auth/login."
       },
+      "LowContribution": {
+        "properties": {
+          "flagged": {
+            "type": "boolean",
+            "title": "Flagged"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flagged",
+          "detail"
+        ],
+        "title": "LowContribution",
+        "description": "The low-contribution flag (M5), from the hot-spot picker or from\nquestion generation (fewer than 8 valid questions)."
+      },
       "Me": {
         "properties": {
           "id": {
@@ -5505,6 +6440,40 @@
         "type": "object",
         "title": "NotificationPrefsUpdate",
         "description": "Partial update payload for User.notification_prefs."
+      },
+      "OpenVivasRequest": {
+        "properties": {
+          "student_ids": {
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Student Ids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "student_ids"
+        ],
+        "title": "OpenVivasRequest",
+        "description": "POST /assignments/{id}/vivas/open: the students whose vivas open now."
+      },
+      "OpenVivasResponse": {
+        "properties": {
+          "opened": {
+            "type": "integer",
+            "title": "Opened"
+          }
+        },
+        "type": "object",
+        "required": [
+          "opened"
+        ],
+        "title": "OpenVivasResponse"
       },
       "OwnershipPart": {
         "properties": {
@@ -5699,6 +6668,119 @@
         "title": "PipelineSteps",
         "description": "The steps of a team's pipeline on Assignment overview (L5)."
       },
+      "PoolQuestion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "explain",
+              "why",
+              "what_if",
+              "trace"
+            ],
+            "title": "Type"
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "easy",
+              "medium",
+              "hard"
+            ],
+            "title": "Difficulty"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          },
+          "code": {
+            "$ref": "#/components/schemas/QuestionCode"
+          },
+          "expected_points": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Expected Points"
+          },
+          "validator": {
+            "$ref": "#/components/schemas/ValidatorResult"
+          },
+          "selected": {
+            "type": "boolean",
+            "title": "Selected"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "type",
+          "difficulty",
+          "text",
+          "file_path",
+          "start_line",
+          "end_line",
+          "code",
+          "expected_points",
+          "validator",
+          "selected",
+          "locked"
+        ],
+        "title": "PoolQuestion",
+        "description": "One question in a student's pool (L9). Dropped questions are not listed."
+      },
+      "PoolStudent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Team"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "team"
+        ],
+        "title": "PoolStudent"
+      },
       "ProgressCount": {
         "properties": {
           "done": {
@@ -5717,6 +6799,74 @@
         ],
         "title": "ProgressCount",
         "description": "How many of how many are done."
+      },
+      "QuestionChange": {
+        "properties": {
+          "selected": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Selected"
+          },
+          "text": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500,
+                "minLength": 10
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text"
+          },
+          "dropped": {
+            "anyOf": [
+              {
+                "type": "boolean",
+                "const": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dropped"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "QuestionChange",
+        "description": "PATCH /questions/{id}: exactly one of select or unselect, a new text\n(validated again) or drop."
+      },
+      "QuestionCode": {
+        "properties": {
+          "path": {
+            "type": "string",
+            "title": "Path"
+          },
+          "first_line": {
+            "type": "integer",
+            "title": "First Line"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "path",
+          "first_line",
+          "text"
+        ],
+        "title": "QuestionCode",
+        "description": "The cited lines with a few lines around them, for the code beside the question."
       },
       "QuestionMix": {
         "properties": {
@@ -5813,6 +6963,82 @@
         "type": "object",
         "title": "QuestionMixPatch",
         "description": "Counts to change; the others keep their stored value. The merged mix\nmust add up to 8."
+      },
+      "QuestionPool": {
+        "properties": {
+          "student": {
+            "$ref": "#/components/schemas/PoolStudent"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "generating",
+              "needs_approval",
+              "approved"
+            ],
+            "title": "Status"
+          },
+          "mix": {
+            "$ref": "#/components/schemas/QuestionMix"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/PoolQuestion"
+            },
+            "type": "array",
+            "title": "Questions"
+          },
+          "approved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "low_contribution": {
+            "$ref": "#/components/schemas/LowContribution"
+          },
+          "short_viva_questions": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Short Viva Questions"
+          },
+          "regenerate_job": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "student",
+          "status",
+          "mix",
+          "questions",
+          "approved_at",
+          "low_contribution",
+          "short_viva_questions",
+          "regenerate_job"
+        ],
+        "title": "QuestionPool",
+        "description": "GET /students/{id}/questions?assignment=: one student's pool (L9)."
       },
       "ReminderSettings": {
         "properties": {
@@ -6198,6 +7424,25 @@
         "type": "object",
         "title": "SebSettingsPublic",
         "description": "The Safe Exam Browser settings staff may see: never the quit password hash."
+      },
+      "SelectionRequest": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "approve"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "action"
+        ],
+        "title": "SelectionRequest",
+        "description": "POST /students/{id}/questions/selection: `auto` selects the questions\nthat best fit the mix; `approve` approves the current selection."
       },
       "SendInvitesRequest": {
         "properties": {
@@ -6818,6 +8063,32 @@
         "type": "object",
         "title": "UpdateMeRequest",
         "description": "Partial account update payload for PATCH /me."
+      },
+      "ValidatorResult": {
+        "properties": {
+          "passed": {
+            "type": "boolean",
+            "title": "Passed"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
+          }
+        },
+        "type": "object",
+        "required": [
+          "passed",
+          "message"
+        ],
+        "title": "ValidatorResult",
+        "description": "The line-reference validator's latest result (M7). A failed question\ncannot be selected; `message` says which check failed."
       },
       "VivaConsent": {
         "properties": {

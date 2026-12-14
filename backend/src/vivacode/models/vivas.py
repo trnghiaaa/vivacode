@@ -13,7 +13,6 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
-    Uuid,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -21,6 +20,27 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from vivacode.models.base import Base
 
+VIVA_STATES: tuple[str, ...] = (
+    "not_open",
+    "ready",
+    "consent",
+    "mic_check",
+    "waiting",
+    "question_shown",
+    "thinking",
+    "recording",
+    "transcribing",
+    "deciding",
+    "interrupted",
+    "paused",
+    "scoring",
+    "submitted",
+    "reviewed",
+    "reset",
+    "expired",
+    "declined",
+    "cancelled",
+)
 VIVA_MODES: tuple[str, ...] = ("voice", "text")
 PAUSED_REASONS: tuple[str, ...] = ("interruptions", "technical_problem")
 RESET_TYPES: tuple[str, ...] = ("technical", "second_chance")
@@ -42,6 +62,7 @@ class VivaSession(Base):
 
     __tablename__ = "viva_session"
     __table_args__ = (
+        CheckConstraint(f"state IN {VIVA_STATES!r}", name="state"),
         CheckConstraint("attempt >= 1", name="attempt"),
         CheckConstraint("mode IN ('voice', 'text')", name="mode"),
         CheckConstraint(
@@ -66,7 +87,6 @@ class VivaSession(Base):
         ForeignKey("assignment.id", ondelete="CASCADE"),
         nullable=True,
     )
-    # The check constraint on the stored states comes with the state machine.
     state: Mapped[str] = mapped_column(
         Text,
         nullable=False,
@@ -131,9 +151,8 @@ class Turn(Base):
         ForeignKey("viva_session.id", ondelete="CASCADE"),
         nullable=False,
     )
-    # The foreign key to Question is added with the Question table.
     question_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True),
+        ForeignKey("question.id", ondelete="SET NULL"),
         nullable=True,
         index=True,
     )

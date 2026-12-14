@@ -2,7 +2,17 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, Text, UniqueConstraint, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    SmallInteger,
+    Text,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -127,3 +137,49 @@ class TeamMember(Base):
         nullable=False,
         index=True,
     )
+
+
+class Accommodation(Base):
+    """One student's arrangements for one assignment (design section 11).
+
+    Only `short_viva_questions` is used so far: the shorter viva a lecturer
+    approves for low contribution (M5). Extra time, a later deadline and text
+    mode are S5, which is not planned; their columns keep the design's shape so
+    S5 can be added without another table change.
+    """
+
+    __tablename__ = "accommodation"
+    __table_args__ = (
+        UniqueConstraint("user_id", "assignment_id"),
+        CheckConstraint("extra_time_pct BETWEEN 0 AND 100", name="extra_time_pct"),
+        CheckConstraint(
+            "short_viva_questions IS NULL OR short_viva_questions BETWEEN 3 AND 7",
+            name="short_viva_questions",
+        ),
+    )
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("user.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    assignment_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("assignment.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    extra_time_pct: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        default=0,
+        server_default=text("0"),
+    )
+    extended_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    text_mode: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    short_viva_questions: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)

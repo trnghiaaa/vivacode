@@ -104,7 +104,7 @@ Each owned function gets a score from five signals. Each signal is min-max scale
 Runs automatically after generation and after any lecturer edit. A question passes only if all checks pass:
 
 1. The file exists at the assessed commit.
-2. The quoted snippet matches those lines exactly (ignoring leading and trailing whitespace).
+2. The quoted snippet matches those lines exactly, line by line (ignoring each line's leading and trailing whitespace).
 3. At least 60% of those lines belong to the student, or to code they claimed (30% under the low-contribution rule in M5).
 4. Every code identifier in the question (function, variable, class names) appears in the snippet or the file.
 5. The JSON is complete and the type and difficulty values are valid.
@@ -115,9 +115,10 @@ A failed question is regenerated up to 2 times with the error included in the pr
 
 - The lecturer sees each student's questions with the code beside them, highlighted.
 - The lecturer selects 8 questions from the pool. A counter shows how many of each type are selected against the required mix (2 explain, 3 why, 2 what if, 1 trace) and warns when the mix is not met.
-- Actions per question: select, unselect, edit text (re-validated), regenerate, drop. **Auto-select** picks the 8 highest-ranked questions that fit the mix, per student or per team, for the lecturer to check.
+- Actions per question: select, unselect, edit text (re-validated), regenerate, drop. **Auto-select** picks the 8 highest-ranked questions that fit the mix for one student, for the lecturer to check.
 - Every action is written to the audit log.
 - **Locked once seen:** a question cannot be edited after any student has seen it in a viva.
+- **Frozen once open:** once a student's viva is open, their selection can't change; unseen questions can still be reworded if the new text passes the validator.
 - **Done when:** a viva cannot open until 8 questions that fit the mix are selected and approved, unless the lecturer approves a shorter viva for low contribution (M5).
 
 ### M15 · Rubric scoring with evidence

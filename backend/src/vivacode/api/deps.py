@@ -12,6 +12,7 @@ from vivacode.errors import AppError, ErrorResponse
 from vivacode.models.users import User
 from vivacode.schemas.auth import UserRole
 from vivacode.services import auth as auth_service
+from vivacode.storage import AudioStorage, build_audio_storage
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
@@ -30,6 +31,14 @@ def get_mailer(request: Request) -> Mailer:
     if isinstance(mailer, Mailer):
         return mailer
     return build_mailer(get_app_settings(request))
+
+
+def get_audio_storage(request: Request) -> AudioStorage:
+    """Where answer audio lives: local disk in development, the bucket in production."""
+    storage = getattr(request.app.state, "audio_storage", None)
+    if storage is not None:
+        return storage
+    return build_audio_storage(get_app_settings(request))
 
 
 def verify_csrf(
@@ -145,6 +154,7 @@ LecturerUser = Annotated[User, Depends(require_lecturer)]
 StudentUser = Annotated[User, Depends(require_student)]
 DbSession = Annotated[Session, Depends(get_session)]
 MailerDep = Annotated[Mailer, Depends(get_mailer)]
+AudioStorageDep = Annotated[AudioStorage, Depends(get_audio_storage)]
 
 # The error responses documented in OpenAPI for routes that read or change data.
 READ_ERRORS: dict[int | str, dict[str, Any]] = {

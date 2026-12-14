@@ -1,6 +1,9 @@
+import os
+import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 from itertools import count
+from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
@@ -15,6 +18,7 @@ from vivacode.models import (
     GitAlias,
     Invite,
     Job,
+    Question,
     Repository,
     RepositoryFile,
     Team,
@@ -26,6 +30,12 @@ from vivacode.models import (
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import hash_token
 from vivacode.services.passwords import hash_password, normalize_email
+from vivacode.storage import LocalAudioStorage, answer_audio_key
+
+# The test app keeps answer audio here (conftest's client), never in backend/.data/audio/.
+TEST_AUDIO_DIR = Path(tempfile.gettempdir()) / f"vivacode-test-audio-{os.getpid()}"
+# Stands in for a recording: nothing in the tests decodes it.
+FAKE_WEBM = b"fake webm audio"
 
 _user_seq = count(1)
 _seq = count(1)
@@ -357,6 +367,92 @@ def create_turn(
         reply_to_turn_id=reply_to.id if reply_to else None,
     )
     return _save(session, turn)
+
+
+def create_answer_with_audio(
+    session: Session,
+    *,
+    viva_session: VivaSession | None = None,
+    data: bytes = FAKE_WEBM,
+    content_type: str = "audio/webm",
+) -> Turn:
+    """A question and its spoken answer, with the audio saved where the test app looks."""
+    viva_session = viva_session or create_viva_session(session, state="submitted")
+    question = create_turn(session, viva_session=viva_session, seq=1)
+    answer = create_turn(
+        session,
+        viva_session=viva_session,
+        seq=2,
+        kind="answer",
+        text="It counts the lines each author wrote.",
+        reply_to=question,
+    )
+    answer.audio_key = answer_audio_key(viva_session.id, answer.id, content_type)
+    LocalAudioStorage(TEST_AUDIO_DIR).save(answer.audio_key, data)
+    return _save(session, answer)
+
+
+PASSED_CHECKS: tuple[str, ...] = (
+    "file_exists",
+    "snippet_matches_lines",
+    "lines_owned_by_student",
+    "identifiers_exist",
+    "valid_question_shape",
+)
+
+
+def validation_log(*, passed: bool = True, try_number: int = 1) -> list[dict[str, Any]]:
+    """A validator log for one run; a failed run fails the identifier check."""
+    return [
+        {
+            "try_number": try_number,
+            "check": check,
+            "ok": passed or check != "identifiers_exist",
+            "detail": f"{check} detail",
+        }
+        for check in PASSED_CHECKS
+    ]
+
+
+def create_question(
+    session: Session,
+    *,
+    assignment: Assignment,
+    user: User,
+    type: str = "why",
+    difficulty: str = "medium",
+    status: str = "pool",
+    text: str = "Why does process_order return the order unchanged?",
+    file_path: str = "src/orders.py",
+    start_line: int = 1,
+    end_line: int = 2,
+    snippet: str = "def process_order(order):\n    return order",
+    passed: bool = True,
+    hotspot_id: uuid.UUID | None = None,
+    approved_at: datetime | None = None,
+    first_shown_at: datetime | None = None,
+    source: str = "ai",
+) -> Question:
+    question = Question(
+        user_id=user.id,
+        assignment_id=assignment.id,
+        hotspot_id=hotspot_id,
+        text=text,
+        type=type,
+        difficulty=difficulty,
+        file_path=file_path,
+        start_line=start_line,
+        end_line=end_line,
+        snippet=snippet,
+        expected_points=["It returns its input.", "Nothing is changed on the way."],
+        source=source,
+        status=status,
+        approved_at=approved_at,
+        first_shown_at=first_shown_at,
+        prompt_version="question_generation.v1" if source == "ai" else None,
+        validation_log=validation_log(passed=passed),
+    )
+    return _save(session, question)
 
 
 def create_job(

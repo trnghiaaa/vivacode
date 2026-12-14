@@ -1,18 +1,18 @@
 """Viva states and transitions (design section 10).
 
-Every change to VivaSession.state goes through this module. The full state
-machine comes with the viva routes; for now it holds cancelling a removed
-student's open viva, and giving or declining consent (M9).
+Every change to VivaSession.state goes through this module.
 """
 
 from datetime import datetime
 
 from vivacode.errors import AppError
-from vivacode.models.vivas import VivaSession
+from vivacode.models.vivas import VIVA_STATES, VivaSession
 
 CANCELLED = "cancelled"
 DECLINED = "declined"
 MIC_CHECK = "mic_check"
+
+ALL_STATES: frozenset[str] = frozenset(VIVA_STATES)
 
 # Consent is asked on ST2 while the viva is ready (or on the consent step), and
 # again after a decline: the student can still consent while the window is open.
@@ -41,6 +41,124 @@ OPEN_STATES: frozenset[str] = frozenset(
     }
 )
 
+ALLOWED_TRANSITIONS: dict[str, frozenset[str]] = {
+    "not_open": frozenset({"ready", CANCELLED}),
+    "ready": frozenset({"consent", MIC_CHECK, DECLINED, "expired", CANCELLED}),
+    "consent": frozenset({MIC_CHECK, DECLINED, "expired", CANCELLED}),
+    "declined": frozenset({MIC_CHECK, "expired", CANCELLED}),
+    "mic_check": frozenset({"waiting", "question_shown", "expired", CANCELLED}),
+    # Still queued when the grace period ends: no question was seen, so nothing
+    # to score; the lecturer can reset an expired viva.
+    "waiting": frozenset({"question_shown", "expired", "reset", CANCELLED}),
+    "question_shown": frozenset(
+        {
+            "thinking",
+            "recording",
+            "transcribing",
+            "deciding",
+            "interrupted",
+            "paused",
+            "scoring",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "thinking": frozenset(
+        {
+            "recording",
+            "transcribing",
+            "deciding",
+            "interrupted",
+            "paused",
+            "scoring",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "recording": frozenset(
+        {
+            "transcribing",
+            "deciding",
+            "interrupted",
+            "paused",
+            "scoring",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "transcribing": frozenset(
+        {
+            "deciding",
+            "interrupted",
+            "paused",
+            "scoring",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "deciding": frozenset(
+        {
+            "question_shown",
+            "scoring",
+            "interrupted",
+            "paused",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "interrupted": frozenset(
+        {
+            "question_shown",
+            "thinking",
+            "recording",
+            "transcribing",
+            "deciding",
+            "paused",
+            "scoring",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "paused": frozenset(
+        {
+            "question_shown",
+            "deciding",
+            "interrupted",
+            "scoring",
+            "reset",
+            CANCELLED,
+        }
+    ),
+    "scoring": frozenset({"submitted", "reset"}),
+    "submitted": frozenset({"reviewed", "reset"}),
+    "reviewed": frozenset({"reset"}),
+    "expired": frozenset({"reset"}),
+    "reset": frozenset(),
+    "cancelled": frozenset(),
+}
+
+
+def can_transition(from_state: str, to_state: str) -> bool:
+    """Return True when moving from `from_state` to `to_state` is allowed by §10."""
+    return to_state in ALLOWED_TRANSITIONS.get(from_state, frozenset())
+
+
+def transition(
+    viva: VivaSession,
+    to_state: str,
+    *,
+    message: str | None = None,
+) -> str:
+    """Move `viva` to `to_state`, or raise conflict without mutating `viva.state`."""
+    if not can_transition(viva.state, to_state):
+        raise AppError(
+            "conflict",
+            message or "This action is not allowed in the viva's current state.",
+        )
+    previous = viva.state
+    viva.state = to_state
+    return previous
+
 
 def is_open(viva: VivaSession) -> bool:
     """True while the viva can still go on, so removing its student must cancel it."""
@@ -55,9 +173,7 @@ def cancel(viva: VivaSession) -> str | None:
     """
     if not is_open(viva):
         return None
-    previous = viva.state
-    viva.state = CANCELLED
-    return previous
+    return transition(viva, CANCELLED)
 
 
 def _wrong_state(viva: VivaSession) -> AppError:
@@ -84,7 +200,7 @@ def give_consent(viva: VivaSession, *, version: str, now: datetime) -> None:
     """
     if consent_given(viva):
         raise AppError("conflict", "Consent was already given for this viva.")
-    viva.state = MIC_CHECK
+    transition(viva, MIC_CHECK)
     viva.consent_at = now
     viva.consent_version = version
 
@@ -104,4 +220,4 @@ def decline_consent(viva: VivaSession) -> None:
     consent_declined() and the window first, writes the audit row and commits."""
     if consent_declined(viva):
         raise AppError("conflict", "This viva is already declined.")
-    viva.state = DECLINED
+    transition(viva, DECLINED)

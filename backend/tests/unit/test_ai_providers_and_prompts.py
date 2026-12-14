@@ -50,6 +50,43 @@ def test_groq_completion_uses_configured_model_json_mode_and_temperature(test_se
     assert (result.tokens_in, result.tokens_out) == (10, 3)
 
 
+def _groq_request_body(test_settings, task: str, model: str) -> dict[str, object]:
+    captured: dict[str, object] = {}
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        captured["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    settings = test_settings.model_copy(
+        update={"groq_api_key": SecretStr("groq-test-key"), "groq_chat_model": model}
+    )
+    with httpx.Client(
+        base_url="https://api.groq.com/openai/v1/",
+        transport=httpx.MockTransport(handle),
+    ) as client:
+        OpenAICompatibleProvider.groq(settings, client=client).complete(task, [], Answer)
+    body = captured["body"]
+    assert isinstance(body, dict)
+    return body
+
+
+def test_groq_question_generation_has_room_for_a_full_pool(test_settings) -> None:
+    body = _groq_request_body(test_settings, "question_generation", "openai/gpt-oss-120b")
+
+    assert body["max_completion_tokens"] == 8192
+    assert body["reasoning_effort"] == "low"
+
+
+def test_groq_limits_apply_only_to_question_generation(test_settings) -> None:
+    qwen = _groq_request_body(test_settings, "question_generation", "qwen/qwen3.8-27b")
+    scoring = _groq_request_body(test_settings, "scoring", "openai/gpt-oss-120b")
+
+    assert qwen["max_completion_tokens"] == 8192
+    assert "reasoning_effort" not in qwen
+    assert "max_completion_tokens" not in scoring
+    assert "reasoning_effort" not in scoring
+
+
 def test_gemini_provider_uses_configured_model(test_settings) -> None:
     captured: dict[str, object] = {}
 

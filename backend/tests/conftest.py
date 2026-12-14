@@ -1,5 +1,6 @@
 import base64
 import re
+import shutil
 from collections.abc import Generator
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.orm import Session
+from tests.factories import TEST_AUDIO_DIR
 from tests.fixtures.build_repos import BuiltRepo, build_all
 
 from vivacode.config import Settings, resolve_env_file
@@ -19,6 +21,7 @@ from vivacode.db import create_db_engine, get_session
 from vivacode.main import create_app
 from vivacode.services.auth import reset_unknown_login_limiter
 from vivacode.services.invites import reset_in_flight_invites
+from vivacode.storage import LocalAudioStorage
 
 _DB_NAME_RE = re.compile(r"^[A-Za-z0-9_]+$")
 _ALLOWED_TEST_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1", "db", "postgres"})
@@ -83,6 +86,13 @@ def _reset_unknown_login_limiter() -> Generator[None, None, None]:
     finally:
         reset_unknown_login_limiter()
         reset_in_flight_invites()
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _remove_test_audio() -> Generator[None, None, None]:
+    """Delete the audio the tests saved (tests.factories.TEST_AUDIO_DIR) at the end."""
+    yield
+    shutil.rmtree(TEST_AUDIO_DIR, ignore_errors=True)
 
 
 @pytest.fixture(scope="session")
@@ -155,6 +165,7 @@ def fixture_repos(tmp_path_factory: pytest.TempPathFactory) -> dict[str, BuiltRe
 def client(test_settings: Settings, db_session: Session) -> Generator[TestClient, None, None]:
     """Yield a FastAPI TestClient wired to the rolled-back test DB session."""
     app = create_app(settings=test_settings)
+    app.state.audio_storage = LocalAudioStorage(TEST_AUDIO_DIR)
 
     def _override_get_session() -> Generator[Session, None, None]:
         yield db_session

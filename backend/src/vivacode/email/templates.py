@@ -5,16 +5,19 @@ email ends with a link to the privacy notice (P4). Names and course titles come
 from users, so the HTML version escapes them.
 
 Week 5 has the emails sign-in needs: password reset, the two invites and
-"invite accepted"; week 6 adds "student declined consent". The owner of each
-later email adds its function here and its name to `EMAIL_TEMPLATES` in
-`models/ops.py`.
+"invite accepted"; week 6 adds "student declined consent" and week 7 "vivas
+are open". The owner of each later email adds its function here and its name
+to `EMAIL_TEMPLATES` in `models/ops.py`.
 """
 
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from html import escape
 
 INVITE_VALID_DAYS = 14
 RESET_VALID_MINUTES = 60
+# Vietnam time (UTC+7, no daylight saving), as the pages show it.
+VIETNAM_TIME = timezone(timedelta(hours=7))
 
 
 @dataclass(frozen=True)
@@ -194,5 +197,37 @@ def consent_declined(
             "please arrange an in-person viva with them.",
         ],
         button_label="Open the vivas list",
+        button_url=url,
+    )
+
+
+def _vietnam_time(value: datetime) -> str:
+    return value.astimezone(VIETNAM_TIME).strftime("%d %b %Y, %H:%M") + " (Vietnam time)"
+
+
+def vivas_open(
+    *,
+    frontend_url: str,
+    student_name: str,
+    assignment_title: str,
+    course_name: str,
+    viva_opens_at: datetime,
+    viva_closes_at: datetime,
+) -> RenderedEmail:
+    """M8: the lecturer opened the student's viva (Open vivas on L5)."""
+    url = f"{_base(frontend_url)}/home"
+    return _render(
+        template="vivas_open",
+        frontend_url=frontend_url,
+        subject=f"Your viva for {assignment_title} is open",
+        greeting=f"Hello {student_name},",
+        paragraphs=[
+            f"Your spoken viva for {assignment_title} in {course_name} is ready. "
+            "It asks about the code you wrote for your team project.",
+            f"You can take it from {_vietnam_time(viva_opens_at)} "
+            f"until {_vietnam_time(viva_closes_at)}.",
+            "Take it somewhere quiet, on a computer with a microphone.",
+        ],
+        button_label="Open VivaCode",
         button_url=url,
     )

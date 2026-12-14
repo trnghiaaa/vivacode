@@ -41,6 +41,7 @@ class Settings(BaseSettings):
 
     # Storage (Supabase Storage or S3-compatible; empty endpoint uses local disk)
     storage_endpoint: str = ""
+    storage_region: str = ""
     storage_bucket: str = ""
     storage_key_id: str = ""
     storage_secret: SecretStr = SecretStr("")
@@ -48,7 +49,7 @@ class Settings(BaseSettings):
     # AI providers
     groq_api_key: SecretStr = SecretStr("")
     groq_chat_model: str = "openai/gpt-oss-120b"
-    groq_fallback_model: str = "llama-3.3-70b-versatile"
+    groq_fallback_model: str = "openai/gpt-oss-20b"
     groq_stt_model: str = "whisper-large-v3-turbo"
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
@@ -166,6 +167,27 @@ class Settings(BaseSettings):
         if not math.isfinite(value) or value < 0:
             raise ValueError("must be a finite number >= 0")
         return value
+
+    @model_validator(mode="after")
+    def _require_full_storage_settings(self) -> "Settings":
+        """With STORAGE_ENDPOINT set, audio goes to the bucket, so the rest is needed too."""
+        if not self.storage_endpoint.strip():
+            return self
+        if urlsplit(self.storage_endpoint.strip()).scheme not in {"http", "https"}:
+            raise ValueError("STORAGE_ENDPOINT must be an http:// or https:// URL")
+        missing = [
+            name
+            for name, value in (
+                ("STORAGE_REGION", self.storage_region),
+                ("STORAGE_BUCKET", self.storage_bucket),
+                ("STORAGE_KEY_ID", self.storage_key_id),
+                ("STORAGE_SECRET", self.storage_secret.get_secret_value()),
+            )
+            if not value.strip()
+        ]
+        if missing:
+            raise ValueError(f"STORAGE_ENDPOINT is set, so set {', '.join(missing)} too")
+        return self
 
     @model_validator(mode="after")
     def _require_positive_hotspot_weight_sum(self) -> "Settings":

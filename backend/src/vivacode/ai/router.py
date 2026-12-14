@@ -22,6 +22,10 @@ logger = logging.getLogger(__name__)
 
 RETRY_AFTER_CAP_SECONDS = 5.0
 FOLLOW_UP_RETRY_AFTER_CAP_SECONDS = 1.0
+# Question generation runs in a background job, and Groq's free tier allows
+# 8,000 tokens a minute, which one pool and its regenerations use up quickly.
+# Waiting out Groq's Retry-After costs nothing there; failing drops questions.
+QUESTION_GENERATION_RETRY_AFTER_CAP_SECONDS = 60.0
 
 
 @dataclass(frozen=True)
@@ -321,11 +325,10 @@ class LLMRouter:
 
     @staticmethod
     def _retry_delay(exc: Exception, default: float, task: Task) -> float:
-        cap = (
-            FOLLOW_UP_RETRY_AFTER_CAP_SECONDS
-            if task == "follow_up_decision"
-            else RETRY_AFTER_CAP_SECONDS
-        )
+        cap = {
+            "follow_up_decision": FOLLOW_UP_RETRY_AFTER_CAP_SECONDS,
+            "question_generation": QUESTION_GENERATION_RETRY_AFTER_CAP_SECONDS,
+        }.get(task, RETRY_AFTER_CAP_SECONDS)
         if isinstance(exc, ProviderError) and exc.retry_after is not None:
             return max(0.0, min(exc.retry_after, cap))
         if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 429:

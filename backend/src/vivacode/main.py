@@ -21,8 +21,11 @@ from vivacode.api import (
     invites,
     jobs,
     me,
+    questions,
     repositories,
+    students,
     teams,
+    turns,
     vivas,
 )
 from vivacode.api.deps import verify_csrf
@@ -40,7 +43,9 @@ from vivacode.jobs.worker import JobWorker
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
+from vivacode.services.questions import make_question_generation_job_handler
 from vivacode.services.repositories import make_import_job_handler
+from vivacode.storage import build_audio_storage
 
 _app_instance: FastAPI | None = None
 access_logger = logging.getLogger("vivacode.access")
@@ -263,10 +268,12 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     )
     application.state.settings = cfg
     application.state.mailer = build_mailer(cfg)
+    application.state.audio_storage = build_audio_storage(cfg)
     application.state.password_reset_limiter = new_reset_limiter()
     application.state.start_worker = start_worker
     application.state.job_worker = None
     register_handler("import", make_import_job_handler(cfg))
+    register_handler("generate", make_question_generation_job_handler(cfg))
 
     # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
     application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)
@@ -300,7 +307,10 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(teams.router)
     api_v1.include_router(repositories.router)
     api_v1.include_router(jobs.router)
+    api_v1.include_router(questions.router)
+    api_v1.include_router(students.router)
     api_v1.include_router(vivas.router)
+    api_v1.include_router(turns.router)
     application.include_router(api_v1)
 
     def custom_openapi() -> dict[str, Any]:

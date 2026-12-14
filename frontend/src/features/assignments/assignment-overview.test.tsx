@@ -422,4 +422,33 @@ describe("Open vivas", () => {
     await screen.findByRole("table", { name: "Teams" });
     expect(screen.queryByRole("button", { name: "Open vivas" })).not.toBeInTheDocument();
   });
+
+  it("counts course students in no team apart from those waiting for questions", async () => {
+    const noTeam = { id: "s99", name: "Student Z", team: null, questions_approved: false, viva_open: false, question_status: "waiting" as const, questions_selected: 0 };
+    backend({ assignments: [{ ...A2, students: [...A2.students, noTeam] }] });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Open vivas" }));
+    const panel = screen.getByRole("region", { name: "Open vivas" });
+    expect(panel).toHaveTextContent("1 more student is not ready: their questions are not approved yet.");
+    expect(panel).toHaveTextContent("1 student is in no team for this assignment, so has no questions.");
+  });
+
+  it("is not offered while no student is in a team", async () => {
+    backend({ assignments: [{ ...A2, students: A2.students.map((s) => ({ ...s, team: null, questions_approved: false, viva_open: false })) }] });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+
+    await screen.findByRole("table", { name: "Teams" });
+    expect(screen.queryByRole("button", { name: "Open vivas" })).not.toBeInTheDocument();
+  });
+
+  it("is gone once every student in a team has an open viva, whatever the students in no team", async () => {
+    const noTeam = { id: "s99", name: "Student Z", team: null, questions_approved: false, viva_open: false, question_status: "waiting" as const, questions_selected: 0 };
+    backend({ assignments: [{ ...A2, students: [...A2.students.map((s) => ({ ...s, viva_open: true })), noTeam] }] });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+
+    await screen.findByRole("table", { name: "Teams" });
+    expect(screen.queryByRole("button", { name: "Open vivas" })).not.toBeInTheDocument();
+  });
 });

@@ -227,4 +227,26 @@ describe("QuestionReview", () => {
     await user.click(screen.getByRole("button", { name: "Previous student" }));
     expect(router.replace).toHaveBeenCalledWith("/assignments/a2/questions?student=sD", { scroll: false });
   });
+
+  it("leaves out course students in no team of the assignment", async () => {
+    const noTeam = { id: "sZ", name: "Student Z", team: null, questions_approved: false, viva_open: false, question_status: "waiting", questions_selected: 0 };
+    backend({
+      "GET /assignments/a2": () => jsonResponse({ ...ASSIGNMENT, students: [...ASSIGNMENT.students, noTeam] }),
+      [POOL_URL]: () => jsonResponse(POOL),
+    });
+    renderWithProviders(<QuestionReview assignmentId="a2" />);
+
+    const goTo = await screen.findByRole("combobox", { name: "Go to student" });
+    expect(within(goTo).getAllByRole("option").map((o) => o.getAttribute("value"))).toEqual(["sA", "sD", "sU"]);
+  });
+
+  it("shows no students while nobody is in a team", async () => {
+    backend({
+      "GET /assignments/a2": () =>
+        jsonResponse({ ...ASSIGNMENT, students: ASSIGNMENT.students.map((s) => ({ ...s, team: null, question_status: "waiting" })) }),
+    });
+    renderWithProviders(<QuestionReview assignmentId="a2" />);
+
+    expect(await screen.findByRole("heading", { name: "No students yet" })).toBeInTheDocument();
+  });
 });

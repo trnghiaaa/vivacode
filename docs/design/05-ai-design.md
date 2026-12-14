@@ -12,9 +12,9 @@ Each course has a **data mode**, set by the lecturer when the course is created.
 
 | Task | Demo mode (our own or demo repos) | Real-student mode (pilot, real classes) |
 | --- | --- | --- |
-| Question generation | Gemini Flash → fallback Groq gpt-oss-120b | Groq gpt-oss-120b → fallback Groq Llama 3.3 70B |
-| Follow-up decision during the viva | Groq gpt-oss-120b → fallback Gemini Flash | Groq gpt-oss-120b → fallback Groq Llama 3.3 70B |
-| Rubric scoring | Groq gpt-oss-120b → fallback Gemini Flash | Groq gpt-oss-120b → fallback Groq Llama 3.3 70B |
+| Question generation | Gemini Flash → fallback Groq gpt-oss-120b | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
+| Follow-up decision during the viva | Groq gpt-oss-120b → fallback Gemini Flash | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
+| Rubric scoring | Groq gpt-oss-120b → fallback Gemini Flash | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
 | Speech to text | Groq Whisper | Groq Whisper |
 | Automated tests | Fake provider | Fake provider |
 
@@ -134,11 +134,11 @@ One scoring call per viva, after the last answer, using the rubric in M15. The o
 
 ### Free-tier budget
 
-Free limits change often, so we read the real numbers from each provider's dashboard and the S9 usage monitor. At the time of writing, Groq's free plan allows roughly 1,000 requests and 200,000 tokens per day for gpt-oss-120b, and a daily audio allowance for Whisper ([Groq rate limits](https://console.groq.com/docs/rate-limits)). Gemini's free limits are set per project and were cut several times in 2026 ([Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
+Free limits change often, so we read the real numbers from each provider's dashboard and the S9 usage monitor. At the time of writing, Groq's free plan allows roughly 1,000 requests and 200,000 tokens per day for gpt-oss-120b, 8,000 tokens per minute (question generation waits out a rate limit, up to 60 seconds, instead of failing), and a daily audio allowance for Whisper ([Groq rate limits](https://console.groq.com/docs/rate-limits)). Gemini's free limits are set per project and were cut several times in 2026 ([Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
 
 | Per viva (estimate) | Calls | Tokens |
 | --- | --- | --- |
-| Question generation (per student, once) | 1–3 | about 10,000 |
+| Question generation (per student, once) | 5–10 | about 10,000 |
 | Follow-up decisions | 8–14 | about 15,000 |
 | Scoring | 1 | about 8,000 |
 | Speech to text | 8–14 | about 5–10 minutes of audio (21 minutes at most) |

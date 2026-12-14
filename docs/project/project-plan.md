@@ -286,18 +286,18 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Question prompt and output schema** (PBI-11 Grounded question generation). Read: §9 Prompts, Question generation output; §5 M6.
-  - [ ] prompts/question_generation.v1.md
-  - [ ] Pydantic schema: text, type, difficulty, file path, lines, snippet, 2-4 expected points
-  - [ ] One manual run on a fixture repo; results posted in the chat
-- [ ] **Generation job** (PBI-11 Grounded question generation). Read: §5 M6; §12 Questions.
-  - [ ] POST /assignments/{id}/questions/generate starts one job per assignment
-  - [ ] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
-  - [ ] Start from the fixtures' expected hot spots; switch to the real picker in week 7
-- [ ] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
-  - [ ] The 5 checks (questions/validator.py)
-  - [ ] Regenerate up to 2 times with the error included, then drop and log
-  - [ ] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
+- [x] **Question prompt and output schema** (PBI-11 Grounded question generation). Read: §9 Prompts, Question generation output; §5 M6.
+  - [x] prompts/question_generation.v1.md
+  - [x] Pydantic schema: text, type, difficulty, file path, lines, snippet, 2-4 expected points
+  - [x] One manual run on a fixture repo; results posted in the chat
+- [x] **Generation job** (PBI-11 Grounded question generation). Read: §5 M6; §12 Questions.
+  - [x] POST /assignments/{id}/questions/generate starts one job per assignment
+  - [x] About 12 per student in the 3/4/3/2 mix with difficulties spread evenly
+  - [x] Start from the fixtures' expected hot spots; switch to the real picker in week 7
+- [x] **Validator and regeneration** (PBI-17 Line-reference validator). Read: §5 M7; §11 Question (validation_log).
+  - [x] The 5 checks (questions/validator.py)
+  - [x] Regenerate up to 2 times with the error included, then drop and log
+  - [x] Unit tests with good and bad questions: wrong lines, wrong owner, invented identifiers, broken JSON
 
 #### Testing and ops
 
@@ -380,16 +380,16 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Load GET /repositories/{id}/hotspots with the overview; a 409 (not analysed) shows "not picked yet"
   - [x] Generated type for HotSpot; sort by rank
   - [ ] Check owned, shared and no-complexity hot spots on L8 (unit tests; by hand on a demo team after an import)
-- [ ] **Question routes** (PBI-18 Question approval). Read: §5 M8; §12 Questions.
-  - [ ] GET /students/{id}/questions?assignment= (the pool with code)
-  - [ ] PATCH /questions/{id} (edit re-runs the validator; select, unselect, drop); POST /questions/{id}/regenerate
-  - [ ] POST /students/{id}/questions/regenerate?assignment= (the whole pool, as a job)
-  - [ ] POST /students/{id}/questions/selection: auto-select 8 that fit the mix, or approve
-  - [ ] PUT /students/{id}/accommodation?assignment= for the low-contribution shorter viva (M5)
-  - [ ] POST /assignments/{id}/vivas/open with the approval gate and the 'Vivas are open' email
-  - [ ] Edits refused once any student has seen the question; write_audit() on every action
+- [x] **Question routes** (PBI-18 Question approval). Read: §5 M8; §12 Questions.
+  - [x] GET /students/{id}/questions?assignment= (the pool with code)
+  - [x] PATCH /questions/{id} (edit re-runs the validator; select, unselect, drop); POST /questions/{id}/regenerate
+  - [x] POST /students/{id}/questions/regenerate?assignment= (the whole pool, as a job)
+  - [x] POST /students/{id}/questions/selection: auto-select 8 that fit the mix, or approve
+  - [x] PUT /students/{id}/accommodation?assignment= for the low-contribution shorter viva (M5)
+  - [x] POST /assignments/{id}/vivas/open with the approval gate and the 'Vivas are open' email
+  - [x] Edits refused once any student has seen the question; write_audit() on every action
 - [ ] **Connect L9 and the L5 actions** (PBI-18 Question approval). Read: guide 6.4.
-  - [ ] Generated types for questions
+  - [x] Generated types for questions
   - [ ] Check the counter, locked questions, auto-select, approve, approving a shorter viva for low contribution and Open vivas against real pools
 - [ ] **Connect ST1, ST4 and ST5** (PBI-20 Voice viva). Read: guide 6.4.
   - [ ] Generated types for the viva session (replace the hand-written ones in lib/api/types.ts)
@@ -414,10 +414,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] HotSpot table; GET /repositories/{id}/hotspots
   - [x] Check the results match each fixture's expected.yaml
   - [ ] A tutor rates the picks for 5 sample students: at least 4 of 5 must be worth asking about (M5 done-when)
-- [ ] **Viva state machine** (PBI-20 Voice viva). Read: §10 Viva state machine.
-  - [ ] Every stored state as a check-constrained value (§10)
-  - [ ] Allowed transitions only; anything else returns conflict
-  - [ ] Unit tests for every allowed and forbidden transition
+- [x] **Viva state machine** (PBI-20 Voice viva). Read: §10 Viva state machine.
+  - [x] Every stored state as a check-constrained value (§10)
+  - [x] Allowed transitions only; anything else returns conflict
+  - [x] Unit tests for every allowed and forbidden transition
 - [ ] **Student viva routes** (PBI-20 Voice viva). Read: §12 Viva (student); guide 6.3.
   - [ ] GET /me/vivas, GET /vivas/current?assignment=, GET /vivas/{id}
   - [ ] IntegrityEvent and Flag tables (the events route, scoring and the integrity flags use them)
@@ -458,10 +458,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 - [ ] **End-to-end test: question review** (PBI-18 Question approval). Read: §16 End to end.
   - [ ] Select, edit, drop, auto-select, approve, open vivas
-- [ ] **Audio storage** (PBI-21 Answer transcripts and audio). Read: §11 (object storage); §15 Security controls; §12 GET /turns/{id}/audio.
-  - [ ] storage module: local disk in development (backend/.data/audio/), S3-compatible (Supabase Storage, STORAGE_* settings) in production
-  - [ ] GET /turns/{id}/audio: the review page uses each turn's audio_url directly as the audio src, so make audio_url this route and answer with a redirect to a fresh short-lived signed link
-  - [ ] Test: another course's staff get 404
+- [x] **Audio storage** (PBI-21 Answer transcripts and audio). Read: §11 (object storage); §15 Security controls; §12 GET /turns/{id}/audio.
+  - [x] storage module: local disk in development (backend/.data/audio/), S3-compatible (Supabase Storage, STORAGE_* settings) in production
+  - [x] GET /turns/{id}/audio: the review page uses each turn's audio_url directly as the audio src, so make audio_url this route and answer with a redirect to a fresh short-lived signed link
+  - [x] Test: another course's staff get 404
 - [ ] **End-to-end test: review page** (PBI-24 Lecturer review page). Read: §16 End to end.
   - [ ] Open a scored viva, play audio, override a score, record a decision
 - [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.

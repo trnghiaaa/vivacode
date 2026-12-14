@@ -19,6 +19,7 @@ from tests.factories import (
 
 from vivacode.audit import write_audit
 from vivacode.models import (
+    VIVA_STATES,
     Assignment,
     AuditLog,
     Course,
@@ -236,6 +237,7 @@ def test_viva_session_next_attempt_allowed(db_session: Session) -> None:
 @pytest.mark.parametrize(
     ("field", "value", "constraint"),
     [
+        ("state", "unknown", "ck_viva_session_state"),
         ("attempt", 0, "ck_viva_session_attempt"),
         ("mode", "video", "ck_viva_session_mode"),
         ("paused_reason", "bored", "ck_viva_session_paused_reason"),
@@ -251,6 +253,22 @@ def test_viva_session_value_outside_check_rejected(
 
     viva = VivaSession(user_id=student.id, assignment_id=assignment.id, **{field: value})
     _rejected(db_session, viva, constraint)
+
+
+def test_viva_session_every_valid_state_accepted(db_session: Session) -> None:
+    assignment = create_assignment(db_session)
+    student = create_user(db_session, role="student")
+
+    for attempt, state in enumerate(VIVA_STATES, start=1):
+        viva = VivaSession(
+            user_id=student.id,
+            assignment_id=assignment.id,
+            attempt=attempt,
+            state=state,
+        )
+        db_session.add(viva)
+
+    db_session.flush()
 
 
 # Turn

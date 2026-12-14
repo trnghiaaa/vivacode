@@ -54,6 +54,7 @@ SIGNUP_EMAIL_DOMAINS=        # C8 only: allowed university email domains, comma-
 
 # Storage (Supabase Storage or any S3-compatible service)
 STORAGE_ENDPOINT=
+STORAGE_REGION=              # the Supabase project's region; signing fails with any other
 STORAGE_BUCKET=
 STORAGE_KEY_ID=
 STORAGE_SECRET=
@@ -61,7 +62,7 @@ STORAGE_SECRET=
 # AI providers
 GROQ_API_KEY=
 GROQ_CHAT_MODEL=openai/gpt-oss-120b
-GROQ_FALLBACK_MODEL=llama-3.3-70b-versatile
+GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
 GROQ_STT_MODEL=whisper-large-v3-turbo
 GEMINI_API_KEY=
 GEMINI_MODEL=

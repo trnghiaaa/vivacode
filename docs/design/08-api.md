@@ -78,7 +78,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/students/{id}/questions?assignment=` | One student's question pool with code |
 | PATCH | `/questions/{id}` | Edit text, select, unselect or drop; edits re-run the validator |
 | POST | `/questions/{id}/regenerate` | Replace one question |
-| POST | `/students/{id}/questions/selection` | Auto-select 8 that fit the mix, or approve the current selection |
+| POST | `/students/{id}/questions/selection?assignment=` | Auto-select 8 that fit the mix, or approve the current selection |
 | POST | `/assignments/{id}/vivas/open` | Open vivas for all or selected students; sends the "vivas are open" email |
 | POST | `/students/{id}/questions/top-up` | Generate extra questions after a reset (M20); starts a job |
 | POST | `/claims/{id}/decision` | Approve or reject a shared-code claim (S4) |
@@ -122,7 +122,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | --- | --- | --- |
 | GET | `/assignments/{id}/vivas` | All sessions with status and flags (S3 sorts flagged first) |
 | GET | `/vivas/{id}/review` | Transcript, audio links, code, scores, flags, timeline |
-| GET | `/turns/{id}/audio` | Short-lived signed link to an answer's audio |
+| GET | `/turns/{id}/audio` | An answer's audio: redirects (307) to a signed link that works for 5 minutes; in local development, sends the file itself |
 | POST | `/vivas/{id}/scores` | Human score override |
 | POST | `/vivas/{id}/decision` | Record or change the decision; sends the version it was based on, and an outdated one gets conflict |
 | GET | `/assignments/{id}/export.csv` | S7 export |

@@ -2,6 +2,7 @@ from vivacode.models.base import NAMING_CONVENTION, Base
 from vivacode.models.courses import (
     COURSE_DATA_MODES,
     COURSE_MEMBER_ROLES,
+    Accommodation,
     Assignment,
     Course,
     CourseMember,
@@ -17,7 +18,9 @@ from vivacode.models.ops import (
     EmailLog,
     Job,
 )
+from vivacode.models.questions import Question
 from vivacode.models.repos import (
+    ANALYSIS_FLAG_SOURCES,
     ANALYSIS_FLAG_TYPES,
     FUNCTION_UNIT_KINDS,
     REPOSITORY_COMMIT_KINDS,
@@ -32,7 +35,7 @@ from vivacode.models.repos import (
     RepositoryFile,
 )
 from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
-from vivacode.models.vivas import Turn, VivaSession
+from vivacode.models.vivas import VIVA_STATES, Turn, VivaSession
 
 __all__ = [
     "Base",
@@ -46,6 +49,7 @@ __all__ = [
     "Course",
     "CourseMember",
     "Assignment",
+    "Accommodation",
     "Team",
     "TeamMember",
     "REPOSITORY_COMMIT_KINDS",
@@ -53,6 +57,7 @@ __all__ = [
     "FUNCTION_UNIT_KINDS",
     "SKIPPED_FILE_REASONS",
     "ANALYSIS_FLAG_TYPES",
+    "ANALYSIS_FLAG_SOURCES",
     "Repository",
     "RepositoryFile",
     "FunctionUnit",
@@ -60,6 +65,7 @@ __all__ = [
     "HotSpot",
     "AnalysisFlag",
     "GitAlias",
+    "VIVA_STATES",
     "VivaSession",
     "Turn",
     "AuditLog",
@@ -69,5 +75,6 @@ __all__ = [
     "JOB_TYPES",
     "JOB_STATUSES",
     "Job",
+    "Question",
     "LLMCall",
 ]

@@ -1,4 +1,5 @@
 import json
+import re
 from collections.abc import Mapping
 
 from pydantic import BaseModel
@@ -29,6 +30,14 @@ FIXED_ANSWERS: dict[str, str] = {
 }
 
 
+def _hotspot_code(hotspot: Mapping[str, object]) -> str:
+    """A hot spot's code: its numbered `lines` joined, or a plain `snippet`."""
+    lines = hotspot.get("lines")
+    if isinstance(lines, Mapping):
+        return "\n".join(str(line) for line in lines.values())
+    return str(hotspot.get("snippet", ""))
+
+
 class FakeProvider:
     """Offline deterministic provider used by tests and local development."""
 
@@ -42,6 +51,7 @@ class FakeProvider:
         transcript: str = "Fake transcript.",
     ) -> None:
         self.answers = {**FIXED_ANSWERS, **(answers or {})}
+        self._custom_answers = set(answers or {})
         self.model = model
         self.transcript = transcript
         self.calls: list[tuple[Task, list[Message], str]] = []
@@ -57,8 +67,73 @@ class FakeProvider:
         selected_model = model or self.model
         self.calls.append((task, messages, selected_model))
         content = self.answers.get(task, '{"ok": true}')
+        if task == "question_generation" and task not in self._custom_answers:
+            content = self._fake_question_generation(messages, schema)
         parsed = schema.model_validate_json(content) if schema is not None else None
         return LLMResult(content=content, model=selected_model, parsed=parsed)
+
+    @staticmethod
+    def _fake_question_generation(
+        messages: list[Message],
+        schema: type[BaseModel] | None,
+    ) -> str:
+        user_content = next(
+            (message["content"] for message in reversed(messages) if message["role"] == "user"),
+            "",
+        )
+        match = re.search(r"<STUDENT_DATA>\s*(.*?)\s*</STUDENT_DATA>", user_content, re.DOTALL)
+        if match is None:
+            return FIXED_ANSWERS["question_generation"]
+        try:
+            payload = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            return FIXED_ANSWERS["question_generation"]
+        hotspots = payload.get("hotspots") or []
+        if not hotspots:
+            return FIXED_ANSWERS["question_generation"]
+
+        if payload.get("operation") == "regenerate" and schema is not None:
+            replacement = payload.get("replacement") or {}
+            hotspot = hotspots[0]
+            return json.dumps(
+                {
+                    "text": "Why is this operation needed in this code path?",
+                    "type": replacement.get("type", "why"),
+                    "difficulty": replacement.get("difficulty", "medium"),
+                    "file_path": hotspot["file_path"],
+                    "start_line": hotspot["start_line"],
+                    "end_line": hotspot["end_line"],
+                    "snippet": _hotspot_code(hotspot),
+                    "expected_points": [
+                        "It supports the behavior shown in this source.",
+                        "Its effect follows from the values and control flow in the snippet.",
+                    ],
+                }
+            )
+
+        question_types = ["explain"] * 3 + ["why"] * 4 + ["what_if"] * 3 + ["trace"] * 2
+        difficulties = ["easy", "medium", "hard"] * 4
+        questions = []
+        for index, (question_type, difficulty) in enumerate(
+            zip(question_types, difficulties, strict=True)
+        ):
+            hotspot = hotspots[index % len(hotspots)]
+            questions.append(
+                {
+                    "text": "What does this code do with the values it receives?",
+                    "type": question_type,
+                    "difficulty": difficulty,
+                    "file_path": hotspot["file_path"],
+                    "start_line": hotspot["start_line"],
+                    "end_line": hotspot["end_line"],
+                    "snippet": _hotspot_code(hotspot),
+                    "expected_points": [
+                        "It supports the behavior shown in this source.",
+                        "Its effect follows from the values and control flow in the snippet.",
+                    ],
+                }
+            )
+        return json.dumps({"questions": questions})
 
     def transcribe(
         self,
