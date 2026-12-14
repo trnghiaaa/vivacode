@@ -1382,6 +1382,7 @@
       "selectFirst": "Select 3 to 7 valid questions to approve a shorter viva"
     },
     "poolFailed": "Regenerating the pool failed: {message} The old questions are kept.",
+    "frozen": "{name}'s viva is open, so the selected questions are fixed. You can still reword one no student has seen yet.",
     "poolIntro": "Pool of {count} for {name}. Open a question to see its code and expected points.",
     "poolLabel": "Question pool",
     "autoSelect": "Auto-select 8",

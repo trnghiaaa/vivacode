@@ -250,3 +250,47 @@ describe("QuestionReview", () => {
     expect(await screen.findByRole("heading", { name: "No students yet" })).toBeInTheDocument();
   });
 });
+
+describe("QuestionReview once the student's viva is open", () => {
+  const OPEN = {
+    ...ASSIGNMENT,
+    students: ASSIGNMENT.students.map((s) =>
+      s.id === "sD" ? { ...s, viva_open: true, questions_approved: true, question_status: "approved" as const, questions_selected: 8 } : s,
+    ),
+  } as AssignmentDetail;
+  const APPROVED: QuestionPool = { ...POOL, status: "approved", approved_at: "2026-11-11T03:00:00Z" };
+
+  it("fixes the selection but still lets an unseen question be reworded", async () => {
+    const user = userEvent.setup();
+    search = new URLSearchParams("student=sD");
+    backend({
+      "GET /assignments/a2": () => jsonResponse(OPEN),
+      [POOL_URL]: () => jsonResponse(APPROVED),
+      "PATCH /questions/e1": (init) => jsonResponse({ ...QUESTIONS[0]!, text: JSON.parse(String(init?.body)).text }),
+    });
+    renderWithProviders(<QuestionReview assignmentId="a2" />);
+
+    expect(await screen.findByText(/Student D's viva is open, so the selected questions are fixed/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Auto-select 8" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Regenerate pool" })).toBeDisabled();
+
+    const list = screen.getByRole("list", { name: "Question pool" });
+    expect(within(list).getByRole("checkbox", { name: "Select: Explain what sumOfLines() returns." })).toBeDisabled();
+    expect(within(list).getByRole("checkbox", { name: "Select: Why is Money final?" })).toBeDisabled();
+
+    // The open selected question: no Drop or Regenerate, but Edit works.
+    expect(within(list).getByRole("button", { name: "Drop" })).toBeDisabled();
+    expect(within(list).getByRole("button", { name: "Regenerate" })).toBeDisabled();
+    await user.click(within(list).getByRole("button", { name: "Edit" }));
+    const box = within(list).getByRole("textbox");
+    await user.clear(box);
+    await user.type(box, "What does sumOfLines() add up?");
+    await user.click(within(list).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls("PATCH /questions/e1")).toHaveLength(1));
+    expect(body("PATCH /questions/e1")).toEqual({ text: "What does sumOfLines() add up?" });
+
+    // An unselected question can still be dropped or replaced: it is not in the viva.
+    await user.click(within(list).getByRole("button", { name: "Why is Money final?" }));
+    expect(within(list).getByRole("button", { name: "Drop" })).toBeEnabled();
+  });
+});

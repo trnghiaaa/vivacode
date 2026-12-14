@@ -230,6 +230,8 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
   const selected = questions.filter((q) => q.selected);
   const fits = TYPES.every((type) => count(type) === data.mix[type]);
   const anyLocked = questions.some((q) => q.locked);
+  // The student's viva is open: their selection is fixed (M8), so only rewording is left.
+  const frozen = student.viva_open;
   const selectionBusy = selection.isPending || shorter.isPending;
   const shortCount = selected.filter((q) => q.validator.passed).length;
   const canApproveShorter = data.low_contribution.flagged && shortCount >= 3 && shortCount <= 7;
@@ -272,7 +274,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
             <Button
               size="md"
               className="self-start"
-              disabled={!fits || selectionBusy}
+              disabled={!fits || selectionBusy || frozen}
               onClick={() => {
                 setOutcome(null);
                 selection.mutate("approve", {
@@ -298,7 +300,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
           {t("low.body")}{" "}
           <Button
             variant="link"
-            disabled={!canApproveShorter || selectionBusy}
+            disabled={!canApproveShorter || selectionBusy || frozen}
             onClick={() => {
               setOutcome(null);
               shorter.mutate(shortCount, {
@@ -310,6 +312,10 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
             {canApproveShorter ? t("low.approve", { count: shortCount }) : t("low.selectFirst")}
           </Button>
         </Notice>
+      ) : null}
+
+      {frozen ? (
+        <Notice className="mt-4">{t("frozen", { name: student.name })}</Notice>
       ) : null}
 
       {data.regenerate_job?.status === "failed" ? (
@@ -331,7 +337,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
           <Button
             variant="secondary"
             size="md"
-            disabled={selectionBusy || anyLocked}
+            disabled={selectionBusy || anyLocked || frozen}
             onClick={() => {
               setOutcome(null);
               selection.mutate("auto", {
@@ -345,7 +351,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
           <Button
             variant="secondary"
             size="md"
-            disabled={regeneratePool.isPending || anyLocked}
+            disabled={regeneratePool.isPending || anyLocked || frozen}
             onClick={() => setConfirm({ kind: "pool" })}
           >
             {t("regeneratePool")}
@@ -372,6 +378,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
                     question={question}
                     open={open?.id === question.id}
                     busy={busyId === question.id}
+                    frozen={frozen}
                     studentName={student.name}
                     onOpen={() => setOpenId(open?.id === question.id ? null : question.id)}
                     onSelect={(on) => quietly(onQuestion(question.id, () => save(question.id, { selected: on })))}

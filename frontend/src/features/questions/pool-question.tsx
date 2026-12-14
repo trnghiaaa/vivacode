@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
  * validator's mark. Open, it shows the validator's result, the expected
  * points and Edit, Regenerate and Drop. A question a student has seen in a
  * viva is locked; a question that failed the validator cannot be selected.
+ * Once the student's viva is open (`frozen`) the selection is fixed: no
+ * select box, and a selected question can't be dropped or replaced, only
+ * reworded (M8).
  */
 
 const TEXT_MAX = 500;
@@ -23,6 +26,7 @@ export function PoolQuestionRow({
   question,
   open,
   busy,
+  frozen,
   studentName,
   onOpen,
   onSelect,
@@ -34,6 +38,8 @@ export function PoolQuestionRow({
   open: boolean;
   /** A change to this question is being saved. */
   busy: boolean;
+  /** The student's viva is open: the selection can't change. */
+  frozen: boolean;
   studentName: string;
   onOpen: () => void;
   onSelect: (selected: boolean) => void;
@@ -47,6 +53,8 @@ export function PoolQuestionRow({
   const [draft, setDraft] = useState(question.text);
   const [error, setError] = useState<string | null>(null);
   const failed = !question.validator.passed;
+  // A selected question of an open viva stays in it: it can be reworded, not dropped or replaced.
+  const fixedInViva = frozen && question.selected;
   const ref = `${question.file_path.slice(question.file_path.lastIndexOf("/") + 1)} ${question.start_line}${
     question.end_line !== question.start_line ? `–${question.end_line}` : ""
   }`;
@@ -72,7 +80,7 @@ export function PoolQuestionRow({
           type="checkbox"
           aria-label={t("select", { text: question.text })}
           checked={question.selected}
-          disabled={busy || (failed && !question.selected) || question.locked}
+          disabled={busy || (failed && !question.selected) || question.locked || frozen}
           onChange={(event) => onSelect(event.target.checked)}
           className="m-0 mt-1 size-4 accent-ink disabled:cursor-not-allowed"
         />
@@ -138,10 +146,10 @@ export function PoolQuestionRow({
                   <Button variant="link" disabled={busy} onClick={() => setEditing(true)}>
                     {t("edit")}
                   </Button>
-                  <Button variant="link" disabled={busy} onClick={onRegenerate}>
+                  <Button variant="link" disabled={busy || fixedInViva} onClick={onRegenerate}>
                     {busy ? t("working") : t("regenerate")}
                   </Button>
-                  <Button variant="link" disabled={busy} onClick={onDrop}>
+                  <Button variant="link" disabled={busy || fixedInViva} onClick={onDrop}>
                     {t("drop")}
                   </Button>
                 </div>
