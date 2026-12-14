@@ -483,10 +483,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Render deploys the backend from main
   - [ ] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention)
   - [ ] tick.yml: every 15 minutes with the X-Cron-Secret header
-  - [ ] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept
+  - [x] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept (artifacts deleted after 7 days; dump, decrypt and restore rehearsed on the local database)
   - [ ] Sentry (backend) and UptimeRobot connected
   - [ ] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code
-  - [ ] backup.yml for the nightly backup; production email sender set up
+  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; the email sender waits for the free domain, #63)
   - [ ] Render health check on /api/v1/health; migrations run on start
 
 **Week 7 is done when:**
