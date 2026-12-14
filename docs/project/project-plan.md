@@ -388,9 +388,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] PUT /students/{id}/accommodation?assignment= for the low-contribution shorter viva (M5)
   - [x] POST /assignments/{id}/vivas/open with the approval gate and the 'Vivas are open' email
   - [x] Edits refused once any student has seen the question; write_audit() on every action
-- [ ] **Connect L9 and the L5 actions** (PBI-18 Question approval). Read: guide 6.4.
+- [x] **Connect L9 and the L5 actions** (PBI-18 Question approval). Read: guide 6.4.
   - [x] Generated types for questions
-  - [ ] Check the counter, locked questions, auto-select, approve, approving a shorter viva for low contribution and Open vivas against real pools
+  - [x] Check the counter, locked questions, auto-select, approve, approving a shorter viva for low contribution and Open vivas against real pools
 - [ ] **Connect ST1, ST4 and ST5** (PBI-20 Voice viva). Read: guide 6.4.
   - [ ] Generated types for the viva session (replace the hand-written ones in lib/api/types.ts)
   - [ ] Check a full viva against the real backend: reading aloud, thinking, recording, upload with retry, finish, survey

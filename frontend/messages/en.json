@@ -657,6 +657,7 @@
     "generating": "Generating…",
     "readyNone": "No team is ready to generate",
     "readyCount": "{count, plural, one {# team is ready to generate} other {# teams are ready to generate}}",
+    "needPools": "{count, plural, one {# team has students without questions.} other {# teams have students without questions.}} Build their pools with Regenerate pool on <link>Questions</link>.",
     "openVivas": "Open vivas",
     "teamsLabel": "Teams",
     "columns": {
