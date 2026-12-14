@@ -42,7 +42,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 - **Supabase:** stores the database and the audio files, so it holds all of the data above.
 - **Render and Vercel:** run the backend and frontend. Requests pass through them, and only short-lived logs are kept.
-- **Sentry:** receives error reports. Sending personal data is switched off (`send_default_pii=False`), and a filter removes names, emails, transcripts and code before a report leaves the app.
+- **Sentry:** receives error reports. Sending personal data is switched off at the source (sentry-sdk 3's `data_collection`, which replaced `send_default_pii=False`: no user info, cookies, request bodies, query strings, stack-frame variables, database query values or AI inputs and outputs, and only a short allowlist of headers), and a filter removes names, emails, transcripts and code from messages before a report leaves the app (`backend/src/vivacode/monitoring.py`).
 - **Resend:** receives each recipient's email address and the email text.
 - **UptimeRobot:** only calls the health URL and sees no personal data.
 
