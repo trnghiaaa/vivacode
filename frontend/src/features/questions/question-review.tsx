@@ -134,14 +134,38 @@ function Review({ assignment }: { assignment: AssignmentDetail }) {
           </Button>
         </nav>
       </div>
-      <Pool key={student.id} assignmentId={assignment.id} student={student} />
+      <Pool
+        key={student.id}
+        assignmentId={assignment.id}
+        student={student}
+        canGenerate={missedByGeneration(assignment, student.id)}
+      />
     </>
   );
 }
 
+/**
+ * The assignment's generation job has finished and left this student's team
+ * with a member who has no questions (the same rule as "needs pools" on L5).
+ * Their pool is then built here, one student at a time.
+ */
+const missedByGeneration = (assignment: AssignmentDetail, studentId: string) =>
+  assignment.generate_job?.status !== "failed" &&
+  assignment.teams.some(
+    (team) => team.steps.questions_generated === "failed" && team.members.some((m) => m.id === studentId),
+  );
+
 type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
 
-function Pool({ assignmentId, student }: { assignmentId: string; student: AssignmentStudent }) {
+function Pool({
+  assignmentId,
+  student,
+  canGenerate,
+}: {
+  assignmentId: string;
+  student: AssignmentStudent;
+  canGenerate: boolean;
+}) {
   const t = useTranslations("questions");
   const tErrors = useTranslations("apiErrors");
   const tStates = useTranslations("states");
@@ -214,7 +238,40 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
 
   const data = pool.data;
   if (data.status === "waiting") {
-    return <EmptyState title={t("waitingTitle")}>{t("waitingBody", { name: student.name })}</EmptyState>;
+    if (!canGenerate) {
+      return <EmptyState title={t("waitingTitle")}>{t("waitingBody", { name: student.name })}</EmptyState>;
+    }
+    return (
+      <>
+        <EmptyState
+          title={t("waitingTitle")}
+          action={
+            <Button
+              disabled={regeneratePool.isPending}
+              onClick={() => {
+                setOutcome(null);
+                regeneratePool.mutate(undefined, { onError: failed });
+              }}
+            >
+              {t("generatePool")}
+            </Button>
+          }
+        >
+          {t("waitingAfterJob", { name: student.name })}
+        </EmptyState>
+        {data.regenerate_job?.status === "failed" ? (
+          <Notice tone="error" className="mt-4">
+            {t("generatePoolFailed", { message: data.regenerate_job.error ?? "" })}
+          </Notice>
+        ) : null}
+        {outcome ? (
+          <Notice tone={outcome.tone} status={outcome.tone === "info"} className="mt-4">
+            {outcome.message}
+            {outcome.requestId ? <span className="mt-1 block text-13">{tStates("requestId", { id: outcome.requestId })}</span> : null}
+          </Notice>
+        ) : null}
+      </>
+    );
   }
   if (data.status === "generating") {
     return (

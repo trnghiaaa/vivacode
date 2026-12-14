@@ -87,6 +87,14 @@ const POOL: QuestionPool = {
   regenerate_job: null,
 };
 
+// Team 5 after the generation job: Student U was left without questions.
+const MISSED_TEAM = {
+  id: "t5",
+  name: "Team 5",
+  members: [{ id: "sU", name: "Student U" }],
+  steps: { questions_generated: "failed" },
+};
+
 type Route = (init: RequestInit | undefined) => Response | Promise<Response>;
 function backend(routes: Record<string, Route>) {
   fetchMock.mockImplementation(async (input, init) => {
@@ -226,6 +234,44 @@ describe("QuestionReview", () => {
     expect(router.replace).toHaveBeenCalledWith("/assignments/a2/questions?student=sD", { scroll: false });
     await user.click(screen.getByRole("button", { name: "Previous student" }));
     expect(router.replace).toHaveBeenCalledWith("/assignments/a2/questions?student=sD", { scroll: false });
+  });
+
+  it("offers Generate pool to a student left without questions after the generation job", async () => {
+    const user = userEvent.setup();
+    search = new URLSearchParams("student=sU");
+    const job = { id: "j1", type: "generate", status: "failed", progress: 100, step: null, error: null, log: [] };
+    backend({
+      "GET /assignments/a2": () => jsonResponse({ ...ASSIGNMENT, teams: [MISSED_TEAM] }),
+      "GET /students/sU/questions?assignment=a2": () =>
+        jsonResponse({
+          ...POOL,
+          student: { id: "sU", name: "Student U", team: "Team 5" },
+          status: "waiting",
+          questions: [],
+          regenerate_job: { ...job, id: "j2", error: "The model did not answer." },
+        }),
+      "POST /students/sU/questions/regenerate?assignment=a2": () =>
+        jsonResponse({ ...job, id: "j3", status: "queued", progress: 0, error: null }, { status: 202 }),
+    });
+    renderWithProviders(<QuestionReview assignmentId="a2" />);
+
+    expect(await screen.findByText(/Student U has no questions yet/)).toBeInTheDocument();
+    expect(screen.getByText("Generating the pool failed: The model did not answer.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Generate pool" }));
+    await waitFor(() => expect(calls("POST /students/sU/questions/regenerate?assignment=a2")).toHaveLength(1));
+  });
+
+  it("sends a student without questions to Teams before the generation job", async () => {
+    search = new URLSearchParams("student=sU");
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /students/sU/questions?assignment=a2": () =>
+        jsonResponse({ ...POOL, student: { id: "sU", name: "Student U", team: "Team 5" }, status: "waiting", questions: [] }),
+    });
+    renderWithProviders(<QuestionReview assignmentId="a2" />);
+
+    expect(await screen.findByText(/Generate them from Teams/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Generate pool" })).not.toBeInTheDocument();
   });
 
   it("leaves out course students in no team of the assignment", async () => {

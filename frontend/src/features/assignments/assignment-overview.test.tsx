@@ -289,14 +289,14 @@ describe("Generate questions", () => {
     expect(callsTo("POST", "/assignments/a2/questions/generate")).toHaveLength(1);
   });
 
-  it("points teams left without questions after the generation to Regenerate pool on Questions", async () => {
+  it("points teams left without questions after the generation to Generate pool on Questions", async () => {
     // The job finished, but Team 8 has a student added afterwards with no pool.
     const team8: TeamPipeline = { ...TEAM_7, id: "t8", name: "Team 8", steps: steps("done", "done", "done", "failed") };
     backend({ assignments: [{ ...A2, teams: [TEAM_1, team8], generate_job: null }] });
     renderWithProviders(<AssignmentOverview assignmentId="a2" />);
 
     const note = await screen.findByText(/1 team has students without questions/);
-    expect(note).toHaveTextContent("Build their pools with Regenerate pool on Questions.");
+    expect(note).toHaveTextContent("Build their pools with Generate pool on Questions.");
     expect(within(note).getByRole("link", { name: "Questions" })).toHaveAttribute("href", "/assignments/a2/questions");
     // Generating for the whole assignment again would not help.
     expect(screen.getByRole("button", { name: "Generate questions" })).toBeDisabled();
