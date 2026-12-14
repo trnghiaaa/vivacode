@@ -568,48 +568,20 @@ export type PoolQuestion = Schemas["PoolQuestion"];
 export type QuestionPool = Schemas["QuestionPool"];
 
 /** A viva's status on the Vivas list (L10), from VivaSession.state. */
-export type VivaRowStatus =
-  | "not_started"
-  | "waiting"
-  | "in_progress"
-  | "interrupted"
-  | "paused"
-  | "submitted"
-  | "reviewed"
-  | "expired"
-  | "declined"
-  | "cancelled";
+export type VivaRowStatus = Schemas["VivaRow"]["status"];
 
 /** The lecturer's decision on a viva (M16). */
-export type VivaDecision = "accept" | "follow_up" | "concern";
+export type VivaDecision = Schemas["DecisionRequest"]["decision"];
 
-/** One student's viva on the Vivas list (GET /assignments/{id}/vivas). */
-export type VivaRow = {
-  /** The viva session; null for a student whose viva has not been opened. */
-  id: string | null;
-  student: { id: string; name: string };
-  team: string | null;
-  status: VivaRowStatus;
-  /** 1 for a first viva; 2 and up after a reset (M20). */
-  attempt: number;
-  started_at: string | null;
-  duration_seconds: number | null;
-  /** Average of the question scores per criterion, 0 to 3, once scored (M15). */
-  averages: { understanding: number; reasoning: number; ownership: number } | null;
-  flags: { review: number; info: number };
-  decision: VivaDecision | null;
-  /** Why a paused viva stopped, and at which question. */
-  paused: { reason: "interruptions" | "technical_problem"; question: number } | null;
-  /** Whether this viva can be reset (M20) or, when paused, continued. */
-  can_reset: boolean;
-  can_continue: boolean;
-};
+/**
+ * One student's viva on the Vivas list (GET /assignments/{id}/vivas): their
+ * latest attempt; `id` is null while their viva has not been opened.
+ * `averages` is null until the viva is scored (M15).
+ */
+export type VivaRow = Schemas["VivaRow"];
 
 /** GET /assignments/{id}/vivas: every student's viva and the live counts. */
-export type VivaList = {
-  items: VivaRow[];
-  live: { in_progress: number; waiting: number; paused: number };
-};
+export type VivaList = Schemas["VivaList"];
 
 /** POST /vivas/{id}/reset: a new attempt with questions the student has not seen (M20). */
 export type ResetRequest = { type: "technical" | "second_chance"; note: string };
@@ -618,88 +590,21 @@ export type ResetRequest = { type: "technical" | "second_chance"; note: string }
 export type ResetResult = { attempt: number; closes_at: string; needs_questions: boolean };
 
 /** The rubric's three criteria (M15). */
-export type Criterion = "understanding" | "reasoning" | "ownership";
+export type Criterion = Schemas["ReviewScore"]["criterion"];
 
 /** One criterion's score for one question (M15), with the AI's evidence and any human override. */
-export type ReviewScore = {
-  criterion: Criterion;
-  /** The score that counts, 0 to 3: the override if there is one, else the AI's. */
-  score: number;
-  ai_score: number;
-  /** The rubric wording for this level: "Gives a reason." */
-  level_text: string;
-  confidence: "low" | "medium" | "high";
-  /** The quoted transcript words; null when the AI gave none (then it needs a human check). */
-  quote: string | null;
-  overridden: { by: string; note: string; at: string } | null;
-};
+export type ReviewScore = Schemas["ReviewScore"];
 
-/** One spoken answer: to the question, or to a follow-up (M12). */
-export type ReviewTurn = {
-  id: string;
-  kind: "answer" | "follow_up";
-  /** The follow-up's question; null for the main answer. */
-  question: string | null;
-  /** Where the answer starts in the viva, and how long it is. */
-  offset_seconds: number;
-  audio_seconds: number;
-  /** Null when there is no recording (no answer, or text mode). */
-  audio_url: string | null;
-  transcript: string;
-  not_accurate: boolean;
-};
+/** One spoken answer: to the question, or to a follow-up (M12). `audio_url` is null without a recording. */
+export type ReviewTurn = Schemas["ReviewTurn"];
 
-export type ReviewQuestion = {
-  /** 1 to 8. */
-  index: number;
-  type: QuestionType;
-  text: string;
-  file_path: string;
-  start_line: number;
-  end_line: number;
-  code: { path: string; first_line: number; text: string };
-  turns: ReviewTurn[];
-  scores: ReviewScore[];
-};
+export type ReviewQuestion = Schemas["ReviewQuestion"];
 
 /** A flag (M14) or an analysis flag (commit mismatch, M4), linked to its moment. */
-export type ReviewFlag = {
-  id: string;
-  kind: "review" | "info";
-  title: string;
-  description: string;
-  /** The question it happened on, and when in the viva; null for whole-viva flags. */
-  question: number | null;
-  at_seconds: number | null;
-};
+export type ReviewFlag = Schemas["ReviewFlag"];
 
-/** GET /vivas/{id}/review: everything the review page (L11) shows. */
-export type VivaReview = {
-  id: string;
-  student: { id: string; name: string };
-  team: string | null;
-  assignment: { id: string; title: string };
-  course: { id: string; code: string };
-  status: VivaRowStatus;
-  mode: "voice" | "text";
-  started_at: string | null;
-  duration_seconds: number | null;
-  averages: { understanding: number; reasoning: number; ownership: number } | null;
-  questions: ReviewQuestion[];
-  flags: ReviewFlag[];
-  /** Every attempt of this student's viva, newest first; a reset one names why (M20). */
-  attempts: {
-    id: string;
-    number: number;
-    started_at: string | null;
-    reset: { type: "technical" | "second_chance"; note: string; by: string } | null;
-  }[];
-  decision: { value: VivaDecision; note: string; by: string; at: string } | null;
-  /** Sent back with a decision; an outdated one gets `conflict` (someone saved first). */
-  version: number;
-  paused: { reason: "interruptions" | "technical_problem"; question: number } | null;
-  can_reset: boolean;
-  can_continue: boolean;
-  /** This viva's place in the assignment's list, for Previous and Next viva. */
-  position: { index: number; total: number; previous_id: string | null; next_id: string | null };
-};
+/**
+ * GET /vivas/{id}/review: everything the review page (L11) shows. Send
+ * `version` back with a decision; an outdated one gets `conflict`.
+ */
+export type VivaReview = Schemas["VivaReview"];

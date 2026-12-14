@@ -2,8 +2,17 @@ import uuid
 
 from fastapi import APIRouter
 
-from vivacode.api.deps import WRITE_ERRORS, DbSession, MailerDep, StudentUser
+from vivacode.api.deps import (
+    READ_ERRORS,
+    WRITE_ERRORS,
+    DbSession,
+    MailerDep,
+    StaffUser,
+    StudentUser,
+)
+from vivacode.schemas.reviews import DecisionRequest, DecisionSaved, VivaReview
 from vivacode.schemas.vivas import ConsentRequest, VivaConsentOut
+from vivacode.services import reviews as review_service
 from vivacode.services import vivas as viva_service
 
 router = APIRouter(prefix="/vivas", tags=["vivas"])
@@ -37,3 +46,26 @@ def decline_consent(
     Repeating it is safe, and the student can still consent later while the
     window is open."""
     return viva_service.decline_consent(session, mailer, user, viva_id)
+
+
+@router.get("/{viva_id}/review", response_model=VivaReview, responses=READ_ERRORS)
+def get_review(
+    viva_id: uuid.UUID,
+    user: StaffUser,
+    session: DbSession,
+) -> VivaReview:
+    """Everything the review page shows (L11): transcript with audio links,
+    code, flags, attempts, the decision and its `version`."""
+    return review_service.get_review(session, user, viva_id)
+
+
+@router.post("/{viva_id}/decision", response_model=DecisionSaved, responses=WRITE_ERRORS)
+def save_decision(
+    viva_id: uuid.UUID,
+    payload: DecisionRequest,
+    user: StaffUser,
+    session: DbSession,
+) -> DecisionSaved:
+    """Record or change the decision on a submitted viva (M16). Send the
+    `version` from the review; an outdated one gets conflict."""
+    return review_service.save_decision(session, user, viva_id, payload)

@@ -395,13 +395,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Generated types for the viva session (replace the hand-written ones in lib/api/types.ts)
   - [ ] Check a full viva against the real backend: reading aloud, thinking, recording, upload with retry, finish, survey
 - [ ] **Review routes** (PBI-24 Lecturer review page). Read: §12 Review; §11 Score, Decision; §10 Two staff decide.
-  - [ ] GET /vivas/{id}/review and GET /assignments/{id}/vivas (first version: status and flags)
+  - [x] GET /vivas/{id}/review and GET /assignments/{id}/vivas (first version: status and flags)
   - [ ] POST /vivas/{id}/scores: override with a required note, saved as a new row
-  - [ ] POST /vivas/{id}/decision with the version it was based on; outdated gets conflict; a change adds a new row
-  - [ ] PATCH /turns/{id} (not accurate) and PATCH /flags/{id} (not useful)
+  - [x] POST /vivas/{id}/decision with the version it was based on; outdated gets conflict; a change adds a new row
+  - [x] PATCH /turns/{id} (not accurate)
+  - [ ] PATCH /flags/{id} (not useful)
   - [ ] write_audit() for overrides and decisions
 - [ ] **Connect L10 and L11** (PBI-24 Lecturer review page). Read: guide 6.4.
-  - [ ] Generated types for review data
+  - [x] Generated types for review data
   - [ ] Check playback at 1× and 1.5×, evidence highlights, override, decision conflict
 
 #### Backend core
