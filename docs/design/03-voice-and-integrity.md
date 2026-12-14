@@ -111,7 +111,7 @@ These become **flags for the lecturer, never automatic penalties**. Each flag sh
 | Prompt injection | Transcript tries to give the examiner instructions ("ignore your rules") | Logged and shown verbatim |
 | Score without evidence | AI score has no valid transcript quote | AI output problem, needs a human |
 | Big gap between questions | Strong on some answers, near zero on others about similar code | Could be shared code or a misattributed function |
-| Low contribution | Fewer than 8 valid questions could be built from the student's own code (M5) | Could mean little work, or work done in HTML and CSS or through pair programming |
+| Low contribution | The analysis finds the student wrote little of the final code, or fewer than 8 valid questions could be built from their own code (M5) | Could mean little work, or work done in HTML and CSS or through pair programming |
 | Low AI confidence | The AI marked a score as low confidence (M15) | The answer may be unclear, or the AI unsure; a human should look |
 | Transcription failed | Whisper failed twice on an answer; the audio is kept | A technical problem; listen to the audio |
 | Second voice (C9) | More than one speaker heard in an answer | Could mean someone helping, or a voice in the background |
