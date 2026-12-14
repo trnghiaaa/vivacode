@@ -275,13 +275,6 @@ Added with the question routes (PBI-18, week 7).
 - **Change:** `/start` and `/next` ask only the student's selected, approved questions, and as many as the shorter viva says when `short_viva_questions` is set. Use `is_approved()` rather than repeating the rule.
 - **Where:** the services behind `POST /vivas/{id}/start` and `GET /vivas/{id}/next`; `backend/src/vivacode/services/question_approval.py`, `is_approved()`.
 
-### L5 Generate after the first generation job
-
-- **Fix when:** "Connect L9 and the L5 actions" (week 7, Frontend, PBI-18).
-- **Now:** the assignment's generation job runs once. After it finishes, a team whose member has no pool (added later, or skipped by the job) shows `questions_generated: "failed"`, which makes L5 offer Generate questions again; pressing it gets the old finished job back and nothing happens. The per-student `POST /students/{id}/questions/regenerate` is the way to build those pools (decided in PBI-18).
-- **Change:** on L5, show Generate questions only while `generate_job` is null and no team has generated questions, or when the job failed; otherwise point teams with `questions_generated: "failed"` to Regenerate pool on Questions (L9) for the students marked "waiting for questions".
-- **Where:** `frontend/src/features/assignments/assignment-overview.tsx`, `isReady()` and `startGeneration()`.
-
 ## Consent
 
 Added with the consent and decline routes (PBI-10, week 6).
