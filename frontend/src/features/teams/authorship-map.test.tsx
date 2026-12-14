@@ -270,6 +270,30 @@ describe("AuthorshipMap", () => {
     expect(flags).toHaveTextContent("Instruction-like comment");
   });
 
+  it("shows a shared hot spot with a late commit, the student's smaller share rounded, linked to its own file", () => {
+    // As the picker's 30% fallback sends it (even_split: Binh wrote 4 of Cart.total's 9 lines).
+    const shared: HotSpot = {
+      id: "h4",
+      user_id: "sD",
+      name: "Cart.total()",
+      file_path: "src/main/java/shop/Order.java",
+      start_line: 31,
+      end_line: 39,
+      score: 0.39,
+      rank: 1,
+      signals: { complexity: 2, lines: 9, churn: 2, late_commit: true, shared: true, ownership: 0.4444 },
+    };
+    render({ student: "sD" }, { hotSpots: [shared] });
+
+    const spot = within(screen.getByRole("complementary", { name: "Student D" })).getByRole("listitem");
+    expect(spot).toHaveTextContent("Shared, D wrote 44% · changed 2 times · late commit");
+    // Not the loaded file (Cart.java): the link opens Order.java at the hot spot.
+    expect(within(spot).getByRole("link", { name: "Cart.total()" })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?student=sD&file=src%2Fmain%2Fjava%2Fshop%2FOrder.java&lines=31-39#L31",
+    );
+  });
+
   it("names the function a hot spot jumps to, with its shares", () => {
     render({ student: "sA", lines: { start: 1, end: 3 } });
     expect(screen.getByRole("region", { name: "Code: Cart.java" })).toHaveTextContent("total() · A 67%, D 33%");
