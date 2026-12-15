@@ -249,9 +249,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /vivas/{id}/decline-consent with the 'Student declined consent' email
   - [x] Tests with a factory-made viva (vivas open from week 7)
   - [x] Store the consent time and the text version shown (consent_at, consent_version)
-- [ ] **Connect ST2 and ST3** (PBI-10 Consent and microphone check). Read: guide 6.4.
+- [x] **Connect ST2 and ST3** (PBI-10 Consent and microphone check). Read: guide 6.4.
   - [x] Generated types for the student viva
-  - [ ] Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes
+  - [x] Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes
 - [x] **Connect L7 author mapping and L8** (PBI-15 Authorship map). Read: guide 6.4.
   - [x] Generated types for authors and authorship
   - [x] Check mapping, blocking of generation, file tree, shading and function outlines on real fixture data

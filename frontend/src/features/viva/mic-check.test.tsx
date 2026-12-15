@@ -168,6 +168,16 @@ describe("MicCheck", () => {
     expect(screen.getByRole("button", { name: "Continue to the viva" })).toBeDisabled();
   });
 
+  it("treats a transcript of only punctuation as nothing heard", async () => {
+    const user = userEvent.setup();
+    serve([VIVA], [heard(" .", 2)], [after(" .", 2)]);
+    renderWithProviders(<MicCheck vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start recording" }));
+    expect(await screen.findByText(/We did not hear anything/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Looks right" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Continue to the viva" })).toBeDisabled();
+  });
+
   it("keeps the last transcript over a reload, and after the last try only suggests what to change", async () => {
     serve([after(WRONG, 0)]);
     renderWithProviders(<MicCheck vivaId="v2" />);
@@ -253,6 +263,15 @@ describe("MicCheck", () => {
     renderWithProviders(<MicCheck vivaId="v2" />);
     await user.click(await screen.findByRole("button", { name: "Start recording" }));
     expect(await screen.findByRole("heading", { name: "This viva was not found" })).toBeInTheDocument();
+  });
+
+  it("keeps Try again off until the microphone is ready, so a try never clears the transcript for nothing", async () => {
+    mic.status = "asking";
+    serve([after(WRONG, 2)]);
+    renderWithProviders(<MicCheck vivaId="v2" />);
+    expect(await within(await screen.findByRole("region", { name: /^Step 3:/ })).findByText(WRONG)).toBeInTheDocument();
+    expect(within(step(3)).getByRole("button", { name: "Try again" })).toBeDisabled();
+    expect(step(1)).toHaveTextContent("Your browser is asking to use the microphone.");
   });
 
   it("explains how to allow a blocked microphone, and asks again", async () => {

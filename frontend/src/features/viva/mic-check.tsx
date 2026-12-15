@@ -126,7 +126,8 @@ function Check({ viva }: { viva: StudentViva }) {
   }
 
   const micReady = mic.status === "ready";
-  const heardSpeech = heard !== null && heard.transcript.trim() !== "";
+  // Whisper can turn silence or a hum into punctuation (" ."); only words count as speech.
+  const heardSpeech = heard !== null && /[\p{L}\p{N}]/u.test(heard.transcript);
   const outOfTries = triesLeft <= 0;
 
   const step1: MarkerState = micReady ? "done" : mic.status === "asking" ? "partial" : "failed";
@@ -192,7 +193,8 @@ function Check({ viva }: { viva: StudentViva }) {
                     {looksRight ? t("heard.confirmed") : t("heard.looksRight")}
                   </Button>
                 ) : null}
-                <Button variant="secondary" disabled={outOfTries || upload.isPending} onClick={record}>
+                {/* Not before the microphone is ready: the try would clear the transcript and record nothing. */}
+                <Button variant="secondary" disabled={!micReady || outOfTries || upload.isPending} onClick={record}>
                   {t("heard.tryAgain")}
                 </Button>
                 <span className="text-ink-muted">{t("heard.triesLeft", { count: triesLeft })}</span>
