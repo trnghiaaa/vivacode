@@ -50,7 +50,7 @@ export function MicCheck({ vivaId }: { vivaId: string }) {
   );
 }
 
-type Heard = { clipId: string; transcript: string };
+type Heard = { transcript: string };
 type Problem = { message: string; requestId?: string | null };
 
 function Check({ viva }: { viva: StudentViva }) {
@@ -63,7 +63,7 @@ function Check({ viva }: { viva: StudentViva }) {
   const confirm = useConfirmMicCheck(viva.id);
 
   const last = viva.mic_check.last;
-  const [heard, setHeard] = useState<Heard | null>(last ? { clipId: last.clip_id, transcript: last.transcript } : null);
+  const [heard, setHeard] = useState<Heard | null>(last ? { transcript: last.transcript } : null);
   const [triesLeft, setTriesLeft] = useState(viva.mic_check.tries_left);
   const [looksRight, setLooksRight] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -88,7 +88,7 @@ function Check({ viva }: { viva: StudentViva }) {
   const recorder = useClipRecorder(mic.stream, CLIP_MS, (clip) => {
     upload.mutate(clip, {
       onSuccess: (result) => {
-        setHeard({ clipId: result.clip_id, transcript: result.transcript });
+        setHeard({ transcript: result.transcript });
         setTriesLeft(result.tries_left);
       },
       onError: failed,
@@ -188,7 +188,7 @@ function Check({ viva }: { viva: StudentViva }) {
           onClick={() => {
             setProblem(null);
             // Once saved, the viva can start, and the frame takes the student to it.
-            confirm.mutate(heard!.clipId, { onError: failed });
+            confirm.mutate(undefined, { onError: failed });
           }}
         >
           {confirm.isPending ? t("saving") : t("continue")}

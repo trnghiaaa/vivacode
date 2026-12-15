@@ -3,7 +3,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
-import type { MicCheckResult, MyViva, StudentViva, VivaSurvey } from "@/lib/api/types";
+import type {
+  ConsentRequest,
+  MicCheckConfirmOut,
+  MicCheckOut,
+  MyViva,
+  StudentViva,
+  VivaConsentOut,
+  VivaSurvey,
+} from "@/lib/api/types";
 
 /* The student's viva hooks (ST1 to ST5, design section 12, Viva student). */
 export const myVivasQueryKey = ["me", "vivas"] as const;
@@ -19,7 +27,10 @@ export function useMyVivas() {
   });
 }
 
-/** GET /vivas/{id}: the student's own viva and its state. */
+/**
+ * GET /vivas/{id}: the student's own viva and its state. `StudentViva` is
+ * still hand-written: the route comes with the student viva routes (week 7).
+ */
 export function useStudentViva(vivaId: string) {
   return useQuery<StudentViva, ApiError>({
     queryKey: vivaQueryKey(vivaId),
@@ -37,45 +48,74 @@ function useRefreshViva(vivaId: string) {
     ]);
 }
 
+/*
+ * Refusals that mean the viva moved on without this page: another tab
+ * consented or confirmed, the window closed, the consent text changed, the
+ * lecturer reset it. Reloading the viva lets the step frame show where it
+ * really stands; the page still shows the server's reason.
+ */
+const STALE_CODES = new Set<ApiError["code"]>(["conflict", "viva_window_closed", "not_found"]);
+
+function useRefreshWhenStale(vivaId: string) {
+  const refresh = useRefreshViva(vivaId);
+  return (error: ApiError) => {
+    if (STALE_CODES.has(error.code)) void refresh();
+  };
+}
+
 /** POST /vivas/{id}/consent: record consent to the version of the text shown (M9). */
 export function useGiveConsent(vivaId: string) {
   const refresh = useRefreshViva(vivaId);
-  return useMutation<StudentViva, ApiError, { consent_version: string }>({
-    mutationFn: (body) => apiRequest<StudentViva>(`${vivaPath(vivaId)}/consent`, { method: "POST", body }),
+  const refreshWhenStale = useRefreshWhenStale(vivaId);
+  return useMutation<VivaConsentOut, ApiError, ConsentRequest>({
+    mutationFn: (body) => apiRequest<VivaConsentOut>(`${vivaPath(vivaId)}/consent`, { method: "POST", body }),
     onSuccess: refresh,
+    onError: refreshWhenStale,
   });
 }
 
 /** POST /vivas/{id}/decline-consent: the student does not consent; the lecturer is told. */
 export function useDeclineConsent(vivaId: string) {
   const refresh = useRefreshViva(vivaId);
-  return useMutation<StudentViva, ApiError, void>({
-    mutationFn: () => apiRequest<StudentViva>(`${vivaPath(vivaId)}/decline-consent`, { method: "POST" }),
+  const refreshWhenStale = useRefreshWhenStale(vivaId);
+  return useMutation<VivaConsentOut, ApiError, void>({
+    mutationFn: () => apiRequest<VivaConsentOut>(`${vivaPath(vivaId)}/decline-consent`, { method: "POST" }),
     onSuccess: refresh,
+    onError: refreshWhenStale,
   });
 }
 
-/** POST /vivas/{id}/mic-check: upload a test clip; answers with its transcript (M9). */
+/**
+ * POST /vivas/{id}/mic-check: upload a test clip; answers with its transcript
+ * and the tries left (M9). The clip itself is never stored. A try that fails
+ * (ai_unavailable, a clip too large or unreadable) is not counted.
+ */
 export function useMicCheck(vivaId: string) {
   const queryClient = useQueryClient();
-  return useMutation<MicCheckResult, ApiError, Blob>({
+  const refreshWhenStale = useRefreshWhenStale(vivaId);
+  return useMutation<MicCheckOut, ApiError, Blob>({
     mutationFn: (clip) => {
       const type = clip.type || "audio/webm";
       const file = new File([clip], `mic-check.${type.includes("mp4") ? "m4a" : "webm"}`, { type });
-      return apiRequest<MicCheckResult>(`${vivaPath(vivaId)}/mic-check`, { method: "POST", body: fileForm(file) });
+      return apiRequest<MicCheckOut>(`${vivaPath(vivaId)}/mic-check`, { method: "POST", body: fileForm(file) });
     },
-    // Each try counts, so the viva's tries left change.
+    // Each try counts, so the viva's tries left and last transcript change.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: vivaQueryKey(vivaId) }),
+    onError: refreshWhenStale,
   });
 }
 
-/** POST /vivas/{id}/mic-check/confirm: the student says the transcript looks right; the viva can start. */
+/**
+ * POST /vivas/{id}/mic-check/confirm, with no body: the student says the
+ * latest transcript looks right; the viva can start.
+ */
 export function useConfirmMicCheck(vivaId: string) {
   const refresh = useRefreshViva(vivaId);
-  return useMutation<StudentViva, ApiError, string>({
-    mutationFn: (clipId) =>
-      apiRequest<StudentViva>(`${vivaPath(vivaId)}/mic-check/confirm`, { method: "POST", body: { clip_id: clipId } }),
+  const refreshWhenStale = useRefreshWhenStale(vivaId);
+  return useMutation<MicCheckConfirmOut, ApiError, void>({
+    mutationFn: () => apiRequest<MicCheckConfirmOut>(`${vivaPath(vivaId)}/mic-check/confirm`, { method: "POST" }),
     onSuccess: refresh,
+    onError: refreshWhenStale,
   });
 }
 

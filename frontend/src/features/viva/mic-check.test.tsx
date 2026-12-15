@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { MicCheck } from "@/features/viva/mic-check";
 import type { MicStatus } from "@/lib/audio/microphone";
-import type { StudentViva } from "@/lib/api/types";
+import type { MicCheckConfirmOut, MicCheckOut, StudentViva } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -72,8 +72,11 @@ const step = (n: number) => screen.getByRole("region", { name: new RegExp(`^Step
 describe("MicCheck", () => {
   it("records the sentence, shows the transcript, and continues once it looks right", async () => {
     const user = userEvent.setup();
-    const confirmed = { ...VIVA, mic_check: { tries_left: 2, confirmed: true, last: { clip_id: "clip-1", transcript: "x" } } };
-    serve([VIVA], [{ clip_id: "clip-1", transcript: "I am ready to start my viva for assignment two.", tries_left: 2 }], [VIVA], [confirmed], [confirmed], [[]]);
+    const transcript = "I am ready to start my viva for assignment two.";
+    const heard: MicCheckOut = { id: "v2", transcript, segments: [{ start: 0, end: 2.4, text: transcript }], tries_left: 2 };
+    const done: MicCheckConfirmOut = { id: "v2", confirmed_at: "2026-11-16T10:05:00Z" };
+    const confirmed = { ...VIVA, mic_check: { tries_left: 2, confirmed: true, last: { transcript } } };
+    serve([VIVA], [heard], [VIVA], [done], [confirmed]);
     renderWithProviders(<MicCheck vivaId="v2" />);
 
     expect(await screen.findByRole("heading", { level: 1, name: "Check your microphone" })).toBeInTheDocument();
@@ -100,12 +103,12 @@ describe("MicCheck", () => {
 
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/viva/v2"));
     const confirmCall = fetchMock.mock.calls.find(([u]) => String(u).endsWith("/mic-check/confirm"))!;
-    expect(JSON.parse(String(confirmCall[1]?.body))).toEqual({ clip_id: "clip-1" });
+    expect(confirmCall[1]?.body).toBeUndefined();
   });
 
   it("asks for another try when nothing was heard", async () => {
     const user = userEvent.setup();
-    serve([VIVA], [{ clip_id: "clip-1", transcript: "", tries_left: 2 }], [VIVA]);
+    serve([VIVA], [{ id: "v2", transcript: "", segments: [], tries_left: 2 }], [VIVA]);
     renderWithProviders(<MicCheck vivaId="v2" />);
     await user.click(await screen.findByRole("button", { name: "Start recording" }));
     expect(await screen.findByText(/We did not hear anything/)).toBeInTheDocument();
@@ -114,7 +117,7 @@ describe("MicCheck", () => {
   });
 
   it("keeps the last transcript over a reload, and after the last try only suggests what to change", async () => {
-    serve([{ ...VIVA, mic_check: { tries_left: 0, confirmed: false, last: { clip_id: "clip-3", transcript: "I am ready to start my fever." } } }]);
+    serve([{ ...VIVA, mic_check: { tries_left: 0, confirmed: false, last: { transcript: "I am ready to start my fever." } } }]);
     renderWithProviders(<MicCheck vivaId="v2" />);
     expect(await screen.findByText("I am ready to start my fever.")).toBeInTheDocument();
     expect(within(step(3)).getByRole("button", { name: "Try again" })).toBeDisabled();
