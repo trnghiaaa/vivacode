@@ -134,6 +134,26 @@ export interface paths {
         patch: operations["update_me_api_v1_me_patch"];
         trace?: never;
     };
+    "/api/v1/me/vivas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List My Vivas
+         * @description List each assignment's viva, window, status, and timings for Student home (ST1).
+         */
+        get: operations["list_my_vivas_api_v1_me_vivas_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invites/{token}": {
         parameters: {
             query?: never;
@@ -885,6 +905,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/current": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Current Viva
+         * @description Return the signed-in student's current viva attempt for `assignment`.
+         */
+        get: operations["get_current_viva_api_v1_vivas_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Student Viva
+         * @description Return the student's own viva for Consent through Submitted (ST2 to ST5).
+         */
+        get: operations["get_student_viva_api_v1_vivas__viva_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vivas/{viva_id}/consent": {
         parameters: {
             query?: never;
@@ -963,6 +1023,126 @@ export interface paths {
          * @description Store the student's confirmation that the transcript looks correct.
          */
         post: operations["confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Viva
+         * @description Start the viva after consent and mic check; locks assignment settings on first start.
+         */
+        post: operations["start_viva_api_v1_vivas__viva_id__start_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Next Turn
+         * @description Return the current or next turn with server deadlines (guide §6.3).
+         */
+        get: operations["next_turn_api_v1_vivas__viva_id__next_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/answers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Answer
+         * @description Upload and transcribe a turn's audio answer; idempotent on `turn_id`.
+         */
+        post: operations["submit_answer_api_v1_vivas__viva_id__answers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record Events
+         * @description Record a batch of browser integrity events during an open viva.
+         */
+        post: operations["record_events_api_v1_vivas__viva_id__events_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Finish Viva
+         * @description Submit the viva, queue scoring, and notify lecturers who opted into emails.
+         */
+        post: operations["finish_viva_api_v1_vivas__viva_id__finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/survey": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Survey
+         * @description Submit the optional fairness survey once after finishing a viva (ST5).
+         */
+        post: operations["submit_survey_api_v1_vivas__viva_id__survey_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1485,6 +1665,34 @@ export interface components {
              */
             file: string;
         };
+        /** Body_submit_answer_api_v1_vivas__viva_id__answers_post */
+        Body_submit_answer_api_v1_vivas__viva_id__answers_post: {
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+            /**
+             * Audio
+             * Format: binary
+             */
+            audio: string;
+            /** Speech Start Ms */
+            speech_start_ms?: number | null;
+            /** Pauses Ms */
+            pauses_ms?: string | null;
+            /** Clicked Line */
+            clicked_line?: number | null;
+            /** Click Ms */
+            click_ms?: number | null;
+            /**
+             * Saved Before Reload
+             * @default false
+             */
+            saved_before_reload: boolean;
+            /** Recorded At */
+            recorded_at?: string | null;
+        };
         /**
          * CommitChoice
          * @description Which commit to assess (M3): the last one before the deadline (value null),
@@ -1948,6 +2156,28 @@ export interface components {
             ownership: number;
         };
         /**
+         * IntegrityEventIn
+         * @description One browser integrity event sent in a batch to POST /vivas/{id}/events (§11).
+         */
+        IntegrityEventIn: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "tab_hidden" | "tab_visible" | "blur" | "focus" | "fullscreen_exit" | "reload";
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Turn Id */
+            turn_id?: string | null;
+            /** Detail */
+            detail?: {
+                [key: string]: unknown;
+            };
+        };
+        /**
          * InviteCourseSummary
          * @description Course summary included on GET /invites/{token} (P2).
          */
@@ -2120,6 +2350,66 @@ export interface components {
              * Format: uuid
              */
             team_id: string;
+        };
+        /**
+         * MyVivaOut
+         * @description GET /me/vivas: one assignment card on Student home (ST1). Never scores or flags.
+         */
+        MyVivaOut: {
+            /** Id */
+            id: string | null;
+            assignment: components["schemas"]["VivaRefAssignment"];
+            course: components["schemas"]["VivaRefCourse"];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_open" | "ready" | "started" | "interrupted" | "paused" | "submitted" | "reviewed" | "expired" | "declined";
+            /**
+             * Opens At
+             * Format: date-time
+             */
+            opens_at: string;
+            /**
+             * Closes At
+             * Format: date-time
+             */
+            closes_at: string;
+            timings: components["schemas"]["MyVivaTimings"];
+            /** Submitted At */
+            submitted_at: string | null;
+            reopened: components["schemas"]["ReopenedInfo"] | null;
+        };
+        /** MyVivaTimings */
+        MyVivaTimings: {
+            /** Thinking Seconds */
+            thinking_seconds: number;
+            /** Answer Seconds */
+            answer_seconds: number;
+            /** Standard Minutes */
+            standard_minutes: number;
+            /** Longest Minutes */
+            longest_minutes: number;
+        };
+        /** NextTurnOut */
+        NextTurnOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "question" | "follow_up";
+            /** Index */
+            index: number;
+            /** Total */
+            total: number;
+            /** Text */
+            text: string;
+            code: components["schemas"]["TurnCodeOut"];
         };
         /**
          * NotificationPrefs
@@ -2449,6 +2739,16 @@ export interface components {
             /** Hours Before Close */
             hours_before_close?: number[];
         };
+        /** ReopenedInfo */
+        ReopenedInfo: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
         /**
          * RepositoryDetail
          * @description GET /repositories/{id}: repository status, assessed commit, and import error.
@@ -2776,6 +3076,113 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** StudentVivaMicCheck */
+        StudentVivaMicCheck: {
+            /** Tries Left */
+            tries_left: number;
+            /** Confirmed */
+            confirmed: boolean;
+            /** Last Transcript */
+            last_transcript: string | null;
+        };
+        /**
+         * StudentVivaOut
+         * @description GET /vivas/{id} and /vivas/current: the student's own viva (ST2 to ST5).
+         *     Never includes scores or flags.
+         */
+        StudentVivaOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** State */
+            state: string;
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "voice" | "text";
+            /** Attempt */
+            attempt: number;
+            assignment: components["schemas"]["VivaRefAssignment"];
+            course: components["schemas"]["VivaCourseDetail"];
+            /**
+             * Closes At
+             * Format: date-time
+             */
+            closes_at: string;
+            reviewers: components["schemas"]["StudentVivaReviewers"];
+            /** Vertex Ai */
+            vertex_ai: boolean;
+            consent: components["schemas"]["VivaConsent"];
+            mic_check: components["schemas"]["StudentVivaMicCheck"];
+            /** Mic Check Sentence */
+            mic_check_sentence: string;
+            submitted: components["schemas"]["StudentVivaSubmitted"] | null;
+            /** Survey Sent */
+            survey_sent: boolean;
+            timings: components["schemas"]["StudentVivaTimings"];
+        };
+        /** StudentVivaReviewers */
+        StudentVivaReviewers: {
+            /** Lecturers */
+            lecturers: string[];
+            /** Tutors */
+            tutors: boolean;
+        };
+        /** StudentVivaSubmitted */
+        StudentVivaSubmitted: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Questions */
+            questions: number;
+            /** Follow Ups */
+            follow_ups: number;
+        };
+        /** StudentVivaTimings */
+        StudentVivaTimings: {
+            /** Questions */
+            questions: number;
+            /** Follow Ups Per Viva */
+            follow_ups_per_viva: number;
+            /** Thinking Seconds */
+            thinking_seconds: number;
+            /** Answer Seconds */
+            answer_seconds: number;
+            /** Standard Minutes */
+            standard_minutes: number;
+            /** Longest Minutes */
+            longest_minutes: number;
+        };
+        /**
+         * SurveyAnswers
+         * @description Five-statement pilot fairness survey ratings (1 to 5, optional per item) (§11).
+         */
+        SurveyAnswers: {
+            /** Q1 */
+            q1?: number | null;
+            /** Q2 */
+            q2?: number | null;
+            /** Q3 */
+            q3?: number | null;
+            /** Q4 */
+            q4?: number | null;
+            /** Q5 */
+            q5?: number | null;
+        };
+        /**
+         * SurveyRequest
+         * @description POST /vivas/{id}/survey: optional fairness survey submitted once on ST5 (§11).
+         */
+        SurveyRequest: {
+            answers: components["schemas"]["SurveyAnswers"];
+            /** Comment */
+            comment?: string | null;
+        };
         /** TeamAssignment */
         TeamAssignment: {
             /**
@@ -2925,6 +3332,20 @@ export interface components {
             /** Not Accurate */
             not_accurate: boolean;
         };
+        /**
+         * TurnCodeOut
+         * @description Code cited by a viva question or follow-up (guide §6.3).
+         */
+        TurnCodeOut: {
+            /** File Path */
+            file_path: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            /** Snippet */
+            snippet: string;
+        };
         /** TurnOut */
         TurnOut: {
             /**
@@ -2934,6 +3355,27 @@ export interface components {
             id: string;
             /** Not Accurate */
             not_accurate: boolean;
+        };
+        /** TurnTimingOut */
+        TurnTimingOut: {
+            /** Thinking Seconds */
+            thinking_seconds: number;
+            /** Answer Seconds */
+            answer_seconds: number;
+            /** Read Aloud Seconds */
+            read_aloud_seconds: number;
+            /**
+             * Shown At
+             * Format: date-time
+             */
+            shown_at: string;
+            /**
+             * Answer Deadline
+             * Format: date-time
+             */
+            answer_deadline: string;
+            /** Seconds Left */
+            seconds_left: number;
         };
         /** TypeTiming */
         TypeTiming: {
@@ -2999,6 +3441,19 @@ export interface components {
             message: string | null;
         };
         /**
+         * VivaAnswerOut
+         * @description POST /vivas/{id}/answers: transcribed answer for the turn (guide §6.3).
+         */
+        VivaAnswerOut: {
+            /**
+             * Turn Id
+             * Format: uuid
+             */
+            turn_id: string;
+            /** Transcript */
+            transcript: string;
+        };
+        /**
          * VivaConsent
          * @description The consent text version agreed to, and when; both null until consent is given.
          */
@@ -3023,6 +3478,28 @@ export interface components {
             state: string;
             consent: components["schemas"]["VivaConsent"];
         };
+        /** VivaCourseDetail */
+        VivaCourseDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /**
+             * Retention Until
+             * Format: date
+             */
+            retention_until: string;
+        };
+        /** VivaEventsRequest */
+        VivaEventsRequest: {
+            /** Events */
+            events: components["schemas"]["IntegrityEventIn"][];
+        };
         /**
          * VivaList
          * @description GET /assignments/{id}/vivas: every student's viva and the live counts.
@@ -3031,6 +3508,55 @@ export interface components {
             /** Items */
             items: components["schemas"]["VivaRow"][];
             live: components["schemas"]["LiveCounts"];
+        };
+        /**
+         * VivaNextOut
+         * @description GET /vivas/{id}/next: current or next turn with server deadlines (guide §6.3).
+         */
+        VivaNextOut: {
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** State */
+            state: string;
+            turn: components["schemas"]["NextTurnOut"] | null;
+            timing: components["schemas"]["TurnTimingOut"] | null;
+            /** Replays Left */
+            replays_left: number;
+            queue: components["schemas"]["VivaQueueOut"] | null;
+            /** Paused Reason */
+            paused_reason?: string | null;
+        };
+        /** VivaQueueOut */
+        VivaQueueOut: {
+            /** Position */
+            position: number;
+            /** Estimated Wait Seconds */
+            estimated_wait_seconds: number;
+        };
+        /** VivaRefAssignment */
+        VivaRefAssignment: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string;
+        };
+        /** VivaRefCourse */
+        VivaRefCourse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
         };
         /**
          * VivaReview
@@ -3108,6 +3634,32 @@ export interface components {
             can_reset: boolean;
             /** Can Continue */
             can_continue: boolean;
+        };
+        /**
+         * VivaStartOut
+         * @description POST /vivas/{id}/start: the viva has started (or joined the queue in week 8).
+         */
+        VivaStartOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "waiting" | "question_shown";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "voice" | "text";
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
         };
     };
     responses: never;
@@ -3412,6 +3964,44 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_my_vivas_api_v1_me_vivas_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyVivaOut"][];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5968,6 +6558,104 @@ export interface operations {
             };
         };
     };
+    get_current_viva_api_v1_vivas_current_get: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentVivaOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_student_viva_api_v1_vivas__viva_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentVivaOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     give_consent_api_v1_vivas__viva_id__consent_post: {
         parameters: {
             query?: never;
@@ -6205,6 +6893,423 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["MicCheckConfirmOut"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_viva_api_v1_vivas__viva_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaStartOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    next_turn_api_v1_vivas__viva_id__next_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaNextOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_answer_api_v1_vivas__viva_id__answers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_submit_answer_api_v1_vivas__viva_id__answers_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaAnswerOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Service Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    record_events_api_v1_vivas__viva_id__events_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VivaEventsRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    finish_viva_api_v1_vivas__viva_id__finish_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    submit_survey_api_v1_vivas__viva_id__survey_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SurveyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

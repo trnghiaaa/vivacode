@@ -419,14 +419,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Every stored state as a check-constrained value (§10)
   - [x] Allowed transitions only; anything else returns conflict
   - [x] Unit tests for every allowed and forbidden transition
-- [ ] **Student viva routes** (PBI-20 Voice viva). Read: §12 Viva (student); guide 6.3.
-  - [ ] GET /me/vivas, GET /vivas/current?assignment=, GET /vivas/{id}
-  - [ ] IntegrityEvent and Flag tables (the events route, scoring and the integrity flags use them)
-  - [ ] POST /vivas/{id}/start (refused without stored consent, and with viva_window_closed outside the viva window); GET /vivas/{id}/next with the server deadline and seconds left; each turn stores shown_at and answer_deadline the first time it is served
-  - [ ] POST /vivas/{id}/answers (multipart with speech start and pauses; same turn twice returns the first result; accepted until the deadline)
-  - [ ] POST /vivas/{id}/events; POST /vivas/{id}/finish (starts scoring; 'Viva submitted' email if turned on)
-  - [ ] POST /vivas/{id}/survey (SurveyResponse, the fairness survey on ST5)
-  - [ ] Store the mode (voice or text) on the session
+- [x] **Student viva routes** (PBI-20 Voice viva). Read: §12 Viva (student); guide 6.3.
+  - [x] GET /me/vivas, GET /vivas/current?assignment=, GET /vivas/{id}
+  - [x] IntegrityEvent and Flag tables (the events route, scoring and the integrity flags use them)
+  - [x] POST /vivas/{id}/start (refused without stored consent, and with viva_window_closed outside the viva window); GET /vivas/{id}/next with the server deadline and seconds left; each turn stores shown_at and answer_deadline the first time it is served
+  - [x] POST /vivas/{id}/answers (multipart with speech start and pauses; same turn twice returns the first result; accepted until the deadline)
+  - [x] POST /vivas/{id}/events; POST /vivas/{id}/finish (starts scoring; 'Viva submitted' email if turned on)
+  - [x] POST /vivas/{id}/survey (SurveyResponse, the fairness survey on ST5)
+  - [x] Store the mode (voice or text) on the session
 
 #### Backend AI
 

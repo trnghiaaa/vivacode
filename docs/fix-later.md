@@ -171,27 +171,9 @@ Added with the fixture repos (PBI-12, week 5).
 - **Change:** rename them to logins that are clearly fake, such as `fixture-binh`, and update the matching noreply email (`<id>+<login>@users.noreply.github.com`) in both `script.yaml` and `expected.yaml`. The noreply matching tests must mock the GitHub API and never call it with fixture data.
 - **Where:** `backend/tests/fixtures/repos/*/script.yaml` (`authors`), `backend/tests/fixtures/repos/even_split/expected.yaml` (`authors.binh`).
 
-## Timing rules
-
-Added with the timing rules and estimate (PBI-19, week 6).
-
-### The viva start route must lock the settings
-
-- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/start`).
-- **Now:** `PATCH /assignments/{id}` refuses timing and question mix changes, and shortening the window, once `Assignment.settings_locked_at` is set, but nothing sets it yet. Until a viva can start, nothing needs locking.
-- **Change:** when the first student starts a viva, set `settings_locked_at` in the same transaction, after loading the assignment with `get_assignment(..., for_update=True)` (or `session.get(Assignment, id, with_for_update=True)`), as `update_assignment()` already does. Then a settings change and the first start can't interleave. Add a test that starting a viva sets it once and later starts leave it unchanged.
-- **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/assignments.py`, `get_assignment()`.
-
 ## Repository import
 
 Added with the repository import job (PBI-08, week 6).
-
-### The viva start route must set `started_at`
-
-- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/start`), alongside "The viva start route must lock the settings" above.
-- **Now:** `POST /teams/{id}/repository` and `POST /jobs/{id}/retry` refuse re-importing a team's repository once any team member has `VivaSession.started_at IS NOT NULL`, so never-started `expired` sessions do not block re-import. Nothing sets `started_at` yet, so the guard never fires in production until `/start` is built.
-- **Change:** in `POST /vivas/{id}/start`, set `VivaSession.started_at` when the student clicks Start viva — including when the session enters `waiting` because the concurrency cap is full (design sections 11 and 12) — and add a test that re-importing the team's repository is refused after `/start`.
-- **Where:** the start service behind `POST /vivas/{id}/start`; `backend/src/vivacode/services/courses.py`, `has_team_started_viva()`; `backend/src/vivacode/services/repositories.py`; `backend/src/vivacode/services/jobs.py`.
 
 ### `tree-sitter-language-pack` is pinned to `<1.0`
 
@@ -275,33 +257,15 @@ Added with question generation and the validator (PBI-11, PBI-17, week 6).
 - **Change:** pass the hot-spot payload through the redaction and secret scanner before `generate_question_pool()`, and make sure the validator still compares snippets against the redacted lines (or skips redacted lines), so check 2 doesn't fail on them.
 - **Where:** `backend/src/vivacode/services/questions.py`, `_student_sources()` (builds `hotspot_payload`); `backend/src/vivacode/questions/generator.py`.
 
-## Question review and approval
-
-Added with the question routes (PBI-18, week 7).
-
-### The viva routes must mark a question as seen
-
-- **Fix when:** the student viva routes merge (week 7, Backend core: "Student viva routes", `GET /vivas/{id}/next`).
-- **Now:** L9 locks a question (no edit, drop or replace) once `Question.first_shown_at` is set, but nothing sets it yet, since no turn is served. A student's selection is already frozen from the moment their viva opens, so the open viva keeps its approved set either way.
-- **Change:** when `/next` first serves a question turn, set `Question.first_shown_at` (only if it is empty) in the same transaction as `Turn.shown_at`. Add a test that the question is then `locked` in `GET /students/{id}/questions` and that `PATCH /questions/{id}` answers 409.
-- **Where:** the service behind `GET /vivas/{id}/next`; the lock is read in `backend/src/vivacode/services/question_approval.py` (`change_question()`, `regenerate_question()`) and `services/questions.py` (`student_has_seen_questions()`).
-
-### The viva routes must ask the approved questions
-
-- **Fix when:** the student viva routes merge (week 7, PBI-20).
-- **Now:** Open vivas (`POST /assignments/{id}/vivas/open`) only opens a student whose selection passes the approval gate: questions with `status = "selected"` and `approved_at` set that fit the mix, or exactly `Accommodation.short_viva_questions` of them for a shorter viva (M5). Nothing reads them yet.
-- **Change:** `/start` and `/next` ask only the student's selected, approved questions, and as many as the shorter viva says when `short_viva_questions` is set. Use `is_approved()` rather than repeating the rule.
-- **Where:** the services behind `POST /vivas/{id}/start` and `GET /vivas/{id}/next`; `backend/src/vivacode/services/question_approval.py`, `is_approved()`.
-
 ## Viva review
 
 Added with the review routes (PBI-24, week 7).
 
-### Review routes wait for the Score and Flag tables
+### Review routes wait for the Score table and flag wiring
 
-- **Fix when:** the scoring job merges with the `Score` table (week 7, Backend AI: "Scoring job", PBI-23) and the student viva routes merge with the `Flag` table (week 7, Backend core: "Student viva routes", PBI-20).
-- **Now:** `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
-- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's flags (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
+- **Fix when:** the scoring job merges with the `Score` table (week 7, Backend AI: "Scoring job", PBI-23) and the review service reads `Flag`.
+- **Now:** `Flag` exists on `dev`, while `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` still return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
+- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
 
 ### Reset and Continue are never offered on L10 and L11
@@ -354,13 +318,6 @@ Added with the transcription and mic-check routes (PBI-10, week 5).
 - **Change:** use the generated `MicCheckOut` and `MicCheckConfirmOut` types, drop `clip_id` from the page, the hooks and the tests, and send confirm without a body.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `frontend/src/lib/api/types.ts`, `frontend/src/features/viva/mic-check.tsx`, `frontend/src/features/viva/mic-check.test.tsx`.
 
-### Answer uploads must use the shared audio check
-
-- **Fix when:** the answer route merges (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/answers`).
-- **Now:** `read_audio_upload()` allows only `audio/webm` and `audio/mp4` up to 5 MB (`file_too_large`), but only the mic check calls it. `LLMRouter.transcribe()` still defaults to `filename="audio.wav"` and `content_type="audio/wav"`, a type the upload refuses.
-- **Change:** call `read_audio_upload()` in the answer route and pass its content type and file name on to `transcribe()`. Make both arguments of `transcribe()` required, or default them to webm.
-- **Where:** `backend/src/vivacode/services/audio.py`, `read_audio_upload()`; `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
-
 ### The viva row stays locked during the Whisper call
 
 - **Fix when:** if the real-voice run below stays slow, or another route needs the viva row during the mic check.
@@ -385,6 +342,38 @@ Added with the viva state machine (PBI-20, week 7).
 - **Now:** `ALLOWED_TRANSITIONS` allows `scoring -> reset` so a viva whose scoring job permanently fails after its retries is not trapped in `scoring`. Neither the reset route nor the scoring job exists yet.
 - **Change:** `POST /vivas/{id}/reset` must refuse with `conflict` while a `score` job for that viva is `queued` or `running`, and the scoring job must reload and lock (`SELECT ... FOR UPDATE`) the `VivaSession` before moving it to `submitted` so a reset and a finishing job cannot overwrite each other.
 - **Where:** `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), the future `POST /vivas/{id}/reset` service (PBI-35), and the future `score` job handler (PBI-23).
+
+## Student viva routes
+
+Added with the student viva routes (PBI-20, week 7).
+
+### Follow-up decision hook in `GET /vivas/{id}/next`
+
+- **Fix when:** "Follow-up decision" (week 7, Backend AI, PBI-22).
+- **Now:** `get_next_turn()` accepts a `follow_up_decider` hook that defaults to `None`, so `/next` moves straight to the next approved question after each answer.
+- **Change:** pass the real follow-up decision AI helper into `get_next_turn()` (and raise the `injection` flag on prompt-injection attempts).
+- **Where:** `backend/src/vivacode/services/vivas.py`, `get_next_turn()`.
+
+### Answer audio duration, silence hiding, and double-failure handling
+
+- **Fix when:** "Answer transcription" (week 7, Backend AI, PBI-21) and "Response delay" (week 8, Backend AI, PBI-25).
+- **Now:** `submit_answer()` saves audio, runs `LLMRouter.transcribe()`, and records `speech_start_ms` and `pauses_ms` as sent. It does not yet measure `Turn.audio_seconds`, hide hallucinated transcripts on silent clips, verify timestamps against Whisper segments, or catch transcription outages to flag `needs_audio_review`.
+- **Change:** add Whisper segment verification, `audio_seconds` calculation, silence detection (`Turn.silent`), and double-failure `needs_audio_review` recovery inside `submit_answer()`.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`.
+
+### Scoring job handler is not registered yet
+
+- **Fix when:** "Scoring job" (week 7, Backend AI, PBI-23).
+- **Now:** `POST /vivas/{id}/finish` transitions the viva to `scoring` and enqueues `Job(type="score")`, which the background worker marks `failed` with `"This job type is not available yet."` until `"score"` is registered in `jobs/handlers.py`.
+- **Change:** register the `"score"` handler in `jobs/handlers.py` and re-queue/verify scoring end-to-end once PBI-23 lands.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `finish_viva()`; `backend/src/vivacode/jobs/handlers.py`.
+
+### `replays_left` is not stored on the server
+
+- **Fix when:** if server-side replay tracking across reloads is required before the pilot (or keep local to the browser).
+- **Now:** `GET /vivas/{id}/next` returns a constant `replays_left: 1` for active turns because neither `Turn` nor design section 11's `IntegrityEvent` event list stores replay counts, and design section 12 defines no replay endpoint.
+- **Change:** decide whether the browser tracks the single local replay per turn or whether a replay endpoint/column should be added.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `_turn_next_out()`; `backend/src/vivacode/viva/deadlines.py`, `DEFAULT_REPLAYS`.
 
 ## AI provider layer
 
