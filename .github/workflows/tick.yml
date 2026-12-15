@@ -6,6 +6,11 @@
 # Needs two Actions secrets: PRODUCTION_API_URL (the Render backend's address, for
 # example https://vivacode-api.onrender.com) and CRON_SECRET (the same value as on
 # Render). Until both are set, the job does nothing and passes.
+#
+# The job runs only when the repository variable TICK_ENABLED is "true". The repo is
+# private, so every run costs at least one Actions minute even when it does nothing,
+# while a job skipped by its `if` starts no runner and costs nothing. Set TICK_ENABLED
+# once production is live (docs/fix-later.md, "Scheduled tasks").
 name: Tick
 
 on:
@@ -23,6 +28,7 @@ concurrency:
 jobs:
   tick:
     name: Run the scheduled tasks
+    if: vars.TICK_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -35,9 +41,10 @@ jobs:
             echo "::notice::PRODUCTION_API_URL or CRON_SECRET is not set yet, so there is nothing to call."
             exit 0
           fi
-          # A sleeping Render server takes up to a minute to wake, so allow for it.
+          # A sleeping Render server takes up to a minute to wake, so allow for it. Four tries of
+          # at most 50 s plus three 20 s waits stay inside the 5-minute job limit.
           curl --silent --show-error --fail-with-body \
-            --retry 3 --retry-delay 20 --retry-all-errors --max-time 120 \
+            --retry 3 --retry-delay 20 --retry-all-errors --max-time 50 \
             --request POST \
             --header "X-Cron-Secret: $CRON_SECRET" \
             "${API_URL%/}/api/v1/internal/tick"

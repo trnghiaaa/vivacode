@@ -92,6 +92,24 @@ Added with the job table and worker (PBI-04, week 5).
 - **Change:** add a heartbeat: running jobs update a timestamp regularly, and recovery fails only jobs whose timestamp is older than a set limit, checked on a timer rather than only at startup.
 - **Where:** `backend/src/vivacode/jobs/worker.py`, `recover_running_jobs()` and `_run_loop()`; `JobContext` in `backend/src/vivacode/jobs/handlers.py`.
 
+## Scheduled tasks
+
+Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
+
+### tick.yml is off until production is live
+
+- **Fix when:** production is live on Render (week 8, PBI-42), together with the next entry.
+- **Now:** `tick.yml` runs only when the repository variable `TICK_ENABLED` is `true`, and it isn't set, so no scheduled task runs anywhere. The repo is private, so every run costs at least one Actions minute even when it does nothing; a job skipped by its `if` costs nothing.
+- **Change:** once the backend is on Render, set the Actions secrets `PRODUCTION_API_URL` and `CRON_SECRET` and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`.
+- **Where:** GitHub repository settings; `.github/workflows/tick.yml`, the `tick` job's `if`.
+
+### How often the tick runs
+
+- **Fix when:** before setting `TICK_ENABLED` (previous entry); a team decision.
+- **Now:** `tick.yml` runs every 15 minutes, as design section 18 says. That is about 2,900 runs a month, each billed as at least one Actions minute: nearly all of the 2,000 free minutes a month for a private repo on a free account (3,000 with GitHub Pro from the Student Pack), before CI and e2e. When the minutes run out, the required `ci` check stops running and no pull request can merge. A call every 15 minutes also keeps Render awake almost all month (about 720 to 744 of the 750 free hours per workspace).
+- **Change:** choose one: run it every 30 or 60 minutes (change the `cron` line; each task must still be correct when a tick comes late), or call the route from a free external cron service that can send a POST with a header, such as cron-job.org, and remove the `schedule` trigger from `tick.yml` (keep `workflow_dispatch`). Either way, update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1.
+- **Where:** `.github/workflows/tick.yml` (`on.schedule`), `docs/design/12-deployment.md` (Scheduled tasks), `docs/engineering-guide.md` (10.1).
+
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
