@@ -3,6 +3,7 @@
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -20,6 +21,8 @@ from tests.factories import (
     sign_in,
 )
 
+from vivacode.ai.router import LLMRouter
+from vivacode.errors import AppError
 from vivacode.models import Accommodation, Assignment, Question, Turn, User, VivaSession
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import MAX_AUDIO_BYTES
@@ -399,3 +402,136 @@ def test_next_refuses_unapproved_questions_with_conflict(
     resp = client.get(f"/api/v1/vivas/{viva.id}/next")
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "conflict"
+
+
+def test_saved_before_reload_for_older_turn_keeps_current_question_answerable(
+    client: TestClient, db_session: Session
+) -> None:
+    _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
+    sign_in(client, student)
+
+    # 1. /next serves Q1, then Q1's deadline passes during a reload.
+    q1_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    assert q1_resp.status_code == 200
+    q1_turn_id = uuid.UUID(q1_resp.json()["turn"]["id"])
+    q1_prompt = db_session.get(Turn, q1_turn_id)
+    assert q1_prompt is not None
+    q1_shown = datetime.now(UTC) - timedelta(minutes=3)
+    q1_deadline = datetime.now(UTC) - timedelta(minutes=1)
+    q1_prompt.shown_at = q1_shown
+    q1_prompt.answer_deadline = q1_deadline
+    db_session.commit()
+
+    # 2. /next closes Q1 as no_answer and serves Q2 (question_shown).
+    q2_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    assert q2_resp.status_code == 200
+    q2_turn_id = uuid.UUID(q2_resp.json()["turn"]["id"])
+    assert q2_resp.json()["state"] == "question_shown"
+    assert q2_resp.json()["turn"]["index"] == 2
+
+    # 3. Uploading the saved Q1 clip replaces Q1's no_answer without leaving question_shown.
+    q1_upload = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={
+            "turn_id": str(q1_turn_id),
+            "saved_before_reload": "true",
+            "recorded_at": (q1_deadline - timedelta(seconds=15)).isoformat(),
+        },
+        files={"audio": ("q1.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert q1_upload.status_code == 200, q1_upload.text
+    db_session.expire_all()
+    viva_after_q1 = db_session.get(VivaSession, viva.id)
+    assert viva_after_q1 is not None
+    assert viva_after_q1.state == "question_shown"
+    q1_answer = db_session.scalar(
+        select(Turn).where(Turn.session_id == viva.id, Turn.reply_to_turn_id == q1_turn_id)
+    )
+    assert q1_answer is not None
+    assert q1_answer.no_answer is False
+    assert q1_answer.text == "Fake transcript."
+
+    # 4. Q2 remains answerable inside its own deadline.
+    q2_upload = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": str(q2_turn_id), "speech_start_ms": "900"},
+        files={"audio": ("q2.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert q2_upload.status_code == 200, q2_upload.text
+    db_session.refresh(viva_after_q1)
+    assert viva_after_q1.state == "deciding"
+
+
+def test_saved_before_reload_rejected_after_viva_submitted(
+    client: TestClient, db_session: Session
+) -> None:
+    _, student, _, viva, questions = _setup_started_viva(db_session, num_questions=3, short_viva=3)
+    now = datetime.now(UTC)
+    q1_prompt = create_turn(
+        db_session, viva_session=viva, seq=1, kind="question", text=questions[0].text
+    )
+    q1_prompt.question_id = questions[0].id
+    q1_prompt.shown_at = now - timedelta(minutes=3)
+    q1_prompt.answer_deadline = now - timedelta(minutes=1)
+    db_session.flush()
+    q1_no_answer = Turn(
+        session_id=viva.id,
+        question_id=questions[0].id,
+        reply_to_turn_id=q1_prompt.id,
+        seq=2,
+        kind="answer",
+        text="",
+        no_answer=True,
+    )
+    viva.state = "scoring"
+    viva.finished_at = now
+    db_session.add(q1_no_answer)
+    db_session.commit()
+
+    sign_in(client, student)
+    resp = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={
+            "turn_id": str(q1_prompt.id),
+            "saved_before_reload": "true",
+            "recorded_at": (now - timedelta(minutes=2)).isoformat(),
+        },
+        files={"audio": ("q1.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert resp.status_code == 409
+    db_session.refresh(q1_no_answer)
+    assert q1_no_answer.no_answer is True
+    assert q1_no_answer.audio_key is None
+
+
+def test_submit_answer_deletes_audio_when_transcription_fails(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
+    sign_in(client, student)
+    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+
+    def _boom(*_args: object, **_kwargs: object) -> object:
+        raise AppError("ai_unavailable", "AI unavailable.")
+
+    monkeypatch.setattr(LLMRouter, "transcribe", _boom)
+
+    resp = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": turn_id},
+        files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert resp.status_code == 503
+    assert (
+        db_session.scalar(select(Turn).where(Turn.session_id == viva.id, Turn.kind == "answer"))
+        is None
+    )
+    viva_audio_dir = TEST_AUDIO_DIR / "vivas" / str(viva.id)
+    saved_files = (
+        [p for p in viva_audio_dir.rglob("*") if p.is_file()] if viva_audio_dir.exists() else []
+    )
+    assert saved_files == []

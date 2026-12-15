@@ -13,6 +13,7 @@ from tests.factories import (
     add_course_member,
     create_assignment,
     create_course,
+    create_question,
     create_turn,
     create_user,
     create_viva_session,
@@ -21,7 +22,7 @@ from tests.factories import (
 )
 
 from vivacode.email import Mailer, MemoryBackend
-from vivacode.models import EmailLog, IntegrityEvent, Job, SurveyResponse
+from vivacode.models import Accommodation, EmailLog, IntegrityEvent, Job, SurveyResponse, Turn
 
 
 @pytest.fixture()
@@ -160,15 +161,78 @@ def test_finish_viva_queues_scoring_and_emails_opted_in_lecturers(
         viva_opens_at=now - timedelta(days=1),
         viva_closes_at=now + timedelta(days=5),
     )
+    db_session.add(
+        Accommodation(
+            user_id=student.id,
+            assignment_id=assignment.id,
+            short_viva_questions=3,
+        )
+    )
+    mix_types = ("explain", "why", "what_if")
+    questions = [
+        create_question(
+            db_session,
+            assignment=assignment,
+            user=student,
+            type=mix_types[idx],
+            text=f"Question {idx + 1}: explain module {idx + 1}.",
+            status="selected",
+            approved_at=now - timedelta(hours=1),
+            passed=True,
+        )
+        for idx in range(3)
+    ]
     viva = create_viva_session(
         db_session,
         assignment=assignment,
         user=student,
-        state="deciding",
+        state="question_shown",
         started_at=now - timedelta(minutes=10),
     )
+    p1 = create_turn(db_session, viva_session=viva, seq=1, kind="question", text=questions[0].text)
+    p1.question_id = questions[0].id
+    db_session.commit()
 
     sign_in(client, student)
+    # Early /finish from question_shown is refused.
+    early_shown = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    assert early_shown.status_code == 409
+
+    # Early /finish from deciding with unasked questions is also refused.
+    db_session.add(
+        Turn(
+            session_id=viva.id,
+            question_id=questions[0].id,
+            reply_to_turn_id=p1.id,
+            seq=2,
+            kind="answer",
+            text="Answer 1",
+        )
+    )
+    viva.state = "deciding"
+    db_session.commit()
+    early_deciding = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    assert early_deciding.status_code == 409
+
+    # Ask and answer the remaining approved questions before finishing.
+    seq = 3
+    for q in questions[1:]:
+        prompt = create_turn(db_session, viva_session=viva, seq=seq, kind="question", text=q.text)
+        prompt.question_id = q.id
+        db_session.flush()
+        db_session.add(
+            Turn(
+                session_id=viva.id,
+                question_id=q.id,
+                reply_to_turn_id=prompt.id,
+                seq=seq + 1,
+                kind="answer",
+                text="Answer",
+            )
+        )
+        seq += 2
+    db_session.commit()
+
     resp = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
     assert resp.status_code == 204, resp.text
 

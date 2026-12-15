@@ -550,6 +550,22 @@ def finish_viva(
     viva, assignment, course = _own_viva(session, user, viva_id)
     if viva.started_at is None:
         raise AppError("conflict", "This viva has not started yet.")
+    if viva.state != "deciding":
+        raise AppError("conflict", "Finish all questions before submitting the viva.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _, approved_questions = _approved_questions(session, assignment, user.id, accommodation)
+    turns = list(session.scalars(select(Turn).where(Turn.session_id == viva.id)).all())
+    asked_ids = {t.question_id for t in turns if t.kind == "question" and t.question_id is not None}
+    prompt_ids = {t.id for t in turns if t.kind in ("question", "follow_up")}
+    answered_ids = {
+        t.reply_to_turn_id for t in turns if t.kind == "answer" and t.reply_to_turn_id is not None
+    }
+    if any(q.id not in asked_ids for q in approved_questions) or not prompt_ids.issubset(
+        answered_ids
+    ):
+        raise AppError("conflict", "Finish all questions before submitting the viva.")
+
     state_machine.transition(viva, "scoring")
     viva.finished_at = current_time
     enqueue_job(session, job_type="score", target_id=viva.id, course_id=course.id)
@@ -1015,6 +1031,10 @@ def submit_answer(
         session.rollback()
         return VivaAnswerOut(turn_id=prompt_turn.id, transcript=existing.text or "")
 
+    # Never mutate answers after finish/pause/submission/expiry (e.g., while scoring runs).
+    if viva.state not in _ACTIVE_TURN_STATES:
+        raise AppError("conflict", "This viva is not waiting for an answer.")
+
     _validate_answer_fields(
         speech_start_ms=speech_start_ms,
         clicked_line=clicked_line,
@@ -1028,8 +1048,17 @@ def submit_answer(
         raise AppError("conflict", "The deadline for this answer has passed.")
 
     replacing_no_answer = bool(existing is not None and existing.no_answer and saved_before_reload)
-    if not replacing_no_answer and not state_machine.can_transition(viva.state, "transcribing"):
-        raise AppError("conflict", "This viva is not waiting for an answer.")
+    if not replacing_no_answer:
+        if not state_machine.can_transition(viva.state, "transcribing"):
+            raise AppError("conflict", "This viva is not waiting for an answer.")
+        latest_prompt_seq = session.scalar(
+            select(func.max(Turn.seq)).where(
+                Turn.session_id == viva.id,
+                Turn.kind.in_(("question", "follow_up")),
+            )
+        )
+        if latest_prompt_seq is not None and prompt_turn.seq != latest_prompt_seq:
+            raise AppError("conflict", "This viva is not waiting for an answer.")
 
     accommodation = _accommodation_for(session, user.id, assignment.id)
     timings = Timings.from_settings(assignment.settings)
@@ -1047,7 +1076,7 @@ def submit_answer(
     ):
         raise AppError("conflict", "The deadline for this answer has passed.")
 
-    if viva.state != "deciding" and state_machine.can_transition(viva.state, "transcribing"):
+    if not replacing_no_answer:
         state_machine.transition(viva, "transcribing")
 
     answer_id = existing.id if existing is not None else uuid.uuid4()
@@ -1057,53 +1086,61 @@ def submit_answer(
     except StorageError as exc:
         raise AppError("internal_error", "Could not store answer audio.") from exc
 
-    language = str(assignment.settings.get("language", "en"))
-    transcript = get_router(session, settings).transcribe(
-        audio_bytes,
-        language,
-        filename=filename,
-        content_type=content_type,
-        course_id=course.id,
-    )
-
-    longest_pause = max(pauses_ms) if pauses_ms else None
-    if existing is not None:
-        existing.text = transcript.text
-        existing.audio_key = audio_key
-        existing.started_at = recorded_at_utc
-        existing.speech_start_ms = speech_start_ms
-        existing.pauses_ms = pauses_ms
-        existing.longest_pause_ms = longest_pause
-        existing.clicked_line = clicked_line
-        existing.click_ms = click_ms
-        existing.no_answer = False
-    else:
-        max_seq = session.scalar(
-            select(func.coalesce(func.max(Turn.seq), 0)).where(Turn.session_id == viva.id)
+    try:
+        language = str(assignment.settings.get("language", "en"))
+        transcript = get_router(session, settings).transcribe(
+            audio_bytes,
+            language,
+            filename=filename,
+            content_type=content_type,
+            course_id=course.id,
         )
-        session.add(
-            Turn(
-                id=answer_id,
-                session_id=viva.id,
-                question_id=prompt_turn.question_id,
-                reply_to_turn_id=prompt_turn.id,
-                seq=int(max_seq or 0) + 1,
-                kind="answer",
-                text=transcript.text,
-                audio_key=audio_key,
-                started_at=recorded_at_utc,
-                speech_start_ms=speech_start_ms,
-                pauses_ms=pauses_ms,
-                longest_pause_ms=longest_pause,
-                clicked_line=clicked_line,
-                click_ms=click_ms,
-                no_answer=False,
+
+        longest_pause = max(pauses_ms) if pauses_ms else None
+        if existing is not None:
+            existing.text = transcript.text
+            existing.audio_key = audio_key
+            existing.started_at = recorded_at_utc
+            existing.speech_start_ms = speech_start_ms
+            existing.pauses_ms = pauses_ms
+            existing.longest_pause_ms = longest_pause
+            existing.clicked_line = clicked_line
+            existing.click_ms = click_ms
+            existing.no_answer = False
+        else:
+            max_seq = session.scalar(
+                select(func.coalesce(func.max(Turn.seq), 0)).where(Turn.session_id == viva.id)
             )
-        )
+            session.add(
+                Turn(
+                    id=answer_id,
+                    session_id=viva.id,
+                    question_id=prompt_turn.question_id,
+                    reply_to_turn_id=prompt_turn.id,
+                    seq=int(max_seq or 0) + 1,
+                    kind="answer",
+                    text=transcript.text,
+                    audio_key=audio_key,
+                    started_at=recorded_at_utc,
+                    speech_start_ms=speech_start_ms,
+                    pauses_ms=pauses_ms,
+                    longest_pause_ms=longest_pause,
+                    clicked_line=clicked_line,
+                    click_ms=click_ms,
+                    no_answer=False,
+                )
+            )
 
-    if viva.state == "transcribing":
-        state_machine.transition(viva, "deciding")
-    session.commit()
+        if not replacing_no_answer and viva.state == "transcribing":
+            state_machine.transition(viva, "deciding")
+        session.commit()
+    except Exception:
+        session.rollback()
+        try:
+            audio_storage.delete([audio_key])
+        except StorageError:
+            logger.warning("Failed to clean up orphaned answer audio viva_id=%s", viva.id)
+        raise
     return VivaAnswerOut(turn_id=prompt_turn.id, transcript=transcript.text)
 
 
@@ -1131,7 +1168,8 @@ def give_consent(
         result = _out(viva)
         session.rollback()  # nothing changed; release the row lock
         return result
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     if payload.consent_version != CONSENT_VERSION:
         raise AppError(
             "conflict",
@@ -1171,7 +1209,8 @@ def transcribe_mic_check(
         raise AppError("conflict", "Consent is required before the microphone check.")
     if viva.mic_check_confirmed_at is not None:
         raise AppError("conflict", "The microphone check is already confirmed.")
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     if viva.mic_check_tries >= MIC_CHECK_MAX_TRIES:
         raise AppError("conflict", "No microphone check attempts remain.")
 
@@ -1205,7 +1244,8 @@ def confirm_mic_check(
     viva, assignment, _ = _own_viva(session, user, viva_id)
     if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
         raise AppError("conflict", "Consent is required before confirming the microphone check.")
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     if viva.mic_check_confirmed_at is None:
         if viva.mic_check_tries == 0 or viva.mic_check_transcript is None:
             raise AppError("conflict", "Transcribe a microphone check before confirming it.")
@@ -1245,7 +1285,8 @@ def decline_consent(
         result = _out(viva)
         session.rollback()  # nothing changed; release the row lock
         return result
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     previous = viva.state
     state_machine.decline_consent(viva)
     write_audit(

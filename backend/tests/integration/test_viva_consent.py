@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tests.factories import (
+    FAKE_WEBM,
     add_course_member,
     create_assignment,
     create_course,
@@ -22,7 +23,7 @@ from tests.factories import (
 
 from vivacode.email import Mailer, MemoryBackend
 from vivacode.errors import AppError
-from vivacode.models import AuditLog, EmailLog, VivaSession
+from vivacode.models import Accommodation, AuditLog, EmailLog, VivaSession
 from vivacode.schemas.vivas import ConsentRequest
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import MAX_AUDIO_BYTES
@@ -612,3 +613,56 @@ def test_lecturers_of_other_courses_get_no_email(
     _decline(client, s.viva)
 
     assert outsider.email not in {m.to for m in outbox.outbox}
+
+
+def test_extended_deadline_allows_consent_mic_check_and_decline(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    now = datetime.now(UTC)
+    s = Setup(
+        db_session,
+        viva_opens_at=now - timedelta(days=5),
+        viva_closes_at=now - timedelta(hours=1),
+    )
+    db_session.add(
+        Accommodation(
+            user_id=s.student.id,
+            assignment_id=s.assignment.id,
+            extended_until=now + timedelta(days=2),
+        )
+    )
+    other_student = create_user(db_session, role="student", display_name="Binh Tran")
+    add_course_member(db_session, course=s.course, user=other_student, role="student")
+    other_viva = create_viva_session(
+        db_session, assignment=s.assignment, user=other_student, state="ready"
+    )
+    db_session.add(
+        Accommodation(
+            user_id=other_student.id,
+            assignment_id=s.assignment.id,
+            extended_until=now + timedelta(days=2),
+        )
+    )
+    db_session.commit()
+
+    sign_in(client, s.student)
+    viva_read = client.get(f"/api/v1/vivas/{s.viva.id}")
+    assert viva_read.status_code == 200
+    assert datetime.fromisoformat(viva_read.json()["closes_at"]) > now
+
+    assert _consent(client, s.viva).status_code == 200
+    mic = client.post(
+        f"/api/v1/vivas/{s.viva.id}/mic-check",
+        files={"file": ("mic.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert mic.status_code == 200, mic.text
+    confirm = client.post(
+        f"/api/v1/vivas/{s.viva.id}/mic-check/confirm",
+        headers=csrf_headers(client),
+    )
+    assert confirm.status_code == 200, confirm.text
+
+    sign_in(client, other_student)
+    assert _decline(client, other_viva).status_code == 200
+    assert len(outbox.outbox) == 2

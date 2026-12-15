@@ -371,9 +371,16 @@ Added with the student viva routes (PBI-20, week 7).
 ### `replays_left` is not stored on the server
 
 - **Fix when:** if server-side replay tracking across reloads is required before the pilot (or keep local to the browser).
-- **Now:** `GET /vivas/{id}/next` returns a constant `replays_left: 1` for active turns because neither `Turn` nor design section 11's `IntegrityEvent` event list stores replay counts, and design section 12 defines no replay endpoint.
+- **Now:** `GET /vivas/{id}/next` returns a constant `replays_left: 1` for active turns because neither `Turn` nor design section 11's `IntegrityEvent` event list stores replay counts, and design section 12 defines no replay endpoint. Because the replay count lives only in the browser, reloading the page resets it and gives the student another replay of the same question.
 - **Change:** decide whether the browser tracks the single local replay per turn or whether a replay endpoint/column should be added.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `_turn_next_out()`; `backend/src/vivacode/viva/deadlines.py`, `DEFAULT_REPLAYS`.
+
+### Late `saved_before_reload` uploads are not yet flagged for the lecturer
+
+- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-25).
+- **Now:** `submit_answer()` accepts a `saved_before_reload=true` clip after `answer_deadline` when the browser-supplied `recorded_at` falls before `answer_deadline` (and within the viva's grace deadline), without writing a server `IntegrityEvent` or `Flag`. Neither `INTEGRITY_EVENT_TYPES` nor `FLAG_TYPES` in design section 11 defines a late-upload event or flag type yet (and reusing `reload` would double-count `repeated_reloads`).
+- **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).
 
 ## AI provider layer
 
