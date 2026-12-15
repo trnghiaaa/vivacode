@@ -30,7 +30,7 @@ By the end of the course, VivaCode must meet these targets, measured in our own 
 | O5 | Speed | Next question starts within 3 s of an answer; transcript ready within 5 s; with default timings, a standard viva in about 17 minutes, never more than about 27 minutes (all 6 follow-ups asked) | Timing logs |
 | O6 | Review effort | Lecturer reviews one viva in 3 minutes or less | Timed review sessions |
 | O7 | Fairness | At least 70% of pilot students rate the viva fair | Post-viva survey |
-| O8 | Cost | US$0 for development, pilot and demo (an email domain, about US$10 a year, is optional; the Google Cloud credit is free but needs a card) | Provider dashboards |
+| O8 | Cost | US$0 for development, pilot and demo (the email domain is the free one from the GitHub Student Developer Pack; the Google Cloud credit is free but needs a card) | Provider dashboards |
 
 A standard viva (8 questions and a couple of follow-ups) takes about 17 minutes. With the maximum of 6 follow-ups, that is 14 spoken answers of up to 90 seconds each, each after 10 seconds of thinking time, plus the time to read each question aloud and save each answer, so it can take up to about 27 minutes. With the longest timings a lecturer can set (30 seconds of thinking and a 120-second answer limit), a viva stays under about 40 minutes. An extra-time accommodation (S5) makes it longer. These figures use the default timings; with custom timings, Assignment settings (L6) shows the new estimate ([section 6](03-voice-and-integrity.md)).
 

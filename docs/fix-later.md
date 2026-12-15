@@ -114,7 +114,7 @@ Added with password reset and email sending (PBI-06, week 5).
 
 - **Fix when:** before the first live version (week 8, "Production setup", PBI-42), since invites and password reset must reach real students. The week 6 step "Resend (or another sender)" (PBI-01) waits on this.
 - **Now:** the backend sends production email only through `ResendBackend`. Resend sends only from a verified domain; without one it can only email the account owner, so invites and reset links would never arrive.
-- **Change:** get a domain and verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. A cheap domain costs a few dollars a year; check the GitHub Student Developer Pack first, which may include one free for the first year. Choosing a single-sender service instead would need a new email backend, which belongs to Backend core. Tick the PBI-01 step once it's done.
+- **Change:** decided: claim the free domain in the GitHub Student Developer Pack (free for its first year, which covers the course), verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. Nothing to buy, and no code change. Tick the PBI-01 step once it's done.
 - **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
 
 ## Invites

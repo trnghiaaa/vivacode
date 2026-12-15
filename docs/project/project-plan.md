@@ -315,7 +315,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
   - [x] Add every account to the account list
-  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender. Waits for a team decision: Resend sends only from a verified domain (a cheap one costs a few dollars a year), and the backend sends production email only through Resend, so a single-sender service would need a change to the email code
+  - [ ] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), adds Resend's DNS records, and puts EMAIL_FROM on that domain and RESEND_API_KEY in Render. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
