@@ -23,7 +23,7 @@ There are three environments. Each uses its own database and its own API keys, s
 
 **Routing between the two hosts.** `next.config.ts` rewrites `/api/:path*` to the Render backend, so the browser only ever talks to the Vercel domain ([section 15](10-quality-security-privacy.md)).
 
-**Email.** Invites, password resets and reminders need a sending service that can email students. Render's free plan blocks the SMTP ports (25, 465 and 587), so production email goes through Resend's HTTPS API. Resend sends to other people only from a domain we have verified, so we use the free domain in the GitHub Student Developer Pack: free for its first year, which covers the course, and not renewed after it. That keeps the project at US$0 (O8). Invite links can always be copied by hand, so email never blocks a viva.
+**Email.** Invites, password resets and reminders need a sending service that can email students. Render's free plan blocks the SMTP ports (25, 465 and 587), so production email goes through Resend's HTTPS API. Resend sends to other people only from a domain we have verified, so we use `vivacode.me`, the free domain in the GitHub Student Developer Pack (on Namecheap, verified in Resend): free for its first year, which covers the course, and not renewed after it. That keeps the project at US$0 (O8). Invite links can always be copied by hand, so email never blocks a viva.
 
 **Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage: each encrypted file is a workflow artifact of the private repo that GitHub deletes after 7 days. Production is set up in week 7, and a restore is tested once in week 8.
 
@@ -75,7 +75,7 @@ GITHUB_CLIENT_SECRET=
 
 # Email
 RESEND_API_KEY=
-EMAIL_FROM=
+EMAIL_FROM=                  # production: VivaCode <noreply@vivacode.me>
 SMTP_HOST=                   # local only: Mailpit
 SMTP_PORT=
 

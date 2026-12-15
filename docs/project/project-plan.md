@@ -315,7 +315,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
   - [x] Add every account to the account list
-  - [ ] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), adds Resend's DNS records, and puts EMAIL_FROM on that domain and RESEND_API_KEY in Render. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS
+  - [x] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), adds Resend's DNS records, and puts EMAIL_FROM on that domain and RESEND_API_KEY in Render. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS (vivacode.me claimed and verified in Resend on 16 Dec, test email sent; the two settings go on Render with the week 7 Production setup step, once Render deploys the backend)
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
@@ -486,7 +486,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept (artifacts deleted after 7 days; dump, decrypt and restore rehearsed on the local database)
   - [ ] Sentry (backend) and UptimeRobot connected
   - [x] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code (sentry-sdk 3: `data_collection` replaces send_default_pii; on once SENTRY_DSN is set in Render)
-  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; the email sender waits for the free Student Pack domain to be claimed and verified in Resend, the week 6 PBI-01 step)
+  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; vivacode.me is verified in Resend, so the email sender only needs RESEND_API_KEY and EMAIL_FROM on Render once Render deploys the backend)
   - [ ] Render health check on /api/v1/health; migrations run on start
 
 **Week 7 is done when:**
