@@ -1160,7 +1160,7 @@ requires-dist = [
     { name = "pydantic-settings", specifier = ">=2.6" },
     { name = "pyjwt", specifier = ">=2.9" },
     { name = "python-multipart", specifier = ">=0.0.20" },
-    { name = "sentry-sdk", extras = ["fastapi"], specifier = ">=3.1.0" },
+    { name = "sentry-sdk", specifier = ">=3.1.0,<4" },
     { name = "sqlalchemy", specifier = ">=2.0,<2.1" },
     { name = "tree-sitter", specifier = ">=0.23,<1.0" },
     { name = "tree-sitter-language-pack", specifier = ">=0.13,<1.0" },

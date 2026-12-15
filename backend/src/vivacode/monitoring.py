@@ -119,7 +119,8 @@ def init_sentry(settings: Settings, **overrides: Any) -> bool:
         "before_breadcrumb": scrub_breadcrumb,
         # Render sets RENDER_GIT_COMMIT, so each report names the deployed commit.
         "release": os.environ.get("RENDER_GIT_COMMIT") or None,
-        "environment": "production",
+        # Render sets RENDER=true; a DSN tried out on a laptop reports as development.
+        "environment": "production" if os.environ.get("RENDER") else "development",
         # Errors only: no performance tracing, which would use up the free quota.
         "traces_sample_rate": 0.0,
         # Unexpected errors are reported where they are caught (errors.py, jobs/worker.py),
