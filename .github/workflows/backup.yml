@@ -1,0 +1,65 @@
+# Nightly database backup (design section 18, Backups; guide 10.1 and 10.3). Supabase's
+# free plan has no daily backups, so this job dumps production every night, encrypts the
+# file and stores it as a workflow artifact for 7 days. The repo is private, so only
+# collaborators can download it, and it is useless without BACKUP_ENCRYPTION_KEY. After
+# 7 days each copy is deleted, so data deleted at course end, or on request, is gone from
+# every backup within 7 days (design section 15).
+#
+# Needs two Actions secrets: DATABASE_URL (production's, the same session-pooler string
+# as on Render) and BACKUP_ENCRYPTION_KEY (keep a copy in the team vault: without it no
+# backup can be restored). Until both are set, the job does nothing and passes.
+name: Backup
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 02:00 in Vietnam
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    name: Dump, encrypt and keep for 7 days
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Dump and encrypt the database
+        id: dump
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+        run: |
+          if [ -z "$DATABASE_URL" ] || [ -z "$BACKUP_ENCRYPTION_KEY" ]; then
+            echo "::notice::DATABASE_URL or BACKUP_ENCRYPTION_KEY is not set yet, so there is nothing to back up."
+            exit 0
+          fi
+          stamp="$(date -u +%Y-%m-%dT%H%MZ)"
+          file="vivacode-$stamp.dump.gpg"
+          # pg_dump wants postgresql://, the backend's SQLAlchemy URL says postgresql+psycopg://.
+          # Same major version as the server (Postgres 17); the URL goes in through the
+          # environment, never on a command line. Only our tables: Supabase's own schemas
+          # (auth, storage and so on) are not ours to restore.
+          PGURL="${DATABASE_URL/postgresql+psycopg:/postgresql:}" docker run --rm -e PGURL \
+            postgres:17-alpine sh -c 'exec pg_dump --format=custom --schema=public --no-owner --no-privileges "$PGURL"' \
+            > db.dump
+          test -s db.dump
+          gpg --batch --yes --quiet --symmetric --cipher-algo AES256 \
+            --passphrase-fd 3 --output "$file" db.dump 3<<<"$BACKUP_ENCRYPTION_KEY"
+          rm -f db.dump
+          echo "file=$file" >> "$GITHUB_OUTPUT"
+          echo "stamp=$stamp" >> "$GITHUB_OUTPUT"
+          echo "Backed up to $file ($(stat -c %s "$file") bytes)"
+
+      - name: Keep the encrypted file for 7 days
+        if: steps.dump.outputs.file != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: db-backup-${{ steps.dump.outputs.stamp }}
+          path: ${{ steps.dump.outputs.file }}
+          retention-days: 7
+          if-no-files-found: error
+          compression-level: 0 # already compressed and encrypted

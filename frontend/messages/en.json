@@ -1201,6 +1201,11 @@
       "triesLeft": "{count, plural, =0 {No tries left} one {# try left} other {# tries left}}",
       "outOfTries": "That was the last try. If the transcript is far off, try another microphone or browser (Chrome, Edge or Firefox), or ask your lecturer for help. If it is close enough, choose Looks right."
     },
+    "errors": {
+      "aiUnavailable": "We could not check your recording just now. That try was not counted. Try again in a minute.",
+      "tooLarge": "That recording was too large to send. That try was not counted. Record it again.",
+      "unreadable": "We could not read that recording. That try was not counted. Record it again, or use Chrome, Edge or Firefox."
+    },
     "continue": "Continue to the viva",
     "saving": "Saving…",
     "runsToEnd": "Once you start, the viva runs to the end."

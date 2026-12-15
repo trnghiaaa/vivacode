@@ -684,7 +684,7 @@ Rules:
 | `e2e.yml` | Every push to `dev` and `main`, and every pull request into `main` | Builds the stack with Docker Compose and runs Playwright with the fake microphone and fake AI |
 | `prompt-tests.yml` | Manual (`workflow_dispatch`) | promptfoo with real keys from Actions secrets |
 | `tick.yml` | Every 15 minutes (`cron`), and by hand | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header, using the Actions secrets `PRODUCTION_API_URL` (the Render backend's address) and `CRON_SECRET` (the same value as on Render). Retries for a minute while a sleeping server wakes. Runs only when the repository variable `TICK_ENABLED` is `true` (off until production is live), and does nothing and passes while either secret is missing |
-| `backup.yml` | Nightly (`cron`) | `pg_dump` of production, encrypted with `BACKUP_ENCRYPTION_KEY`, keeps the last 7 |
+| `backup.yml` | Nightly (`cron`), and by hand | `pg_dump` of production's tables, encrypted with `BACKUP_ENCRYPTION_KEY`, kept as an artifact for 7 days, so the last 7 exist (10.3). Does nothing until the `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` Actions secrets are set |
 
 ### 10.2 Deploying
 
@@ -696,6 +696,24 @@ Rules:
 
 Full step-by-step setup goes in `docs/deployment-guide.md` (one of the documents to hand in).
 
+### 10.3 Backups and restoring one
+
+`backup.yml` runs every night at 02:00 Vietnam time (and by hand from the Actions tab). It dumps only our tables (`--schema=public`) with Postgres 17's `pg_dump`, encrypts the file with GPG (AES-256) using `BACKUP_ENCRYPTION_KEY`, and stores it as a workflow artifact named `db-backup-<time>` that GitHub deletes after 7 days. It needs the Actions secrets `DATABASE_URL` (production's session-pooler string, as on Render) and `BACKUP_ENCRYPTION_KEY`; until both are set it does nothing. Generate the key once with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and keep a copy in the team vault: without it no backup can be restored.
+
+To restore, download the artifact from the run's page, unzip it, then:
+
+```bash
+# 1. Decrypt (asks for BACKUP_ENCRYPTION_KEY)
+gpg --decrypt --output vivacode.dump vivacode-<time>.dump.gpg
+
+# 2. Restore into an empty database, never straight over production. --clean --if-exists
+#    replaces the public schema the new database already has.
+createdb -h <host> -U <user> restore_check
+pg_restore -h <host> -U <user> --no-owner --no-privileges --clean --if-exists -d restore_check vivacode.dump
+```
+
+For the restore drill (design section 14), restore into a scratch database (locally: copy the file into the `db` container with `docker compose cp`, then run the two commands there with `-U vivacode`), compare the tables, the row counts of `user` and `course` and `alembic_version` with the source, and drop it. Delete the decrypted file afterwards: it holds real student data.
+
 ---
 
 ## 11. Security and data rules for developers
@@ -703,6 +721,6 @@ Full step-by-step setup goes in `docs/deployment-guide.md` (one of the documents
 - **No secrets in Git**, ever: not in code, tests, fixtures, screenshots or pull request descriptions. The pre-commit secret scanner and CI catch most mistakes. If a key leaks, revoke it at the provider immediately and replace it; deleting the commit is not enough.
 - **No real student data outside production.** Develop and test with seed data, fixture repos and your own repositories only. Never download pilot audio, transcripts or classmates' repos to a laptop.
 - **Free Gemini keys only with demo data.** Real-student courses route only to Groq or Vertex AI ([design section 9](design/05-ai-design.md)). Do not add code paths that bypass the router.
-- **Don't log personal data:** no transcripts, code, emails, names, tokens or audio keys in logs or Sentry. Sentry runs with `send_default_pii=False` and a scrubbing filter.
+- **Don't log personal data:** no transcripts, code, emails, names, tokens or audio keys in logs or Sentry. Sentry collects no user info, bodies, cookies or stack-frame variables (`data_collection` in `monitoring.py`, sentry-sdk 3's replacement for `send_default_pii=False`), and `scrub_event` redacts every message before a report is sent. Unexpected errors are reported where they are caught (the 500 handler and the job worker), not from the logs
 - **Check permissions in every route** with the helpers in `api/deps.py`, and add an integration test that another user gets `not_found`.
 - **Student code is untrusted.** It is never executed: only read as text and Git history. Clone into a temporary folder and delete it afterwards.

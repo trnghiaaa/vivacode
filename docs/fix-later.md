@@ -110,6 +110,17 @@ Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
 - **Change:** choose one: run it every 30 or 60 minutes (change the `cron` line; each task must still be correct when a tick comes late), or call the route from a free external cron service that can send a POST with a header, such as cron-job.org, and remove the `schedule` trigger from `tick.yml` (keep `workflow_dispatch`). Either way, update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1.
 - **Where:** `.github/workflows/tick.yml` (`on.schedule`), `docs/design/12-deployment.md` (Scheduled tasks), `docs/engineering-guide.md` (10.1).
 
+## Backups
+
+Added with the nightly backup (PBI-42, week 7).
+
+### The backup assumes production runs Postgres 17
+
+- **Fix when:** when the production Supabase project is created (week 7 or 8, PBI-42), before the first real backup.
+- **Now:** `backup.yml` dumps with `pg_dump` from the `postgres:17-alpine` image, and guide 10.3 restores into Postgres 17 (Compose and CI use 17 too). A dump made by Postgres 17 can fail to restore into an older server.
+- **Change:** create the Supabase project on Postgres 17, or check its version in the dashboard (Settings, Infrastructure). If it is on another major version, change the image tag in `backup.yml` to match, and restore into that version.
+- **Where:** `.github/workflows/backup.yml` (the `docker run postgres:17-alpine` line), `docs/engineering-guide.md` (10.3).
+
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
@@ -300,12 +311,12 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Option:** keep it, and say so in design section 10, or allow declining from `mic_check` too (clear `consent_at`, `consent_version` and the mic check, and email the lecturers as for any decline). After the viva starts, withdrawing would mean deleting the recordings, which is the student data deletion (L4).
 - **Where:** `backend/src/vivacode/viva/state_machine.py`, `DECLINE_FROM`; `docs/design/06-viva-state-machine.md` ("Student does not consent").
 
-### Consent hooks still type their answer as the full viva
+### Check ST2 and ST3 in the browser once GET /vivas/{id} exists
 
-- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
-- **Now:** `useGiveConsent()` and `useDeclineConsent()` type their response as `StudentViva`, but both routes return the smaller `VivaConsentOut` (`id`, `state`, `consent: {version, given_at}`). Nothing reads the response (both hooks reload the viva), so nothing breaks.
-- **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
-- **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
+- **Fix when:** Backend core's "Student viva routes" merge (week 7, PBI-20), which add `GET /vivas/{id}`.
+- **Now:** "Connect ST2 and ST3" checked the four routes through the API only, on a running backend with factory-made vivas: consent (and a repeat), a stale consent version (`conflict`), declining (and a repeat, then consenting after it), declining from `mic_check` (`conflict`), three mic-check tries down to `tries_left` 0 and a fourth refused (`conflict`), confirm with no body (and a repeat), confirm before any try (`conflict`), a clip over 5 MB (`file_too_large`), an empty clip and `audio/ogg` (`validation_error`, not counted), a failed transcription (`ai_unavailable`, not counted, transcript kept), outside the window (`viva_window_closed`) and an unknown viva (`not_found`). The pages are checked against those shapes only in unit tests with mocked responses. The pages can't load in a browser yet: `useStudentViva()` calls `GET /vivas/{id}`, which answers `not_found`, so `StudentViva` is still hand-written. The plan step "Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes" stays unticked.
+- **Change:** switch `StudentViva` to the generated type and check that `mic_check.last` carries only the transcript (no clip id). Then walk ST2 and ST3 in Chrome and Firefox against the real backend: consent, decline, the mic selector with two microphones, Test speakers, a transcript, Try again, running out of tries, Continue to the viva, and a reload at each step. Then tick the plan step.
+- **Where:** `frontend/src/lib/api/vivas.ts`, `useStudentViva()`; `frontend/src/lib/api/types.ts`, `StudentViva`.
 
 ## Mic check
 
@@ -317,6 +328,12 @@ Added with the transcription and mic-check routes (PBI-10, week 5).
 - **Now:** `useMicCheck()` and `useConfirmMicCheck()` expect a `clip_id` in the answer and send it back to confirm, typed as `StudentViva`. `POST /vivas/{id}/mic-check` returns `MicCheckOut` (`id`, `transcript`, `segments`, `tries_left`) with no `clip_id`, because the clip is never stored, and `POST /vivas/{id}/mic-check/confirm` takes no body and confirms the latest transcript, returning `MicCheckConfirmOut`.
 - **Change:** use the generated `MicCheckOut` and `MicCheckConfirmOut` types, drop `clip_id` from the page, the hooks and the tests, and send confirm without a body.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `frontend/src/lib/api/types.ts`, `frontend/src/features/viva/mic-check.tsx`, `frontend/src/features/viva/mic-check.test.tsx`.
+### Answer uploads must use the shared audio check
+
+- **Fix when:** the answer route merges (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/answers`).
+- **Now:** `read_audio_upload()` allows only `audio/webm` and `audio/mp4` up to 5 MB (`file_too_large`), but only the mic check calls it. `LLMRouter.transcribe()` still defaults to `filename="audio.wav"` and `content_type="audio/wav"`, a type the upload refuses.
+- **Change:** call `read_audio_upload()` in the answer route and pass its content type and file name on to `transcribe()`. Make both arguments of `transcribe()` required, or default them to webm.
+- **Where:** `backend/src/vivacode/services/audio.py`, `read_audio_upload()`; `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
 
 ### The viva row stays locked during the Whisper call
 
@@ -327,8 +344,8 @@ Added with the transcription and mic-check routes (PBI-10, week 5).
 
 ### No real-voice Whisper run yet
 
-- **Fix when:** before the week 5 check "within 5 seconds", and before "Connect ST2 and ST3".
-- **Now:** the only real Groq Whisper run (`whisper-large-v3-turbo`, one run) used a text-to-speech clip from a sandboxed network. The transcript and segment timestamps came back, but it took 24.2 s (`LLMCall.latency_ms` 24162). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until this is done.
+- **Fix when:** before the week 5 check "within 5 seconds", and before the browser walk-through of ST2 and ST3 (see "Check ST2 and ST3 in the browser once GET /vivas/{id} exists").
+- **Now:** two real Groq Whisper runs (`whisper-large-v3-turbo`), both with text-to-speech clips. The first, from a sandboxed network, took 24.2 s (`LLMCall.latency_ms` 24162). The second, during "Connect ST2 and ST3" (week 6) on a normal network, sent a 3 s webm/opus clip (29 KB) through `POST /vivas/{id}/mic-check`: the transcript and one segment came back correct in 1.2 s (`latency_ms` 1219, 1.3 s for the whole request). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until a real voice is tried.
 - **Change:** run one short webm clip of a real voice (a test sentence, no student data) through `LLMRouter.transcribe()` on a normal network. Note the transcript, the timestamps and the latency. If it is still over 5 s, find out why (network, timeout, clip size) and add it to [bug.md](bug.md).
 - **Where:** `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
 
@@ -409,3 +426,10 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
 - **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
+
+### Backups don't include the audio files
+
+- **Found:** PBI-42, nightly backups, week 7.
+- **What:** `backup.yml` dumps only the database. Answer and practice audio live in Supabase Storage, which the free plan doesn't back up either. After a restore, `Turn` rows still point to their audio keys, but if Storage itself was lost, review pages can't play those answers. Transcripts and scores are in the database, so a viva can still be reviewed from its transcript. This follows design section 18, which only names `pg_dump`.
+- **Option:** keep it as it is and say so in the restore drill (week 8) and the deployment guide, or copy the audio bucket every night too (an encrypted archive next to the dump, with the same 7-day limit so section 15's deletion promise still holds). Copying audio uses far more artifact storage (500 MB free for a private repo) and Actions minutes, so decide as a team; either way, update design section 18 (Backups) and guide 10.3.
+- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).

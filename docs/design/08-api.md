@@ -94,8 +94,8 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/vivas/current?assignment=` | The student's session and its state |
 | GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date, the consent text version, the mic check (its sentence, tries left, last transcript and whether it was confirmed), and the timings for the start screen. Never scores or flags |
 | POST | `/vivas/{id}/consent` | Record consent to the consent text version shown (`consent_at`, `consent_version`). Refused with conflict when that version is out of date, and with `viva_window_closed` outside the viva window; repeating it is safe |
-| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all) |
-| POST | `/vivas/{id}/mic-check/confirm` | The student confirms the transcript of a test clip looks right (ST3); the viva can then start |
+| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all). A try that fails (`ai_unavailable`, `file_too_large`, `validation_error`) is not counted; the clip is never stored |
+| POST | `/vivas/{id}/mic-check/confirm` | The student confirms the latest transcript looks right (no body) (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
 | POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
