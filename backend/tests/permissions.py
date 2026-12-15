@@ -290,6 +290,31 @@ def _open_vivas_body(db_session: Session) -> dict[str, Any]:
     }
 
 
+def _submitted_viva(db_session: Session) -> dict[str, Any]:
+    """A submitted viva with one answer, for the review routes (L11)."""
+    answer = create_answer_with_audio(db_session)
+    viva = db_session.get(VivaSession, answer.session_id)
+    assert viva is not None and viva.assignment_id is not None
+    assignment = db_session.get(Assignment, viva.assignment_id)
+    assert assignment is not None
+    return {
+        "course_id": assignment.course_id,
+        "viva_id": viva.id,
+        "turn_id": answer.id,
+    }
+
+
+def _decision_body(db_session: Session) -> dict[str, Any]:
+    return {
+        **_submitted_viva(db_session),
+        "json_body": {"decision": "accept", "note": "", "version": 0},
+    }
+
+
+def _turn_change(db_session: Session) -> dict[str, Any]:
+    return {**_submitted_viva(db_session), "json_body": {"not_accurate": True}}
+
+
 _STAFF = frozenset({"lecturer", "tutor"})
 _STUDENT = frozenset({"student"})
 _LECTURER = frozenset({"lecturer"})
@@ -619,6 +644,27 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="GET",
+        path="/api/v1/assignments/{assignment_id}/vivas",
+        allowed_roles=_STAFF,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/vivas/{viva_id}/review",
+        allowed_roles=_STAFF,
+        setup=_submitted_viva,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/decision",
+        allowed_roles=_STAFF,
+        setup=_decision_body,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
         method="PATCH",
         path="/api/v1/questions/{question_id}",
         allowed_roles=_STAFF,
@@ -660,6 +706,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/assignments/{assignment_id}/vivas/open",
         allowed_roles=_LECTURER,
         setup=_open_vivas_body,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PATCH",
+        path="/api/v1/turns/{turn_id}",
+        allowed_roles=_STAFF,
+        setup=_turn_change,
         member_setup=join_course(),
     ),
 )

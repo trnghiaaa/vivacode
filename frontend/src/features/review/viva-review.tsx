@@ -528,7 +528,7 @@ function DecisionBar({ data }: { data: VivaReview }) {
     >
       <span className="font-semibold">{t("title")}</span>
       <div role="radiogroup" aria-label={t("title")} className="flex flex-wrap gap-x-4 gap-y-2">
-        {(["accept", "follow_up", "concern"] as VivaDecision[]).map((d) => (
+        {(["accept", "needs_follow_up", "concern"] as VivaDecision[]).map((d) => (
           <RadioInline key={d} name="decision" label={t(`options.${d}`)} checked={value === d} onChange={() => setValue(d)} />
         ))}
       </div>

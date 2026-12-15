@@ -134,14 +134,38 @@ function Review({ assignment }: { assignment: AssignmentDetail }) {
           </Button>
         </nav>
       </div>
-      <Pool key={student.id} assignmentId={assignment.id} student={student} />
+      <Pool
+        key={student.id}
+        assignmentId={assignment.id}
+        student={student}
+        canGenerate={missedByGeneration(assignment, student.id)}
+      />
     </>
   );
 }
 
+/**
+ * The assignment's generation job has finished and left this student's team
+ * with a member who has no questions (the same rule as "needs pools" on L5).
+ * Their pool is then built here, one student at a time.
+ */
+const missedByGeneration = (assignment: AssignmentDetail, studentId: string) =>
+  assignment.generate_job?.status !== "failed" &&
+  assignment.teams.some(
+    (team) => team.steps.questions_generated === "failed" && team.members.some((m) => m.id === studentId),
+  );
+
 type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
 
-function Pool({ assignmentId, student }: { assignmentId: string; student: AssignmentStudent }) {
+function Pool({
+  assignmentId,
+  student,
+  canGenerate,
+}: {
+  assignmentId: string;
+  student: AssignmentStudent;
+  canGenerate: boolean;
+}) {
   const t = useTranslations("questions");
   const tErrors = useTranslations("apiErrors");
   const tStates = useTranslations("states");
@@ -214,7 +238,40 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
 
   const data = pool.data;
   if (data.status === "waiting") {
-    return <EmptyState title={t("waitingTitle")}>{t("waitingBody", { name: student.name })}</EmptyState>;
+    if (!canGenerate) {
+      return <EmptyState title={t("waitingTitle")}>{t("waitingBody", { name: student.name })}</EmptyState>;
+    }
+    return (
+      <>
+        <EmptyState
+          title={t("waitingTitle")}
+          action={
+            <Button
+              disabled={regeneratePool.isPending}
+              onClick={() => {
+                setOutcome(null);
+                regeneratePool.mutate(undefined, { onError: failed });
+              }}
+            >
+              {t("generatePool")}
+            </Button>
+          }
+        >
+          {t("waitingAfterJob", { name: student.name })}
+        </EmptyState>
+        {data.regenerate_job?.status === "failed" ? (
+          <Notice tone="error" className="mt-4">
+            {t("generatePoolFailed", { message: data.regenerate_job.error ?? "" })}
+          </Notice>
+        ) : null}
+        {outcome ? (
+          <Notice tone={outcome.tone} status={outcome.tone === "info"} className="mt-4">
+            {outcome.message}
+            {outcome.requestId ? <span className="mt-1 block text-13">{tStates("requestId", { id: outcome.requestId })}</span> : null}
+          </Notice>
+        ) : null}
+      </>
+    );
   }
   if (data.status === "generating") {
     return (
@@ -230,6 +287,8 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
   const selected = questions.filter((q) => q.selected);
   const fits = TYPES.every((type) => count(type) === data.mix[type]);
   const anyLocked = questions.some((q) => q.locked);
+  // The student's viva is open: their selection is fixed (M8), so only rewording is left.
+  const frozen = student.viva_open;
   const selectionBusy = selection.isPending || shorter.isPending;
   const shortCount = selected.filter((q) => q.validator.passed).length;
   const canApproveShorter = data.low_contribution.flagged && shortCount >= 3 && shortCount <= 7;
@@ -272,7 +331,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
             <Button
               size="md"
               className="self-start"
-              disabled={!fits || selectionBusy}
+              disabled={!fits || selectionBusy || frozen}
               onClick={() => {
                 setOutcome(null);
                 selection.mutate("approve", {
@@ -298,7 +357,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
           {t("low.body")}{" "}
           <Button
             variant="link"
-            disabled={!canApproveShorter || selectionBusy}
+            disabled={!canApproveShorter || selectionBusy || frozen}
             onClick={() => {
               setOutcome(null);
               shorter.mutate(shortCount, {
@@ -310,6 +369,10 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
             {canApproveShorter ? t("low.approve", { count: shortCount }) : t("low.selectFirst")}
           </Button>
         </Notice>
+      ) : null}
+
+      {frozen ? (
+        <Notice className="mt-4">{t("frozen", { name: student.name })}</Notice>
       ) : null}
 
       {data.regenerate_job?.status === "failed" ? (
@@ -331,7 +394,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
           <Button
             variant="secondary"
             size="md"
-            disabled={selectionBusy || anyLocked}
+            disabled={selectionBusy || anyLocked || frozen}
             onClick={() => {
               setOutcome(null);
               selection.mutate("auto", {
@@ -345,7 +408,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
           <Button
             variant="secondary"
             size="md"
-            disabled={regeneratePool.isPending || anyLocked}
+            disabled={regeneratePool.isPending || anyLocked || frozen}
             onClick={() => setConfirm({ kind: "pool" })}
           >
             {t("regeneratePool")}
@@ -372,6 +435,7 @@ function Pool({ assignmentId, student }: { assignmentId: string; student: Assign
                     question={question}
                     open={open?.id === question.id}
                     busy={busyId === question.id}
+                    frozen={frozen}
                     studentName={student.name}
                     onOpen={() => setOpenId(open?.id === question.id ? null : question.id)}
                     onSelect={(on) => quietly(onQuestion(question.id, () => save(question.id, { selected: on })))}

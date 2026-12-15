@@ -657,6 +657,7 @@
     "generating": "Generating…",
     "readyNone": "No team is ready to generate",
     "readyCount": "{count, plural, one {# team is ready to generate} other {# teams are ready to generate}}",
+    "needPools": "{count, plural, one {# team has students without questions.} other {# teams have students without questions.}} Build their pools with Generate pool on <link>Questions</link>.",
     "openVivas": "Open vivas",
     "teamsLabel": "Teams",
     "columns": {
@@ -1353,6 +1354,9 @@
     },
     "waitingTitle": "No questions yet",
     "waitingBody": "{name}'s questions are generated once their team's repository is imported and its Git authors are mapped. Generate them from Teams.",
+    "waitingAfterJob": "{name} has no questions yet, for example because they joined the team after the questions were generated. Generate a pool from their part of the repository.",
+    "generatePool": "Generate pool",
+    "generatePoolFailed": "Generating the pool failed: {message}",
     "generating": "Generating {name}'s questions… This page updates by itself.",
     "types": {
       "explain": "Explain",
@@ -1377,11 +1381,12 @@
     },
     "low": {
       "lead": "Low contribution.",
-      "body": "Fewer than 8 valid questions could be built from this student's own code. You can approve a shorter viva of the selected questions (3 to 7), or meet the student in person.",
+      "body": "You can approve a shorter viva of the selected questions (3 to 7), or meet the student in person.",
       "approve": "Approve a shorter viva of {count} questions",
       "selectFirst": "Select 3 to 7 valid questions to approve a shorter viva"
     },
     "poolFailed": "Regenerating the pool failed: {message} The old questions are kept.",
+    "frozen": "{name}'s viva is open, so the selected questions are fixed. You can still reword one no student has seen yet.",
     "poolIntro": "Pool of {count} for {name}. Open a question to see its code and expected points.",
     "poolLabel": "Question pool",
     "autoSelect": "Auto-select 8",
@@ -1493,7 +1498,7 @@
     "noFlags": "None",
     "decision": {
       "accept": "Accept",
-      "follow_up": "Needs follow-up",
+      "needs_follow_up": "Needs follow-up",
       "concern": "Concern"
     },
     "notDecided": "Not decided",
@@ -1634,7 +1639,7 @@
       "title": "Decision",
       "options": {
         "accept": "Accept",
-        "follow_up": "Needs follow-up (meet in person)",
+        "needs_follow_up": "Needs follow-up (meet in person)",
         "concern": "Concern"
       },
       "note": "Note, optional",

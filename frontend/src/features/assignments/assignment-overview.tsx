@@ -52,10 +52,22 @@ const STEPS: readonly PipelineStepKey[] = [
 type Panel = "add" | "import" | "open";
 type Outcome = { tone: "info" | "error"; content: React.ReactNode; requestId?: string | null };
 
-/** A team can have questions generated once its authors are mapped and it has none yet (or the last try failed). */
+/**
+ * Questions are generated for the whole assignment once (M6). A team is ready
+ * for that while its authors are mapped and it has no questions yet. A failed
+ * job is retried from its panel instead.
+ */
 const isReady = (team: TeamPipeline) =>
-  team.steps.authors_mapped === "done" &&
-  (team.steps.questions_generated === "not_started" || team.steps.questions_generated === "failed");
+  team.steps.authors_mapped === "done" && team.steps.questions_generated === "not_started";
+
+/**
+ * After the generation job has finished, a team is marked failed when a member
+ * still has no questions (added later, or skipped by the job). Generating
+ * again doesn't help: their pools are built one student at a time with
+ * Regenerate pool on Questions (L9).
+ */
+const needsPools = (team: TeamPipeline, assignment: AssignmentDetail) =>
+  team.steps.questions_generated === "failed" && assignment.generate_job?.status !== "failed";
 
 export function AssignmentOverview({ assignmentId }: { assignmentId: string }) {
   const t = useTranslations("assignment");
@@ -132,6 +144,7 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
   const currentJob = job.data;
   const generating = currentJob?.status === "queued" || currentJob?.status === "running" || generate.isPending;
   const readyCount = assignment.teams.filter(isReady).length;
+  const needPoolsCount = assignment.teams.filter((team) => needsPools(team, assignment)).length;
   // `students` lists the whole course; only those in a team of this assignment can have a viva.
   const inTeams = assignment.students.filter((s) => s.team || s.viva_open);
   const allOpen = inTeams.length > 0 && inTeams.every((s) => s.viva_open);
@@ -195,7 +208,16 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
           </>
         ) : null}
         <span className="ml-auto text-ink-muted">
-          {generating ? null : readyCount > 0 ? t("readyCount", { count: readyCount }) : t("readyNone")}
+          {generating
+            ? null
+            : readyCount > 0
+              ? t("readyCount", { count: readyCount })
+              : needPoolsCount > 0
+                ? t.rich("needPools", {
+                    count: needPoolsCount,
+                    link: (chunks) => <Link href={`/assignments/${assignment.id}/questions`}>{chunks}</Link>,
+                  })
+                : t("readyNone")}
         </span>
         <Button variant="secondary" disabled={generating || readyCount === 0} onClick={startGeneration}>
           {generating ? t("generating") : t("generate")}

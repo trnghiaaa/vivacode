@@ -235,7 +235,7 @@ describe("VivaReviewView", () => {
     expect(within(form).getByRole("status")).toHaveTextContent("Not saved");
     await user.click(save);
     await waitFor(() => expect(calls("POST /vivas/v-a/decision")).toHaveLength(1));
-    expect(body("POST /vivas/v-a/decision")).toEqual({ decision: "follow_up", note: "Meet to talk about Question 2.", version: 7 });
+    expect(body("POST /vivas/v-a/decision")).toEqual({ decision: "needs_follow_up", note: "Meet to talk about Question 2.", version: 7 });
 
     conflict = true;
     await user.click(within(form).getByRole("radio", { name: "Concern" }));

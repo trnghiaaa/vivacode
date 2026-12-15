@@ -3,15 +3,25 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, UploadFile
 
-from vivacode.api.deps import WRITE_ERRORS, DbSession, MailerDep, StudentUser, get_app_settings
+from vivacode.api.deps import (
+    READ_ERRORS,
+    WRITE_ERRORS,
+    DbSession,
+    MailerDep,
+    StaffUser,
+    StudentUser,
+    get_app_settings,
+)
 from vivacode.config import Settings
 from vivacode.errors import ErrorResponse
+from vivacode.schemas.reviews import DecisionRequest, DecisionSaved, VivaReview
 from vivacode.schemas.vivas import (
     ConsentRequest,
     MicCheckConfirmOut,
     MicCheckOut,
     VivaConsentOut,
 )
+from vivacode.services import reviews as review_service
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import read_audio_upload
 
@@ -85,3 +95,26 @@ def confirm_mic_check(
 ) -> MicCheckConfirmOut:
     """Store the student's confirmation that the transcript looks correct."""
     return viva_service.confirm_mic_check(session, user, viva_id)
+
+
+@router.get("/{viva_id}/review", response_model=VivaReview, responses=READ_ERRORS)
+def get_review(
+    viva_id: uuid.UUID,
+    user: StaffUser,
+    session: DbSession,
+) -> VivaReview:
+    """Everything the review page shows (L11): transcript with audio links,
+    code, flags, attempts, the decision and its `version`."""
+    return review_service.get_review(session, user, viva_id)
+
+
+@router.post("/{viva_id}/decision", response_model=DecisionSaved, responses=WRITE_ERRORS)
+def save_decision(
+    viva_id: uuid.UUID,
+    payload: DecisionRequest,
+    user: StaffUser,
+    session: DbSession,
+) -> DecisionSaved:
+    """Record or change the decision on a submitted viva (M16). Send the
+    `version` from the review; an outdated one gets conflict."""
+    return review_service.save_decision(session, user, viva_id, payload)

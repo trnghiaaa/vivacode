@@ -34,6 +34,7 @@ from vivacode.models.repos import (
     Repository,
     RepositoryFile,
 )
+from vivacode.models.reviews import DECISION_OUTCOMES, Decision
 from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
 from vivacode.models.vivas import VIVA_STATES, Turn, VivaSession
 
@@ -77,4 +78,6 @@ __all__ = [
     "Job",
     "Question",
     "LLMCall",
+    "DECISION_OUTCOMES",
+    "Decision",
 ]

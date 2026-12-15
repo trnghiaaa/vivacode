@@ -14,9 +14,11 @@ from vivacode.schemas.assignments import (
 )
 from vivacode.schemas.common import Job
 from vivacode.schemas.questions import OpenVivasRequest, OpenVivasResponse
+from vivacode.schemas.reviews import VivaList
 from vivacode.services import assignments as assignment_service
 from vivacode.services import question_approval
 from vivacode.services import questions as question_service
+from vivacode.services import reviews as review_service
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
@@ -105,3 +107,15 @@ def open_vivas(
     (L5). Lecturers only. Every chosen student needs approved questions (M8),
     or nothing opens (conflict); after the window closes, viva_window_closed."""
     return question_approval.open_vivas(session, mailer, user, assignment_id, payload)
+
+
+@router.get("/{assignment_id}/vivas", response_model=VivaList, responses=READ_ERRORS)
+def list_vivas(
+    assignment_id: uuid.UUID,
+    user: StaffUser,
+    session: DbSession,
+) -> VivaList:
+    """Each student's latest viva with its status and decision, and how many
+    are running, waiting or paused (L10). Scores and viva flags come with their
+    tables."""
+    return review_service.list_vivas(session, user, assignment_id)
