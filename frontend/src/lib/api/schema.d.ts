@@ -929,6 +929,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/mic-check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mic Check
+         * @description Transcribe one mic-check clip; recordings are discarded after transcription.
+         */
+        post: operations["mic_check_api_v1_vivas__viva_id__mic_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/mic-check/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Mic Check
+         * @description Store the student's confirmation that the transcript looks correct.
+         */
+        post: operations["confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vivas/{viva_id}/review": {
         parameters: {
             query?: never;
@@ -1436,6 +1476,14 @@ export interface components {
             reasoning: number;
             /** Ownership */
             ownership: number;
+        };
+        /** Body_mic_check_api_v1_vivas__viva_id__mic_check_post */
+        Body_mic_check_api_v1_vivas__viva_id__mic_check_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
         };
         /**
          * CommitChoice
@@ -2034,6 +2082,33 @@ export interface components {
              */
             role: "lecturer" | "tutor" | "student";
             notification_prefs?: components["schemas"]["NotificationPrefs"];
+        };
+        /** MicCheckConfirmOut */
+        MicCheckConfirmOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Confirmed At
+             * Format: date-time
+             */
+            confirmed_at: string;
+        };
+        /** MicCheckOut */
+        MicCheckOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Transcript */
+            transcript: string;
+            /** Segments */
+            segments: components["schemas"]["TranscriptSegmentOut"][];
+            /** Tries Left */
+            tries_left: number;
         };
         /**
          * MoveTeamMemberRequest
@@ -2832,6 +2907,15 @@ export interface components {
             turn_seconds: number;
             /** Follow Ups */
             follow_ups: number;
+        };
+        /** TranscriptSegmentOut */
+        TranscriptSegmentOut: {
+            /** Start */
+            start: number;
+            /** End */
+            end: number;
+            /** Text */
+            text: string;
         };
         /**
          * TurnChange
@@ -5973,6 +6057,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VivaConsentOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mic_check_api_v1_vivas__viva_id__mic_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_mic_check_api_v1_vivas__viva_id__mic_check_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicCheckOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MicCheckConfirmOut"];
                 };
             };
             /** @description Unauthorized */

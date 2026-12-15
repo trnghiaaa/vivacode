@@ -27,3 +27,21 @@ class VivaConsentOut(BaseModel):
     id: uuid.UUID
     state: str
     consent: VivaConsent
+
+
+class TranscriptSegmentOut(BaseModel):
+    start: float
+    end: float
+    text: str
+
+
+class MicCheckOut(BaseModel):
+    id: uuid.UUID
+    transcript: str
+    segments: list[TranscriptSegmentOut]
+    tries_left: int
+
+
+class MicCheckConfirmOut(BaseModel):
+    id: uuid.UUID
+    confirmed_at: datetime
