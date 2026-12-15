@@ -3,12 +3,21 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from vivacode.api.deps import CurrentUser, get_app_settings, set_session_cookie
+from vivacode.api.deps import (
+    READ_ERRORS,
+    CurrentUser,
+    DbSession,
+    StudentUser,
+    get_app_settings,
+    set_session_cookie,
+)
 from vivacode.config import Settings
 from vivacode.db import get_session
 from vivacode.errors import ErrorResponse
 from vivacode.schemas.auth import Me, UpdateMeRequest
+from vivacode.schemas.vivas import MyVivaOut
 from vivacode.services import auth as auth_service
+from vivacode.services import vivas as viva_service
 
 router = APIRouter(tags=["me"])
 
@@ -45,3 +54,13 @@ def update_me(
     if password_changed:
         set_session_cookie(response, updated_user, settings)
     return Me.model_validate(updated_user)
+
+
+@router.get(
+    "/me/vivas",
+    response_model=list[MyVivaOut],
+    responses=READ_ERRORS,
+)
+def list_my_vivas(user: StudentUser, session: DbSession) -> list[MyVivaOut]:
+    """List each assignment's viva, window, status, and timings for Student home (ST1)."""
+    return viva_service.list_my_vivas(session, user)

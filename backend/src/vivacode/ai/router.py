@@ -190,8 +190,8 @@ class LLMRouter:
         audio: bytes,
         language: str,
         *,
-        filename: str = "audio.wav",
-        content_type: str = "audio/wav",
+        filename: str = "audio.webm",
+        content_type: str = "audio/webm",
         course_id: UUID | None = None,
     ) -> Transcript:
         """Transcribe audio through the configured Whisper route and log each attempt."""

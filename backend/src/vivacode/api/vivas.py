@@ -1,11 +1,13 @@
 import uuid
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
 from vivacode.api.deps import (
     READ_ERRORS,
     WRITE_ERRORS,
+    AudioStorageDep,
     DbSession,
     MailerDep,
     StaffUser,
@@ -19,13 +21,41 @@ from vivacode.schemas.vivas import (
     ConsentRequest,
     MicCheckConfirmOut,
     MicCheckOut,
+    StudentVivaOut,
+    SurveyRequest,
+    VivaAnswerOut,
     VivaConsentOut,
+    VivaEventsRequest,
+    VivaNextOut,
+    VivaStartOut,
 )
 from vivacode.services import reviews as review_service
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import read_audio_upload
 
 router = APIRouter(prefix="/vivas", tags=["vivas"])
+
+
+@router.get("/current", response_model=StudentVivaOut, responses=READ_ERRORS)
+def get_current_viva(
+    assignment: Annotated[uuid.UUID, Query()],
+    user: StudentUser,
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> StudentVivaOut:
+    """Return the signed-in student's current viva attempt for `assignment`."""
+    return viva_service.get_current_viva(session, settings, user, assignment)
+
+
+@router.get("/{viva_id}", response_model=StudentVivaOut, responses=READ_ERRORS)
+def get_student_viva(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> StudentVivaOut:
+    """Return the student's own viva for Consent through Submitted (ST2 to ST5)."""
+    return viva_service.get_student_viva(session, settings, user, viva_id)
 
 
 @router.post("/{viva_id}/consent", response_model=VivaConsentOut, responses=WRITE_ERRORS)
@@ -95,6 +125,102 @@ def confirm_mic_check(
 ) -> MicCheckConfirmOut:
     """Store the student's confirmation that the transcript looks correct."""
     return viva_service.confirm_mic_check(session, user, viva_id)
+
+
+@router.post("/{viva_id}/start", response_model=VivaStartOut, responses=WRITE_ERRORS)
+def start_viva(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+) -> VivaStartOut:
+    """Start the viva after consent and mic check; locks assignment settings on first start."""
+    return viva_service.start_viva(session, user, viva_id)
+
+
+@router.get(
+    "/{viva_id}/next",
+    response_model=VivaNextOut,
+    responses=READ_ERRORS | {409: {"model": ErrorResponse}},
+)
+def next_turn(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+) -> VivaNextOut:
+    """Return the current or next turn with server deadlines (guide §6.3)."""
+    return viva_service.get_next_turn(session, user, viva_id)
+
+
+@router.post(
+    "/{viva_id}/answers",
+    response_model=VivaAnswerOut,
+    responses=WRITE_ERRORS | {413: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
+)
+def submit_answer(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+    audio_storage: AudioStorageDep,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    turn_id: Annotated[uuid.UUID, Form()],
+    audio: Annotated[UploadFile, File()],
+    speech_start_ms: Annotated[int | None, Form()] = None,
+    pauses_ms: Annotated[str | None, Form()] = None,
+    clicked_line: Annotated[int | None, Form()] = None,
+    click_ms: Annotated[int | None, Form()] = None,
+    saved_before_reload: Annotated[bool, Form()] = False,
+    recorded_at: Annotated[datetime | None, Form()] = None,
+) -> VivaAnswerOut:
+    """Upload and transcribe a turn's audio answer; idempotent on `turn_id`."""
+    parsed_pauses = viva_service.parse_pauses_ms(pauses_ms)
+    return viva_service.submit_answer(
+        session,
+        settings,
+        audio_storage,
+        user,
+        viva_id,
+        turn_id=turn_id,
+        audio_upload=audio,
+        speech_start_ms=speech_start_ms,
+        pauses_ms=parsed_pauses,
+        clicked_line=clicked_line,
+        click_ms=click_ms,
+        saved_before_reload=saved_before_reload,
+        recorded_at=recorded_at,
+    )
+
+
+@router.post("/{viva_id}/events", status_code=204, responses=WRITE_ERRORS)
+def record_events(
+    viva_id: uuid.UUID,
+    payload: VivaEventsRequest,
+    user: StudentUser,
+    session: DbSession,
+) -> None:
+    """Record a batch of browser integrity events during an open viva."""
+    viva_service.record_events(session, user, viva_id, payload)
+
+
+@router.post("/{viva_id}/finish", status_code=204, responses=WRITE_ERRORS)
+def finish_viva(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+    mailer: MailerDep,
+) -> None:
+    """Submit the viva, queue scoring, and notify lecturers who opted into emails."""
+    viva_service.finish_viva(session, mailer, user, viva_id)
+
+
+@router.post("/{viva_id}/survey", status_code=204, responses=WRITE_ERRORS)
+def submit_survey(
+    viva_id: uuid.UUID,
+    payload: SurveyRequest,
+    user: StudentUser,
+    session: DbSession,
+) -> None:
+    """Submit the optional fairness survey once after finishing a viva (ST5)."""
+    viva_service.submit_survey(session, user, viva_id, payload)
 
 
 @router.get("/{viva_id}/review", response_model=VivaReview, responses=READ_ERRORS)
