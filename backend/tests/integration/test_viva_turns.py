@@ -23,7 +23,7 @@ from tests.factories import (
 
 from vivacode.ai.router import LLMRouter
 from vivacode.errors import AppError
-from vivacode.models import Accommodation, Assignment, Question, Turn, User, VivaSession
+from vivacode.models import Accommodation, Assignment, Job, Question, Turn, User, VivaSession
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import MAX_AUDIO_BYTES
 from vivacode.storage import LocalAudioStorage
@@ -535,3 +535,80 @@ def test_submit_answer_deletes_audio_when_transcription_fails(
         [p for p in viva_audio_dir.rglob("*") if p.is_file()] if viva_audio_dir.exists() else []
     )
     assert saved_files == []
+
+
+def test_submit_answer_preserves_original_error_when_audio_cleanup_fails(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
+    sign_in(client, student)
+    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+
+    def _boom(*_args: object, **_kwargs: object) -> object:
+        raise AppError("ai_unavailable", "AI unavailable.")
+
+    def _delete_boom(*_args: object, **_kwargs: object) -> None:
+        raise RuntimeError("disk error")
+
+    monkeypatch.setattr(LLMRouter, "transcribe", _boom)
+    monkeypatch.setattr(LocalAudioStorage, "delete", _delete_boom)
+
+    resp = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": turn_id},
+        files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert resp.status_code == 503
+    assert resp.json()["error"]["code"] == "ai_unavailable"
+
+
+def test_finish_succeeds_after_last_question_closes_as_no_answer(
+    client: TestClient, db_session: Session
+) -> None:
+    _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
+    sign_in(client, student)
+
+    # Answer Q1 and Q2 normally.
+    for idx in range(1, 3):
+        next_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+        assert next_resp.status_code == 200
+        assert next_resp.json()["turn"]["index"] == idx
+        ans_resp = client.post(
+            f"/api/v1/vivas/{viva.id}/answers",
+            data={"turn_id": next_resp.json()["turn"]["id"], "speech_start_ms": "1000"},
+            files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+            headers=csrf_headers(client),
+        )
+        assert ans_resp.status_code == 200
+
+    # Serve Q3, let its deadline pass, and close it as no_answer via /next.
+    q3_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    assert q3_resp.status_code == 200
+    assert q3_resp.json()["turn"]["index"] == 3
+    q3_turn_id = uuid.UUID(q3_resp.json()["turn"]["id"])
+    q3_prompt = db_session.get(Turn, q3_turn_id)
+    assert q3_prompt is not None
+    q3_prompt.shown_at = datetime.now(UTC) - timedelta(minutes=5)
+    q3_prompt.answer_deadline = datetime.now(UTC) - timedelta(minutes=1)
+    db_session.commit()
+
+    after_q3 = client.get(f"/api/v1/vivas/{viva.id}/next")
+    assert after_q3.status_code == 200
+    assert after_q3.json()["turn"] is None
+    assert after_q3.json()["state"] == "deciding"
+
+    q3_answer = db_session.scalar(
+        select(Turn).where(Turn.session_id == viva.id, Turn.reply_to_turn_id == q3_turn_id)
+    )
+    assert q3_answer is not None
+    assert q3_answer.no_answer is True
+
+    # Finishing must succeed once the final turn closed as no_answer.
+    finish_resp = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    assert finish_resp.status_code == 204, finish_resp.text
+    db_session.refresh(viva)
+    assert viva.state == "scoring"
+    job = db_session.scalar(select(Job).where(Job.type == "score", Job.target_id == viva.id))
+    assert job is not None
+    assert job.status == "queued"

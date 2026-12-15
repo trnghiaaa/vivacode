@@ -99,7 +99,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
 | POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
-| POST | `/vivas/{id}/finish` | Submit; starts scoring |
+| POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer) |
 | GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (M19) |
 | GET | `/assignments/{id}/slots` | Available viva slots (S13) |
 | POST | `/slots/{id}/book` | Book or change a slot (S13) |

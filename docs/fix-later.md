@@ -394,7 +394,7 @@ Added with the student viva routes (PBI-20, week 7).
 
 ### Late `saved_before_reload` uploads are not yet flagged for the lecturer
 
-- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-25).
+- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
 - **Now:** `submit_answer()` accepts a `saved_before_reload=true` clip after `answer_deadline` when the browser-supplied `recorded_at` falls before `answer_deadline` (and within the viva's grace deadline), without writing a server `IntegrityEvent` or `Flag`. Neither `INTEGRITY_EVENT_TYPES` nor `FLAG_TYPES` in design section 11 defines a late-upload event or flag type yet (and reusing `reload` would double-count `repeated_reloads`).
 - **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).

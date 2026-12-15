@@ -1138,7 +1138,7 @@ def submit_answer(
         session.rollback()
         try:
             audio_storage.delete([audio_key])
-        except StorageError:
+        except Exception:
             logger.warning("Failed to clean up orphaned answer audio viva_id=%s", viva.id)
         raise
     return VivaAnswerOut(turn_id=prompt_turn.id, transcript=transcript.text)
