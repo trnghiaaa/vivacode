@@ -23,7 +23,7 @@ There are three environments. Each uses its own database and its own API keys, s
 
 **Routing between the two hosts.** `next.config.ts` rewrites `/api/:path*` to the Render backend, so the browser only ever talks to the Vercel domain ([section 15](10-quality-security-privacy.md)).
 
-**Email.** Invites and reminders need a sending service that can email students. Resend's free tier needs our own verified domain (about US$10 a year); the alternative is another free email service that allows a single verified sender. Invite links can always be copied by hand, so email never blocks a viva.
+**Email.** Invites, password resets and reminders need a sending service that can email students. Render's free plan blocks the SMTP ports (25, 465 and 587), so production email goes through Resend's HTTPS API. Resend sends to other people only from a domain we have verified, so we use the free domain in the GitHub Student Developer Pack: free for its first year, which covers the course, and not renewed after it. That keeps the project at US$0 (O8). Invite links can always be copied by hand, so email never blocks a viva.
 
 **Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage: each encrypted file is a workflow artifact of the private repo that GitHub deletes after 7 days. Production is set up in week 7, and a restore is tested once in week 8.
 
@@ -102,7 +102,7 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret fil
 
 **Frontend settings (Vercel):** `BACKEND_URL` (where `/api` requests are forwarded) and `NEXT_PUBLIC_SENTRY_DSN`.
 
-**GitHub Actions secrets:** `CRON_SECRET` and the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
+**GitHub Actions secrets:** `CRON_SECRET` and `PRODUCTION_API_URL`, the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
 
 ### Free-tier limits to plan around
 

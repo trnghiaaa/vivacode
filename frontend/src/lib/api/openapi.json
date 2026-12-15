@@ -3975,6 +3975,194 @@
         }
       }
     },
+    "/api/v1/vivas/{viva_id}/mic-check": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Mic Check",
+        "description": "Transcribe one mic-check clip; recordings are discarded after transcription.",
+        "operationId": "mic_check_api_v1_vivas__viva_id__mic_check_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_mic_check_api_v1_vivas__viva_id__mic_check_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicCheckOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/mic-check/confirm": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Confirm Mic Check",
+        "description": "Store the student's confirmation that the transcript looks correct.",
+        "operationId": "confirm_mic_check_api_v1_vivas__viva_id__mic_check_confirm_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MicCheckConfirmOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vivas/{viva_id}/review": {
       "get": {
         "tags": [
@@ -5364,6 +5552,21 @@
         "title": "Averages",
         "description": "Average of the question scores per criterion, 0 to 3 (M15)."
       },
+      "Body_mic_check_api_v1_vivas__viva_id__mic_check_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_mic_check_api_v1_vivas__viva_id__mic_check_post"
+      },
       "CommitChoice": {
         "properties": {
           "kind": {
@@ -6667,6 +6870,58 @@
         ],
         "title": "Me",
         "description": "Signed-in user profile returned by POST /auth/login, GET /me, and PATCH /me."
+      },
+      "MicCheckConfirmOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "confirmed_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Confirmed At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "confirmed_at"
+        ],
+        "title": "MicCheckConfirmOut"
+      },
+      "MicCheckOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "transcript": {
+            "type": "string",
+            "title": "Transcript"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/TranscriptSegmentOut"
+            },
+            "type": "array",
+            "title": "Segments"
+          },
+          "tries_left": {
+            "type": "integer",
+            "title": "Tries Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "transcript",
+          "segments",
+          "tries_left"
+        ],
+        "title": "MicCheckOut"
       },
       "MoveTeamMemberRequest": {
         "properties": {
@@ -8533,6 +8788,29 @@
         ],
         "title": "TimingEstimate",
         "description": "What the given timings lead to (design section 6 table; L6 live estimate)."
+      },
+      "TranscriptSegmentOut": {
+        "properties": {
+          "start": {
+            "type": "number",
+            "title": "Start"
+          },
+          "end": {
+            "type": "number",
+            "title": "End"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "text"
+        ],
+        "title": "TranscriptSegmentOut"
       },
       "TurnChange": {
         "properties": {

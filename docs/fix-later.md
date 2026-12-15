@@ -92,6 +92,35 @@ Added with the job table and worker (PBI-04, week 5).
 - **Change:** add a heartbeat: running jobs update a timestamp regularly, and recovery fails only jobs whose timestamp is older than a set limit, checked on a timer rather than only at startup.
 - **Where:** `backend/src/vivacode/jobs/worker.py`, `recover_running_jobs()` and `_run_loop()`; `JobContext` in `backend/src/vivacode/jobs/handlers.py`.
 
+## Scheduled tasks
+
+Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
+
+### tick.yml is off until production is live
+
+- **Fix when:** production is live on Render (week 8, PBI-42), together with the next entry.
+- **Now:** `tick.yml` runs only when the repository variable `TICK_ENABLED` is `true`, and it isn't set, so no scheduled task runs anywhere. The repo is private, so every run costs at least one Actions minute even when it does nothing; a job skipped by its `if` costs nothing.
+- **Change:** once the backend is on Render, set the Actions secrets `PRODUCTION_API_URL` and `CRON_SECRET` and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`.
+- **Where:** GitHub repository settings; `.github/workflows/tick.yml`, the `tick` job's `if`.
+
+### How often the tick runs
+
+- **Fix when:** before setting `TICK_ENABLED` (previous entry); a team decision.
+- **Now:** `tick.yml` runs every 15 minutes, as design section 18 says. That is about 2,900 runs a month, each billed as at least one Actions minute: nearly all of the 2,000 free minutes a month for a private repo on a free account (3,000 with GitHub Pro from the Student Pack), before CI and e2e. When the minutes run out, the required `ci` check stops running and no pull request can merge. A call every 15 minutes also keeps Render awake almost all month (about 720 to 744 of the 750 free hours per workspace).
+- **Change:** choose one: run it every 30 or 60 minutes (change the `cron` line; each task must still be correct when a tick comes late), or call the route from a free external cron service that can send a POST with a header, such as cron-job.org, and remove the `schedule` trigger from `tick.yml` (keep `workflow_dispatch`). Either way, update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1.
+- **Where:** `.github/workflows/tick.yml` (`on.schedule`), `docs/design/12-deployment.md` (Scheduled tasks), `docs/engineering-guide.md` (10.1).
+
+## Backups
+
+Added with the nightly backup (PBI-42, week 7).
+
+### The backup assumes production runs Postgres 17
+
+- **Fix when:** when the production Supabase project is created (week 7 or 8, PBI-42), before the first real backup.
+- **Now:** `backup.yml` dumps with `pg_dump` from the `postgres:17-alpine` image, and guide 10.3 restores into Postgres 17 (Compose and CI use 17 too). A dump made by Postgres 17 can fail to restore into an older server.
+- **Change:** create the Supabase project on Postgres 17, or check its version in the dashboard (Settings, Infrastructure). If it is on another major version, change the image tag in `backup.yml` to match, and restore into that version.
+- **Where:** `.github/workflows/backup.yml` (the `docker run postgres:17-alpine` line), `docs/engineering-guide.md` (10.3).
+
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
@@ -114,7 +143,7 @@ Added with password reset and email sending (PBI-06, week 5).
 
 - **Fix when:** before the first live version (week 8, "Production setup", PBI-42), since invites and password reset must reach real students. The week 6 step "Resend (or another sender)" (PBI-01) waits on this.
 - **Now:** the backend sends production email only through `ResendBackend`. Resend sends only from a verified domain; without one it can only email the account owner, so invites and reset links would never arrive.
-- **Change:** get a domain and verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. A cheap domain costs a few dollars a year; check the GitHub Student Developer Pack first, which may include one free for the first year. Choosing a single-sender service instead would need a new email backend, which belongs to Backend core. Tick the PBI-01 step once it's done.
+- **Change:** decided: claim the free domain in the GitHub Student Developer Pack (free for its first year, which covers the course), verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. Nothing to buy, and no code change. Tick the PBI-01 step once it's done.
 - **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
 
 ## Invites
@@ -325,6 +354,38 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
 
+## Mic check
+
+Added with the transcription and mic-check routes (PBI-10, week 5).
+
+### Mic-check hooks still expect a `clip_id`
+
+- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
+- **Now:** `useMicCheck()` and `useConfirmMicCheck()` expect a `clip_id` in the answer and send it back to confirm, typed as `StudentViva`. `POST /vivas/{id}/mic-check` returns `MicCheckOut` (`id`, `transcript`, `segments`, `tries_left`) with no `clip_id`, because the clip is never stored, and `POST /vivas/{id}/mic-check/confirm` takes no body and confirms the latest transcript, returning `MicCheckConfirmOut`.
+- **Change:** use the generated `MicCheckOut` and `MicCheckConfirmOut` types, drop `clip_id` from the page, the hooks and the tests, and send confirm without a body.
+- **Where:** `frontend/src/lib/api/vivas.ts`, `frontend/src/lib/api/types.ts`, `frontend/src/features/viva/mic-check.tsx`, `frontend/src/features/viva/mic-check.test.tsx`.
+
+### Answer uploads must use the shared audio check
+
+- **Fix when:** the answer route merges (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/answers`).
+- **Now:** `read_audio_upload()` allows only `audio/webm` and `audio/mp4` up to 5 MB (`file_too_large`), but only the mic check calls it. `LLMRouter.transcribe()` still defaults to `filename="audio.wav"` and `content_type="audio/wav"`, a type the upload refuses.
+- **Change:** call `read_audio_upload()` in the answer route and pass its content type and file name on to `transcribe()`. Make both arguments of `transcribe()` required, or default them to webm.
+- **Where:** `backend/src/vivacode/services/audio.py`, `read_audio_upload()`; `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
+
+### The viva row stays locked during the Whisper call
+
+- **Fix when:** if the real-voice run below stays slow, or another route needs the viva row during the mic check.
+- **Now:** `transcribe_mic_check()` locks the viva row (`_own_viva()` uses `SELECT ... FOR UPDATE`) and keeps it locked while Groq transcribes, up to about 24 s in the only real run so far. The lock is what stops a fourth try from parallel uploads. The language is always `"en"`.
+- **Option:** keep the lock and say so, or count the try first under a short lock, call Whisper without it, and give the try back if the call fails. Pass the language from the course when Vietnamese answers are supported.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `transcribe_mic_check()`.
+
+### No real-voice Whisper run yet
+
+- **Fix when:** before the week 5 check "within 5 seconds", and before "Connect ST2 and ST3".
+- **Now:** the only real Groq Whisper run (`whisper-large-v3-turbo`, one run) used a text-to-speech clip from a sandboxed network. The transcript and segment timestamps came back, but it took 24.2 s (`LLMCall.latency_ms` 24162). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until this is done.
+- **Change:** run one short webm clip of a real voice (a test sentence, no student data) through `LLMRouter.transcribe()` on a normal network. Note the transcript, the timestamps and the latency. If it is still over 5 s, find out why (network, timeout, clip size) and add it to [bug.md](bug.md).
+- **Where:** `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
+
 ## Viva state machine
 
 Added with the viva state machine (PBI-20, week 7).
@@ -352,7 +413,7 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Fix when:** before the first live version (week 8), or sooner if a real bug hides behind `ai_unavailable`.
 - **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
 - **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
-- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`, and `LLMRouter.transcribe()`, which catches the same errors), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
 
 ## Worth a second look
 

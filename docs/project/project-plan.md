@@ -177,11 +177,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
   - [x] The prompt version is stored with every output
 - [ ] **Transcription and mic-check routes** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §9; §12 mic-check.
-  - [ ] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
-  - [ ] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
-  - [ ] POST /vivas/{id}/mic-check/confirm stores the confirmation
+  - [x] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
+  - [x] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
+  - [x] POST /vivas/{id}/mic-check/confirm stores the confirmation
   - [ ] A test with a short recorded clip
-  - [ ] Audio uploads: at most 5 MB (file_too_large) and audio types only, also for answers
+  - [x] Audio uploads: at most 5 MB (file_too_large) and audio types only, also for answers
 
 #### Testing and ops
 
@@ -315,7 +315,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
   - [x] Add every account to the account list
-  - [ ] Resend (or another sender): choose a verified domain or a free single verified sender. Waits for a team decision: Resend sends only from a verified domain (a cheap one costs a few dollars a year), and the backend sends production email only through Resend, so a single-sender service would need a change to the email code
+  - [ ] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), adds Resend's DNS records, and puts EMAIL_FROM on that domain and RESEND_API_KEY in Render. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
@@ -481,12 +481,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
   - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
   - [ ] Render deploys the backend from main
-  - [ ] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention)
-  - [ ] tick.yml: every 15 minutes with the X-Cron-Secret header
+  - [x] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention). The first task deletes expired password reset links
+  - [x] tick.yml: every 15 minutes with the X-Cron-Secret header (does nothing until the PRODUCTION_API_URL and CRON_SECRET Actions secrets are set)
   - [x] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept (artifacts deleted after 7 days; dump, decrypt and restore rehearsed on the local database)
   - [ ] Sentry (backend) and UptimeRobot connected
-  - [ ] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code
-  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; the email sender waits for the free domain, #63)
+  - [x] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code (sentry-sdk 3: `data_collection` replaces send_default_pii; on once SENTRY_DSN is set in Render)
+  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; the email sender waits for the free Student Pack domain to be claimed and verified in Resend, the week 6 PBI-01 step)
   - [ ] Render health check on /api/v1/health; migrations run on start
 
 **Week 7 is done when:**

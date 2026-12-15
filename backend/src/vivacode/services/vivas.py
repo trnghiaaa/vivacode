@@ -11,11 +11,21 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from vivacode.ai.router import get_router
 from vivacode.audit import write_audit
+from vivacode.config import Settings
 from vivacode.email import Mailer, templates
 from vivacode.errors import AppError
 from vivacode.models import Assignment, Course, CourseMember, User, VivaSession
-from vivacode.schemas.vivas import ConsentRequest, VivaConsent, VivaConsentOut
+from vivacode.models.vivas import MIC_CHECK_MAX_TRIES
+from vivacode.schemas.vivas import (
+    ConsentRequest,
+    MicCheckConfirmOut,
+    MicCheckOut,
+    TranscriptSegmentOut,
+    VivaConsent,
+    VivaConsentOut,
+)
 from vivacode.viva import state_machine
 from vivacode.viva.consent import CONSENT_VERSION
 
@@ -32,13 +42,13 @@ def _own_viva(
     """The student's own viva for an assignment, locked for this transaction.
 
     Someone else's viva answers not_found, like a missing one. Practice vivas
-    (S1) have no assignment and their own notice, so they never take consent here.
+    (S1) have no assignment, so they never take this step.
     """
     viva = session.scalar(select(VivaSession).where(VivaSession.id == viva_id).with_for_update())
     if viva is None or viva.user_id != user.id:
         raise _not_found()
     if viva.assignment_id is None:
-        raise AppError("conflict", "A practice viva doesn't need consent here.")
+        raise AppError("conflict", "A practice viva doesn't use this step.")
     assignment = session.get(Assignment, viva.assignment_id)
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
@@ -100,6 +110,69 @@ def give_consent(
     )
     session.commit()
     return _out(viva)
+
+
+def transcribe_mic_check(
+    session: Session,
+    settings: Settings,
+    user: User,
+    viva_id: uuid.UUID,
+    audio: bytes,
+    *,
+    filename: str,
+    content_type: str,
+    now: datetime | None = None,
+) -> MicCheckOut:
+    """Transcribe a short test clip; persist only the transcript and attempt count."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva(session, user, viva_id)
+    if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
+        raise AppError("conflict", "Consent is required before the microphone check.")
+    if viva.mic_check_confirmed_at is not None:
+        raise AppError("conflict", "The microphone check is already confirmed.")
+    _check_window(viva, assignment, current_time)
+    if viva.mic_check_tries >= MIC_CHECK_MAX_TRIES:
+        raise AppError("conflict", "No microphone check attempts remain.")
+
+    transcript = get_router(session, settings).transcribe(
+        audio,
+        "en",
+        filename=filename,
+        content_type=content_type,
+        course_id=assignment.course_id,
+    )
+    viva.mic_check_tries += 1
+    viva.mic_check_transcript = transcript.text
+    session.commit()
+    return MicCheckOut(
+        id=viva.id,
+        transcript=transcript.text,
+        segments=[TranscriptSegmentOut(**segment) for segment in transcript.segments],
+        tries_left=MIC_CHECK_MAX_TRIES - viva.mic_check_tries,
+    )
+
+
+def confirm_mic_check(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> MicCheckConfirmOut:
+    """Record that the student accepts the latest mic-check transcript."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva(session, user, viva_id)
+    if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
+        raise AppError("conflict", "Consent is required before confirming the microphone check.")
+    _check_window(viva, assignment, current_time)
+    if viva.mic_check_confirmed_at is None:
+        if viva.mic_check_tries == 0 or viva.mic_check_transcript is None:
+            raise AppError("conflict", "Transcribe a microphone check before confirming it.")
+        viva.mic_check_confirmed_at = current_time
+        session.commit()
+    else:
+        session.rollback()
+    return MicCheckConfirmOut(id=viva.id, confirmed_at=viva.mic_check_confirmed_at)
 
 
 def _course_lecturers(session: Session, course: Course) -> list[User]:

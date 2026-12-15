@@ -18,6 +18,7 @@ from vivacode.api import (
     auth,
     courses,
     health,
+    internal,
     invites,
     jobs,
     me,
@@ -40,6 +41,7 @@ from vivacode.errors import (
 )
 from vivacode.jobs import register_handler
 from vivacode.jobs.worker import JobWorker
+from vivacode.monitoring import init_sentry
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
@@ -256,6 +258,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     """Create and configure the FastAPI application."""
     configure_logging()
     cfg = settings or get_settings()
+    init_sentry(cfg)
     configure_database(cfg.database_url)
 
     application = FastAPI(
@@ -296,7 +299,6 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
 
     register_exception_handlers(application)
 
-    # Future /internal/tick mounts on a separate router without verify_csrf (uses X-Cron-Secret).
     api_v1 = APIRouter(prefix="/api/v1", dependencies=[Depends(verify_csrf)])
     api_v1.include_router(health.router)
     api_v1.include_router(auth.router)
@@ -312,6 +314,8 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(vivas.router)
     api_v1.include_router(turns.router)
     application.include_router(api_v1)
+    # The cron job is not a browser: no CSRF check, X-Cron-Secret instead (api/internal.py).
+    application.include_router(internal.router, prefix="/api/v1")
 
     def custom_openapi() -> dict[str, Any]:
         if application.openapi_schema is not None:

@@ -4,6 +4,7 @@ import uuid
 from contextvars import ContextVar
 from typing import Literal
 
+import sentry_sdk
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -226,6 +227,8 @@ def register_exception_handlers(app: FastAPI) -> None:
         token = request_id_var.set(req_id)
         try:
             logger.exception("Unhandled server error")
+            # Scrubbed and tagged with the request ID in monitoring.py; no-op while Sentry is off.
+            sentry_sdk.capture_exception(exc)
         finally:
             request_id_var.reset(token)
 

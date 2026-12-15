@@ -45,7 +45,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [ ] Does the lecturer want Safe Exam Browser required (S12), and do any students use Linux? (S12 is not planned for this version, so this only matters if it is picked up later.)
 - [ ] Is one appeal note per viva enough, and who answers it: the reviewer or the course owner?
 - [ ] Should resets be limited (for example, one per student), or left to the lecturer?
-- [ ] Do we buy a domain for email (about US$10 a year), or use another free sender?
+- [x] Do we buy a domain for email (about US$10 a year), or use another free sender? Neither: the free domain from the GitHub Student Developer Pack, verified in Resend ([section 18](12-deployment.md))
 - [ ] Which university email domains count for lecturer sign-up (C8)?
 
 ### Glossary
