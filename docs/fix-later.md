@@ -424,3 +424,10 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
 - **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
+
+### Backups don't include the audio files
+
+- **Found:** PBI-42, nightly backups, week 7.
+- **What:** `backup.yml` dumps only the database. Answer and practice audio live in Supabase Storage, which the free plan doesn't back up either. After a restore, `Turn` rows still point to their audio keys, but if Storage itself was lost, review pages can't play those answers. Transcripts and scores are in the database, so a viva can still be reviewed from its transcript. This follows design section 18, which only names `pg_dump`.
+- **Option:** keep it as it is and say so in the restore drill (week 8) and the deployment guide, or copy the audio bucket every night too (an encrypted archive next to the dump, with the same 7-day limit so section 15's deletion promise still holds). Copying audio uses far more artifact storage (500 MB free for a private repo) and Actions minutes, so decide as a team; either way, update design section 18 (Backups) and guide 10.3.
+- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).
