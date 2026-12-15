@@ -322,19 +322,6 @@ Added with the consent and decline routes (PBI-10, week 6).
 
 Added with the transcription and mic-check routes (PBI-10, week 5).
 
-### Mic-check hooks still expect a `clip_id`
-
-- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
-- **Now:** `useMicCheck()` and `useConfirmMicCheck()` expect a `clip_id` in the answer and send it back to confirm, typed as `StudentViva`. `POST /vivas/{id}/mic-check` returns `MicCheckOut` (`id`, `transcript`, `segments`, `tries_left`) with no `clip_id`, because the clip is never stored, and `POST /vivas/{id}/mic-check/confirm` takes no body and confirms the latest transcript, returning `MicCheckConfirmOut`.
-- **Change:** use the generated `MicCheckOut` and `MicCheckConfirmOut` types, drop `clip_id` from the page, the hooks and the tests, and send confirm without a body.
-- **Where:** `frontend/src/lib/api/vivas.ts`, `frontend/src/lib/api/types.ts`, `frontend/src/features/viva/mic-check.tsx`, `frontend/src/features/viva/mic-check.test.tsx`.
-### Answer uploads must use the shared audio check
-
-- **Fix when:** the answer route merges (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/answers`).
-- **Now:** `read_audio_upload()` allows only `audio/webm` and `audio/mp4` up to 5 MB (`file_too_large`), but only the mic check calls it. `LLMRouter.transcribe()` still defaults to `filename="audio.wav"` and `content_type="audio/wav"`, a type the upload refuses.
-- **Change:** call `read_audio_upload()` in the answer route and pass its content type and file name on to `transcribe()`. Make both arguments of `transcribe()` required, or default them to webm.
-- **Where:** `backend/src/vivacode/services/audio.py`, `read_audio_upload()`; `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
-
 ### The viva row stays locked during the Whisper call
 
 - **Fix when:** if the real-voice run below stays slow, or another route needs the viva row during the mic check.
