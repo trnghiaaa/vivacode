@@ -325,6 +325,38 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
 - **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
 
+## Mic check
+
+Added with the transcription and mic-check routes (PBI-10, week 5).
+
+### Mic-check hooks still expect a `clip_id`
+
+- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
+- **Now:** `useMicCheck()` and `useConfirmMicCheck()` expect a `clip_id` in the answer and send it back to confirm, typed as `StudentViva`. `POST /vivas/{id}/mic-check` returns `MicCheckOut` (`id`, `transcript`, `segments`, `tries_left`) with no `clip_id`, because the clip is never stored, and `POST /vivas/{id}/mic-check/confirm` takes no body and confirms the latest transcript, returning `MicCheckConfirmOut`.
+- **Change:** use the generated `MicCheckOut` and `MicCheckConfirmOut` types, drop `clip_id` from the page, the hooks and the tests, and send confirm without a body.
+- **Where:** `frontend/src/lib/api/vivas.ts`, `frontend/src/lib/api/types.ts`, `frontend/src/features/viva/mic-check.tsx`, `frontend/src/features/viva/mic-check.test.tsx`.
+
+### Answer uploads must use the shared audio check
+
+- **Fix when:** the answer route merges (week 7, Backend core: "Student viva routes", `POST /vivas/{id}/answers`).
+- **Now:** `read_audio_upload()` allows only `audio/webm` and `audio/mp4` up to 5 MB (`file_too_large`), but only the mic check calls it. `LLMRouter.transcribe()` still defaults to `filename="audio.wav"` and `content_type="audio/wav"`, a type the upload refuses.
+- **Change:** call `read_audio_upload()` in the answer route and pass its content type and file name on to `transcribe()`. Make both arguments of `transcribe()` required, or default them to webm.
+- **Where:** `backend/src/vivacode/services/audio.py`, `read_audio_upload()`; `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
+
+### The viva row stays locked during the Whisper call
+
+- **Fix when:** if the real-voice run below stays slow, or another route needs the viva row during the mic check.
+- **Now:** `transcribe_mic_check()` locks the viva row (`_own_viva()` uses `SELECT ... FOR UPDATE`) and keeps it locked while Groq transcribes, up to about 24 s in the only real run so far. The lock is what stops a fourth try from parallel uploads. The language is always `"en"`.
+- **Option:** keep the lock and say so, or count the try first under a short lock, call Whisper without it, and give the try back if the call fails. Pass the language from the course when Vietnamese answers are supported.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `transcribe_mic_check()`.
+
+### No real-voice Whisper run yet
+
+- **Fix when:** before the week 5 check "within 5 seconds", and before "Connect ST2 and ST3".
+- **Now:** the only real Groq Whisper run (`whisper-large-v3-turbo`, one run) used a text-to-speech clip from a sandboxed network. The transcript and segment timestamps came back, but it took 24.2 s (`LLMCall.latency_ms` 24162). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until this is done.
+- **Change:** run one short webm clip of a real voice (a test sentence, no student data) through `LLMRouter.transcribe()` on a normal network. Note the transcript, the timestamps and the latency. If it is still over 5 s, find out why (network, timeout, clip size) and add it to [bug.md](bug.md).
+- **Where:** `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
+
 ## Viva state machine
 
 Added with the viva state machine (PBI-20, week 7).
@@ -352,7 +384,7 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Fix when:** before the first live version (week 8), or sooner if a real bug hides behind `ai_unavailable`.
 - **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
 - **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
-- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`, and `LLMRouter.transcribe()`, which catches the same errors), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
 
 ## Worth a second look
 

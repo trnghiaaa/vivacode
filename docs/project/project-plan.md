@@ -177,11 +177,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Each prompt has a system part and a data part: student code and transcripts go only in the data part, inside delimiters; temperature 0.2
   - [x] The prompt version is stored with every output
 - [ ] **Transcription and mic-check routes** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §9; §12 mic-check.
-  - [ ] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
-  - [ ] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
-  - [ ] POST /vivas/{id}/mic-check/confirm stores the confirmation
+  - [x] Whisper (whisper-large-v3-turbo) through the router, with segment timestamps
+  - [x] POST /vivas/{id}/mic-check returns the transcript and the tries left (3 in all)
+  - [x] POST /vivas/{id}/mic-check/confirm stores the confirmation
   - [ ] A test with a short recorded clip
-  - [ ] Audio uploads: at most 5 MB (file_too_large) and audio types only, also for answers
+  - [x] Audio uploads: at most 5 MB (file_too_large) and audio types only, also for answers
 
 #### Testing and ops
 
