@@ -8,6 +8,7 @@ import uuid
 from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 
+import sentry_sdk
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session, sessionmaker
 
@@ -196,6 +197,7 @@ class JobWorker:
             )
         except Exception as exc:
             logger.exception("Job %s (%s) failed with an unexpected error", job_id, job_type)
+            sentry_sdk.capture_exception(exc)  # no-op until SENTRY_DSN is set (monitoring.py)
             redacted_msg = redact_sensitive_text(str(exc))[:MAX_UNEXPECTED_ERROR_DETAIL_CHARS]
             detail = f"{type(exc).__name__}: {redacted_msg}" if redacted_msg else type(exc).__name__
             self._mark_failed(

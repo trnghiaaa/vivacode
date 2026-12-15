@@ -485,7 +485,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] tick.yml: every 15 minutes with the X-Cron-Secret header (does nothing until the PRODUCTION_API_URL and CRON_SECRET Actions secrets are set)
   - [ ] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept
   - [ ] Sentry (backend) and UptimeRobot connected
-  - [ ] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code
+  - [x] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code (sentry-sdk 3: `data_collection` replaces send_default_pii; on once SENTRY_DSN is set in Render)
   - [ ] backup.yml for the nightly backup; production email sender set up
   - [ ] Render health check on /api/v1/health; migrations run on start
 

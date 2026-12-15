@@ -41,6 +41,7 @@ from vivacode.errors import (
 )
 from vivacode.jobs import register_handler
 from vivacode.jobs.worker import JobWorker
+from vivacode.monitoring import init_sentry
 from vivacode.services.auth import CSRF_COOKIE_NAME
 from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
@@ -257,6 +258,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     """Create and configure the FastAPI application."""
     configure_logging()
     cfg = settings or get_settings()
+    init_sentry(cfg)
     configure_database(cfg.database_url)
 
     application = FastAPI(
