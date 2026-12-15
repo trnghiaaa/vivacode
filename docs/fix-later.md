@@ -110,6 +110,17 @@ Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
 - **Change:** choose one: run it every 30 or 60 minutes (change the `cron` line; each task must still be correct when a tick comes late), or call the route from a free external cron service that can send a POST with a header, such as cron-job.org, and remove the `schedule` trigger from `tick.yml` (keep `workflow_dispatch`). Either way, update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1.
 - **Where:** `.github/workflows/tick.yml` (`on.schedule`), `docs/design/12-deployment.md` (Scheduled tasks), `docs/engineering-guide.md` (10.1).
 
+## Backups
+
+Added with the nightly backup (PBI-42, week 7).
+
+### The backup assumes production runs Postgres 17
+
+- **Fix when:** when the production Supabase project is created (week 7 or 8, PBI-42), before the first real backup.
+- **Now:** `backup.yml` dumps with `pg_dump` from the `postgres:17-alpine` image, and guide 10.3 restores into Postgres 17 (Compose and CI use 17 too). A dump made by Postgres 17 can fail to restore into an older server.
+- **Change:** create the Supabase project on Postgres 17, or check its version in the dashboard (Settings, Infrastructure). If it is on another major version, change the image tag in `backup.yml` to match, and restore into that version.
+- **Where:** `.github/workflows/backup.yml` (the `docker run postgres:17-alpine` line), `docs/engineering-guide.md` (10.3).
+
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
@@ -413,3 +424,10 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
 - **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
 - **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
+
+### Backups don't include the audio files
+
+- **Found:** PBI-42, nightly backups, week 7.
+- **What:** `backup.yml` dumps only the database. Answer and practice audio live in Supabase Storage, which the free plan doesn't back up either. After a restore, `Turn` rows still point to their audio keys, but if Storage itself was lost, review pages can't play those answers. Transcripts and scores are in the database, so a viva can still be reviewed from its transcript. This follows design section 18, which only names `pg_dump`.
+- **Option:** keep it as it is and say so in the restore drill (week 8) and the deployment guide, or copy the audio bucket every night too (an encrypted archive next to the dump, with the same 7-day limit so section 15's deletion promise still holds). Copying audio uses far more artifact storage (500 MB free for a private repo) and Actions minutes, so decide as a team; either way, update design section 18 (Backups) and guide 10.3.
+- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).
