@@ -347,23 +347,16 @@ Added with the consent and decline routes (PBI-10, week 6).
 - **Option:** keep it, and say so in design section 10, or allow declining from `mic_check` too (clear `consent_at`, `consent_version` and the mic check, and email the lecturers as for any decline). After the viva starts, withdrawing would mean deleting the recordings, which is the student data deletion (L4).
 - **Where:** `backend/src/vivacode/viva/state_machine.py`, `DECLINE_FROM`; `docs/design/06-viva-state-machine.md` ("Student does not consent").
 
-### Consent hooks still type their answer as the full viva
+### Check ST2 and ST3 in the browser once GET /vivas/{id} exists
 
-- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
-- **Now:** `useGiveConsent()` and `useDeclineConsent()` type their response as `StudentViva`, but both routes return the smaller `VivaConsentOut` (`id`, `state`, `consent: {version, given_at}`). Nothing reads the response (both hooks reload the viva), so nothing breaks.
-- **Change:** use the generated `VivaConsentOut` type from `schema.d.ts` in both hooks.
-- **Where:** `frontend/src/lib/api/vivas.ts`, `useGiveConsent()` and `useDeclineConsent()`.
+- **Fix when:** Backend core's "Student viva routes" merge (week 7, PBI-20), which add `GET /vivas/{id}`.
+- **Now:** "Connect ST2 and ST3" checked the four routes through the API only, on a running backend with factory-made vivas: consent (and a repeat), a stale consent version (`conflict`), declining (and a repeat, then consenting after it), declining from `mic_check` (`conflict`), three mic-check tries down to `tries_left` 0 and a fourth refused (`conflict`), confirm with no body (and a repeat), confirm before any try (`conflict`), a clip over 5 MB (`file_too_large`), an empty clip and `audio/ogg` (`validation_error`, not counted), a failed transcription (`ai_unavailable`, not counted, transcript kept), outside the window (`viva_window_closed`) and an unknown viva (`not_found`). The pages are checked against those shapes only in unit tests with mocked responses. The pages can't load in a browser yet: `useStudentViva()` calls `GET /vivas/{id}`, which answers `not_found`, so `StudentViva` is still hand-written. The plan step "Check consent, decline, mic selector, speaker test, transcript, retry and confirm against the real routes" stays unticked.
+- **Change:** switch `StudentViva` to the generated type and check that `mic_check.last` carries only the transcript (no clip id). Then walk ST2 and ST3 in Chrome and Firefox against the real backend: consent, decline, the mic selector with two microphones, Test speakers, a transcript, Try again, running out of tries, Continue to the viva, and a reload at each step. Then tick the plan step.
+- **Where:** `frontend/src/lib/api/vivas.ts`, `useStudentViva()`; `frontend/src/lib/api/types.ts`, `StudentViva`.
 
 ## Mic check
 
 Added with the transcription and mic-check routes (PBI-10, week 5).
-
-### Mic-check hooks still expect a `clip_id`
-
-- **Fix when:** "Connect ST2 and ST3" (week 6, Frontend, PBI-10).
-- **Now:** `useMicCheck()` and `useConfirmMicCheck()` expect a `clip_id` in the answer and send it back to confirm, typed as `StudentViva`. `POST /vivas/{id}/mic-check` returns `MicCheckOut` (`id`, `transcript`, `segments`, `tries_left`) with no `clip_id`, because the clip is never stored, and `POST /vivas/{id}/mic-check/confirm` takes no body and confirms the latest transcript, returning `MicCheckConfirmOut`.
-- **Change:** use the generated `MicCheckOut` and `MicCheckConfirmOut` types, drop `clip_id` from the page, the hooks and the tests, and send confirm without a body.
-- **Where:** `frontend/src/lib/api/vivas.ts`, `frontend/src/lib/api/types.ts`, `frontend/src/features/viva/mic-check.tsx`, `frontend/src/features/viva/mic-check.test.tsx`.
 
 ### Answer uploads must use the shared audio check
 
@@ -381,8 +374,8 @@ Added with the transcription and mic-check routes (PBI-10, week 5).
 
 ### No real-voice Whisper run yet
 
-- **Fix when:** before the week 5 check "within 5 seconds", and before "Connect ST2 and ST3".
-- **Now:** the only real Groq Whisper run (`whisper-large-v3-turbo`, one run) used a text-to-speech clip from a sandboxed network. The transcript and segment timestamps came back, but it took 24.2 s (`LLMCall.latency_ms` 24162). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until this is done.
+- **Fix when:** before the week 5 check "within 5 seconds", and before the browser walk-through of ST2 and ST3 (see "Check ST2 and ST3 in the browser once GET /vivas/{id} exists").
+- **Now:** two real Groq Whisper runs (`whisper-large-v3-turbo`), both with text-to-speech clips. The first, from a sandboxed network, took 24.2 s (`LLMCall.latency_ms` 24162). The second, during "Connect ST2 and ST3" (week 6) on a normal network, sent a 3 s webm/opus clip (29 KB) through `POST /vivas/{id}/mic-check`: the transcript and one segment came back correct in 1.2 s (`latency_ms` 1219, 1.3 s for the whole request). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until a real voice is tried.
 - **Change:** run one short webm clip of a real voice (a test sentence, no student data) through `LLMRouter.transcribe()` on a normal network. Note the transcript, the timestamps and the latency. If it is still over 5 s, find out why (network, timeout, clip size) and add it to [bug.md](bug.md).
 - **Where:** `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
 
