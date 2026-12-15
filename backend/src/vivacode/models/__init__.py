@@ -34,9 +34,18 @@ from vivacode.models.repos import (
     Repository,
     RepositoryFile,
 )
-from vivacode.models.reviews import DECISION_OUTCOMES, Decision
+from vivacode.models.reviews import DECISION_OUTCOMES, FLAG_SEVERITIES, FLAG_TYPES, Decision, Flag
 from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
-from vivacode.models.vivas import VIVA_STATES, Turn, VivaSession
+from vivacode.models.vivas import (
+    BROWSER_INTEGRITY_EVENT_TYPES,
+    INTEGRITY_EVENT_SOURCES,
+    INTEGRITY_EVENT_TYPES,
+    VIVA_STATES,
+    IntegrityEvent,
+    SurveyResponse,
+    Turn,
+    VivaSession,
+)
 
 __all__ = [
     "Base",
@@ -67,8 +76,13 @@ __all__ = [
     "AnalysisFlag",
     "GitAlias",
     "VIVA_STATES",
+    "BROWSER_INTEGRITY_EVENT_TYPES",
+    "INTEGRITY_EVENT_TYPES",
+    "INTEGRITY_EVENT_SOURCES",
     "VivaSession",
     "Turn",
+    "IntegrityEvent",
+    "SurveyResponse",
     "AuditLog",
     "EMAIL_TEMPLATES",
     "EmailLog",
@@ -79,5 +93,8 @@ __all__ = [
     "Question",
     "LLMCall",
     "DECISION_OUTCOMES",
+    "FLAG_TYPES",
+    "FLAG_SEVERITIES",
     "Decision",
+    "Flag",
 ]

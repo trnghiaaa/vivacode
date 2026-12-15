@@ -46,6 +46,7 @@ from tests.factories import (
     create_question,
     create_repository,
     create_team,
+    create_turn,
     create_user,
     create_viva_session,
     csrf_headers,
@@ -67,6 +68,7 @@ class RoutePermission:
     public: bool = False
     json_body: dict[str, Any] | None = None
     files: dict[str, Any] | None = None
+    form_data: dict[str, Any] | None = None
     setup: Callable[[Session], dict[str, Any]] | None = None
     member_setup: Callable[[Session, User, dict[str, Any]], None] | None = None
 
@@ -205,8 +207,8 @@ def _invite(db_session: Session) -> dict[str, Any]:
     }
 
 
-def _open_viva(db_session: Session) -> dict[str, Any]:
-    """A ready viva whose window is open now; join_viva() gives it to the student."""
+def _student_viva_setup(db_session: Session) -> dict[str, Any]:
+    """A ready viva whose window is open now, without a consent json_body override."""
     now = datetime.now(UTC)
     assignment = create_assignment(
         db_session,
@@ -218,7 +220,37 @@ def _open_viva(db_session: Session) -> dict[str, Any]:
     return {
         "course_id": assignment.course_id,
         "viva_id": viva.id,
-        "json_body": {"consent_version": "2026-11-v1"},
+    }
+
+
+def _open_viva(db_session: Session) -> dict[str, Any]:
+    """A ready viva whose window is open now; join_viva() gives it to the student."""
+    return {**_student_viva_setup(db_session), "json_body": {"consent_version": "2026-11-v1"}}
+
+
+def _current_viva(db_session: Session) -> dict[str, Any]:
+    params = _student_viva_setup(db_session)
+    viva = db_session.get(VivaSession, params["viva_id"])
+    assert viva is not None and viva.assignment_id is not None
+    return {**params, "query": {"assignment": str(viva.assignment_id)}}
+
+
+def _running_viva_answer(db_session: Session) -> dict[str, Any]:
+    """A started viva with a question turn ready for POST /vivas/{id}/answers."""
+    params = _student_viva_setup(db_session)
+    viva = db_session.get(VivaSession, params["viva_id"])
+    assert viva is not None
+    now = datetime.now(UTC)
+    viva.state = "question_shown"
+    viva.started_at = now
+    db_session.commit()
+    turn = create_turn(db_session, viva_session=viva, seq=1)
+    turn.shown_at = now
+    turn.answer_deadline = now + timedelta(minutes=2)
+    db_session.commit()
+    return {
+        **params,
+        "form_data": {"turn_id": str(turn.id)},
     }
 
 
@@ -594,6 +626,25 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="GET",
+        path="/api/v1/me/vivas",
+        allowed_roles=_STUDENT,
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/vivas/current",
+        allowed_roles=_STUDENT,
+        setup=_current_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/vivas/{viva_id}",
+        allowed_roles=_STUDENT,
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
         method="POST",
         path="/api/v1/vivas/{viva_id}/consent",
         allowed_roles=_STUDENT,
@@ -620,6 +671,53 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/vivas/{viva_id}/mic-check/confirm",
         allowed_roles=_STUDENT,
         setup=_open_viva,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/start",
+        allowed_roles=_STUDENT,
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/vivas/{viva_id}/next",
+        allowed_roles=_STUDENT,
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/answers",
+        allowed_roles=_STUDENT,
+        files={"audio": ("answer.webm", b"fake webm audio", "audio/webm")},
+        setup=_running_viva_answer,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/events",
+        allowed_roles=_STUDENT,
+        json_body={
+            "events": [{"type": "tab_hidden", "at": "2026-12-15T00:00:00Z"}],
+        },
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/finish",
+        allowed_roles=_STUDENT,
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/survey",
+        allowed_roles=_STUDENT,
+        json_body={"answers": {"q1": 5}, "comment": "Fair viva."},
+        setup=_student_viva_setup,
         member_setup=join_viva,
     ),
     RoutePermission(
@@ -720,16 +818,17 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
 
 def _resolve_request(
     spec: RoutePermission, db_session: Session
-) -> tuple[str, dict[str, Any] | None, dict[str, Any]]:
+) -> tuple[str, dict[str, Any] | None, dict[str, Any] | None, dict[str, Any]]:
     if spec.setup is None:
-        return spec.path, spec.json_body, {}
+        return spec.path, spec.json_body, spec.form_data, {}
     params = dict(spec.setup(db_session))
     body = params.pop("json_body", spec.json_body)
+    form_data = params.pop("form_data", spec.form_data)
     query = params.pop("query", None)
     path = spec.path.format(**params)
     if query:
         path = f"{path}?{urlencode(query)}"
-    return path, body, params
+    return path, body, form_data, params
 
 
 def assert_route_permissions(
@@ -742,10 +841,13 @@ def assert_route_permissions(
     if not spec.public and not spec.allowed_roles:
         raise ValueError(f"Route {spec.method} {spec.path} must be public or allow >=1 role")
 
-    resolved_path, body, params = _resolve_request(spec, db_session)
-    payload_kwargs: dict[str, Any] = (
-        {"files": spec.files} if spec.files is not None else {"json": body}
-    )
+    resolved_path, body, form_data, params = _resolve_request(spec, db_session)
+    if spec.files is not None:
+        payload_kwargs: dict[str, Any] = {"files": spec.files}
+        if form_data is not None:
+            payload_kwargs["data"] = form_data
+    else:
+        payload_kwargs = {"json": body}
     is_mutating = spec.method.upper() not in SAFE_METHODS
 
     client.cookies.clear()

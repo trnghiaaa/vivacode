@@ -231,3 +231,30 @@ def vivas_open(
         button_label="Open VivaCode",
         button_url=url,
     )
+
+
+def viva_submitted(
+    *,
+    frontend_url: str,
+    recipient_name: str,
+    student_name: str,
+    assignment_title: str,
+    viva_id: str,
+    course_name: str,
+) -> RenderedEmail:
+    """M10: a student finished their viva; sent to lecturers with viva_submitted enabled."""
+    url = f"{_base(frontend_url)}/vivas/{viva_id}/review"
+    return _render(
+        template="viva_submitted",
+        frontend_url=frontend_url,
+        subject=f"{student_name} submitted the viva for {assignment_title}",
+        greeting=f"Hello {recipient_name},",
+        paragraphs=[
+            f"{student_name} finished and submitted their viva for {assignment_title} "
+            f"in {course_name}.",
+            "Scoring has been queued and the viva will be ready to review shortly.",
+        ],
+        button_label="Open viva review",
+        button_url=url,
+        after_button=["You can turn these emails off in Account."],
+    )

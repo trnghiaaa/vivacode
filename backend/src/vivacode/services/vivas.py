@@ -4,11 +4,13 @@ Week 6 has consent and declining consent (M9, ST2). Every state change goes
 through viva/state_machine.py.
 """
 
+import json
 import logging
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from typing import Protocol
 
-from sqlalchemy import select
+from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from vivacode.ai.router import get_router
@@ -16,18 +18,65 @@ from vivacode.audit import write_audit
 from vivacode.config import Settings
 from vivacode.email import Mailer, templates
 from vivacode.errors import AppError
-from vivacode.models import Assignment, Course, CourseMember, User, VivaSession
+from vivacode.models import (
+    Accommodation,
+    Assignment,
+    Course,
+    CourseMember,
+    IntegrityEvent,
+    Question,
+    SurveyResponse,
+    Turn,
+    User,
+    VivaSession,
+)
 from vivacode.models.vivas import MIC_CHECK_MAX_TRIES
+from vivacode.schemas.assignments import AssignmentSettings
 from vivacode.schemas.vivas import (
     ConsentRequest,
     MicCheckConfirmOut,
     MicCheckOut,
+    MyVivaOut,
+    MyVivaStatus,
+    MyVivaTimings,
+    NextTurnOut,
+    ReopenedInfo,
+    StudentVivaMicCheck,
+    StudentVivaOut,
+    StudentVivaReviewers,
+    StudentVivaSubmitted,
+    StudentVivaTimings,
+    SurveyRequest,
     TranscriptSegmentOut,
+    TurnCodeOut,
+    TurnTimingOut,
+    VivaAnswerOut,
     VivaConsent,
     VivaConsentOut,
+    VivaCourseDetail,
+    VivaEventsRequest,
+    VivaNextOut,
+    VivaQueueOut,
+    VivaRefAssignment,
+    VivaRefCourse,
+    VivaStartOut,
 )
-from vivacode.viva import state_machine
+from vivacode.services.audio import read_audio_upload
+from vivacode.services.jobs import enqueue_job
+from vivacode.services.question_approval import is_approved
+from vivacode.storage import AudioStorage, StorageError, answer_audio_key
+from vivacode.viva import deadlines, state_machine
 from vivacode.viva.consent import CONSENT_VERSION
+from vivacode.viva.timing import (
+    QUESTIONS_PER_VIVA,
+    Timings,
+    estimate,
+    grace_minutes,
+    longest_viva_seconds,
+    read_aloud_seconds,
+    with_extra_time,
+    word_count,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -56,14 +105,1043 @@ def _own_viva(
     return viva, assignment, course
 
 
-def _check_window(viva: VivaSession, assignment: Assignment, now: datetime) -> None:
-    """Consent and declining are only taken while this attempt's window is open:
-    from viva_opens_at until its deadline_override (after a reset) or viva_closes_at."""
-    closes_at = viva.deadline_override or assignment.viva_closes_at
+def _effective_closes_at(
+    viva: VivaSession | None,
+    assignment: Assignment,
+    accommodation: Accommodation | None,
+) -> datetime:
+    if viva is not None and viva.deadline_override is not None:
+        return viva.deadline_override
+    if accommodation is not None and accommodation.extended_until is not None:
+        return accommodation.extended_until
+    return assignment.viva_closes_at
+
+
+def _check_window(
+    viva: VivaSession,
+    assignment: Assignment,
+    now: datetime,
+    accommodation: Accommodation | None = None,
+) -> None:
+    """Consent, mic check, and starting are only taken while this attempt's window
+    is open: from viva_opens_at until deadline_override, extended_until, or viva_closes_at."""
+    closes_at = _effective_closes_at(viva, assignment, accommodation)
     if now < assignment.viva_opens_at:
         raise AppError("viva_window_closed", "This viva's window hasn't opened yet.")
     if now >= closes_at:
         raise AppError("viva_window_closed", "This viva's window has closed.")
+
+
+_MY_VIVA_STATUS: dict[str, MyVivaStatus] = {
+    "not_open": "not_open",
+    "ready": "ready",
+    "consent": "ready",
+    "mic_check": "ready",
+    "waiting": "started",
+    "question_shown": "started",
+    "thinking": "started",
+    "recording": "started",
+    "transcribing": "started",
+    "deciding": "started",
+    "interrupted": "interrupted",
+    "paused": "paused",
+    "scoring": "submitted",
+    "submitted": "submitted",
+    "reviewed": "reviewed",
+    "expired": "expired",
+    "declined": "declined",
+}
+_SUBMITTED_STATES: frozenset[str] = frozenset({"scoring", "submitted", "reviewed"})
+
+
+def _accommodation_for(
+    session: Session, user_id: uuid.UUID, assignment_id: uuid.UUID
+) -> Accommodation | None:
+    return session.scalar(
+        select(Accommodation).where(
+            Accommodation.user_id == user_id,
+            Accommodation.assignment_id == assignment_id,
+        )
+    )
+
+
+def _student_timings(
+    assignment: Assignment, accommodation: Accommodation | None
+) -> tuple[int, int, int, int, int, int]:
+    """Return (questions, follow_ups_per_viva, thinking_s, answer_s, standard_m, longest_m)."""
+    raw = Timings.from_settings(assignment.settings)
+    extra_pct = accommodation.extra_time_pct if accommodation is not None else 0
+    questions = (
+        accommodation.short_viva_questions
+        if accommodation is not None and accommodation.short_viva_questions is not None
+        else QUESTIONS_PER_VIVA
+    )
+    est = estimate(raw, max_extra_time_pct=extra_pct)
+    thinking_s = with_extra_time(raw.thinking_seconds, extra_pct)
+    answer_s = with_extra_time(raw.answer_seconds, extra_pct)
+    if extra_pct == 0 and questions == QUESTIONS_PER_VIVA:
+        return (
+            questions,
+            raw.follow_ups_per_viva,
+            thinking_s,
+            answer_s,
+            est.standard_minutes,
+            est.longest_minutes,
+        )
+    # Scale longest and standard minutes when extra time or shorter viva applies.
+    longest_s = (
+        (longest_viva_seconds(raw, extra_time_pct=extra_pct) * questions) // QUESTIONS_PER_VIVA
+        if questions != QUESTIONS_PER_VIVA
+        else longest_viva_seconds(raw, extra_time_pct=extra_pct)
+    )
+    longest_m = -(-longest_s // 60)
+    standard_s = -(-(longest_s * 5) // 8)
+    standard_m = (standard_s + 30) // 60
+    return questions, raw.follow_ups_per_viva, thinking_s, answer_s, standard_m, longest_m
+
+
+def _reviewers(session: Session, course: Course) -> StudentVivaReviewers:
+    owner = session.get(User, course.owner_id)
+    lecturer_rows = session.execute(
+        select(User.id, User.display_name)
+        .join(CourseMember, CourseMember.user_id == User.id)
+        .where(CourseMember.course_id == course.id, CourseMember.role == "lecturer")
+        .order_by(func.lower(User.display_name), User.email)
+    ).all()
+    lecturers: list[str] = []
+    seen_ids: set[uuid.UUID] = set()
+    if owner is not None:
+        lecturers.append(owner.display_name)
+        seen_ids.add(owner.id)
+    for uid, name in lecturer_rows:
+        if uid not in seen_ids:
+            lecturers.append(name)
+            seen_ids.add(uid)
+    has_tutors = bool(
+        session.scalar(
+            select(
+                exists().where(
+                    CourseMember.course_id == course.id,
+                    CourseMember.role == "tutor",
+                )
+            )
+        )
+    )
+    return StudentVivaReviewers(lecturers=lecturers, tutors=has_tutors)
+
+
+def _submitted_summary(session: Session, viva: VivaSession) -> StudentVivaSubmitted | None:
+    if viva.state not in _SUBMITTED_STATES:
+        return None
+    prompt_turns = dict(
+        session.execute(
+            select(Turn.id, Turn.kind).where(
+                Turn.session_id == viva.id,
+                Turn.kind.in_(("question", "follow_up")),
+            )
+        ).all()
+    )
+    reply_ids = session.scalars(
+        select(Turn.reply_to_turn_id).where(
+            Turn.session_id == viva.id,
+            Turn.kind == "answer",
+        )
+    ).all()
+    questions = 0
+    follow_ups = 0
+    for reply_to_id in reply_ids:
+        parent_kind = prompt_turns.get(reply_to_id) if reply_to_id is not None else None
+        if parent_kind == "follow_up":
+            follow_ups += 1
+        elif parent_kind == "question":
+            questions += 1
+    return StudentVivaSubmitted(
+        at=viva.finished_at or viva.updated_at,
+        questions=questions,
+        follow_ups=follow_ups,
+    )
+
+
+def _build_student_viva_out(
+    session: Session,
+    settings: Settings,
+    viva: VivaSession,
+    assignment: Assignment,
+    course: Course,
+) -> StudentVivaOut:
+    accommodation = _accommodation_for(session, viva.user_id, assignment.id)
+    questions, follow_ups_per_viva, thinking_s, answer_s, standard_m, longest_m = _student_timings(
+        assignment, accommodation
+    )
+    survey_sent = bool(session.scalar(select(exists().where(SurveyResponse.session_id == viva.id))))
+    return StudentVivaOut(
+        id=viva.id,
+        state=viva.state,
+        mode=viva.mode,  # type: ignore[arg-type]
+        attempt=viva.attempt,
+        assignment=VivaRefAssignment(id=assignment.id, title=assignment.title),
+        course=VivaCourseDetail(
+            id=course.id,
+            code=course.code,
+            name=course.name,
+            retention_until=course.retention_until,
+        ),
+        closes_at=_effective_closes_at(viva, assignment, accommodation),
+        reviewers=_reviewers(session, course),
+        vertex_ai=bool(settings.vertex_enabled),
+        consent=VivaConsent(version=CONSENT_VERSION, given_at=viva.consent_at),
+        mic_check=StudentVivaMicCheck(
+            tries_left=MIC_CHECK_MAX_TRIES - viva.mic_check_tries,
+            confirmed=viva.mic_check_confirmed_at is not None,
+            last_transcript=viva.mic_check_transcript,
+        ),
+        mic_check_sentence=f"I am ready to start my viva for {assignment.title}.",
+        submitted=_submitted_summary(session, viva),
+        survey_sent=survey_sent,
+        timings=StudentVivaTimings(
+            questions=questions,
+            follow_ups_per_viva=follow_ups_per_viva,
+            thinking_seconds=thinking_s,
+            answer_seconds=answer_s,
+            standard_minutes=standard_m,
+            longest_minutes=longest_m,
+        ),
+    )
+
+
+def list_my_vivas(session: Session, user: User) -> list[MyVivaOut]:
+    """GET /me/vivas: each assignment in the student's courses for Student home (ST1)."""
+    rows = session.execute(
+        select(Assignment, Course)
+        .join(Course, Course.id == Assignment.course_id)
+        .join(CourseMember, CourseMember.course_id == Course.id)
+        .where(CourseMember.user_id == user.id, CourseMember.role == "student")
+        .order_by(Assignment.viva_closes_at.asc(), Assignment.id.asc())
+    ).all()
+    if not rows:
+        return []
+    assignment_ids = [assignment.id for assignment, _ in rows]
+
+    latest_viva: dict[uuid.UUID, VivaSession] = {}
+    for viva in session.scalars(
+        select(VivaSession)
+        .where(
+            VivaSession.user_id == user.id,
+            VivaSession.assignment_id.in_(assignment_ids),
+            VivaSession.is_practice.is_(False),
+        )
+        .order_by(VivaSession.assignment_id, VivaSession.attempt.asc())
+    ):
+        if viva.assignment_id is not None:
+            latest_viva[viva.assignment_id] = viva
+
+    accommodations: dict[uuid.UUID, Accommodation] = {
+        acc.assignment_id: acc
+        for acc in session.scalars(
+            select(Accommodation).where(
+                Accommodation.user_id == user.id,
+                Accommodation.assignment_id.in_(assignment_ids),
+            )
+        )
+    }
+
+    result: list[MyVivaOut] = []
+    for assignment, course in rows:
+        viva = latest_viva.get(assignment.id)
+        acc = accommodations.get(assignment.id)
+        _, _, thinking_s, answer_s, standard_m, longest_m = _student_timings(assignment, acc)
+        active_viva = viva if viva is not None and viva.state in _MY_VIVA_STATUS else None
+        status: MyVivaStatus = (
+            _MY_VIVA_STATUS[active_viva.state] if active_viva is not None else "not_open"
+        )
+        submitted_at = (
+            active_viva.finished_at or active_viva.updated_at
+            if active_viva is not None and active_viva.state in _SUBMITTED_STATES
+            else None
+        )
+        reopened = (
+            ReopenedInfo(attempt=active_viva.attempt, at=active_viva.created_at)
+            if active_viva is not None and active_viva.attempt > 1
+            else None
+        )
+        result.append(
+            MyVivaOut(
+                id=active_viva.id if active_viva is not None else None,
+                assignment=VivaRefAssignment(id=assignment.id, title=assignment.title),
+                course=VivaRefCourse(id=course.id, code=course.code, name=course.name),
+                status=status,
+                opens_at=assignment.viva_opens_at,
+                closes_at=_effective_closes_at(active_viva, assignment, acc),
+                timings=MyVivaTimings(
+                    thinking_seconds=thinking_s,
+                    answer_seconds=answer_s,
+                    standard_minutes=standard_m,
+                    longest_minutes=longest_m,
+                ),
+                submitted_at=submitted_at,
+                reopened=reopened,
+            )
+        )
+    return result
+
+
+def get_current_viva(
+    session: Session, settings: Settings, user: User, assignment_id: uuid.UUID
+) -> StudentVivaOut:
+    """GET /vivas/current?assignment=: the student's current viva attempt for an assignment."""
+    assignment = session.get(Assignment, assignment_id)
+    course = session.get(Course, assignment.course_id) if assignment is not None else None
+    if assignment is None or course is None:
+        raise _not_found()
+    is_student = session.scalar(
+        select(
+            exists().where(
+                CourseMember.course_id == course.id,
+                CourseMember.user_id == user.id,
+                CourseMember.role == "student",
+            )
+        )
+    )
+    if not is_student:
+        raise _not_found()
+    viva = session.scalar(
+        select(VivaSession)
+        .where(
+            VivaSession.user_id == user.id,
+            VivaSession.assignment_id == assignment.id,
+            VivaSession.is_practice.is_(False),
+        )
+        .order_by(VivaSession.attempt.desc())
+        .limit(1)
+    )
+    if viva is None:
+        raise _not_found()
+    return _build_student_viva_out(session, settings, viva, assignment, course)
+
+
+def get_student_viva(
+    session: Session, settings: Settings, user: User, viva_id: uuid.UUID
+) -> StudentVivaOut:
+    """GET /vivas/{id}: the student's own viva by ID (ST2 to ST5). Never scores or flags."""
+    viva = session.get(VivaSession, viva_id)
+    if viva is None or viva.user_id != user.id or viva.assignment_id is None:
+        raise _not_found()
+    assignment = session.get(Assignment, viva.assignment_id)
+    course = session.get(Course, assignment.course_id) if assignment is not None else None
+    if assignment is None or course is None:
+        raise _not_found()
+    return _build_student_viva_out(session, settings, viva, assignment, course)
+
+
+def start_viva(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> VivaStartOut:
+    """POST /vivas/{id}/start: start the viva, store mode & started_at, and lock
+    assignment timings on the first student start (M10, M13, docs/fix-later.md)."""
+    current_time = now or datetime.now(UTC)
+    viva_meta = session.execute(
+        select(VivaSession.user_id, VivaSession.assignment_id).where(VivaSession.id == viva_id)
+    ).one_or_none()
+    if viva_meta is None or viva_meta.user_id != user.id:
+        raise _not_found()
+    if viva_meta.assignment_id is None:
+        raise AppError("conflict", "A practice viva doesn't use this step.")
+
+    # Canonical lock order: Assignment -> VivaSession (matches question_approval.open_vivas).
+    assignment = session.get(Assignment, viva_meta.assignment_id, with_for_update=True)
+    viva = session.scalar(
+        select(VivaSession)
+        .where(VivaSession.id == viva_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    course = session.get(Course, assignment.course_id) if assignment is not None else None
+    if (
+        assignment is None
+        or course is None
+        or viva is None
+        or viva.user_id != user.id
+        or viva.assignment_id != assignment.id
+    ):
+        raise _not_found()
+
+    if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
+        if viva.started_at is not None:
+            raise AppError("conflict", "This viva has already started.")
+        raise AppError("conflict", "Consent is required before starting the viva.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
+
+    mode: str = "text" if (accommodation is not None and accommodation.text_mode) else "voice"
+    if mode == "voice" and viva.mic_check_confirmed_at is None:
+        raise AppError("conflict", "Complete and confirm the microphone check before starting.")
+
+    _approved_questions(session, assignment, user.id, accommodation)
+
+    state_machine.transition(viva, "question_shown")
+    viva.mode = mode
+    viva.started_at = current_time
+    if assignment.settings_locked_at is None:
+        assignment.settings_locked_at = current_time
+    session.commit()
+    logger.info("Viva started viva_id=%s mode=%s", viva.id, mode)
+    return VivaStartOut(
+        id=viva.id,
+        state="question_shown",
+        mode=mode,  # type: ignore[arg-type]
+        started_at=current_time,
+    )
+
+
+def record_events(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    payload: VivaEventsRequest,
+) -> None:
+    """POST /vivas/{id}/events: persist a batch of browser integrity events (M14)."""
+    viva, _, _ = _own_viva(session, user, viva_id)
+    if viva.started_at is None or not state_machine.is_open(viva):
+        raise AppError("conflict", "Events can only be recorded while the viva is running.")
+
+    turn_ids = {event.turn_id for event in payload.events if event.turn_id is not None}
+    if turn_ids:
+        found_ids = set(
+            session.scalars(
+                select(Turn.id).where(Turn.session_id == viva.id, Turn.id.in_(turn_ids))
+            ).all()
+        )
+        if found_ids != turn_ids:
+            raise AppError(
+                "validation_error",
+                "Invalid request.",
+                fields={"events": "One or more turn IDs do not belong to this viva."},
+            )
+
+    for event in payload.events:
+        session.add(
+            IntegrityEvent(
+                session_id=viva.id,
+                turn_id=event.turn_id,
+                type=event.type,
+                source="browser",
+                at=event.at.astimezone(UTC),
+                detail=event.detail,
+            )
+        )
+    session.commit()
+
+
+def finish_viva(
+    session: Session,
+    mailer: Mailer,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """POST /vivas/{id}/finish: submit the viva, queue scoring, and notify lecturers."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, course = _own_viva(session, user, viva_id)
+    if viva.started_at is None:
+        raise AppError("conflict", "This viva has not started yet.")
+    if viva.state != "deciding":
+        raise AppError("conflict", "Finish all questions before submitting the viva.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _, approved_questions = _approved_questions(session, assignment, user.id, accommodation)
+    turns = list(session.scalars(select(Turn).where(Turn.session_id == viva.id)).all())
+    asked_ids = {t.question_id for t in turns if t.kind == "question" and t.question_id is not None}
+    prompt_ids = {t.id for t in turns if t.kind in ("question", "follow_up")}
+    answered_ids = {
+        t.reply_to_turn_id for t in turns if t.kind == "answer" and t.reply_to_turn_id is not None
+    }
+    if any(q.id not in asked_ids for q in approved_questions) or not prompt_ids.issubset(
+        answered_ids
+    ):
+        raise AppError("conflict", "Finish all questions before submitting the viva.")
+
+    state_machine.transition(viva, "scoring")
+    viva.finished_at = current_time
+    enqueue_job(session, job_type="score", target_id=viva.id, course_id=course.id)
+    session.commit()
+
+    # Sent after commit so row locks are never held across network I/O.
+    for lecturer in _course_lecturers(session, course):
+        prefs = lecturer.notification_prefs or {}
+        if not prefs.get("viva_submitted", True):
+            continue
+        mailer.send(
+            session,
+            to=lecturer.email,
+            email=templates.viva_submitted(
+                frontend_url=mailer.frontend_url,
+                recipient_name=lecturer.display_name,
+                student_name=user.display_name,
+                assignment_title=assignment.title,
+                viva_id=str(viva.id),
+                course_name=course.name,
+            ),
+            related_id=viva.id,
+            course_id=course.id,
+        )
+    session.commit()
+    logger.info("Viva finished viva_id=%s", viva.id)
+
+
+def submit_survey(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    payload: SurveyRequest,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """POST /vivas/{id}/survey: save the optional fairness survey once after finishing (ST5)."""
+    current_time = now or datetime.now(UTC)
+    viva, _, _ = _own_viva(session, user, viva_id)
+    if viva.state not in _SUBMITTED_STATES:
+        raise AppError("conflict", "You can submit the survey after finishing the viva.")
+    already_sent = bool(
+        session.scalar(select(exists().where(SurveyResponse.session_id == viva.id)))
+    )
+    if already_sent:
+        raise AppError("conflict", "You have already submitted the survey for this viva.")
+
+    cleaned_comment = payload.comment.strip() if payload.comment is not None else None
+    session.add(
+        SurveyResponse(
+            session_id=viva.id,
+            answers=payload.answers.model_dump(exclude_none=True),
+            comment=cleaned_comment or None,
+            submitted_at=current_time,
+        )
+    )
+    session.commit()
+
+
+class FollowUpDecider(Protocol):
+    """Pluggable hook for PBI-22 follow-up decisions (docs/fix-later.md)."""
+
+    def __call__(
+        self,
+        *,
+        session: Session,
+        viva: VivaSession,
+        assignment: Assignment,
+        question: Question,
+        answer_turn: Turn,
+        follow_ups_on_question: int,
+    ) -> str | None: ...
+
+
+_ACTIVE_TURN_STATES: frozenset[str] = frozenset(
+    {"question_shown", "thinking", "recording", "transcribing", "deciding", "interrupted"}
+)
+
+
+def _turn_next_out(
+    viva: VivaSession,
+    prompt_turn: Turn,
+    question: Question,
+    *,
+    index: int,
+    total: int,
+    timings: Timings,
+    extra_pct: int,
+    now: datetime,
+) -> VivaNextOut:
+    shown_at = prompt_turn.shown_at or now
+    text = prompt_turn.text or question.text
+    computed = deadlines.compute_turn_timing(
+        text,
+        timings,
+        shown_at=shown_at,
+        now=now,
+        extra_time_pct=extra_pct,
+    )
+    stored_deadline = prompt_turn.answer_deadline or computed.answer_deadline
+    return VivaNextOut(
+        session_id=viva.id,
+        state=viva.state,
+        turn=NextTurnOut(
+            id=prompt_turn.id,
+            kind=prompt_turn.kind,  # type: ignore[arg-type]
+            index=index,
+            total=total,
+            text=text,
+            code=TurnCodeOut(
+                file_path=question.file_path,
+                start_line=question.start_line,
+                end_line=question.end_line,
+                snippet=question.snippet,
+            ),
+        ),
+        timing=TurnTimingOut(
+            thinking_seconds=computed.thinking_seconds,
+            answer_seconds=computed.answer_seconds,
+            read_aloud_seconds=read_aloud_seconds(word_count(text)),
+            shown_at=shown_at,
+            answer_deadline=stored_deadline,
+            seconds_left=deadlines.remaining_seconds(now, stored_deadline),
+        ),
+        replays_left=deadlines.DEFAULT_REPLAYS,
+        queue=None,
+        paused_reason=None,
+    )
+
+
+def _approved_questions(
+    session: Session,
+    assignment: Assignment,
+    user_id: uuid.UUID,
+    accommodation: Accommodation | None,
+) -> tuple[list[Question], list[Question]]:
+    """Load the student's questions, enforcing the M8 approval gate (is_approved)."""
+    all_questions = list(
+        session.scalars(
+            select(Question)
+            .where(Question.assignment_id == assignment.id, Question.user_id == user_id)
+            .order_by(Question.created_at.asc(), Question.id.asc())
+        ).all()
+    )
+    mix = AssignmentSettings.model_validate(assignment.settings).question_mix.model_dump()
+    short_viva_questions = accommodation.short_viva_questions if accommodation is not None else None
+    if not is_approved(all_questions, mix, short_viva_questions):
+        raise AppError("conflict", "Questions for this viva have not been approved yet.")
+    approved = [q for q in all_questions if q.status == "selected" and q.approved_at is not None]
+    return all_questions, approved
+
+
+def get_next_turn(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+    follow_up_decider: FollowUpDecider | None = None,
+) -> VivaNextOut:
+    """GET /vivas/{id}/next: return the current unanswered turn, close an expired
+    one as `no_answer`, or serve the next approved question / follow-up (guide §6.3)."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva(session, user, viva_id)
+
+    if viva.state == "waiting":
+        session.rollback()
+        return VivaNextOut(
+            session_id=viva.id,
+            state="waiting",
+            turn=None,
+            timing=None,
+            replays_left=0,
+            queue=VivaQueueOut(position=viva.queue_position or 1, estimated_wait_seconds=0),
+            paused_reason=None,
+        )
+    if viva.state == "paused":
+        session.rollback()
+        return VivaNextOut(
+            session_id=viva.id,
+            state="paused",
+            turn=None,
+            timing=None,
+            replays_left=0,
+            queue=None,
+            paused_reason=viva.paused_reason,
+        )
+    if viva.state in _SUBMITTED_STATES:
+        session.rollback()
+        return VivaNextOut(
+            session_id=viva.id,
+            state=viva.state,
+            turn=None,
+            timing=None,
+            replays_left=0,
+            queue=None,
+            paused_reason=None,
+        )
+    if viva.state not in _ACTIVE_TURN_STATES:
+        raise AppError("conflict", "This viva is not currently running.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    timings = Timings.from_settings(assignment.settings)
+    extra_pct = accommodation.extra_time_pct if accommodation is not None else 0
+
+    all_questions, approved_questions = _approved_questions(
+        session, assignment, user.id, accommodation
+    )
+    questions_by_id = {q.id: q for q in all_questions}
+    total = len(approved_questions)
+    index_by_id = {q.id: idx for idx, q in enumerate(approved_questions, start=1)}
+
+    turns = list(
+        session.scalars(
+            select(Turn).where(Turn.session_id == viva.id).order_by(Turn.seq.asc())
+        ).all()
+    )
+    next_seq = (turns[-1].seq + 1) if turns else 1
+    answered_ids = {
+        t.reply_to_turn_id for t in turns if t.kind == "answer" and t.reply_to_turn_id is not None
+    }
+    unanswered = next(
+        (
+            t
+            for t in reversed(turns)
+            if t.kind in ("question", "follow_up") and t.id not in answered_ids
+        ),
+        None,
+    )
+
+    mutated = False
+    if unanswered is not None:
+        deadline = unanswered.answer_deadline
+        if deadline is not None and deadlines.is_turn_expired(current_time, deadline):
+            no_ans = Turn(
+                session_id=viva.id,
+                question_id=unanswered.question_id,
+                reply_to_turn_id=unanswered.id,
+                seq=next_seq,
+                kind="answer",
+                text="",
+                no_answer=True,
+            )
+            session.add(no_ans)
+            turns.append(no_ans)
+            next_seq += 1
+            if viva.state != "deciding":
+                state_machine.transition(viva, "deciding")
+            mutated = True
+        else:
+            q = questions_by_id.get(unanswered.question_id) if unanswered.question_id else None
+            if q is None:
+                raise AppError("conflict", "Question for the current turn is missing.")
+            idx = index_by_id.get(q.id, max(1, viva.current_question))
+            out = _turn_next_out(
+                viva,
+                unanswered,
+                q,
+                index=idx,
+                total=total,
+                timings=timings,
+                extra_pct=extra_pct,
+                now=current_time,
+            )
+            session.rollback()
+            return out
+
+    # Check pluggable follow-up decider when deciding after a spoken answer.
+    if viva.state == "deciding" and follow_up_decider is not None:
+        last_answer = next((t for t in reversed(turns) if t.kind == "answer"), None)
+        last_q = (
+            questions_by_id.get(last_answer.question_id)
+            if last_answer is not None and last_answer.question_id is not None
+            else None
+        )
+        if (
+            last_answer is not None
+            and last_q is not None
+            and not last_answer.no_answer
+            and not last_answer.silent
+            and viva.follow_ups_used < timings.follow_ups_per_viva
+        ):
+            follow_ups_on_q = sum(
+                1 for t in turns if t.kind == "follow_up" and t.question_id == last_q.id
+            )
+            if follow_ups_on_q < timings.follow_ups_per_question:
+                follow_up_text = follow_up_decider(
+                    session=session,
+                    viva=viva,
+                    assignment=assignment,
+                    question=last_q,
+                    answer_turn=last_answer,
+                    follow_ups_on_question=follow_ups_on_q,
+                )
+                if follow_up_text:
+                    timing = deadlines.compute_turn_timing(
+                        follow_up_text,
+                        timings,
+                        shown_at=current_time,
+                        now=current_time,
+                        extra_time_pct=extra_pct,
+                    )
+                    prompt_turn = Turn(
+                        session_id=viva.id,
+                        question_id=last_q.id,
+                        seq=next_seq,
+                        kind="follow_up",
+                        text=follow_up_text,
+                        shown_at=current_time,
+                        answer_deadline=timing.answer_deadline,
+                    )
+                    session.add(prompt_turn)
+                    viva.follow_ups_used += 1
+                    state_machine.transition(viva, "question_shown")
+                    session.commit()
+                    return _turn_next_out(
+                        viva,
+                        prompt_turn,
+                        last_q,
+                        index=index_by_id.get(last_q.id, max(1, viva.current_question)),
+                        total=total,
+                        timings=timings,
+                        extra_pct=extra_pct,
+                        now=current_time,
+                    )
+
+    asked_ids = {t.question_id for t in turns if t.kind == "question" and t.question_id is not None}
+    next_question = next((q for q in approved_questions if q.id not in asked_ids), None)
+    if next_question is None:
+        if mutated:
+            session.commit()
+        else:
+            session.rollback()
+        return VivaNextOut(
+            session_id=viva.id,
+            state=viva.state,
+            turn=None,
+            timing=None,
+            replays_left=0,
+            queue=None,
+            paused_reason=None,
+        )
+
+    timing = deadlines.compute_turn_timing(
+        next_question.text,
+        timings,
+        shown_at=current_time,
+        now=current_time,
+        extra_time_pct=extra_pct,
+    )
+    prompt_turn = Turn(
+        session_id=viva.id,
+        question_id=next_question.id,
+        seq=next_seq,
+        kind="question",
+        text=next_question.text,
+        shown_at=current_time,
+        answer_deadline=timing.answer_deadline,
+    )
+    session.add(prompt_turn)
+    viva.current_question = len(asked_ids) + 1
+    if next_question.first_shown_at is None:
+        next_question.first_shown_at = current_time
+    if viva.state != "question_shown":
+        state_machine.transition(viva, "question_shown")
+    session.commit()
+    return _turn_next_out(
+        viva,
+        prompt_turn,
+        next_question,
+        index=index_by_id[next_question.id],
+        total=total,
+        timings=timings,
+        extra_pct=extra_pct,
+        now=current_time,
+    )
+
+
+def parse_pauses_ms(raw: str | None) -> list[int] | None:
+    """Parse optional JSON integer list for `pauses_ms` in multipart /answers form."""
+    if raw is None or not raw.strip():
+        return None
+    try:
+        parsed = json.loads(raw)
+    except ValueError as exc:
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={"pauses_ms": "Must be a JSON array of non-negative integers."},
+        ) from exc
+    if not isinstance(parsed, list) or any(
+        isinstance(item, bool) or not isinstance(item, int) or item < 0 for item in parsed
+    ):
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={"pauses_ms": "Must be a JSON array of non-negative integers."},
+        )
+    return parsed
+
+
+def _validate_answer_fields(
+    *,
+    speech_start_ms: int | None,
+    clicked_line: int | None,
+    click_ms: int | None,
+    recorded_at: datetime | None = None,
+) -> None:
+    fields: dict[str, str] = {}
+    if speech_start_ms is not None and speech_start_ms < 0:
+        fields["speech_start_ms"] = "Must be 0 or greater."
+    if clicked_line is not None and clicked_line < 1:
+        fields["clicked_line"] = "Must be 1 or greater."
+    if click_ms is not None and click_ms < 0:
+        fields["click_ms"] = "Must be 0 or greater."
+    if recorded_at is not None and recorded_at.tzinfo is None:
+        fields["recorded_at"] = "Must include a timezone."
+    if fields:
+        raise AppError("validation_error", "Invalid request.", fields=fields)
+
+
+def submit_answer(
+    session: Session,
+    settings: Settings,
+    audio_storage: AudioStorage,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    turn_id: uuid.UUID,
+    audio_upload: object,
+    speech_start_ms: int | None = None,
+    pauses_ms: list[int] | None = None,
+    clicked_line: int | None = None,
+    click_ms: int | None = None,
+    saved_before_reload: bool = False,
+    recorded_at: datetime | None = None,
+    now: datetime | None = None,
+) -> VivaAnswerOut:
+    """POST /vivas/{id}/answers: save & transcribe one turn's audio (idempotent on `turn_id`)."""
+    current_time = now or datetime.now(UTC)
+    viva, assignment, course = _own_viva(session, user, viva_id)
+
+    prompt_turn = session.scalar(
+        select(Turn).where(
+            Turn.id == turn_id,
+            Turn.session_id == viva.id,
+            Turn.kind.in_(("question", "follow_up")),
+        )
+    )
+    if prompt_turn is None:
+        raise _not_found()
+
+    existing = session.scalar(
+        select(Turn)
+        .where(
+            Turn.session_id == viva.id,
+            Turn.reply_to_turn_id == prompt_turn.id,
+            Turn.kind == "answer",
+        )
+        .with_for_update()
+    )
+    if existing is not None and not existing.no_answer:
+        session.rollback()
+        return VivaAnswerOut(turn_id=prompt_turn.id, transcript=existing.text or "")
+
+    # Never mutate answers after finish/pause/submission/expiry (e.g., while scoring runs).
+    if viva.state not in _ACTIVE_TURN_STATES:
+        raise AppError("conflict", "This viva is not waiting for an answer.")
+
+    _validate_answer_fields(
+        speech_start_ms=speech_start_ms,
+        clicked_line=clicked_line,
+        click_ms=click_ms,
+        recorded_at=recorded_at,
+    )
+    recorded_at_utc = recorded_at.astimezone(UTC) if recorded_at is not None else None
+    audio_bytes, content_type, filename = read_audio_upload(audio_upload)  # type: ignore[arg-type]
+
+    if existing is not None and existing.no_answer and not saved_before_reload:
+        raise AppError("conflict", "The deadline for this answer has passed.")
+
+    replacing_no_answer = bool(existing is not None and existing.no_answer and saved_before_reload)
+    if not replacing_no_answer:
+        if not state_machine.can_transition(viva.state, "transcribing"):
+            raise AppError("conflict", "This viva is not waiting for an answer.")
+        latest_prompt_seq = session.scalar(
+            select(func.max(Turn.seq)).where(
+                Turn.session_id == viva.id,
+                Turn.kind.in_(("question", "follow_up")),
+            )
+        )
+        if latest_prompt_seq is not None and prompt_turn.seq != latest_prompt_seq:
+            raise AppError("conflict", "This viva is not waiting for an answer.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    timings = Timings.from_settings(assignment.settings)
+    extra_pct = accommodation.extra_time_pct if accommodation is not None else 0
+    viva_grace_deadline = _effective_closes_at(viva, assignment, accommodation) + timedelta(
+        minutes=grace_minutes(timings, max_extra_time_pct=extra_pct)
+    )
+    if prompt_turn.answer_deadline is not None and not deadlines.is_upload_accepted(
+        current_time,
+        prompt_turn.answer_deadline,
+        saved_before_reload=saved_before_reload,
+        shown_at=prompt_turn.shown_at,
+        recorded_at=recorded_at_utc,
+        viva_grace_deadline=viva_grace_deadline,
+    ):
+        raise AppError("conflict", "The deadline for this answer has passed.")
+
+    if not replacing_no_answer:
+        state_machine.transition(viva, "transcribing")
+
+    answer_id = existing.id if existing is not None else uuid.uuid4()
+    audio_key = answer_audio_key(viva.id, answer_id, content_type)
+    try:
+        audio_storage.save(audio_key, audio_bytes)
+    except StorageError as exc:
+        raise AppError("internal_error", "Could not store answer audio.") from exc
+
+    try:
+        language = str(assignment.settings.get("language", "en"))
+        transcript = get_router(session, settings).transcribe(
+            audio_bytes,
+            language,
+            filename=filename,
+            content_type=content_type,
+            course_id=course.id,
+        )
+
+        longest_pause = max(pauses_ms) if pauses_ms else None
+        if existing is not None:
+            existing.text = transcript.text
+            existing.audio_key = audio_key
+            existing.started_at = recorded_at_utc
+            existing.speech_start_ms = speech_start_ms
+            existing.pauses_ms = pauses_ms
+            existing.longest_pause_ms = longest_pause
+            existing.clicked_line = clicked_line
+            existing.click_ms = click_ms
+            existing.no_answer = False
+        else:
+            max_seq = session.scalar(
+                select(func.coalesce(func.max(Turn.seq), 0)).where(Turn.session_id == viva.id)
+            )
+            session.add(
+                Turn(
+                    id=answer_id,
+                    session_id=viva.id,
+                    question_id=prompt_turn.question_id,
+                    reply_to_turn_id=prompt_turn.id,
+                    seq=int(max_seq or 0) + 1,
+                    kind="answer",
+                    text=transcript.text,
+                    audio_key=audio_key,
+                    started_at=recorded_at_utc,
+                    speech_start_ms=speech_start_ms,
+                    pauses_ms=pauses_ms,
+                    longest_pause_ms=longest_pause,
+                    clicked_line=clicked_line,
+                    click_ms=click_ms,
+                    no_answer=False,
+                )
+            )
+
+        if not replacing_no_answer and viva.state == "transcribing":
+            state_machine.transition(viva, "deciding")
+        session.commit()
+    except Exception:
+        session.rollback()
+        try:
+            audio_storage.delete([audio_key])
+        except Exception:
+            logger.warning("Failed to clean up orphaned answer audio viva_id=%s", viva.id)
+        raise
+    return VivaAnswerOut(turn_id=prompt_turn.id, transcript=transcript.text)
 
 
 def _out(viva: VivaSession) -> VivaConsentOut:
@@ -90,7 +1168,8 @@ def give_consent(
         result = _out(viva)
         session.rollback()  # nothing changed; release the row lock
         return result
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     if payload.consent_version != CONSENT_VERSION:
         raise AppError(
             "conflict",
@@ -130,7 +1209,8 @@ def transcribe_mic_check(
         raise AppError("conflict", "Consent is required before the microphone check.")
     if viva.mic_check_confirmed_at is not None:
         raise AppError("conflict", "The microphone check is already confirmed.")
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     if viva.mic_check_tries >= MIC_CHECK_MAX_TRIES:
         raise AppError("conflict", "No microphone check attempts remain.")
 
@@ -164,7 +1244,8 @@ def confirm_mic_check(
     viva, assignment, _ = _own_viva(session, user, viva_id)
     if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
         raise AppError("conflict", "Consent is required before confirming the microphone check.")
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     if viva.mic_check_confirmed_at is None:
         if viva.mic_check_tries == 0 or viva.mic_check_transcript is None:
             raise AppError("conflict", "Transcribe a microphone check before confirming it.")
@@ -204,7 +1285,8 @@ def decline_consent(
         result = _out(viva)
         session.rollback()  # nothing changed; release the row lock
         return result
-    _check_window(viva, assignment, current_time)
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    _check_window(viva, assignment, current_time, accommodation)
     previous = viva.state
     state_machine.decline_consent(viva)
     write_audit(

@@ -346,6 +346,52 @@
         }
       }
     },
+    "/api/v1/me/vivas": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "List My Vivas",
+        "description": "List each assignment's viva, window, status, and timings for Student home (ST1).",
+        "operationId": "list_my_vivas_api_v1_me_vivas_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/MyVivaOut"
+                  },
+                  "type": "array",
+                  "title": "Response List My Vivas Api V1 Me Vivas Get"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/invites/{token}": {
       "get": {
         "tags": [
@@ -3797,6 +3843,134 @@
         }
       }
     },
+    "/api/v1/vivas/current": {
+      "get": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Get Current Viva",
+        "description": "Return the signed-in student's current viva attempt for `assignment`.",
+        "operationId": "get_current_viva_api_v1_vivas_current_get",
+        "parameters": [
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentVivaOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}": {
+      "get": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Get Student Viva",
+        "description": "Return the student's own viva for Consent through Submitted (ST2 to ST5).",
+        "operationId": "get_student_viva_api_v1_vivas__viva_id__get",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentVivaOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vivas/{viva_id}/consent": {
       "post": {
         "tags": [
@@ -4109,6 +4283,529 @@
                 }
               }
             }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/start": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Start Viva",
+        "description": "Start the viva after consent and mic check; locks assignment settings on first start.",
+        "operationId": "start_viva_api_v1_vivas__viva_id__start_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaStartOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/next": {
+      "get": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Next Turn",
+        "description": "Return the current or next turn with server deadlines (guide \u00a76.3).",
+        "operationId": "next_turn_api_v1_vivas__viva_id__next_get",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaNextOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/answers": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Submit Answer",
+        "description": "Upload and transcribe a turn's audio answer; idempotent on `turn_id`.",
+        "operationId": "submit_answer_api_v1_vivas__viva_id__answers_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_submit_answer_api_v1_vivas__viva_id__answers_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaAnswerOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/events": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Record Events",
+        "description": "Record a batch of browser integrity events during an open viva.",
+        "operationId": "record_events_api_v1_vivas__viva_id__events_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VivaEventsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/finish": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Finish Viva",
+        "description": "Submit the viva, queue scoring, and notify lecturers who opted into emails.",
+        "operationId": "finish_viva_api_v1_vivas__viva_id__finish_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/survey": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Submit Survey",
+        "description": "Submit the optional fairness survey once after finishing a viva (ST5).",
+        "operationId": "submit_survey_api_v1_vivas__viva_id__survey_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SurveyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "content": {
@@ -5567,6 +6264,88 @@
         ],
         "title": "Body_mic_check_api_v1_vivas__viva_id__mic_check_post"
       },
+      "Body_submit_answer_api_v1_vivas__viva_id__answers_post": {
+        "properties": {
+          "turn_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turn Id"
+          },
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio"
+          },
+          "speech_start_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Speech Start Ms"
+          },
+          "pauses_ms": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pauses Ms"
+          },
+          "clicked_line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clicked Line"
+          },
+          "click_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Click Ms"
+          },
+          "saved_before_reload": {
+            "type": "boolean",
+            "title": "Saved Before Reload",
+            "default": false
+          },
+          "recorded_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recorded At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turn_id",
+          "audio"
+        ],
+        "title": "Body_submit_answer_api_v1_vivas__viva_id__answers_post"
+      },
       "CommitChoice": {
         "properties": {
           "kind": {
@@ -6582,6 +7361,52 @@
         "title": "HotSpotSignals",
         "description": "Signal breakdown shown on L8 beside each hot spot."
       },
+      "IntegrityEventIn": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "tab_hidden",
+              "tab_visible",
+              "blur",
+              "focus",
+              "fullscreen_exit",
+              "reload"
+            ],
+            "title": "Type"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "turn_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn Id"
+          },
+          "detail": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "at"
+        ],
+        "title": "IntegrityEventIn",
+        "description": "One browser integrity event sent in a batch to POST /vivas/{id}/events (\u00a711)."
+      },
       "InviteCourseSummary": {
         "properties": {
           "id": {
@@ -6938,6 +7763,162 @@
         ],
         "title": "MoveTeamMemberRequest",
         "description": "POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment."
+      },
+      "MyVivaOut": {
+        "properties": {
+          "id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/VivaRefAssignment"
+          },
+          "course": {
+            "$ref": "#/components/schemas/VivaRefCourse"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_open",
+              "ready",
+              "started",
+              "interrupted",
+              "paused",
+              "submitted",
+              "reviewed",
+              "expired",
+              "declined"
+            ],
+            "title": "Status"
+          },
+          "opens_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Opens At"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closes At"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/MyVivaTimings"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "reopened": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReopenedInfo"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "assignment",
+          "course",
+          "status",
+          "opens_at",
+          "closes_at",
+          "timings",
+          "submitted_at",
+          "reopened"
+        ],
+        "title": "MyVivaOut",
+        "description": "GET /me/vivas: one assignment card on Student home (ST1). Never scores or flags."
+      },
+      "MyVivaTimings": {
+        "properties": {
+          "thinking_seconds": {
+            "type": "integer",
+            "title": "Thinking Seconds"
+          },
+          "answer_seconds": {
+            "type": "integer",
+            "title": "Answer Seconds"
+          },
+          "standard_minutes": {
+            "type": "integer",
+            "title": "Standard Minutes"
+          },
+          "longest_minutes": {
+            "type": "integer",
+            "title": "Longest Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thinking_seconds",
+          "answer_seconds",
+          "standard_minutes",
+          "longest_minutes"
+        ],
+        "title": "MyVivaTimings"
+      },
+      "NextTurnOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "question",
+              "follow_up"
+            ],
+            "title": "Kind"
+          },
+          "index": {
+            "type": "integer",
+            "title": "Index"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "code": {
+            "$ref": "#/components/schemas/TurnCodeOut"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "index",
+          "total",
+          "text",
+          "code"
+        ],
+        "title": "NextTurnOut"
       },
       "NotificationPrefs": {
         "properties": {
@@ -7695,6 +8676,25 @@
         "additionalProperties": false,
         "type": "object",
         "title": "ReminderSettings"
+      },
+      "ReopenedInfo": {
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt",
+          "at"
+        ],
+        "title": "ReopenedInfo"
       },
       "RepositoryDetail": {
         "properties": {
@@ -8490,6 +9490,308 @@
         ],
         "title": "StudentRef"
       },
+      "StudentVivaMicCheck": {
+        "properties": {
+          "tries_left": {
+            "type": "integer",
+            "title": "Tries Left"
+          },
+          "confirmed": {
+            "type": "boolean",
+            "title": "Confirmed"
+          },
+          "last_transcript": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Transcript"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tries_left",
+          "confirmed",
+          "last_transcript"
+        ],
+        "title": "StudentVivaMicCheck"
+      },
+      "StudentVivaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "text"
+            ],
+            "title": "Mode"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "assignment": {
+            "$ref": "#/components/schemas/VivaRefAssignment"
+          },
+          "course": {
+            "$ref": "#/components/schemas/VivaCourseDetail"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closes At"
+          },
+          "reviewers": {
+            "$ref": "#/components/schemas/StudentVivaReviewers"
+          },
+          "vertex_ai": {
+            "type": "boolean",
+            "title": "Vertex Ai"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/VivaConsent"
+          },
+          "mic_check": {
+            "$ref": "#/components/schemas/StudentVivaMicCheck"
+          },
+          "mic_check_sentence": {
+            "type": "string",
+            "title": "Mic Check Sentence"
+          },
+          "submitted": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudentVivaSubmitted"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "survey_sent": {
+            "type": "boolean",
+            "title": "Survey Sent"
+          },
+          "timings": {
+            "$ref": "#/components/schemas/StudentVivaTimings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "mode",
+          "attempt",
+          "assignment",
+          "course",
+          "closes_at",
+          "reviewers",
+          "vertex_ai",
+          "consent",
+          "mic_check",
+          "mic_check_sentence",
+          "submitted",
+          "survey_sent",
+          "timings"
+        ],
+        "title": "StudentVivaOut",
+        "description": "GET /vivas/{id} and /vivas/current: the student's own viva (ST2 to ST5).\nNever includes scores or flags."
+      },
+      "StudentVivaReviewers": {
+        "properties": {
+          "lecturers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Lecturers"
+          },
+          "tutors": {
+            "type": "boolean",
+            "title": "Tutors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "lecturers",
+          "tutors"
+        ],
+        "title": "StudentVivaReviewers"
+      },
+      "StudentVivaSubmitted": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          },
+          "follow_ups": {
+            "type": "integer",
+            "title": "Follow Ups"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "questions",
+          "follow_ups"
+        ],
+        "title": "StudentVivaSubmitted"
+      },
+      "StudentVivaTimings": {
+        "properties": {
+          "questions": {
+            "type": "integer",
+            "title": "Questions"
+          },
+          "follow_ups_per_viva": {
+            "type": "integer",
+            "title": "Follow Ups Per Viva"
+          },
+          "thinking_seconds": {
+            "type": "integer",
+            "title": "Thinking Seconds"
+          },
+          "answer_seconds": {
+            "type": "integer",
+            "title": "Answer Seconds"
+          },
+          "standard_minutes": {
+            "type": "integer",
+            "title": "Standard Minutes"
+          },
+          "longest_minutes": {
+            "type": "integer",
+            "title": "Longest Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "questions",
+          "follow_ups_per_viva",
+          "thinking_seconds",
+          "answer_seconds",
+          "standard_minutes",
+          "longest_minutes"
+        ],
+        "title": "StudentVivaTimings"
+      },
+      "SurveyAnswers": {
+        "properties": {
+          "q1": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q1"
+          },
+          "q2": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q2"
+          },
+          "q3": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q3"
+          },
+          "q4": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q4"
+          },
+          "q5": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Q5"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "SurveyAnswers",
+        "description": "Five-statement pilot fairness survey ratings (1 to 5, optional per item) (\u00a711)."
+      },
+      "SurveyRequest": {
+        "properties": {
+          "answers": {
+            "$ref": "#/components/schemas/SurveyAnswers"
+          },
+          "comment": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "answers"
+        ],
+        "title": "SurveyRequest",
+        "description": "POST /vivas/{id}/survey: optional fairness survey submitted once on ST5 (\u00a711)."
+      },
       "TeamAssignment": {
         "properties": {
           "id": {
@@ -8827,6 +10129,35 @@
         "title": "TurnChange",
         "description": "PATCH /turns/{id}: mark a transcript \"not accurate\", or clear the mark."
       },
+      "TurnCodeOut": {
+        "properties": {
+          "file_path": {
+            "type": "string",
+            "title": "File Path"
+          },
+          "start_line": {
+            "type": "integer",
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "title": "End Line"
+          },
+          "snippet": {
+            "type": "string",
+            "title": "Snippet"
+          }
+        },
+        "type": "object",
+        "required": [
+          "file_path",
+          "start_line",
+          "end_line",
+          "snippet"
+        ],
+        "title": "TurnCodeOut",
+        "description": "Code cited by a viva question or follow-up (guide \u00a76.3)."
+      },
       "TurnOut": {
         "properties": {
           "id": {
@@ -8845,6 +10176,46 @@
           "not_accurate"
         ],
         "title": "TurnOut"
+      },
+      "TurnTimingOut": {
+        "properties": {
+          "thinking_seconds": {
+            "type": "integer",
+            "title": "Thinking Seconds"
+          },
+          "answer_seconds": {
+            "type": "integer",
+            "title": "Answer Seconds"
+          },
+          "read_aloud_seconds": {
+            "type": "integer",
+            "title": "Read Aloud Seconds"
+          },
+          "shown_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Shown At"
+          },
+          "answer_deadline": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Answer Deadline"
+          },
+          "seconds_left": {
+            "type": "integer",
+            "title": "Seconds Left"
+          }
+        },
+        "type": "object",
+        "required": [
+          "thinking_seconds",
+          "answer_seconds",
+          "read_aloud_seconds",
+          "shown_at",
+          "answer_deadline",
+          "seconds_left"
+        ],
+        "title": "TurnTimingOut"
       },
       "TypeTiming": {
         "properties": {
@@ -9087,6 +10458,26 @@
         "title": "ValidatorResult",
         "description": "The line-reference validator's latest result (M7). A failed question\ncannot be selected; `message` says which check failed."
       },
+      "VivaAnswerOut": {
+        "properties": {
+          "turn_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Turn Id"
+          },
+          "transcript": {
+            "type": "string",
+            "title": "Transcript"
+          }
+        },
+        "type": "object",
+        "required": [
+          "turn_id",
+          "transcript"
+        ],
+        "title": "VivaAnswerOut",
+        "description": "POST /vivas/{id}/answers: transcribed answer for the turn (guide \u00a76.3)."
+      },
       "VivaConsent": {
         "properties": {
           "version": {
@@ -9145,6 +10536,55 @@
         "title": "VivaConsentOut",
         "description": "POST /vivas/{id}/consent and /decline-consent: where the viva stands now.\nThe pages reload the full viva (GET /vivas/{id}) afterwards."
       },
+      "VivaCourseDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "retention_until": {
+            "type": "string",
+            "format": "date",
+            "title": "Retention Until"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "retention_until"
+        ],
+        "title": "VivaCourseDetail"
+      },
+      "VivaEventsRequest": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrityEventIn"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Events"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "events"
+        ],
+        "title": "VivaEventsRequest"
+      },
       "VivaList": {
         "properties": {
           "items": {
@@ -9165,6 +10605,136 @@
         ],
         "title": "VivaList",
         "description": "GET /assignments/{id}/vivas: every student's viva and the live counts."
+      },
+      "VivaNextOut": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Session Id"
+          },
+          "state": {
+            "type": "string",
+            "title": "State"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NextTurnOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "timing": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TurnTimingOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replays_left": {
+            "type": "integer",
+            "title": "Replays Left"
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VivaQueueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "paused_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "state",
+          "turn",
+          "timing",
+          "replays_left",
+          "queue"
+        ],
+        "title": "VivaNextOut",
+        "description": "GET /vivas/{id}/next: current or next turn with server deadlines (guide \u00a76.3)."
+      },
+      "VivaQueueOut": {
+        "properties": {
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "estimated_wait_seconds": {
+            "type": "integer",
+            "title": "Estimated Wait Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "position",
+          "estimated_wait_seconds"
+        ],
+        "title": "VivaQueueOut"
+      },
+      "VivaRefAssignment": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "title"
+        ],
+        "title": "VivaRefAssignment"
+      },
+      "VivaRefCourse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name"
+        ],
+        "title": "VivaRefCourse"
       },
       "VivaReview": {
         "properties": {
@@ -9469,6 +11039,45 @@
         ],
         "title": "VivaRow",
         "description": "One student's viva on the Vivas list (L10): their latest attempt."
+      },
+      "VivaStartOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "question_shown"
+            ],
+            "title": "State"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "voice",
+              "text"
+            ],
+            "title": "Mode"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "state",
+          "mode",
+          "started_at"
+        ],
+        "title": "VivaStartOut",
+        "description": "POST /vivas/{id}/start: the viva has started (or joined the queue in week 8)."
       }
     }
   }

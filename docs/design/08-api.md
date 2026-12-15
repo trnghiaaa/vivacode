@@ -97,9 +97,9 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all). A try that fails (`ai_unavailable`, `file_too_large`, `validation_error`) is not counted; the clip is never stored |
 | POST | `/vivas/{id}/mic-check/confirm` | The student confirms the latest transcript looks right (no body) (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
-| POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses and the clicked line (S17); accepted until the turn's server deadline, including a recording saved before a reload |
+| POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
-| POST | `/vivas/{id}/finish` | Submit; starts scoring |
+| POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer) |
 | GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (M19) |
 | GET | `/assignments/{id}/slots` | Available viva slots (S13) |
 | POST | `/slots/{id}/book` | Book or change a slot (S13) |
@@ -108,7 +108,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/practice` | Start a practice viva on the sample repo (S1) |
 | POST | `/vivas/{id}/survey` | Submit the pilot fairness survey |
 | GET | `/me/vivas` | Student home: each assignment's viva, window, status, slot and timings (ST1) |
-| POST | `/vivas/{id}/start` | The Start viva click; joins the waiting queue if the cap is full (M19) |
+| POST | `/vivas/{id}/start` | The Start viva click: records `mode` (`voice`/`text`) and `started_at`, locks assignment timings on the first start, and returns `{id, state, mode, started_at}` (queueing when the concurrency cap is full arrives in M19) |
 | POST | `/vivas/{id}/decline-consent` | Student does not consent; emails the course lecturers. Repeating it is safe, and the student can still consent later while the window is open |
 | POST | `/vivas/{id}/attach` | Make this tab the active one; returns a tab token and closes any older tab (M14) |
 | POST | `/vivas/{id}/technical-problem` | Report a technical problem; pauses the viva and notifies the lecturer (S18) |

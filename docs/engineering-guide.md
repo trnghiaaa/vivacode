@@ -538,7 +538,7 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 }
 ```
 
-`state` uses the stored state values from [design section 10](design/06-viva-state-machine.md). `turn.kind` is `question` or `follow_up`. While waiting for a place: `"state": "waiting"`, `"turn": null` and `"queue": { "position": 2, "estimated_wait_seconds": 420 }`, the same object `GET /vivas/{id}/queue` returns. `timing` already includes any extra-time accommodation (S5) and per-type timings (S16), so the frontend never calculates times itself. `shown_at` and `answer_deadline` are set by the server the first time it serves a turn and never move. `answer_deadline` is `shown_at` plus `read_aloud_seconds` (0.4 seconds per word of the question, 3 to 30 seconds), any thinking time and `answer_seconds`. After a reload, `/next` returns the same turn with a smaller `seconds_left`; the countdown runs to `answer_deadline`, never from the full limit. Other `state` values the page must handle: `"interrupted"`, `"paused"` (with `"paused_reason": "interruptions"` or `"technical_problem"`, and `"turn": null`) and `"submitted"`.
+`state` uses the stored state values from [design section 10](design/06-viva-state-machine.md). `turn.kind` is `question` or `follow_up`. While waiting for a place: `"state": "waiting"`, `"turn": null` and `"queue": { "position": 2, "estimated_wait_seconds": 420 }`, the same object `GET /vivas/{id}/queue` returns. `timing` already includes any extra-time accommodation (S5) and per-type timings (S16), so the frontend never calculates times itself. `shown_at` and `answer_deadline` are set by the server the first time it serves a turn and never move. `answer_deadline` is `shown_at` plus `read_aloud_seconds` (0.4 seconds per word of the question, 3 to 30 seconds), any thinking time and `answer_seconds`. After a reload, `/next` returns the same turn with a smaller `seconds_left`; the countdown runs to `answer_deadline`, never from the full limit. `replays_left` is currently a server constant (`1` while a turn is active) because replays are not stored on the server yet ([fix-later](fix-later.md)). Other `state` values the page must handle: `"interrupted"`, `"paused"` (with `"paused_reason": "interruptions"` or `"technical_problem"`, and `"turn": null`) and `"submitted"`.
 
 **Answer upload** (`POST /vivas/{id}/answers`, `multipart/form-data`):
 
@@ -547,10 +547,11 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 | `turn_id` | string | The turn being answered |
 | `audio` | file | `audio/webm` or `audio/mp4`, at most 5 MB |
 | `speech_start_ms` | number | Browser's first-speech mark, in ms after recording started (end of the thinking time, or Start answering now), or `null` for no speech |
-| `pauses_ms` | number list | Each silence over 2 seconds inside the answer, in ms |
+| `pauses_ms` | JSON string (number list) | JSON-encoded array of non-negative integers (each silence over 2 seconds inside the answer, in ms) |
 | `clicked_line` | number | S17 only: the line the student clicked |
 | `click_ms` | number | S17 only: ms from the question to the click |
 | `saved_before_reload` | boolean | True when the audio comes from IndexedDB after a reload |
+| `recorded_at` | ISO 8601 UTC string (optional) | When recording started (stored on `Turn.started_at`); required when uploading a `saved_before_reload` clip after `answer_deadline` |
 
 Response: `{ "turn_id": "…", "transcript": "…" }`. The client shows the transcript for 3 seconds and calls `/next` at the same time; the follow-up decision runs during that call. The full order of calls is the diagram in [design section 6](design/03-voice-and-integrity.md). Uploading the same `turn_id` twice returns the first result (safe to retry).
 

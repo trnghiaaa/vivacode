@@ -1,6 +1,7 @@
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     SmallInteger,
     Text,
     UniqueConstraint,
+    func,
 )
 from sqlalchemy import text as sql_text
 from sqlalchemy.dialects.postgresql import JSONB
@@ -45,6 +47,29 @@ VIVA_MODES: tuple[str, ...] = ("voice", "text")
 PAUSED_REASONS: tuple[str, ...] = ("interruptions", "technical_problem")
 RESET_TYPES: tuple[str, ...] = ("technical", "second_chance")
 TURN_KINDS: tuple[str, ...] = ("question", "follow_up", "answer")
+BROWSER_INTEGRITY_EVENT_TYPES: tuple[str, ...] = (
+    "tab_hidden",
+    "tab_visible",
+    "blur",
+    "focus",
+    "fullscreen_exit",
+    "reload",
+)
+INTEGRITY_EVENT_TYPES: tuple[str, ...] = (
+    *BROWSER_INTEGRITY_EVENT_TYPES,
+    "second_tab",
+    "slow_start",
+    "long_pause",
+    "no_answer",
+    "line_miss",
+    "short_answer",
+    "silent_audio",
+    "second_voice",
+    "injection",
+    "sharing_stopped",
+    "technical_problem",
+)
+INTEGRITY_EVENT_SOURCES: tuple[str, ...] = ("browser", "server")
 MIC_CHECK_MAX_TRIES = 3
 
 
@@ -182,3 +207,53 @@ class Turn(Base):
     click_ms: Mapped[int | None] = mapped_column(Integer, nullable=True)
     speakers: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     transcript_marked_inaccurate: Mapped[bool] = _false()
+
+
+class IntegrityEvent(Base):
+    """Raw browser or server integrity event logged during a viva (design section 11)."""
+
+    __tablename__ = "integrity_event"
+    __table_args__ = (
+        CheckConstraint(f"type IN {INTEGRITY_EVENT_TYPES!r}", name="type"),
+        CheckConstraint(f"source IN {INTEGRITY_EVENT_SOURCES!r}", name="source"),
+        Index(None, "session_id", "at"),
+    )
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("viva_session.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    turn_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("turn.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    detail: Mapped[dict[str, Any]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=sql_text("'{}'::jsonb"),
+    )
+
+
+class SurveyResponse(Base):
+    """Optional pilot fairness survey submitted once after a viva (ST5, design section 11)."""
+
+    __tablename__ = "survey_response"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("viva_session.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    answers: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submitted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        server_default=func.now(),
+    )
