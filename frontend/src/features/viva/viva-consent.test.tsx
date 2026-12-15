@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VivaConsent } from "@/features/viva/viva-consent";
-import type { StudentViva } from "@/lib/api/types";
+import type { StudentViva, VivaConsentOut } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -37,6 +37,14 @@ const VIVA: StudentViva = {
   survey_sent: false,
   timings: { questions: 8, follow_ups_per_viva: 6, thinking_seconds: 10, answer_seconds: 90, standard_minutes: 17, longest_minutes: 27 },
 };
+
+/** POST /vivas/{id}/consent and /decline-consent, exactly as the server answers (VivaConsentOut). */
+const answer = (state: string, givenAt: string | null = null): VivaConsentOut => ({
+  id: "v2",
+  state,
+  consent: { version: givenAt ? "2026-11-v1" : null, given_at: givenAt },
+});
+const refused = (code: string, message: string, status: number): [unknown, number] => [{ error: { code, message } }, status];
 
 /** Answers each call in turn; records the requests. */
 function serve(...bodies: [unknown, number?][]) {
@@ -73,7 +81,7 @@ describe("VivaConsent", () => {
 
   it("records consent to the version shown once the box is ticked, then goes to the mic check", async () => {
     const user = userEvent.setup();
-    serve([VIVA], [{ ...VIVA, state: "mic_check" }], [{ ...VIVA, state: "mic_check" }], [[]]);
+    serve([VIVA], [answer("mic_check", "2026-11-16T10:00:00Z")], [{ ...VIVA, state: "mic_check" }]);
     renderWithProviders(<VivaConsent vivaId="v2" />);
 
     const proceed = await screen.findByRole("button", { name: "Continue" });
@@ -87,7 +95,7 @@ describe("VivaConsent", () => {
 
   it("tells the lecturer when the student does not consent, and says what happens next", async () => {
     const user = userEvent.setup();
-    serve([VIVA], [{ ...VIVA, state: "declined" }], [{ ...VIVA, state: "declined" }], [[]]);
+    serve([VIVA], [answer("declined")], [{ ...VIVA, state: "declined" }]);
     renderWithProviders(<VivaConsent vivaId="v2" />);
 
     await user.click(await screen.findByRole("button", { name: "I do not consent" }));
@@ -106,14 +114,47 @@ describe("VivaConsent", () => {
     expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
   });
 
-  it("shows the server's reason when consent cannot be recorded", async () => {
+  it("shows the server's reason when the consent text changed, and reloads the viva", async () => {
     const user = userEvent.setup();
-    serve([VIVA], [{ error: { code: "conflict", message: "The viva window has closed." } }, 409]);
+    serve(
+      [{ ...VIVA, consent: { version: "2026-11-v0", given_at: null } }],
+      refused("conflict", "The consent text has changed. Reload the page and read it again.", 409),
+      [VIVA],
+    );
     renderWithProviders(<VivaConsent vivaId="v2" />);
     await user.click(await screen.findByRole("checkbox"));
     await user.click(screen.getByRole("button", { name: "Continue" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent("The viva window has closed.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The consent text has changed. Reload the page and read it again.");
+    expect(call(1).body).toEqual({ consent_version: "2026-11-v0" });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(call(2)).toMatchObject({ url: "/api/v1/vivas/v2", method: "GET" });
     expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("says the window has closed when consent comes too late, and shows the closed viva", async () => {
+    const user = userEvent.setup();
+    serve([VIVA], refused("viva_window_closed", "This viva's window has closed.", 409), [{ ...VIVA, state: "expired" }]);
+    renderWithProviders(<VivaConsent vivaId="v2" />);
+    await user.click(await screen.findByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
+    expect(await screen.findByRole("heading", { name: "The viva window has closed" })).toBeInTheDocument();
+  });
+
+  it("follows the viva when declining is refused because another tab already consented", async () => {
+    const user = userEvent.setup();
+    serve([VIVA], refused("conflict", "This viva is past the consent step. Reload the page.", 409), [{ ...VIVA, state: "mic_check" }]);
+    renderWithProviders(<VivaConsent vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "I do not consent" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/viva/v2/mic-check"));
+    expect(screen.queryByRole("heading", { name: "Your lecturer has been told" })).not.toBeInTheDocument();
+  });
+
+  it("shows not found when the viva is gone", async () => {
+    const user = userEvent.setup();
+    serve([VIVA], refused("not_found", "Not found.", 404), refused("not_found", "Not found.", 404));
+    renderWithProviders(<VivaConsent vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "I do not consent" }));
+    expect(await screen.findByRole("heading", { name: "This viva was not found" })).toBeInTheDocument();
   });
 });
 

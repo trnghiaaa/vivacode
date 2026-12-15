@@ -56,7 +56,7 @@ const VIVA: StudentViva = {
   reviewers: { lecturers: ["Lecturer 1"], tutors: true },
   vertex_ai: false,
   consent: { version: "2026-11-v1", given_at: "2026-11-16T10:00:00Z" },
-  mic_check: { tries_left: 2, confirmed: true, last: { clip_id: "clip-2", transcript: "I am ready." } },
+  mic_check: { tries_left: 2, confirmed: true, last: { transcript: "I am ready." } },
   mic_check_sentence: "I am ready to start my viva for Assignment 2.",
   submitted: null,
   survey_sent: false,

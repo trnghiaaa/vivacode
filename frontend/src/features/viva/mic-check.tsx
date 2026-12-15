@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -30,8 +30,11 @@ import { cn } from "@/lib/utils";
  * 3 · Check what we heard: the transcript, then Looks right or Try again
  *     (3 tries). After the last try, the page suggests another microphone or
  *     browser; the last transcript can still be confirmed.
- * Continue to the viva saves the confirmation; the viva page (ST4) then
- * waits for Start viva. Nothing has started, so leaving does not ask first.
+ * Continue to the viva confirms the latest transcript (the server keeps only
+ * that, never the clip); the viva page (ST4) then waits for Start viva.
+ * A try that fails (the AI service is busy, the clip is unreadable) is not
+ * counted and leaves the latest transcript as it was, so the page shows it
+ * again. Nothing has started, so leaving does not ask first.
  *
  * Not here: Report a technical problem (S18), beyond the 20 core features.
  */
@@ -50,7 +53,7 @@ export function MicCheck({ vivaId }: { vivaId: string }) {
   );
 }
 
-type Heard = { clipId: string; transcript: string };
+type Heard = { transcript: string };
 type Problem = { message: string; requestId?: string | null };
 
 function Check({ viva }: { viva: StudentViva }) {
@@ -63,10 +66,31 @@ function Check({ viva }: { viva: StudentViva }) {
   const confirm = useConfirmMicCheck(viva.id);
 
   const last = viva.mic_check.last;
-  const [heard, setHeard] = useState<Heard | null>(last ? { clipId: last.clip_id, transcript: last.transcript } : null);
-  const [triesLeft, setTriesLeft] = useState(viva.mic_check.tries_left);
+  const [heard, setHeard] = useState<Heard | null>(last ? { transcript: last.transcript } : null);
+  // The transcript before this try: a failed try is not counted, so it is still the latest.
+  const before = useRef<Heard | null>(heard);
+  const [tries, setTries] = useState(viva.mic_check.tries_left);
+  // The reloaded viva wins when it knows of fewer (a try from another tab, a refusal).
+  const triesLeft = Math.min(tries, viva.mic_check.tries_left);
   const [looksRight, setLooksRight] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
+
+  function message(apiError: ApiError | null): string {
+    switch (apiError?.code) {
+      case "network_error":
+      case "rate_limited":
+        return tErrors(apiError.code);
+      case "ai_unavailable":
+        return t("errors.aiUnavailable");
+      case "file_too_large":
+        return t("errors.tooLarge");
+      case "validation_error":
+        return t("errors.unreadable");
+      default:
+        // conflict, viva_window_closed, not_found: the server says why; the viva reloads.
+        return apiError?.hasServerMessage ? apiError.message : tErrors("internal_error");
+    }
+  }
 
   function failed(caught: unknown) {
     if (caught instanceof ApiError && caught.code === "unauthenticated") {
@@ -75,12 +99,7 @@ function Check({ viva }: { viva: StudentViva }) {
     }
     const apiError = caught instanceof ApiError ? caught : null;
     setProblem({
-      message:
-        apiError?.code === "network_error"
-          ? tErrors("network_error")
-          : apiError?.hasServerMessage
-            ? apiError.message
-            : tErrors("internal_error"),
+      message: message(apiError),
       requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
     });
   }
@@ -88,15 +107,19 @@ function Check({ viva }: { viva: StudentViva }) {
   const recorder = useClipRecorder(mic.stream, CLIP_MS, (clip) => {
     upload.mutate(clip, {
       onSuccess: (result) => {
-        setHeard({ clipId: result.clip_id, transcript: result.transcript });
-        setTriesLeft(result.tries_left);
+        setHeard({ transcript: result.transcript });
+        setTries(result.tries_left);
       },
-      onError: failed,
+      onError: (caught) => {
+        setHeard(before.current);
+        failed(caught);
+      },
     });
   });
 
   function record() {
     setProblem(null);
+    before.current = heard;
     setHeard(null);
     setLooksRight(false);
     recorder.start();
@@ -138,7 +161,7 @@ function Check({ viva }: { viva: StudentViva }) {
                   {recorder.recording ? (
                     <Button onClick={recorder.stop}>{t("read.stop")}</Button>
                   ) : (
-                    <Button disabled={upload.isPending} onClick={record}>
+                    <Button disabled={outOfTries || upload.isPending} onClick={record}>
                       {t("read.start")}
                     </Button>
                   )}
@@ -188,7 +211,7 @@ function Check({ viva }: { viva: StudentViva }) {
           onClick={() => {
             setProblem(null);
             // Once saved, the viva can start, and the frame takes the student to it.
-            confirm.mutate(heard!.clipId, { onError: failed });
+            confirm.mutate(undefined, { onError: failed });
           }}
         >
           {confirm.isPending ? t("saving") : t("continue")}

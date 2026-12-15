@@ -438,6 +438,9 @@ export type VivaState =
   | "cancelled";
 
 /**
+ * Still hand-written: GET /vivas/{id} is not on dev yet (it comes with the
+ * student viva routes, week 7); switch to the generated type then.
+ *
  * The student's own viva (GET /vivas/{id}), for the pages from Consent to
  * Submitted (ST2 to ST5). What the consent page names: who reviews it, which
  * AI services process it and when it is deleted. Never scores or flags.
@@ -457,10 +460,11 @@ export type StudentViva = {
   /** The consent text version shown; when this attempt was consented to. */
   consent: { version: string; given_at: string | null };
   /**
-   * The mic check (ST3): tries left of 3, the last clip as heard (kept over
-   * a reload), and whether the student confirmed its transcript.
+   * The mic check (ST3): tries left of 3, the latest transcript (kept over
+   * a reload; the clip itself is never stored), and whether the student
+   * confirmed it.
    */
-  mic_check: { tries_left: number; confirmed: boolean; last: { clip_id: string; transcript: string } | null };
+  mic_check: { tries_left: number; confirmed: boolean; last: { transcript: string } | null };
   /** The text read aloud in the mic check ("I am ready to start my viva for Assignment 2."). */
   mic_check_sentence: string;
   /** Once submitted (ST5): when, and how many answers. */
@@ -478,13 +482,26 @@ export type StudentViva = {
   };
 };
 
-/** POST /vivas/{id}/mic-check: the test clip as the server heard it. */
-export type MicCheckResult = {
-  clip_id: string;
-  /** Empty when no speech was heard. */
-  transcript: string;
-  tries_left: number;
-};
+// Generated: consent and mic check (ST2, ST3).
+
+/** POST /vivas/{id}/consent: the consent text version the student read. */
+export type ConsentRequest = Schemas["ConsentRequest"];
+
+/**
+ * POST /vivas/{id}/consent and /decline-consent: where the viva stands now.
+ * The pages reload the full viva afterwards.
+ */
+export type VivaConsentOut = Schemas["VivaConsentOut"];
+
+/**
+ * POST /vivas/{id}/mic-check: the test clip as the server heard it (empty
+ * transcript when no speech was heard) and the tries left. No clip id: the
+ * clip is never stored.
+ */
+export type MicCheckOut = Schemas["MicCheckOut"];
+
+/** POST /vivas/{id}/mic-check/confirm (no body): the latest transcript is confirmed. */
+export type MicCheckConfirmOut = Schemas["MicCheckConfirmOut"];
 
 /** POST /vivas/{id}/attach: this tab is now the one running the viva (M14). */
 export type VivaTab = { tab_token: string };
