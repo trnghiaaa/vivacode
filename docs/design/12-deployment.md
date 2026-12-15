@@ -102,7 +102,7 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret fil
 
 **Frontend settings (Vercel):** `BACKEND_URL` (where `/api` requests are forwarded) and `NEXT_PUBLIC_SENTRY_DSN`.
 
-**GitHub Actions secrets:** `CRON_SECRET` and the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
+**GitHub Actions secrets:** `CRON_SECRET` and `PRODUCTION_API_URL`, the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
 
 ### Free-tier limits to plan around
 
