@@ -438,49 +438,14 @@ export type VivaState =
   | "cancelled";
 
 /**
- * Still hand-written: GET /vivas/{id} is not on dev yet (it comes with the
- * student viva routes, week 7); switch to the generated type then.
- *
- * The student's own viva (GET /vivas/{id}), for the pages from Consent to
- * Submitted (ST2 to ST5). What the consent page names: who reviews it, which
- * AI services process it and when it is deleted. Never scores or flags.
+ * GET /vivas/{id} (and /vivas/current): the student's own viva, for the pages
+ * from Consent to Submitted (ST2 to ST5). What the consent page names: who
+ * reviews it, which AI services process it and when it is deleted. The mic
+ * check keeps only the latest transcript (`last_transcript`), never the clip.
+ * `consent.version` is always the current consent text version. Never scores
+ * or flags. `state` is a VivaState, typed as a plain string by the API.
  */
-export type StudentViva = {
-  id: string;
-  state: VivaState;
-  attempt: number;
-  assignment: { id: string; title: string };
-  course: { id: string; code: string; name: string; retention_until: string };
-  /** The window's end; for a reopened viva, its new deadline. */
-  closes_at: string;
-  /** The lecturers by name; whether the course has tutors (who review too). */
-  reviewers: { lecturers: string[]; tutors: boolean };
-  /** Google Vertex AI is on for this course (otherwise Groq only). */
-  vertex_ai: boolean;
-  /** The consent text version shown; when this attempt was consented to. */
-  consent: { version: string; given_at: string | null };
-  /**
-   * The mic check (ST3): tries left of 3, the latest transcript (kept over
-   * a reload; the clip itself is never stored), and whether the student
-   * confirmed it.
-   */
-  mic_check: { tries_left: number; confirmed: boolean; last: { transcript: string } | null };
-  /** The text read aloud in the mic check ("I am ready to start my viva for Assignment 2."). */
-  mic_check_sentence: string;
-  /** Once submitted (ST5): when, and how many answers. */
-  submitted: { at: string; questions: number; follow_ups: number } | null;
-  /** Whether the student has sent the fairness survey (ST5). */
-  survey_sent: boolean;
-  /** The assignment's timings, for the start screen (ST4) and the timers. */
-  timings: {
-    questions: number;
-    follow_ups_per_viva: number;
-    thinking_seconds: number;
-    answer_seconds: number;
-    standard_minutes: number;
-    longest_minutes: number;
-  };
-};
+export type StudentViva = Schemas["StudentVivaOut"];
 
 // Generated: consent and mic check (ST2, ST3).
 

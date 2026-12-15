@@ -49,6 +49,7 @@ afterEach(() => {
 const VIVA: StudentViva = {
   id: "v2",
   state: "mic_check",
+  mode: "voice",
   attempt: 1,
   assignment: { id: "a2", title: "Assignment 2" },
   course: { id: "c1", code: "ISYS2101", name: "Software Engineering Project", retention_until: "2027-05-31" },
@@ -56,7 +57,7 @@ const VIVA: StudentViva = {
   reviewers: { lecturers: ["Lecturer 1"], tutors: true },
   vertex_ai: false,
   consent: { version: "2026-11-v1", given_at: "2026-11-16T10:00:00Z" },
-  mic_check: { tries_left: 2, confirmed: true, last: { transcript: "I am ready." } },
+  mic_check: { tries_left: 2, confirmed: true, last_transcript: "I am ready." },
   mic_check_sentence: "I am ready to start my viva for Assignment 2.",
   submitted: null,
   survey_sent: false,

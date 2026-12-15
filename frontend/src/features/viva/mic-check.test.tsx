@@ -50,6 +50,7 @@ afterEach(() => {
 const VIVA: StudentViva = {
   id: "v2",
   state: "mic_check",
+  mode: "voice",
   attempt: 1,
   assignment: { id: "a2", title: "Assignment 2" },
   course: { id: "c1", code: "ISYS2101", name: "Software Engineering Project", retention_until: "2027-05-31" },
@@ -57,7 +58,7 @@ const VIVA: StudentViva = {
   reviewers: { lecturers: ["Lecturer 1"], tutors: true },
   vertex_ai: false,
   consent: { version: "2026-11-v1", given_at: "2026-11-16T10:00:00Z" },
-  mic_check: { tries_left: 3, confirmed: false, last: null },
+  mic_check: { tries_left: 3, confirmed: false, last_transcript: null },
   mic_check_sentence: "I am ready to start my viva for Assignment 2.",
   submitted: null,
   survey_sent: false,
@@ -80,7 +81,7 @@ const heard = (transcript: string, triesLeft: number): MicCheckOut => ({
 /** The viva as GET /vivas/{id} returns it after a try. */
 const after = (transcript: string, triesLeft: number, confirmed = false): StudentViva => ({
   ...VIVA,
-  mic_check: { tries_left: triesLeft, confirmed, last: { transcript } },
+  mic_check: { tries_left: triesLeft, confirmed, last_transcript: transcript },
 });
 const CONFIRMED: MicCheckConfirmOut = { id: "v2", confirmed_at: "2026-11-16T10:05:00Z" };
 const refused = (code: string, message: string, status: number): [unknown, number] => [{ error: { code, message } }, status];

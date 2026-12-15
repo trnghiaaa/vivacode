@@ -129,7 +129,9 @@ function Consent({ viva }: { viva: StudentViva }) {
           if (!agreed) return;
           setError(null);
           // On success the viva moves to the mic check, and the frame takes the student there.
-          give.mutate({ consent_version: viva.consent.version }, { onError: failed });
+          // GET /vivas/{id} always sends the current version; without one the server answers
+          // conflict ("the consent text has changed"), which the page shows.
+          give.mutate({ consent_version: viva.consent.version ?? "" }, { onError: failed });
         }}
       >
         {error ? (

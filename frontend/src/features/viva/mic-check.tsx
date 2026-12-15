@@ -65,8 +65,8 @@ function Check({ viva }: { viva: StudentViva }) {
   const upload = useMicCheck(viva.id);
   const confirm = useConfirmMicCheck(viva.id);
 
-  const last = viva.mic_check.last;
-  const [heard, setHeard] = useState<Heard | null>(last ? { transcript: last.transcript } : null);
+  const last = viva.mic_check.last_transcript;
+  const [heard, setHeard] = useState<Heard | null>(last !== null ? { transcript: last } : null);
   // The transcript before this try: a failed try is not counted, so it is still the latest.
   const before = useRef<Heard | null>(heard);
   const [tries, setTries] = useState(viva.mic_check.tries_left);
