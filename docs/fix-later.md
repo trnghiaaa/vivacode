@@ -139,12 +139,22 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
 - **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
 
-### Production email has no verified sender yet
+### Production email settings are not on Render yet
 
-- **Fix when:** before the first live version (week 8, "Production setup", PBI-42), since invites and password reset must reach real students. The week 6 step "Resend (or another sender)" (PBI-01) waits on this.
-- **Now:** the backend sends production email only through `ResendBackend`. Resend sends only from a verified domain; without one it can only email the account owner, so invites and reset links would never arrive.
-- **Change:** decided: claim the free domain in the GitHub Student Developer Pack (free for its first year, which covers the course), verify it in Resend (add its DNS records), then set `EMAIL_FROM` to an address on that domain and `RESEND_API_KEY` on Render. Nothing to buy, and no code change. Tick the PBI-01 step once it's done.
+- **Fix when:** when Render deploys the backend (week 7, "Production setup", PBI-42), before the first live version, since invites and password reset must reach real students.
+- **Now:** the domain is done: `vivacode.me`, the free GitHub Student Developer Pack domain, is verified in Resend (Tokyo region) and a test email went through on 16 Dec. The backend sends production email only through `ResendBackend`, which needs `RESEND_API_KEY` and `EMAIL_FROM`; Render isn't deployed yet, so neither is set there. The key, the Resend login and the Namecheap login (where the DNS records live) are in the team vault.
+- **Change:** on Render, set `RESEND_API_KEY` from the vault and `EMAIL_FROM=VivaCode <noreply@vivacode.me>`, then send one password reset to a teammate's real address and check Resend's logs. Nothing to buy, and no code change. The domain expires on 15 Dec 2027 with auto-renew off, after the course ends.
 - **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
+
+### RMIT's mail filter removes our email after delivery
+
+- **Fix when:** before the first students are invited from production (week 8, the first live version).
+- **Now:** our sending is set up correctly. A test email from `noreply@vivacode.me` reached a Gmail inbox, not spam, and Gmail showed SPF, DKIM and DMARC all passing. The same email sent to an `@rmit.edu.vn` address arrives, the phone shows a notification, and within seconds the email is gone: it is not in the inbox, Junk, Deleted Items or the student's quarantine page. Adding `vivacode.me` to the mailbox's Safe senders didn't help, so it is RMIT's central Microsoft 365 filter. Each student can't change that. The likely reason is that the domain is new, created on 16 Dec. Invites still work, because invite links can be copied by hand (L3). Password reset has no such fallback, so a student who forgets their password can't get back in.
+- **Change:** one or more of these, as a team decision:
+  - After the Render deploy, send a real invite and a real password reset to an RMIT address. If they still vanish, try again a few weeks later, once the domain is older.
+  - Ask the lecturer whether RMIT IT can allowlist `vivacode.me`.
+  - Add a way for the lecturer or a tutor to copy a password reset link for a student, the same way invite links work.
+- **Where:** Resend's logs show whether each email was delivered. For the copy-a-reset-link option: `backend/src/vivacode/services/password_reset.py` and the People and invites page (L3, design section 13).
 
 ## Invites
 
