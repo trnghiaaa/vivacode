@@ -125,7 +125,7 @@ erDiagram
 - Fixed value lists (role, status, type, state) are text columns with a check constraint, so a new value is one migration.
 - Unique: `User.email`; `Invite.token_hash`; one `Repository` per team; one `RepositoryFile` per (repository, file_path); one `GitAlias` per (team, git_email); one `SlotBooking` per (student, assignment); one `VivaSession` per (student, assignment, attempt).
 - Indexes on every foreign key, plus `VivaSession(assignment_id, state)` for the vivas list and queue, and `LLMCall(provider, created_at)` for the usage monitor.
-- Deletes cascade from Course down, so course-end deletion removes everything; `AuditLog` keeps only IDs and short labels, never transcripts or code.
+- Deletes cascade from Course down. Course-end deletion removes vivas, audio, questions and repository analysis; the course, its people and the audit log stay. `AuditLog` keeps only IDs and short labels, never transcripts or code.
 
 ### Column reference
 

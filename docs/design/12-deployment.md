@@ -34,7 +34,7 @@ There are three environments. Each uses its own database and its own API keys, s
 - releases queue places held by interrupted sessions for more than 10 minutes (M19);
 - deletes practice audio left from finished practice vivas (ST6);
 - deletes expired invites and password reset tokens;
-- deletes all data of courses past their retention date, including stored audio and clones.
+- deletes all data of courses past their retention date, including stored audio and repository snapshots (`RepositoryFile`); clones are never kept.
 
 Every task is safe to run twice, so a missed or repeated tick causes no harm.
 

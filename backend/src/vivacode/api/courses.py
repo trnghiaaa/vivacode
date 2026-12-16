@@ -6,6 +6,7 @@ from fastapi import APIRouter, Query, Response
 from vivacode.api.deps import (
     READ_ERRORS,
     WRITE_ERRORS,
+    AudioStorageDep,
     DbSession,
     LecturerUser,
     MailerDep,
@@ -22,6 +23,7 @@ from vivacode.schemas.courses import (
     CourseStudent,
     CourseSummary,
     CreateCourseRequest,
+    TransferOwnershipRequest,
     UpdateCourseRequest,
 )
 from vivacode.schemas.invites import (
@@ -32,6 +34,7 @@ from vivacode.schemas.invites import (
 from vivacode.services import assignments as assignment_service
 from vivacode.services import courses as course_service
 from vivacode.services import invites as invite_service
+from vivacode.services import privacy as privacy_service
 
 router = APIRouter(prefix="/courses", tags=["courses"])
 
@@ -160,3 +163,60 @@ def create_assignment(
 ) -> AssignmentSummary:
     """Create an assignment with the default timings (L2)."""
     return assignment_service.create_assignment(session, user, course_id, payload)
+
+
+# Privacy controls (L4, design section 15) -------------------------------------------------
+
+
+@router.delete(
+    "/{course_id}/students/{student_id}/data",
+    status_code=204,
+    response_class=Response,
+    responses=WRITE_ERRORS,
+)
+def delete_student_data(
+    course_id: uuid.UUID,
+    student_id: uuid.UUID,
+    user: LecturerUser,
+    session: DbSession,
+    storage: AudioStorageDep,
+) -> Response:
+    """Delete one student's vivas, audio, questions and authorship in the course.
+    Owner and co-owners."""
+    privacy_service.delete_student_data(session, storage, user, course_id, student_id)
+    return Response(status_code=204)
+
+
+@router.delete(
+    "/{course_id}/data",
+    status_code=204,
+    response_class=Response,
+    responses=WRITE_ERRORS,
+)
+def delete_course_data(
+    course_id: uuid.UUID,
+    user: LecturerUser,
+    session: DbSession,
+    storage: AudioStorageDep,
+) -> Response:
+    """Delete all course data now: vivas, audio, questions and repository analysis.
+    The course, its people and its settings stay. Owner only."""
+    privacy_service.delete_course_data(session, storage, user, course_id)
+    return Response(status_code=204)
+
+
+@router.post(
+    "/{course_id}/transfer-ownership",
+    status_code=204,
+    response_class=Response,
+    responses=WRITE_ERRORS,
+)
+def transfer_ownership(
+    course_id: uuid.UUID,
+    payload: TransferOwnershipRequest,
+    user: LecturerUser,
+    session: DbSession,
+) -> Response:
+    """Make a co-owner the course owner; the old owner stays a co-owner. Owner only."""
+    privacy_service.transfer_ownership(session, user, course_id, payload.user_id)
+    return Response(status_code=204)

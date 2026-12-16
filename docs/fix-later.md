@@ -276,8 +276,8 @@ Added with the review routes (PBI-24, week 7).
 
 - **Fix when:** the scoring job merges with the `Score` table (week 7, Backend AI: "Scoring job", PBI-23) and the review service reads `Flag`.
 - **Now:** `Flag` exists on `dev`, while `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` still return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
-- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
+- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`). Give `Score` `ondelete="CASCADE"` from `viva_session` (or delete it in `_student_data()` and `_course_data()` in `services/privacy.py`), and add it to the PR #67 table checks in `tests/integration/test_privacy.py`, so the privacy deletes and the retention task remove scores too.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router; `backend/tests/integration/test_privacy.py` (`_student()`, `_assert_course_data_gone()`).
 
 ### Reset and Continue are never offered on L10 and L11
 
@@ -396,6 +396,45 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
 - **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
 - **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`, and `LLMRouter.transcribe()`, which catches the same errors), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+
+## Privacy deletes
+
+Added with the privacy routes and the retention tick task (PBI-37, week 8).
+
+### Rows the privacy deletes keep because the design doesn't name them
+
+- **Fix when:** before the first real-data course (week 8 pilot); a decision for the team lead and Backend core.
+- **Now:** design section 15 originally named only audio, transcripts, repository analysis, mappings and authorship, so that is all the deletes remove (section 15 now lists them). They keep: `Accommodation` rows (the lecturer's `note`), `EmailLog` rows (the student's email address), `Job` rows and their `log`, the team's `RepositoryFile.content` and `line_emails` after one student's delete (the team's code and every author's Git email, shared with the other students), and `Repository.access_token_encrypted` after a course delete or retention. `LLMCall` keeps metadata only, which is fine.
+- **Change:** decide each one. The likely answer: a student delete also removes their `Accommodation` rows and their `EmailLog` rows for the course; a course delete and retention also remove `Accommodation`, `EmailLog` and `Job` rows for the course and clear the access token. Then update the two lists of what goes and what stays in design section 15 (Privacy controls).
+- **Where:** `backend/src/vivacode/services/privacy.py` (`_student_data()`, `_course_data()` and the module docstring), `docs/design/10-quality-security-privacy.md` (Privacy controls).
+
+### A removed student's data goes only with the whole course
+
+- **Fix when:** Connect L4 (PBI-37), or when a lecturer first needs it.
+- **Now:** `DELETE /courses/{id}/students/{studentId}/data` answers `not_found` unless the person is still a student member of the course. `remove_member()` leaves the student's vivas, questions and authorship in place ("their data follows the deletion rules (L4)"), so once a student is removed their data can only go through "delete all course data" or the retention date. The L4 student picker lists only current students, so the page can't ask for it either.
+- **Change:** either accept any user who has data in the course (a viva, question, authorship or alias row) and list those people on L4 too, or delete the student's data in `remove_member()` after asking on L3. Decide with design section 15 and section 10 ("Student removed").
+- **Where:** `backend/src/vivacode/services/privacy.py` (`delete_student_data()`), `backend/src/vivacode/services/courses.py` (`remove_member()`), `frontend/src/features/courses/delete-data.tsx`.
+
+### The audit log has no type for privacy actions
+
+- **Fix when:** `GET /courses/{id}/audit-log` is built (M18).
+- **Now:** the privacy routes write audit rows with entity `User` or `Course` and action `delete_data`, `transfer_ownership` or (from the tick, with no actor) `retention_delete`. The frontend's `AuditType` filter has only `question_edit`, `score_override`, `decision`, `author_mapping` and `viva_reset`, so these rows have no type to filter by.
+- **Change:** decide whether the L4 audit log shows them (likely yes, as a `course_data` type), then map the entity and action pairs in the audit-log service and add the type to the schema.
+- **Where:** the future audit-log service; `frontend/src/lib/api/types.ts` (`AuditType`).
+
+### The retention date is read in UTC
+
+- **Fix when:** if a lecturer reports that data went a few hours early or late; otherwise leave it.
+- **Now:** the `course_retention` tick task deletes a course's data when `retention_until <= now.date()` in UTC, so from 07:00 Vietnam time on the retention date. Design section 11 says the data is deleted "on this date" and doesn't say which time zone.
+- **Change:** if needed, compare against the date in `Asia/Ho_Chi_Minh` instead, and say so in design section 11.
+- **Where:** `backend/src/vivacode/services/privacy.py` (`delete_expired_course_data()`).
+
+### A clone left by a killed import is not swept
+
+- **Fix when:** if the backend ever runs on a host whose temporary folder survives a restart.
+- **Now:** `import_and_inspect_repo()` deletes its `vivacode-import-*` temporary folder in a `finally`, so a clone outlives its import only if the process is killed mid-import. Render's disk is wiped on every restart, so nothing is left there, and the folder name holds no course ID, so the retention task can't tell which course a stray clone belongs to. The retention task deletes the stored copies (`RepositoryFile`) instead.
+- **Change:** if needed, have the startup recovery (which already fails jobs left `running`) also delete `vivacode-import-*` folders in the temporary directory.
+- **Where:** `backend/src/vivacode/analysis/clone.py` (`import_and_inspect_repo()`), `backend/src/vivacode/jobs/worker.py` (startup recovery).
 
 ## Worth a second look
 

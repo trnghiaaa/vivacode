@@ -527,11 +527,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check fullscreen exits, the 'open elsewhere' tab, the paused screen and Continue on L10 and L11 against the real backend
 - [ ] **Connect the waiting room and the live counter** (PBI-34 Concurrency cap and waiting room). Read: guide 6.4.
   - [ ] Check queue position, automatic start and the L10 counter against the real backend
-- [ ] **Privacy routes** (PBI-37 Course settings, data deletion and retention). Read: §15 Privacy controls; §12 Auth and setup; §18 Scheduled tasks.
-  - [ ] DELETE /courses/{id}/students/{studentId}/data and DELETE /courses/{id}/data (owner only)
-  - [ ] POST /courses/{id}/transfer-ownership
-  - [ ] Tick task: delete courses past their retention date, including audio and clones
-  - [ ] Tests: a co-owner cannot delete all data or transfer ownership
+- [x] **Privacy routes** (PBI-37 Course settings, data deletion and retention). Read: §15 Privacy controls; §12 Auth and setup; §18 Scheduled tasks.
+  - [x] DELETE /courses/{id}/students/{studentId}/data and DELETE /courses/{id}/data (student delete: owner and co-owners; all data: owner only)
+  - [x] POST /courses/{id}/transfer-ownership
+  - [x] Tick task: delete courses past their retention date, including audio and clones
+  - [x] Tests: a co-owner cannot delete all data or transfer ownership
 - [ ] **Connect L4** (PBI-37 Course settings, data deletion and retention). Read: guide 6.4.
   - [ ] Check data mode, retention date, both deletions and transfer against the real backend
 - [ ] **Frontend on Vercel and Sentry** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow; guide 10.
