@@ -1,10 +1,12 @@
 import uuid
 from collections import Counter
+from datetime import datetime
 from decimal import Decimal
 
+import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
@@ -23,6 +25,7 @@ from tests.factories import (
     sign_in,
 )
 from tests.fixtures.build_repos import BuiltRepo
+from tests.integration.test_hotspots import _cleanup_committed_records, _setup_committed_repo
 
 from vivacode.analysis.blame import encode_line_emails
 from vivacode.config import Settings
@@ -296,104 +299,138 @@ def test_generation_job_fails_when_all_students_fail(
     assert flag is None
 
 
-def test_fixture_repository_generates_question_pool_after_import(
+@pytest.mark.parametrize(
+    "fixture_name,students,low_contribution_emails",
+    [
+        ("single_author", [("An Nguyen", "an.nguyen@example.test")], set()),
+        (
+            "even_split",
+            [("Binh Tran", "binh.tran@example.test"), ("Chi Le", "chi.le@example.test")],
+            set(),
+        ),
+        (
+            "moved_code",
+            [("Dung Pham", "dung.pham@example.test"), ("Em Vo", "em.vo@example.test")],
+            set(),
+        ),
+        (
+            "squashed_merge",
+            [
+                ("Giang Ho", "giang.ho@example.test"),
+                ("Hoa Dang", "hoa.dang@example.test"),
+                ("Khanh Bui", "khanh.bui@example.test"),
+            ],
+            {"khanh.bui@example.test"},
+        ),
+        (
+            "late_large_commit",
+            [("Lan Phan", "lan.phan@example.test"), ("Minh Do", "minh.do@example.test")],
+            set(),
+        ),
+    ],
+)
+def test_fixture_repositories_generate_question_pools_from_the_picker(
     db_engine: Engine,
     fixture_repos: dict[str, BuiltRepo],
     test_settings: Settings,
+    fixture_name: str,
+    students: list[tuple[str, str]],
+    low_contribution_emails: set[str],
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
-    fixture = fixture_repos["single_author"]
-    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
-    user_ids: list[uuid.UUID] = []
-    course_id: uuid.UUID | None = None
-    assignment_id: uuid.UUID | None = None
-    try:
-        with factory() as session:
-            lecturer = create_user(
-                session,
-                role="lecturer",
-                email=f"question-owner-{uuid.uuid4()}@example.edu",
-            )
-            user_ids.append(lecturer.id)
-            course = create_course(session, owner=lecturer)
-            assignment = create_assignment(session, course=course)
-            team = create_team(session, assignment=assignment, name="Question Fixture")
-            student = create_user(
-                session,
-                role="student",
-                display_name="An Nguyen",
-                email="an.nguyen@example.test",
-            )
-            user_ids.append(student.id)
-            add_course_member(session, course=course, user=student, role="student")
-            add_team_member(session, team=team, user=student)
-            repository = create_repository(session, team=team, status="pending")
-            import_job = create_job(
-                session,
-                course=course,
-                job_type="import",
-                target_id=repository.id,
-            )
-            import_job_id = import_job.id
-            course_id = course.id
-            assignment_id = assignment.id
+    """The generation job builds each pool from the HotSpot rows the real picker
+    wrote during import, not from a fixture's expected.yaml (M6)."""
+    fixture = fixture_repos[fixture_name]
+    commit_kind = fixture.expected.get("commit_ref", "hash")
+    commit_ref = (
+        None
+        if commit_kind == "before_deadline"
+        else fixture.commits[fixture.expected["assessed_commit"]]
+    )
+    deadline = (
+        datetime.fromisoformat(fixture.expected["deadline"])
+        if "deadline" in fixture.expected
+        else None
+    )
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
 
+    with _cleanup_committed_records(db_engine) as tracker:
+        _lecturer_id, course_id, _team_id, repo_id, student_ids = _setup_committed_repo(
+            db_engine,
+            tracker,
+            students=students,
+            commit_ref_kind=commit_kind,
+            commit_ref=commit_ref,
+            deadline=deadline,
+        )
         import_worker = JobWorker(
-            session_factory=factory,
+            session_factory=session_factory,
             handlers={
                 "import": make_import_job_handler(
-                    test_settings,
-                    _clone_source_resolver=lambda _repo: fixture.path,
+                    test_settings, _clone_source_resolver=lambda _repo: fixture.path
                 )
             },
         )
         assert import_worker.run_once()
-        with factory() as session:
-            import_job = session.get(Job, import_job_id)
-            assert import_job is not None
-            assert import_job.status == "done"
+
+        with session_factory() as session:
             course = session.get(Course, course_id)
             assert course is not None
+            assignment = session.scalar(select(Assignment).where(Assignment.course_id == course_id))
+            assert assignment is not None
+            assignment_id = assignment.id
             generation_job = create_job(
-                session,
-                course=course,
-                job_type="generate",
-                target_id=assignment_id,
+                session, course=course, job_type="generate", target_id=assignment_id
             )
             generation_job_id = generation_job.id
 
         generation_worker = JobWorker(
-            session_factory=factory,
+            session_factory=session_factory,
             handlers={"generate": make_question_generation_job_handler(test_settings)},
         )
         assert generation_worker.run_once()
-        with factory() as session:
+
+        with session_factory() as session:
             generation_job = session.get(Job, generation_job_id)
             assert generation_job is not None
-            questions = list(
-                session.scalars(
-                    select(Question).where(Question.assignment_id == assignment_id)
-                ).all()
-            )
             assert generation_job.status == "done"
-            assert len(questions) == 12
-            assert all(question.status == "pool" for question in questions)
-            assert len({question.file_path for question in questions}) >= 1
-            assert Counter(question.type for question in questions) == {
-                "explain": 3,
-                "why": 4,
-                "what_if": 3,
-                "trace": 2,
-            }
-            assert Counter(question.difficulty for question in questions) == {
-                "easy": 4,
-                "medium": 4,
-                "hard": 4,
-            }
-    finally:
-        if course_id is not None:
-            with factory() as cleanup:
-                cleanup.execute(delete(Job).where(Job.course_id == course_id))
-                cleanup.execute(delete(Course).where(Course.id == course_id))
-                if user_ids:
-                    cleanup.execute(delete(User).where(User.id.in_(user_ids)))
-                cleanup.commit()
+
+            pool_sizes: dict[str, int] = {}
+            for email, student_id in student_ids.items():
+                questions = list(
+                    session.scalars(
+                        select(Question).where(
+                            Question.assignment_id == assignment_id,
+                            Question.user_id == student_id,
+                            Question.status == "pool",
+                        )
+                    ).all()
+                )
+                pool_sizes[email] = len(questions)
+                if email in low_contribution_emails:
+                    assert len(questions) == 0
+                    flag = session.scalar(
+                        select(AnalysisFlag).where(
+                            AnalysisFlag.repository_id == repo_id,
+                            AnalysisFlag.user_id == student_id,
+                            AnalysisFlag.type == "low_contribution",
+                            AnalysisFlag.source == "question_generation",
+                        )
+                    )
+                    assert flag is not None
+                else:
+                    assert len(questions) == 12
+                    assert Counter(q.type for q in questions) == {
+                        "explain": 3,
+                        "why": 4,
+                        "what_if": 3,
+                        "trace": 2,
+                    }
+                    assert Counter(q.difficulty for q in questions) == {
+                        "easy": 4,
+                        "medium": 4,
+                        "hard": 4,
+                    }
+
+        with capsys.disabled():
+            print(f"\npool sizes for {fixture_name}: {pool_sizes}")
