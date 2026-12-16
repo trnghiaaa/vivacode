@@ -271,7 +271,7 @@ export type StudentImportPreview = { rows: StudentImportRow[] };
 export type StudentImportResult = { added: number; updated: number; skipped: number };
 
 /** POST /courses/{id}/transfer-ownership: the new owner must be a co-owner. The old owner stays a co-owner. */
-export type TransferOwnershipRequest = { user_id: string };
+export type TransferOwnershipRequest = Schemas["TransferOwnershipRequest"];
 
 /** The kinds of change the audit log records (M18). */
 export type AuditType = "question_edit" | "score_override" | "decision" | "author_mapping" | "viva_reset";
