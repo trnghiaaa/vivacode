@@ -127,3 +127,12 @@ class AddMemberRequest(BaseModel):
         if not is_valid_email(normalized):
             raise ValueError("Enter a valid email address.")
         return normalized
+
+
+class TransferOwnershipRequest(BaseModel):
+    """POST /courses/{id}/transfer-ownership: the new owner must already be a co-owner.
+    The old owner stays a co-owner."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: uuid.UUID

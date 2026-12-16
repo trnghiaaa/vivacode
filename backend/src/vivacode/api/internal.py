@@ -15,7 +15,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header
 from pydantic import BaseModel
 
-from vivacode.api.deps import DbSession, get_app_settings
+from vivacode.api.deps import AudioStorageDep, DbSession, get_app_settings
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.tasks.tick import run_tick
@@ -44,7 +44,7 @@ def _require_cron_secret(
 
 
 @router.post("/tick", response_model=TickOut, dependencies=[Depends(_require_cron_secret)])
-def tick(session: DbSession) -> TickOut:
+def tick(session: DbSession, storage: AudioStorageDep) -> TickOut:
     """Run every scheduled task once. Safe to call twice."""
-    results = run_tick(session, datetime.now(UTC))
+    results = run_tick(session, datetime.now(UTC), storage=storage)
     return TickOut(tasks=[TaskResultOut(task=r.task, ok=r.ok, changed=r.changed) for r in results])

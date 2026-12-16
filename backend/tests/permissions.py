@@ -156,6 +156,37 @@ def _team_with_member(db_session: Session) -> dict[str, Any]:
     }
 
 
+def join_as_owner(course_key: str = "course_id") -> Callable[[Session, User, dict[str, Any]], None]:
+    """A `member_setup` for owner-only routes: a lecturer becomes the course owner (and a
+    lecturer member, as create_course() makes them); other roles join as join_course() does."""
+
+    def _join(db_session: Session, user: User, params: dict[str, Any]) -> None:
+        db_session.add(CourseMember(course_id=params[course_key], user_id=user.id, role=user.role))
+        if user.role == "lecturer":
+            course = db_session.get(Course, params[course_key])
+            assert course is not None
+            course.owner_id = user.id
+        db_session.commit()
+
+    return _join
+
+
+def _course_with_co_owner(db_session: Session) -> dict[str, Any]:
+    course = create_course(db_session)
+    co_owner = add_course_member(db_session, course=course, role="lecturer")
+    return {"course_id": course.id, "json_body": {"user_id": str(co_owner.user_id)}}
+
+
+def _course_with_student_data(db_session: Session) -> dict[str, Any]:
+    assignment = create_assignment(db_session)
+    course = db_session.get(Course, assignment.course_id)
+    assert course is not None
+    student = add_course_member(db_session, course=course, role="student")
+    user = db_session.get(User, student.user_id)
+    create_viva_session(db_session, assignment=assignment, user=user, state="submitted")
+    return {"course_id": course.id, "student_id": student.user_id}
+
+
 def _job(db_session: Session) -> dict[str, Any]:
     course = create_course(db_session)
     job = create_job(db_session, course=course)
@@ -448,6 +479,27 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_LECTURER,
         setup=_course_with_student,
         member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="DELETE",
+        path="/api/v1/courses/{course_id}/students/{student_id}/data",
+        allowed_roles=_LECTURER,
+        setup=_course_with_student_data,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="DELETE",
+        path="/api/v1/courses/{course_id}/data",
+        allowed_roles=_LECTURER,
+        setup=_course,
+        member_setup=join_as_owner(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/courses/{course_id}/transfer-ownership",
+        allowed_roles=_LECTURER,
+        setup=_course_with_co_owner,
+        member_setup=join_as_owner(),
     ),
     RoutePermission(
         method="POST",
