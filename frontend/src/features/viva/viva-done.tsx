@@ -42,6 +42,16 @@ export function VivaDone({ vivaId }: { vivaId: string }) {
 
 const STATEMENTS = ["own_code", "enough_time", "clear_aloud", "transcript", "fair"] as const;
 type Statement = (typeof STATEMENTS)[number];
+/** Where each statement's rating goes in SurveyResponse.answers (design section 11: q1 to q5, in this order). */
+const ANSWER_KEY = {
+  own_code: "q1",
+  enough_time: "q2",
+  clear_aloud: "q3",
+  transcript: "q4",
+  fair: "q5",
+} as const satisfies Record<Statement, keyof VivaSurvey["answers"]>;
+/** The longest comment the server takes. */
+const COMMENT_MAX = 1000;
 
 function Done({ viva }: { viva: StudentViva }) {
   const t = useTranslations("vivaDone");
@@ -106,10 +116,10 @@ function Survey({ viva }: { viva: StudentViva }) {
     event.preventDefault();
     if (!answered) return;
     setError(null);
-    const body: VivaSurvey = {
-      ratings: Object.fromEntries(STATEMENTS.map((key) => [key, ratings[key] ?? null])) as VivaSurvey["ratings"],
-      comment: comment.trim(),
-    };
+    // A statement left unrated is left out.
+    const answers: VivaSurvey["answers"] = {};
+    for (const key of STATEMENTS) if (ratings[key] !== undefined) answers[ANSWER_KEY[key]] = ratings[key];
+    const body: VivaSurvey = { answers, comment: comment.trim() || null };
     send.mutate(body, {
       onError: (caught) => {
         if (caught instanceof ApiError && caught.code === "unauthenticated") {
@@ -168,7 +178,7 @@ function Survey({ viva }: { viva: StudentViva }) {
           </fieldset>
         ))}
         <Field id="survey-comment" label={t("comment")} className="mt-4">
-          <Textarea rows={3} maxLength={2000} value={comment} onChange={(event) => setComment(event.target.value)} />
+          <Textarea rows={3} maxLength={COMMENT_MAX} value={comment} onChange={(event) => setComment(event.target.value)} />
         </Field>
         {error ? (
           <Notice tone="error" className="mt-4">

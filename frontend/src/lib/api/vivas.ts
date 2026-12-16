@@ -27,10 +27,7 @@ export function useMyVivas() {
   });
 }
 
-/**
- * GET /vivas/{id}: the student's own viva and its state. `StudentViva` is
- * still hand-written: the route comes with the student viva routes (week 7).
- */
+/** GET /vivas/{id}: the student's own viva and its state (ST2 to ST5). */
 export function useStudentViva(vivaId: string) {
   return useQuery<StudentViva, ApiError>({
     queryKey: vivaQueryKey(vivaId),

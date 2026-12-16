@@ -73,11 +73,23 @@ describe("VivaDone", () => {
     expect(screen.queryByRole("button", { name: "Send" })).not.toBeInTheDocument();
     const [url, init] = fetchMock.mock.calls[1]!;
     expect(url).toBe("/api/v1/vivas/v2/survey");
-    expect(JSON.parse(String(init?.body))).toEqual({
-      ratings: { own_code: null, enough_time: 5, clear_aloud: null, transcript: null, fair: 4 },
-      comment: "Clear questions.",
-    });
+    // SurveyResponse.answers (design section 11): q1 to q5 in the order shown; unrated ones left out.
+    expect(JSON.parse(String(init?.body))).toEqual({ answers: { q2: 5, q5: 4 }, comment: "Clear questions." });
     expect(screen.getByRole("link", { name: "Back to your vivas" })).toHaveAttribute("href", "/home");
+  });
+
+  it("sends no comment when it is left empty", async () => {
+    const user = userEvent.setup();
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(VIVA))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }))
+      .mockResolvedValueOnce(jsonResponse({ ...VIVA, survey_sent: true }));
+    renderWithProviders(<VivaDone vivaId="v2" />);
+    const own = await screen.findByRole("group", { name: "The questions were about code I wrote." });
+    await user.click(within(own).getByRole("radio", { name: "2" }));
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await screen.findByRole("status");
+    expect(JSON.parse(String(fetchMock.mock.calls[1]![1]?.body))).toEqual({ answers: { q1: 2 }, comment: null });
   });
 
   it("does not offer the survey again once sent", async () => {

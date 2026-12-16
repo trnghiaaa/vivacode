@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VivaSession } from "@/features/viva/viva-session";
-import type { StudentViva, VivaNext, VivaTurn } from "@/lib/api/types";
+import type { StudentViva, VivaNext, VivaTurn, VivaTurnTiming } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -70,19 +70,38 @@ const turn = (over: Partial<VivaTurn> = {}): VivaTurn => ({
   index: 1,
   total: 8,
   text: "Why do you cap the discount at the subtotal?",
-  code: {
-    path: "src/main/java/shop/Cart.java",
-    first_line: 45,
-    text: "  public Money total() {\n    discount = subtotal;\n  }\n",
-    asked: { start: 46, end: 46 },
-  },
-  thinking_seconds: 10,
-  answer_seconds: 90,
-  answer_deadline: new Date(Date.now() + 120_000).toISOString(),
-  resumed: false,
-  replays_left: 1,
+  code: { file_path: "src/main/java/shop/Cart.java", start_line: 46, end_line: 46, snippet: "    discount = subtotal;\n" },
   ...over,
 });
+
+/** A turn's timing as the server sends it: just shown unless `seconds_left` says otherwise. */
+const timing = (over: Partial<VivaTurnTiming> = {}): VivaTurnTiming => {
+  const t = { thinking_seconds: 10, answer_seconds: 90, read_aloud_seconds: 4, ...over };
+  const full = t.read_aloud_seconds + t.thinking_seconds + t.answer_seconds;
+  const secondsLeft = over.seconds_left ?? full;
+  return {
+    shown_at: new Date(Date.now() - (full - secondsLeft) * 1000).toISOString(),
+    answer_deadline: new Date(Date.now() + secondsLeft * 1000).toISOString(),
+    seconds_left: secondsLeft,
+    ...t,
+  };
+};
+
+/** GET /next with a turn to answer. */
+const next = (t: VivaTurn = turn(), tm: VivaTurnTiming = timing()): VivaNext => ({
+  session_id: "v2",
+  state: "question_shown",
+  turn: t,
+  timing: tm,
+  replays_left: 1,
+  queue: null,
+});
+
+/** GET /next with nothing to answer; `state` says why. */
+const noTurn = (state: string): VivaNext => ({ session_id: "v2", state, turn: null, timing: null, replays_left: 0, queue: null });
+
+const started = { id: "v2", state: "question_shown", mode: "voice", started_at: "2026-11-20T02:13:00Z" };
+const heard = (transcript: string, turnId = "turn-1") => jsonResponse({ turn_id: turnId, transcript });
 
 type Route = (init: RequestInit | undefined) => Response | Promise<Response>;
 
@@ -102,14 +121,14 @@ const calls = (key: string) =>
 describe("VivaSession", () => {
   it("starts, reads, thinks, records, saves and moves on until the viva is submitted", async () => {
     const user = userEvent.setup();
-    const nexts: VivaNext[] = [{ done: false, turn: turn() }, { done: true }];
+    const nexts: VivaNext[] = [next(), noTurn("deciding")];
     let submitted = false;
     backend({
       "GET /vivas/v2": () => jsonResponse(submitted ? { ...VIVA, state: "scoring" } : VIVA),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
-      "POST /vivas/v2/start": () => jsonResponse({ state: "question_shown" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
       "GET /vivas/v2/next": () => jsonResponse(nexts.shift()),
-      "POST /vivas/v2/answers": () => jsonResponse({ transcript: "So the total never goes below zero." }),
+      "POST /vivas/v2/answers": () => heard("So the total never goes below zero."),
       "POST /vivas/v2/events": () => jsonResponse({}),
       "POST /vivas/v2/finish": () => {
         submitted = true;
@@ -133,6 +152,8 @@ describe("VivaSession", () => {
     const code = screen.getByRole("region", { name: "Code the question is about" });
     expect(code).toHaveTextContent("Cart.java");
     expect(code).toHaveTextContent("Asked about: line 46");
+    // Only the cited lines come with the turn: nothing around them to show or hide.
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
     const bar = screen.getByRole("contentinfo", { name: "Your answer" });
     expect(await within(bar).findByText("Thinking time")).toBeInTheDocument();
     expect(calls("POST /vivas/v2/start")[0]![1]?.headers).toMatchObject({ "X-Viva-Tab": "tab-1" });
@@ -147,7 +168,11 @@ describe("VivaSession", () => {
     expect(await within(bar).findByText("So the total never goes below zero.")).toBeInTheDocument();
     const form = calls("POST /vivas/v2/answers")[0]![1]?.body as FormData;
     expect(form.get("turn_id")).toBe("turn-1");
-    expect(form.get("file")).toBeInstanceOf(File);
+    expect(form.get("audio")).toBeInstanceOf(File);
+    expect(form.get("pauses_ms")).toBe("[]");
+    expect(form.get("speech_start_ms")).toBeNull();
+    expect(form.get("saved_before_reload")).toBe("false");
+    expect(Date.parse(String(form.get("recorded_at")))).not.toBeNaN();
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/viva/v2/done"), { timeout: 5000 });
     expect(calls("POST /vivas/v2/finish")).toHaveLength(1);
     // The transcript shows for a real 3 seconds.
@@ -158,8 +183,8 @@ describe("VivaSession", () => {
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-2" }),
-      "GET /vivas/v2/next": () =>
-        jsonResponse({ done: false, turn: turn({ resumed: true, answer_deadline: new Date(Date.now() + 40_000).toISOString() }) }),
+      // Shown before the reload: only 40 seconds of its 104 are left.
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ seconds_left: 40 }))),
       "POST /vivas/v2/events": () => jsonResponse({}),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
@@ -175,18 +200,27 @@ describe("VivaSession", () => {
 
   it("uploads an answer kept in the browser before going on", async () => {
     const user = userEvent.setup();
-    stored.set("v2", { audio: new Blob(["old"]), meta: { turn_id: "turn-0", duration_ms: 5000, speech_start_ms: 900, longest_pause_ms: 0 } });
+    stored.set("v2", {
+      audio: new Blob(["old"]),
+      meta: { turn_id: "turn-0", duration_ms: 5000, speech_start_ms: 900, pauses_ms: [2400], recorded_at: "2026-11-20T02:14:00.000Z" },
+    });
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-3" }),
-      "POST /vivas/v2/answers": () => jsonResponse({ transcript: "old answer" }),
-      "GET /vivas/v2/next": () => jsonResponse({ done: false, turn: turn({ id: "turn-1" }) }),
+      "POST /vivas/v2/answers": () => heard("old answer", "turn-0"),
+      "GET /vivas/v2/next": () => jsonResponse(next()),
       "POST /vivas/v2/events": () => jsonResponse({}),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
     await user.click(await screen.findByRole("button", { name: "Continue viva" }));
     expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
-    expect((calls("POST /vivas/v2/answers")[0]![1]?.body as FormData).get("turn_id")).toBe("turn-0");
+    const form = calls("POST /vivas/v2/answers")[0]![1]?.body as FormData;
+    expect(form.get("turn_id")).toBe("turn-0");
+    expect(form.get("speech_start_ms")).toBe("900");
+    expect(form.get("pauses_ms")).toBe("[2400]");
+    expect(form.get("recorded_at")).toBe("2026-11-20T02:14:00.000Z");
+    // Kept in the browser: the server still takes it after the deadline if it was recorded before.
+    expect(form.get("saved_before_reload")).toBe("true");
     expect(stored.has("v2")).toBe(false);
   });
 
@@ -199,9 +233,9 @@ describe("VivaSession", () => {
     backend({
       "GET /vivas/v2": () => jsonResponse(VIVA),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-4" }),
-      "POST /vivas/v2/start": () => jsonResponse({ state: "waiting" }),
+      "POST /vivas/v2/start": () => jsonResponse({ ...started, state: "waiting" }),
       "GET /vivas/v2/queue": () => jsonResponse(queue.shift()),
-      "GET /vivas/v2/next": () => jsonResponse({ done: false, turn: turn() }),
+      "GET /vivas/v2/next": () => jsonResponse(next()),
       "POST /vivas/v2/events": () => jsonResponse({}),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
@@ -218,8 +252,8 @@ describe("VivaSession", () => {
     backend({
       "GET /vivas/v2": () => jsonResponse(VIVA),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-5" }),
-      "POST /vivas/v2/start": () => jsonResponse({ state: "question_shown" }),
-      "GET /vivas/v2/next": () => jsonResponse({ done: false, turn: turn({ thinking_seconds: 0 }) }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ thinking_seconds: 0 }))),
       "POST /vivas/v2/answers": () => Promise.reject(new TypeError("Failed to fetch")),
       "POST /vivas/v2/events": () => jsonResponse({}),
     });
@@ -236,8 +270,8 @@ describe("VivaSession", () => {
   it("drops an answer refused as late and goes on, rather than saying the viva is open elsewhere", async () => {
     const user = userEvent.setup();
     const nexts: VivaNext[] = [
-      { done: false, turn: turn({ thinking_seconds: 0 }) },
-      { done: false, turn: turn({ id: "turn-2", index: 2, text: "What does addItem() do with a repeated product?" }) },
+      next(turn(), timing({ thinking_seconds: 0, seconds_left: 60 })),
+      next(turn({ id: "turn-2", index: 2, text: "What does addItem() do with a repeated product?" })),
     ];
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "recording" }),
@@ -267,6 +301,63 @@ describe("VivaSession", () => {
     await user.click(await screen.findByRole("button", { name: "Continue viva" }));
     expect(await screen.findByRole("heading", { level: 1, name: "This viva is open elsewhere" })).toBeInTheDocument();
     expect(screen.getByText("Stopped in this tab")).toBeInTheDocument();
+  });
+
+  it("runs without a tab token while the attach route is not on the server yet", async () => {
+    const user = userEvent.setup();
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next()),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/start")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
+    expect(calls("GET /vivas/v2/next")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
+  });
+
+  it("sends leaving the tab and the window, and a reload, with the guide's event types", async () => {
+    const user = userEvent.setup();
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-7" }),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ seconds_left: 40 }))),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await screen.findByRole("heading", { level: 1, name: /cap the discount/ });
+
+    window.dispatchEvent(new Event("blur"));
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.dispatchEvent(new Event("visibilitychange"));
+    hidden.mockRestore();
+
+    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(1));
+    const sent = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as { events: { type: string; turn_id?: string | null }[] };
+    expect(sent.events.map((event) => event.type)).toEqual(["reload", "blur", "tab_hidden"]);
+    expect(sent.events[1]!.turn_id).toBe("turn-1");
+  });
+
+  it("shows Submitted when the server has no turn because the viva was finished elsewhere", async () => {
+    const user = userEvent.setup();
+    let finished = false;
+    backend({
+      "GET /vivas/v2": () => jsonResponse(finished ? { ...VIVA, state: "scoring" } : { ...VIVA, state: "deciding" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-8" }),
+      "GET /vivas/v2/next": () => {
+        finished = true;
+        return jsonResponse(noTurn("scoring"));
+      },
+      "GET /me/vivas": () => jsonResponse([]),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/viva/v2/done"));
+    expect(calls("POST /vivas/v2/finish")).toHaveLength(0);
   });
 
   it("blocks phones and tablets", async () => {
