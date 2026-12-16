@@ -59,7 +59,9 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - A secret scanner removes API keys, passwords and tokens found in student code before it is sent to an AI provider.
 - Groq Zero Data Retention is switched on for the production account.
 - Audio is stored privately and played only through short-lived signed links (5 minutes).
-- A scheduled job deletes audio, transcripts, and stored repository analysis data (including `RepositoryFile` snapshots, `FunctionUnit`, and `Authorship` rows via course cascade) at course end; the lecturer can also delete one student's data on request (removing their mappings and authorship rows). Temporary Git clones are deleted immediately after the import job finishes.
+- On the course's retention date a scheduled job deletes all course data; the owner can also do this at any time from Course settings (L4). This removes every viva with its turns (transcripts), decisions and answer audio, every question, and the stored repository analysis: `RepositoryFile` snapshots, `FunctionUnit` with its `Authorship` and `HotSpot` rows, `AnalysisFlag` and `GitAlias` rows. Each repository keeps its settings (URL, commit choice, exclude patterns) and goes back to `pending`. The course, its members, invites, assignments, teams, accommodations, the audit log and the email log stay.
+- The owner or a co-owner can delete one student's data on request. This removes that student's vivas (with turns, decisions and audio), questions, `Authorship`, `HotSpot` and `AnalysisFlag` rows, and their `GitAlias` mappings. The team's shared `RepositoryFile` and `FunctionUnit` rows stay, and the student stays in the course and their team.
+- Temporary Git clones are deleted immediately after the import job finishes, so no clone is kept to delete later.
 - Real student data never goes to Gemini's free tier.
 - **Privacy notice:** a public page (P4) holds the full privacy text, linked from every invite, the consent page and the footer.
 - **Student data requests (S15):** a student can download their own recordings and transcripts; deletion requests go to the lecturer, who uses Course settings (L4).
