@@ -150,7 +150,7 @@ Added with password reset and email sending (PBI-06, week 5).
 
 - **Fix when:** before the first students are invited from production (week 8, the first live version).
 - **Now:** our sending is set up correctly. A test email from `noreply@vivacode.me` reached a Gmail inbox, not spam, and Gmail showed SPF, DKIM and DMARC all passing. The same email sent to an `@rmit.edu.vn` address arrives, the phone shows a notification, and within seconds the email is gone: it is not in the inbox, Junk, Deleted Items or the student's quarantine page. Adding `vivacode.me` to the mailbox's Safe senders didn't help, so it is RMIT's central Microsoft 365 filter. Each student can't change that. The likely reason is that the domain is new, created on 16 Dec. Invites still work, because invite links can be copied by hand (L3). Password reset has no such fallback, so a student who forgets their password can't get back in.
-- **Change:** one or more of these, as a team decision:
+- **Change:** one or more of these, as a team decision. Once decided, update the email paragraph in design section 18 (`12-deployment.md`), which says email never blocks a viva, and add the open question to `13-risks-and-open-questions.md`. The options:
   - After the Render deploy, send a real invite and a real password reset to an RMIT address. If they still vanish, try again a few weeks later, once the domain is older.
   - Ask the lecturer whether RMIT IT can allowlist `vivacode.me`.
   - Add a way for the lecturer or a tutor to copy a password reset link for a student, the same way invite links work.

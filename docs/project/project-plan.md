@@ -315,7 +315,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
   - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
   - [x] Add every account to the account list
-  - [x] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), adds Resend's DNS records, and puts EMAIL_FROM on that domain and RESEND_API_KEY in Render. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS (vivacode.me claimed and verified in Resend on 16 Dec, test email sent; the two settings go on Render with the week 7 Production setup step, once Render deploys the backend)
+  - [x] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), and adds Resend's DNS records. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS (vivacode.me claimed and verified in Resend on 16 Dec, test email sent; EMAIL_FROM and RESEND_API_KEY go on Render with the week 7 Production setup step)
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.
   - [ ] Run the mic check on all 4 laptops in Chrome, Edge and Firefox
   - [ ] Log every device or browser that fails as a Jira Bug
