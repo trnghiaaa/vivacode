@@ -378,7 +378,7 @@ Added with the student viva routes (PBI-20, week 7).
 ### `replays_left` is not stored on the server
 
 - **Fix when:** if server-side replay tracking across reloads is required before the pilot (or keep local to the browser).
-- **Now:** `GET /vivas/{id}/next` returns a constant `replays_left: 1` for active turns because neither `Turn` nor design section 11's `IntegrityEvent` event list stores replay counts, and design section 12 defines no replay endpoint. Because the replay count lives only in the browser, reloading the page resets it and gives the student another replay of the same question.
+- **Now:** `GET /vivas/{id}/next` returns a constant `replays_left: 1` for active turns because neither `Turn` nor design section 11's `IntegrityEvent` event list stores replay counts, and design section 12 defines no replay endpoint. Because the replay count lives only in the browser, reloading the page resets it and gives the student another replay of the same question. The viva page (ST4) counts the replay itself and sends no event for it, since there is no event type to send.
 - **Change:** decide whether the browser tracks the single local replay per turn or whether a replay endpoint/column should be added.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `_turn_next_out()`; `backend/src/vivacode/viva/deadlines.py`, `DEFAULT_REPLAYS`.
 
@@ -388,6 +388,31 @@ Added with the student viva routes (PBI-20, week 7).
 - **Now:** `submit_answer()` accepts a `saved_before_reload=true` clip after `answer_deadline` when the browser-supplied `recorded_at` falls before `answer_deadline` (and within the viva's grace deadline), without writing a server `IntegrityEvent` or `Flag`. Neither `INTEGRITY_EVENT_TYPES` nor `FLAG_TYPES` in design section 11 defines a late-upload event or flag type yet (and reusing `reload` would double-count `repeated_reloads`).
 - **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).
+
+## Viva session pages
+
+Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, week 7).
+
+### ST4 runs without a tab token, and its waiting room expects an old queue shape
+
+- **Fix when:** "Attach, pause and continue" (PBI-33) and "Queue and cap" (PBI-34) are merged into `dev`.
+- **Now:** `POST /vivas/{id}/attach` does not exist, so it answers `not_found`; the viva page then runs with no tab token, sends no `X-Viva-Tab` header, and cannot tell that the viva was opened in another tab (marked STOPGAP in the code). The waiting room polls `GET /vivas/{id}/queue` and reads the hand-written `VivaQueue` (`started`, `position`, `estimated_minutes`, `cap`), but guide 6.3 says that route returns the same object as `queue` in `GET /next` (`VivaQueueOut`: `position`, `estimated_wait_seconds`). It is never reached today, because `POST /start` never answers `waiting` yet.
+- **Change:** once attach is on `dev`, remove the `not_found` fallback so a missing token is an error again, and make `X-Viva-Tab` required in `tab()`. Once the queue route is on `dev`, replace `VivaTab` and `VivaQueue` with the generated schemas, show `estimated_wait_seconds` in minutes, drop `started` (poll until `GET /next` stops answering `state: "waiting"`) and drop or source the cap shown in the waiting room text (`vivaSession.waiting.body`). Update the "runs without a tab token" and waiting-room tests to match.
+- **Where:** `frontend/src/features/viva/use-viva-run.ts`, `attach()` and the waiting-room effect; `frontend/src/lib/api/viva-session.ts`, `tab()`; `frontend/src/lib/api/types.ts`, `VivaTab` and `VivaQueue`; `frontend/src/features/viva/viva-session.tsx`, the `waiting` screen.
+
+### ST4 shows only the cited lines
+
+- **Fix when:** when the "Two copies of the cited code" entry above is settled, or before the pilot if students find the code hard to follow.
+- **Now:** `GET /vivas/{id}/next` sends `code.snippet`, the cited lines only (guide 6.3), so the "Show lines around" switch on ST4 is hidden: there is nothing around the lines to show. L9 and L11 show lines around the cited ones.
+- **Change:** decide whether the viva shows lines around the cited ones. If yes, add them to `TurnCodeOut` from the shared helper (with the first line number), and the switch comes back by itself.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `_turn_next_out()`; `frontend/src/features/viva/viva-session.tsx`, `TurnScreen` (`hasAround`).
+
+### A reload after "Start answering now" gives back the unused thinking time
+
+- **Fix when:** "Attach, pause and continue" (PBI-33), or earlier if the pilot shows students using it.
+- **Now:** a turn's `answer_deadline` is `shown_at` plus read-aloud, thinking and answer time, and never moves. "Start answering now" starts recording early but does not tell the server, so after a reload the page counts down to the server deadline (at most the answer limit). That can give up to the skipped thinking time back. Checked by hand: 39 seconds left before a reload, 45 after.
+- **Change:** decide whether that is acceptable. If not, have the server record when recording started (for example from the first upload attempt or a small event) and close the answer at that time plus `answer_seconds`.
+- **Where:** `backend/src/vivacode/viva/deadlines.py`, `compute_turn_timing()`; `frontend/src/features/viva/use-viva-run.ts`, `startRecording()`.
 
 ## AI provider layer
 

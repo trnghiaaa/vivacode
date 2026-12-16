@@ -13,9 +13,9 @@ import { Banner, Notice } from "@/components/notice";
 import { ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
 import { StatRow } from "@/components/stat-row";
 import { StepContent, VivaShell } from "@/components/student-shell";
-import { HEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type Screen } from "@/features/viva/use-viva-run";
+import { HEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type RunTurn, type Screen } from "@/features/viva/use-viva-run";
 import { VivaStepFrame } from "@/features/viva/viva-step-frame";
-import type { StudentViva, VivaTurn } from "@/lib/api/types";
+import type { StudentViva } from "@/lib/api/types";
 import { useHighlightedCode } from "@/lib/code/use-highlighted-code";
 import { formatClock, formatDateTime, formatTime } from "@/lib/time";
 
@@ -279,10 +279,13 @@ function TurnScreen({ screen, run }: { screen: Extract<Screen, { kind: "turn" }>
   const t = useTranslations("vivaSession");
   const { turn, phase } = screen;
   const [around, setAround] = useState(true);
-  const lines = useHighlightedCode(turn.code);
-  const asked = turn.code.asked;
-  const shown = around ? lines : lines.filter((line) => line.number >= asked.start && line.number <= asked.end);
-  const slash = turn.code.path.lastIndexOf("/");
+  const { file_path: path, start_line: start, end_line: end, snippet } = turn.code;
+  const lines = useHighlightedCode({ path, first_line: start, text: snippet });
+  const asked = { start, end };
+  // GET /next sends the cited lines only (guide 6.3), so there is nothing around them to hide yet.
+  const hasAround = lines.some((line) => line.number < start || line.number > end);
+  const shown = around ? lines : lines.filter((line) => line.number >= start && line.number <= end);
+  const slash = path.lastIndexOf("/");
   const showReplay = phase.kind === "reading" || phase.kind === "thinking" || phase.kind === "recording";
 
   return (
@@ -304,18 +307,20 @@ function TurnScreen({ screen, run }: { screen: Extract<Screen, { kind: "turn" }>
         ) : null}
         <div className="mt-1.5 flex items-baseline gap-3.5">
           <span className="font-semibold">{t("code")}</span>
-          <CheckboxField
-            label={t("around")}
-            labelClassName="ml-auto"
-            checked={around}
-            onChange={(event) => setAround(event.target.checked)}
-          />
+          {hasAround ? (
+            <CheckboxField
+              label={t("around")}
+              labelClassName="ml-auto"
+              checked={around}
+              onChange={(event) => setAround(event.target.checked)}
+            />
+          ) : null}
         </div>
         <CodeViewer
           size="lg"
           protect
-          fileName={turn.code.path.slice(slash + 1)}
-          directory={slash > 0 ? turn.code.path.slice(0, slash) : undefined}
+          fileName={path.slice(slash + 1)}
+          directory={slash > 0 ? path.slice(0, slash) : undefined}
           lines={shown}
           highlight={[asked]}
           className="flex-1"
@@ -326,13 +331,14 @@ function TurnScreen({ screen, run }: { screen: Extract<Screen, { kind: "turn" }>
   );
 }
 
-function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: VivaTurn; run: RunState }) {
+function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: RunTurn; run: RunState }) {
   const t = useTranslations("vivaSession.answer");
+  const { thinking_seconds, answer_seconds } = turn.timing;
   const deadline = phase.kind === "thinking" || phase.kind === "recording" ? new Date(phase.endsAt).toISOString() : null;
   const heardUntil = phase.kind === "heard" ? new Date(phase.until).toISOString() : null;
   // The countdown clock can lag one tick behind a new deadline; never show more than the full time.
   const counted = useCountdown(deadline ?? heardUntil);
-  const full = phase.kind === "thinking" ? turn.thinking_seconds : phase.kind === "recording" ? turn.answer_seconds : HEARD_MS / 1000;
+  const full = phase.kind === "thinking" ? thinking_seconds : phase.kind === "recording" ? answer_seconds : HEARD_MS / 1000;
   // Before the first tick: the time this phase had when it began.
   const initial = phase.kind === "thinking" || phase.kind === "recording" ? (phase.endsAt - phase.startedAt) / 1000 : full;
   const left = Math.min(counted ?? initial, full);
@@ -344,7 +350,7 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: VivaTurn; run: 
           <span className="font-semibold">{t("listen")}</span>
           <span />
           <span className="text-ink-soft">
-            {turn.thinking_seconds > 0 ? t("readingThinking", { seconds: turn.thinking_seconds }) : t("readingNoThinking")}
+            {thinking_seconds > 0 ? t("readingThinking", { seconds: thinking_seconds }) : t("readingNoThinking")}
           </span>
           <span />
         </AnswerBar>
@@ -353,8 +359,8 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: VivaTurn; run: 
       return (
         <AnswerBar>
           <span className="font-semibold">{t("thinking")}</span>
-          <CountdownRing secondsLeft={left} totalSeconds={turn.thinking_seconds} />
-          <span className="text-ink-soft">{t("thinkingNote", { seconds: turn.answer_seconds })}</span>
+          <CountdownRing secondsLeft={left} totalSeconds={thinking_seconds} />
+          <span className="text-ink-soft">{t("thinkingNote", { seconds: answer_seconds })}</span>
           <Button size="xl" onClick={run.answerNow}>
             {t("answerNow")}
           </Button>
@@ -362,11 +368,11 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: VivaTurn; run: 
       );
     case "recording": {
       const secondsLeft = left;
-      const fraction = Math.max(0, Math.min(1, secondsLeft / turn.answer_seconds));
+      const fraction = Math.max(0, Math.min(1, secondsLeft / answer_seconds));
       return (
         <AnswerBar>
           <RecordingIndicator />
-          <CountdownText secondsLeft={secondsLeft} totalSeconds={turn.answer_seconds} />
+          <CountdownText secondsLeft={secondsLeft} totalSeconds={answer_seconds} />
           <div className="flex flex-col gap-2">
             <div aria-hidden="true" className="h-1 bg-line">
               <div className="h-1 bg-ink" style={{ width: `${fraction * 100}%` }} />

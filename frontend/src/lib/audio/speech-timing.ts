@@ -1,17 +1,20 @@
 /*
- * When the student starts speaking in an answer, and their longest pause,
+ * When the student starts speaking in an answer, and the pauses inside it,
  * from the microphone level (design section 6: "Web Audio level threshold in
  * the browser, confirmed by Whisper segment timestamps"). Fed one level
- * reading at a time while recording; sent with the answer.
+ * reading at a time while recording; sent with the answer (engineering
+ * guide 6.3: `speech_start_ms` and `pauses_ms`).
  */
 const SPEAKING = 0.08;
 const SILENT = 0.04;
+/** Only a silence longer than this counts as a pause (guide 6.3). */
+export const PAUSE_MS = 2_000;
 
 export class SpeechTiming {
   private startedAt: number;
   private speechAt: number | null = null;
   private quietSince: number | null = null;
-  private longestPause = 0;
+  private pauses: number[] = [];
 
   constructor(now: number) {
     this.startedAt = now;
@@ -21,7 +24,7 @@ export class SpeechTiming {
   hear(level: number, now: number) {
     if (level >= SPEAKING) {
       if (this.speechAt === null) this.speechAt = now;
-      if (this.quietSince !== null) this.longestPause = Math.max(this.longestPause, now - this.quietSince);
+      if (this.quietSince !== null && now - this.quietSince > PAUSE_MS) this.pauses.push(Math.round(now - this.quietSince));
       this.quietSince = null;
     } else if (level < SILENT && this.speechAt !== null && this.quietSince === null) {
       this.quietSince = now;
@@ -39,7 +42,8 @@ export class SpeechTiming {
     return {
       duration_ms: Math.round(now - this.startedAt),
       speech_start_ms: this.speechAt === null ? null : Math.round(this.speechAt - this.startedAt),
-      longest_pause_ms: Math.round(this.longestPause),
+      pauses_ms: [...this.pauses],
+      recorded_at: new Date(this.startedAt).toISOString(),
     };
   }
 }

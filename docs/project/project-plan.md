@@ -391,9 +391,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [x] **Connect L9 and the L5 actions** (PBI-18 Question approval). Read: guide 6.4.
   - [x] Generated types for questions
   - [x] Check the counter, locked questions, auto-select, approve, approving a shorter viva for low contribution and Open vivas against real pools
-- [ ] **Connect ST1, ST4 and ST5** (PBI-20 Voice viva). Read: guide 6.4.
-  - [ ] Generated types for the viva session (replace the hand-written ones in lib/api/types.ts)
-  - [ ] Check a full viva against the real backend: reading aloud, thinking, recording, upload with retry, finish, survey
+- [x] **Connect ST1, ST4 and ST5** (PBI-20 Voice viva). Read: guide 6.4.
+  - [x] Generated types for the viva session (replace the hand-written ones in lib/api/types.ts)
+  - [x] Check a full viva against the real backend: reading aloud, thinking, recording, upload with retry, finish, survey
 - [ ] **Review routes** (PBI-24 Lecturer review page). Read: §12 Review; §11 Score, Decision; §10 Two staff decide.
   - [x] GET /vivas/{id}/review and GET /assignments/{id}/vivas (first version: status and flags)
   - [ ] POST /vivas/{id}/scores: override with a required note, saved as a new row

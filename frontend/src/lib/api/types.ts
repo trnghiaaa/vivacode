@@ -371,6 +371,15 @@ export type AnalysisFlag = {
 };
 
 /**
+ * One assignment's viva on Student home (GET /me/vivas). Never scores or
+ * flags. `id` is null until the viva is open for this student; `closes_at`
+ * is the reopened deadline for a reset viva (M20); `timings` come from the
+ * assignment's timings (the L6 estimate); `submitted_at` is set once the
+ * answers are sent; `reopened` once the lecturer reset the viva.
+ */
+export type MyViva = Schemas["MyVivaOut"];
+
+/**
  * Where one student's viva stands, as Student home (ST1) shows it. The
  * server works it out from VivaSession.state and the window:
  * - not_open: the lecturer has not opened it yet;
@@ -381,41 +390,12 @@ export type AnalysisFlag = {
  * - submitted: answers sent (scoring included); reviewed: the lecturer has decided;
  * - expired: the window closed before it started; declined: no consent given.
  */
-export type MyVivaStatus =
-  | "not_open"
-  | "ready"
-  | "started"
-  | "interrupted"
-  | "paused"
-  | "submitted"
-  | "reviewed"
-  | "expired"
-  | "declined";
+export type MyVivaStatus = MyViva["status"];
 
-/** One assignment's viva on Student home (GET /me/vivas). Never scores or flags. */
-export type MyViva = {
-  /** The VivaSession, once the viva is open for this student; null before. */
-  id: string | null;
-  assignment: { id: string; title: string };
-  course: { id: string; code: string; name: string };
-  status: MyVivaStatus;
-  /** The viva window (UTC); for a reopened viva, its new deadline closes it. */
-  opens_at: string;
-  closes_at: string;
-  /** From the assignment's timings (the L6 estimate). */
-  timings: {
-    thinking_seconds: number;
-    answer_seconds: number;
-    standard_minutes: number;
-    longest_minutes: number;
-  };
-  /** When the answers were sent, once submitted. */
-  submitted_at: string | null;
-  /** Set when the lecturer reset the viva for a new attempt (M20). */
-  reopened: { attempt: number; at: string } | null;
-};
-
-/** VivaSession.state (design section 10). */
+/**
+ * VivaSession.state (design section 10). Hand-written: the API types `state`
+ * as a plain string, so there is no generated list to use.
+ */
 export type VivaState =
   | "not_open"
   | "ready"
@@ -468,13 +448,27 @@ export type MicCheckOut = Schemas["MicCheckOut"];
 /** POST /vivas/{id}/mic-check/confirm (no body): the latest transcript is confirmed. */
 export type MicCheckConfirmOut = Schemas["MicCheckConfirmOut"];
 
-/** POST /vivas/{id}/attach: this tab is now the one running the viva (M14). */
+/**
+ * POST /vivas/{id}/attach: this tab is now the one running the viva (M14).
+ * Hand-written until "Attach, pause and continue" (PBI-33) adds the route.
+ */
 export type VivaTab = { tab_token: string };
 
-/** POST /vivas/{id}/start: the viva has begun, or waits for a place (M19). */
-export type VivaStart = { state: "waiting" | "question_shown" };
+// Generated: the viva session (ST4) and Submitted (ST5).
 
-/** GET /vivas/{id}/queue: the student's place while the concurrency cap is full (M19). */
+/**
+ * POST /vivas/{id}/start: the viva has begun. `state` is `waiting` once the
+ * concurrency cap queues it (M19, PBI-34); until then always `question_shown`.
+ */
+export type VivaStart = Schemas["VivaStartOut"];
+
+/**
+ * GET /vivas/{id}/queue: the student's place while the concurrency cap is full
+ * (M19). Hand-written until "Queue and cap" (PBI-34) adds the route. Guide 6.3
+ * says the route returns the same object as `queue` in GET /next
+ * (`VivaQueueOut`: position and estimated_wait_seconds), which has no
+ * `started` or `cap`: see docs/fix-later.md.
+ */
 export type VivaQueue = {
   /** True once a place has opened and the first question can be fetched. */
   started: boolean;
@@ -485,51 +479,35 @@ export type VivaQueue = {
 };
 
 /**
- * GET /vivas/{id}/next: the question or follow-up to answer, with its server
- * deadline. After a reload it is the same turn (`resumed`), and only the time
- * left counts. `done` when every question has been answered.
+ * GET /vivas/{id}/next (engineering guide 6.3): the question or follow-up to
+ * answer, with its server timing. `turn` and `timing` are null when there is
+ * nothing to answer; `state` then says why: `deciding` (every question
+ * answered: finish the viva), `waiting` (with `queue`), `paused` (with
+ * `paused_reason`), or a submitted state. After a reload it is the same turn
+ * with a smaller `seconds_left`.
  */
-export type VivaNext = { done: true } | { done: false; turn: VivaTurn };
+export type VivaNext = Schemas["VivaNextOut"];
 
-export type VivaTurn = {
-  id: string;
-  kind: "question" | "follow_up";
-  /** Which question this is, or which one a follow-up belongs to (1 to total). */
-  index: number;
-  total: number;
-  text: string;
-  /** The cited code: a snippet with some lines around the asked ones. */
-  code: {
-    path: string;
-    /** The snippet's first line number. */
-    first_line: number;
-    text: string;
-    asked: { start: number; end: number };
-  };
-  thinking_seconds: number;
-  answer_seconds: number;
-  /** When the answer must end (server clock): shown, plus read-aloud, thinking and answer time. */
-  answer_deadline: string;
-  /** This turn was shown before (a reload): no reading aloud, only the time left. */
-  resumed: boolean;
-  replays_left: number;
-};
+/** The question or follow-up of GET /next; `code` is the cited lines only. */
+export type VivaTurn = Schemas["NextTurnOut"];
 
-/** POST /vivas/{id}/answers: the answer as transcribed. */
-export type VivaAnswerResult = { transcript: string };
+/**
+ * A turn's timing, already with any extra time: `answer_deadline` is
+ * `shown_at` plus read-aloud, thinking and answer time, and never moves.
+ */
+export type VivaTurnTiming = Schemas["TurnTimingOut"];
+
+/** POST /vivas/{id}/answers: the answer as transcribed. The same turn twice answers with the first result. */
+export type VivaAnswerResult = Schemas["VivaAnswerOut"];
 
 /** One integrity event (M14), sent in batches to POST /vivas/{id}/events. */
-export type VivaEvent = {
-  type: "tab_hidden" | "tab_shown" | "window_blur" | "window_focus" | "fullscreen_exit" | "fullscreen_enter" | "question_replayed";
-  at: string;
-  turn_id?: string;
-};
+export type VivaEvent = Schemas["IntegrityEventIn"];
 
-/** POST /vivas/{id}/survey: the optional fairness survey (objective O7). Each rating 1 to 5, or null if skipped. */
-export type VivaSurvey = {
-  ratings: Record<"own_code" | "enough_time" | "clear_aloud" | "transcript" | "fair", number | null>;
-  comment: string;
-};
+/**
+ * POST /vivas/{id}/survey: the optional fairness survey (objective O7).
+ * `answers.q1` to `q5`, each 1 to 5 or left out; an optional comment.
+ */
+export type VivaSurvey = Schemas["SurveyRequest"];
 
 export type QuestionType = keyof QuestionMix;
 
