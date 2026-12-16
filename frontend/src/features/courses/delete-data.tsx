@@ -1,0 +1,178 @@
+"use client";
+
+import { useState } from "react";
+import { useTranslations } from "next-intl";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Field } from "@/components/form-field";
+import { Notice } from "@/components/notice";
+import { SectionHeading } from "@/components/section-heading";
+import { ApiError } from "@/lib/api/client";
+import { useDeleteCourseData, useDeleteStudentData } from "@/lib/api/course-settings";
+import { usePeople } from "@/lib/api/people";
+import type { CourseDetail } from "@/lib/api/types";
+import { signInPathFor } from "@/lib/auth/routes";
+
+/*
+ * Delete data on Course settings (L4, M1): one student's data (any lecturer),
+ * and all course data now (owner only). Both cannot be undone, so each
+ * button stays disabled until the course code is typed, as drawn, in place
+ * of a separate dialog.
+ */
+
+type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
+
+export function DeleteData({ course }: { course: CourseDetail }) {
+  const t = useTranslations("settings.delete");
+  const isOwner = course.my_role === "owner";
+
+  return (
+    <section aria-labelledby="delete-data-title" className="max-w-[860px]">
+      <SectionHeading>
+        <span id="delete-data-title">{t("title")}</span>
+      </SectionHeading>
+      <div className="mt-4 grid grid-cols-1 gap-8 md:grid-cols-2">
+        <DeleteStudentData course={course} />
+        {isOwner ? (
+          <DeleteCourseData course={course} />
+        ) : (
+          <div className="flex flex-col gap-3">
+            <span className="font-semibold">{t("allTitle")}</span>
+            <span className="text-ink-soft">{t("allOwnerOnly")}</span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function useOutcome() {
+  const tErrors = useTranslations("apiErrors");
+  const [outcome, setOutcome] = useState<Outcome | null>(null);
+
+  function failed(error: unknown) {
+    if (error instanceof ApiError && error.code === "unauthenticated") {
+      window.location.assign(signInPathFor(window.location.pathname));
+      return;
+    }
+    const apiError = error instanceof ApiError ? error : null;
+    setOutcome({
+      tone: "error",
+      message:
+        apiError?.code === "network_error"
+          ? tErrors("network_error")
+          : apiError?.hasServerMessage
+            ? apiError.message
+            : tErrors("internal_error"),
+      requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
+    });
+  }
+
+  return { outcome, setOutcome, failed };
+}
+
+function OutcomeNotice({ outcome }: { outcome: Outcome | null }) {
+  const tStates = useTranslations("states");
+  if (!outcome) return null;
+  return (
+    <Notice tone={outcome.tone} status={outcome.tone === "info"}>
+      {outcome.message}
+      {outcome.requestId ? <span className="mt-1 block text-13">{tStates("requestId", { id: outcome.requestId })}</span> : null}
+    </Notice>
+  );
+}
+
+function DeleteStudentData({ course }: { course: CourseDetail }) {
+  const t = useTranslations("settings.delete");
+  const people = usePeople(course.id);
+  const deleteStudentData = useDeleteStudentData(course.id);
+  const { outcome, setOutcome, failed } = useOutcome();
+  const [studentId, setStudentId] = useState("");
+  const [typed, setTyped] = useState("");
+
+  const students = people.data?.students ?? [];
+  const busy = deleteStudentData.isPending;
+  const ready = studentId !== "" && typed === course.code;
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ready) return;
+    const name = students.find((s) => s.id === studentId)?.name ?? "";
+    setOutcome(null);
+    deleteStudentData.mutate(studentId, {
+      onSuccess: () => {
+        setStudentId("");
+        setTyped("");
+        setOutcome({ tone: "info", message: t("studentDone", { name }) });
+      },
+      onError: failed,
+    });
+  }
+
+  return (
+    <form noValidate onSubmit={submit} aria-busy={busy} className="flex flex-col gap-3">
+      <span className="font-semibold">{t("studentTitle")}</span>
+      <span className="text-ink-soft">{t("studentBody")}</span>
+      <Field id="delete-student" label={t("student")} help={people.isError ? t("studentsError") : undefined}>
+        <NativeSelect value={studentId} onChange={(event) => setStudentId(event.target.value)} disabled={!people.data}>
+          <NativeSelectOption value="">{people.isPending ? t("loadingStudents") : t("chooseStudent")}</NativeSelectOption>
+          {students.map((s) => (
+            <NativeSelectOption key={s.id} value={s.id}>
+              {s.name} ({s.student_id})
+            </NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Field>
+      <Field id="delete-student-confirm" label={t("typeCode", { code: course.code })}>
+        <Input autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
+      </Field>
+      <div>
+        <Button type="submit" variant="secondary" disabled={!ready || busy}>
+          {busy ? t("deleting") : t("studentSubmit")}
+        </Button>
+      </div>
+      <OutcomeNotice outcome={outcome} />
+    </form>
+  );
+}
+
+function DeleteCourseData({ course }: { course: CourseDetail }) {
+  const t = useTranslations("settings.delete");
+  const deleteCourseData = useDeleteCourseData(course.id);
+  const { outcome, setOutcome, failed } = useOutcome();
+  const [typed, setTyped] = useState("");
+
+  const busy = deleteCourseData.isPending;
+  const ready = typed === course.code;
+
+  function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ready) return;
+    setOutcome(null);
+    deleteCourseData.mutate(undefined, {
+      onSuccess: () => {
+        setTyped("");
+        setOutcome({ tone: "info", message: t("allDone", { code: course.code }) });
+      },
+      onError: failed,
+    });
+  }
+
+  return (
+    <form noValidate onSubmit={submit} aria-busy={busy} className="flex flex-col gap-3">
+      <span className="font-semibold">{t("allTitle")}</span>
+      <span className="text-ink-soft">{t("allBody")}</span>
+      <Field id="delete-all-confirm" label={t("typeCode", { code: course.code })}>
+        <Input autoComplete="off" spellCheck={false} value={typed} onChange={(event) => setTyped(event.target.value)} />
+      </Field>
+      <div>
+        <Button type="submit" variant="secondary" disabled={!ready || busy}>
+          {busy ? t("deleting") : t("allSubmit")}
+        </Button>
+      </div>
+      <OutcomeNotice outcome={outcome} />
+    </form>
+  );
+}

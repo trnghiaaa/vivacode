@@ -1,0 +1,106 @@
+import { expect, request, type APIRequestContext, type APIResponse } from "@playwright/test";
+
+import { DEMO_LECTURER, DEMO_PASSWORD } from "./demo";
+
+/*
+ * Test set-up through the API. Adding a student and sending the invite are
+ * L3's job and L3 gets its own tests, so the invite and reset tests start from
+ * the email instead of clicking through L3. Calls go through the frontend's
+ * /api proxy with the same Origin and X-CSRF-Token headers the browser sends
+ * (engineering guide 7.3).
+ */
+const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
+
+export type CourseStudent = { id: string; email: string };
+
+export class AppApi {
+  private constructor(private readonly api: APIRequestContext) {}
+
+  /** A visitor who is not signed in. */
+  static async open(): Promise<AppApi> {
+    const api = await request.newContext({
+      baseURL: BASE_URL,
+      extraHTTPHeaders: { Origin: new URL(BASE_URL).origin },
+    });
+    const app = new AppApi(api);
+    // Any response sets the csrf_token cookie; GET /health is the cheapest.
+    await app.ok(await api.get("/api/v1/health"));
+    return app;
+  }
+
+  /** Signed in, as the demo lecturer unless told otherwise. */
+  static async signIn(email = DEMO_LECTURER, password = DEMO_PASSWORD): Promise<AppApi> {
+    const app = await AppApi.open();
+    await app.post("/api/v1/auth/login", { email, password });
+    return app;
+  }
+
+  /** The id of the demo course: the one the demo lecturer owns. */
+  async demoCourseId(): Promise<string> {
+    const response = await this.ok(await this.api.get("/api/v1/courses"));
+    const { items } = (await response.json()) as { items: { id: string; my_role: string }[] };
+    const owned = items.find((course) => course.my_role === "owner");
+    if (!owned) throw new Error("The demo lecturer owns no course: is the stack seeded?");
+    return owned.id;
+  }
+
+  /** Adds a student to the course without emailing them (L3, Add a student). */
+  async addStudent(courseId: string, email: string, name: string): Promise<CourseStudent> {
+    const studentNumber = `E2E${Date.now().toString(36).toUpperCase()}`;
+    const response = await this.post(`/api/v1/courses/${courseId}/members`, {
+      name,
+      student_id: studentNumber,
+      email,
+    });
+    return (await response.json()) as CourseStudent;
+  }
+
+  /** Emails the student their invite (L3, Send invites). */
+  async sendInvite(courseId: string, studentId: string): Promise<void> {
+    await this.post(`/api/v1/courses/${courseId}/invites`, { student_ids: [studentId] });
+  }
+
+  /** Invites a co-owner lecturer or a tutor by email (L3, Invite staff). */
+  async inviteStaff(courseId: string, email: string, role: "lecturer" | "tutor"): Promise<void> {
+    await this.post(`/api/v1/courses/${courseId}/staff-invites`, { email, role });
+  }
+
+  /** The user id of a lecturer or tutor in the course (L3's people list), if they are in it. */
+  async staffId(courseId: string, email: string): Promise<string | undefined> {
+    const response = await this.ok(await this.api.get(`/api/v1/courses/${courseId}/people`));
+    const { staff } = (await response.json()) as { staff: { id: string; email: string }[] };
+    return staff.find((entry) => entry.email === email)?.id;
+  }
+
+  /** Takes someone out of the course again, so a run leaves the demo course as it found it. */
+  async removeMember(courseId: string, userId: string): Promise<void> {
+    await this.ok(
+      await this.api.delete(`/api/v1/courses/${courseId}/members/${userId}`, { headers: await this.csrf() }),
+    );
+  }
+
+  /** Accepts an invite as a new account (P2), from the token in the invite link. */
+  async acceptInvite(token: string, name: string, password: string): Promise<void> {
+    await this.post(`/api/v1/invites/${token}/accept`, { display_name: name, password });
+  }
+
+  async dispose(): Promise<void> {
+    await this.api.dispose();
+  }
+
+  private async post(url: string, data: unknown): Promise<APIResponse> {
+    return this.ok(await this.api.post(url, { data, headers: await this.csrf() }));
+  }
+
+  private async csrf(): Promise<Record<string, string>> {
+    const { cookies } = await this.api.storageState();
+    const token = cookies.find((cookie) => cookie.name === "csrf_token")?.value;
+    if (!token) throw new Error("No csrf_token cookie: the API context was not opened with AppApi.open()");
+    return { "X-CSRF-Token": token };
+  }
+
+  private async ok(response: APIResponse): Promise<APIResponse> {
+    expect(response.ok(), `${response.url()} answered ${response.status()}: ${await response.text()}`).toBe(true);
+    return response;
+  }
+}

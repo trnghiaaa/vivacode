@@ -1,0 +1,342 @@
+/*
+ * VivaCode design tokens.
+ *
+ * Every value here is taken from the design canvas. The Tailwind
+ * defaults for colour, type size, tracking, radius and shadow are cleared, so
+ * only design values exist as classes: an off-palette colour or size will not
+ * compile into a class at all. See docs/ui-style-guide.md for how to use them.
+ */
+@import "tailwindcss";
+
+@theme {
+  /* ------------------------------------------------------------------ */
+  /* Colour                                                              */
+  /* ------------------------------------------------------------------ */
+  --color-*: initial;
+
+  /* Surfaces */
+  --color-paper: #fbfaf7;         /* page background */
+  --color-surface: #ffffff;       /* inputs, code panel, inline panels, cards */
+  --color-sunken: #f3f1ec;        /* read-only fields, notices, banners */
+  --color-chrome: #f6f4ef;        /* code panel tab bar */
+  --color-skeleton: #ece8e1;      /* loading placeholders */
+  --color-highlight: #fbf3d5;     /* asked-about / cited code lines */
+
+  /* Ink (text and strong rules) */
+  --color-ink: #1f1d1a;           /* primary text, section rules, primary button */
+  --color-ink-soft: #46423c;      /* secondary body text, quotes, explanations */
+  --color-ink-muted: #66615a;     /* labels, meta, table headers, footers */
+  --color-ink-faint: #6f6a62;     /* code line numbers */
+
+  /* Lines */
+  --color-line: #e5e1d9;          /* hairlines, row dividers, meter tracks */
+  --color-line-strong: #857f73;   /* control borders, outline markers, upcoming steps */
+
+  /* Disabled primary control */
+  --color-disabled: #efece6;
+  --color-disabled-line: #d6d1c7;
+
+  /* Signal */
+  --color-danger: #b3261e;        /* errors, failed steps, "Recording" label */
+  --color-record: #d93025;        /* the recording dot only */
+
+  /* Code (One Light, as drawn) */
+  --color-code: #383a42;
+  --color-syntax-keyword: #a626a4;
+  --color-syntax-type: #986801;
+  --color-syntax-function: #4078f2;
+  --color-syntax-constant: #0184bc;
+  /* Not drawn in the design; chosen to pass 4.5:1 on white. */
+  --color-syntax-string: #387a32;
+  --color-syntax-comment: #6f6a62;
+
+  /* Authorship: one colour per team member, in roster order */
+  --color-author-1: #2a78d6;
+  --color-author-2: #eb6834;
+  --color-author-3: #1baf7a;
+  --color-author-4: #eda100;
+
+  /* ------------------------------------------------------------------ */
+  /* Type                                                                */
+  /* ------------------------------------------------------------------ */
+  --font-*: initial;
+
+  --text-*: initial;
+  --text-10: 10px;   /* author initial in the code gutter only */
+  --text-11: 11px;
+  --text-11--line-height: 12px;
+  --text-12: 12px;
+  --text-13: 13px;
+  --text-14: 14px;   /* staff pages body */
+  --text-15: 15px;
+  --text-16: 16px;   /* public and student pages body */
+  --text-17: 17px;
+  --text-18: 18px;
+  --text-20: 20px;
+  --text-22: 22px;
+  --text-24: 24px;
+  --text-26: 26px;
+  --text-28: 28px;
+  --text-30: 30px;
+  --text-32: 32px;
+  --text-40: 40px;
+  --text-48: 48px;
+
+  --leading-*: initial;
+  --leading-none: 1;
+  --leading-title: 1.1;      /* page titles */
+  --leading-heading: 1.28;   /* viva question */
+  --leading-snug: 1.32;      /* review question */
+  --leading-tight: 1.4;      /* follow-up text, question cards */
+  --leading-ui: 1.45;        /* staff pages and viva screen */
+  --leading-body: 1.5;       /* public and student pages */
+  --leading-relaxed: 1.6;    /* transcripts */
+  --leading-code: 22px;      /* code, 13px */
+  --leading-code-lg: 26px;   /* code on the viva screen, 15px */
+
+  --tracking-*: initial;
+  --tracking-timer: -0.03em;
+  --tracking-title: -0.02em;
+  --tracking-question: -0.015em;
+  --tracking-heading: -0.01em;
+  --tracking-badge: 0.02em;
+
+  /* ------------------------------------------------------------------ */
+  /* Sizes                                                               */
+  /* ------------------------------------------------------------------ */
+  /* Control heights: h-control, h-control-sm … */
+  --spacing-control-xl: 60px;  /* Done, Start answering now */
+  --spacing-control-lg: 56px;  /* Start viva */
+  --spacing-control: 44px;     /* every field and button */
+  --spacing-control-md: 40px;  /* confirm buttons inside a panel row */
+  --spacing-control-sm: 36px;  /* viva top bar, review decision bar */
+  --spacing-control-xs: 30px;  /* staff top bar menus, small nav buttons */
+
+  /* Shell */
+  --spacing-topbar: 52px;          /* staff top bar */
+  --spacing-topbar-student: 56px;  /* public, student and viva top bar */
+  --spacing-sidebar: 168px;
+  --spacing-logo: 144px;
+
+  /* Content widths: max-w-form, max-w-step … */
+  --container-form: 440px;          /* sign in, accept invite */
+  --container-measure-sm: 560px;    /* short explanations ("You are signed in as a student…") */
+  --container-measure: 600px;       /* empty-state text */
+  --container-prose: 640px;         /* paragraphs, notes, inline panel fields */
+  --container-narrow: 720px;        /* account settings */
+  --container-settings: 860px;      /* course settings */
+  --container-step: 880px;          /* consent, mic check, waiting, paused, submitted */
+  --container-question: 900px;      /* review question text */
+  --container-split: 980px;         /* two-up public pages (reset password, invite states) */
+  --container-page: 1040px;         /* viva session, privacy notice, single-column pages */
+  --container-student: 1200px;      /* student home */
+
+  /* ------------------------------------------------------------------ */
+  /* Borders, radius and shadow                                          */
+  /* ------------------------------------------------------------------ */
+  --radius-*: initial;
+  --radius-control: 2px;        /* the only corner radius in the design */
+
+  --shadow-*: initial;
+  --shadow-tab: inset 0 -2px 0 var(--color-ink);      /* active code tab */
+  --shadow-selected: inset 3px 0 0 var(--color-ink);  /* selected list row */
+}
+
+/* Fonts come from next/font (src/app/layout.tsx) as CSS variables. */
+@theme inline {
+  --font-sans: var(--font-hanken-grotesk), system-ui, sans-serif;
+  --font-mono: var(--font-fragment-mono), ui-monospace, monospace;
+}
+
+/*
+ * shadcn/ui names, mapped onto the palette above, so a component freshly
+ * generated by the shadcn CLI renders in VivaCode colours until it is
+ * restyled. Do not use these names in our own code; use the palette names.
+ */
+@theme inline {
+  --color-background: var(--color-paper);
+  --color-foreground: var(--color-ink);
+  --color-card: var(--color-surface);
+  --color-card-foreground: var(--color-ink);
+  --color-popover: var(--color-surface);
+  --color-popover-foreground: var(--color-ink);
+  --color-primary: var(--color-ink);
+  --color-primary-foreground: var(--color-surface);
+  --color-secondary: var(--color-surface);
+  --color-secondary-foreground: var(--color-ink);
+  --color-muted: var(--color-sunken);
+  --color-muted-foreground: var(--color-ink-muted);
+  --color-accent: var(--color-sunken);
+  --color-accent-foreground: var(--color-ink);
+  --color-destructive: var(--color-danger);
+  --color-border: var(--color-line);
+  --color-input: var(--color-line-strong);
+  --color-ring: var(--color-ink);
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--color-line);
+  }
+
+  html {
+    background-color: var(--color-paper);
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--color-paper);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-16);
+    line-height: var(--leading-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+    color: inherit;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  a {
+    color: var(--color-ink);
+    text-underline-offset: 3px;
+  }
+
+  a:hover {
+    color: var(--color-ink-muted);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 3px;
+  }
+
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--color-ink);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Type roles: one class per text role drawn in the design.            */
+/* ------------------------------------------------------------------ */
+
+/* Page title: "Courses", "Assignment 2", "Sign in" */
+@utility type-page-title {
+  margin: 0;
+  font-size: var(--text-32);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+  line-height: var(--leading-title);
+}
+
+/* Full-screen student state: "Waiting for a place", "Your viva is paused" */
+@utility type-state-title {
+  margin: 0;
+  font-size: var(--text-40);
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+}
+
+/* The question on the viva screen */
+@utility type-question {
+  margin: 0;
+  font-size: var(--text-30);
+  font-weight: 500;
+  line-height: var(--leading-heading);
+  letter-spacing: var(--tracking-question);
+  text-wrap: pretty;
+}
+
+/* The question on the review page */
+@utility type-question-review {
+  margin: 0;
+  font-size: var(--text-22);
+  font-weight: 500;
+  line-height: var(--leading-snug);
+  letter-spacing: var(--tracking-heading);
+  text-wrap: pretty;
+}
+
+/* A course or viva in a list: "ISYS2101 · Software Engineering Project" */
+@utility type-list-title {
+  margin: 0;
+  font-size: var(--text-22);
+  font-weight: 600;
+}
+
+/* Empty state heading: "Create your first course" */
+@utility type-empty-title {
+  margin: 0;
+  font-size: var(--text-24);
+  font-weight: 600;
+}
+
+/* Inline panel heading: "New course", "Reset Student K's viva" */
+@utility type-panel-title {
+  margin: 0;
+  font-size: var(--text-18);
+  font-weight: 600;
+}
+
+/* Section heading above a rule: "Timing", "Audit log" */
+@utility type-section-title {
+  margin: 0;
+  font-size: var(--text-16);
+  font-weight: 600;
+}
+
+/* Big number in a stat row: "24", "2.4" */
+@utility type-stat {
+  font-size: var(--text-32);
+  font-weight: 400;
+  line-height: var(--leading-none);
+  letter-spacing: var(--tracking-title);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Answer countdown: "1:08" */
+@utility type-timer {
+  font-size: var(--text-48);
+  font-weight: 300;
+  line-height: var(--leading-none);
+  letter-spacing: var(--tracking-timer);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Small grey meta text: help under fields, captions, table headers */
+@utility type-meta {
+  font-size: var(--text-13);
+  color: var(--color-ink-muted);
+}
+
+/* Outlined tag: data mode, "text mode" */
+@utility type-badge {
+  font-size: var(--text-12);
+  font-weight: 600;
+  letter-spacing: var(--tracking-badge);
+}
+
+/* Text link drawn as a button: "Cancel", "Override", "Retry" */
+@utility link-button {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--color-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--color-ink-muted);
+  }
+}

@@ -12,7 +12,7 @@ There are three environments. Each uses its own database and its own API keys, s
 | CI | GitHub Actions | Postgres service container | Fake provider only | Tests on every pull request |
 | Production | Vercel (frontend) + Render (backend) | Supabase Postgres + Supabase Storage | Team's production Groq key; Gemini key for demo mode; Vertex AI service account if enabled | Pilot, public demo, marking |
 
-**Demo data.** One command, `python -m vivacode.seed`, creates a demo lecturer, a demo course in demo mode, 2 sample repos (one Java, one JavaScript with HTML and CSS) with scripted commits from 4 fake students, their question pools, and one finished viva to review. The same sample repo powers the practice viva (ST6) and the final demo.
+**Demo data.** One command, `python -m vivacode.seed`, creates a demo lecturer, a demo course in demo mode, 2 sample repos (one Java, one JavaScript with HTML and CSS) with scripted commits from 4 fake students, their question pools, and one finished viva to review. The same sample repo powers the practice viva (ST6) and the final demo. Locally the backend container runs the seed on every start, so every laptop has the same demo accounts (a demo tutor and 4 demo students as well as the lecturer) with one shared password; it refuses that published password anywhere but a laptop or CI.
 
 ### Deployment flow
 
@@ -23,9 +23,9 @@ There are three environments. Each uses its own database and its own API keys, s
 
 **Routing between the two hosts.** `next.config.ts` rewrites `/api/:path*` to the Render backend, so the browser only ever talks to the Vercel domain ([section 15](10-quality-security-privacy.md)).
 
-**Email.** Invites and reminders need a sending service that can email students. Resend's free tier needs our own verified domain (about US$10 a year); the alternative is another free email service that allows a single verified sender. Invite links can always be copied by hand, so email never blocks a viva.
+**Email.** Invites, password resets and reminders need a sending service that can email students. Render's free plan blocks the SMTP ports (25, 465 and 587), so production email goes through Resend's HTTPS API. Resend sends to other people only from a domain we have verified, so we use `vivacode.me`, the free domain in the GitHub Student Developer Pack (on Namecheap, verified in Resend): free for its first year, which covers the course, and not renewed after it. That keeps the project at US$0 (O8). Invite links can always be copied by hand, so email never blocks a viva.
 
-**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage. A restore is tested once in week 7, when production is set up.
+**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage: each encrypted file is a workflow artifact of the private repo that GitHub deletes after 7 days. Production is set up in week 7, and a restore is tested once in week 8.
 
 **Scheduled tasks.** Render's free server sleeps, so a timer inside the backend cannot be trusted. Instead, a GitHub Actions cron job calls `POST /api/v1/internal/tick` every 15 minutes with the `CRON_SECRET` header; the call also wakes the server. Each tick:
 
@@ -34,7 +34,7 @@ There are three environments. Each uses its own database and its own API keys, s
 - releases queue places held by interrupted sessions for more than 10 minutes (M19);
 - deletes practice audio left from finished practice vivas (ST6);
 - deletes expired invites and password reset tokens;
-- deletes all data of courses past their retention date, including stored audio and clones.
+- deletes all data of courses past their retention date, including stored audio and repository snapshots (`RepositoryFile`); clones are never kept.
 
 Every task is safe to run twice, so a missed or repeated tick causes no harm.
 
@@ -48,11 +48,13 @@ DATABASE_URL=
 SESSION_SECRET=
 TOKEN_ENCRYPTION_KEY=
 FRONTEND_URL=
+COOKIE_SECURE=true           # set to false only for local HTTP (e.g. Safari on http://localhost)
 CRON_SECRET=                 # checked by /internal/tick
 SIGNUP_EMAIL_DOMAINS=        # C8 only: allowed university email domains, comma-separated
 
 # Storage (Supabase Storage or any S3-compatible service)
 STORAGE_ENDPOINT=
+STORAGE_REGION=              # the Supabase project's region; signing fails with any other
 STORAGE_BUCKET=
 STORAGE_KEY_ID=
 STORAGE_SECRET=
@@ -60,7 +62,7 @@ STORAGE_SECRET=
 # AI providers
 GROQ_API_KEY=
 GROQ_CHAT_MODEL=openai/gpt-oss-120b
-GROQ_FALLBACK_MODEL=llama-3.3-70b-versatile
+GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
 GROQ_STT_MODEL=whisper-large-v3-turbo
 GEMINI_API_KEY=
 GEMINI_MODEL=
@@ -73,12 +75,19 @@ GITHUB_CLIENT_SECRET=
 
 # Email
 RESEND_API_KEY=
-EMAIL_FROM=
+EMAIL_FROM=                  # production: VivaCode <noreply@vivacode.me>
 SMTP_HOST=                   # local only: Mailpit
 SMTP_PORT=
 
 # Monitoring
 SENTRY_DSN=
+
+# Hot-spot weights (M5)
+HOTSPOT_WEIGHT_COMPLEXITY=1.0
+HOTSPOT_WEIGHT_LINES=1.0
+HOTSPOT_WEIGHT_CHURN=1.0
+HOTSPOT_WEIGHT_LATE_COMMIT=1.0
+HOTSPOT_WEIGHT_OWNERSHIP=1.0
 ```
 
 Extra settings when the Vertex AI provider is used:
@@ -93,7 +102,7 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret fil
 
 **Frontend settings (Vercel):** `BACKEND_URL` (where `/api` requests are forwarded) and `NEXT_PUBLIC_SENTRY_DSN`.
 
-**GitHub Actions secrets:** `CRON_SECRET` and the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
+**GitHub Actions secrets:** `CRON_SECRET` and `PRODUCTION_API_URL`, the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
 
 ### Free-tier limits to plan around
 

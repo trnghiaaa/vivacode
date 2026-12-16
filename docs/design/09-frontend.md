@@ -115,7 +115,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 - **Shows:** course name, inviting lecturer, the invited email (read-only), name field, password and confirm fields, short privacy note with a link to the full consent text.
 - **Actions:** create account and join the course.
-- **States:** expired or used link shows a message and asks the student to contact the lecturer. If the invited email already has an account, the page asks them to sign in and then joins the course in one click.
+- **States:** expired or used link shows a message and asks the student to contact the lecturer. If the invited email already has an account, the page asks only for that account's password, then signs them in and joins the course in one step.
 
 #### P3 · Reset password
 
@@ -168,12 +168,12 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### L6 · Assignment settings
 
-- **Edits:** title, deadline, viva open and close dates, thinking time (off by default), answer limit, follow-ups per question and per viva, question mix (counts per type), language (English, Vietnamese for S2).
+- **Edits:** title, deadline, viva open and close dates, thinking time (10 s by default, 0–30 s), answer limit (90 s by default, 45–120 s), follow-ups per question and per viva, question mix (counts per type), language (English, Vietnamese for S2).
 - **Rule:** timing changes are locked once any student has started a viva, so everyone gets the same rules.
 - **Live estimate:** as timings change, the page shows the standard and longest viva length, and the slot length, grace period and suggested concurrency cap they lead to ([section 6](03-voice-and-integrity.md)). Values outside the allowed ranges cannot be saved.
 - **Time per question type (S16):** optional thinking and answer times for each question type.
 - **Lockdown (S12):** "Require Safe Exam Browser" switch, quit password, and a **Download SEB configuration** button for testing.
-- **Capacity (M19, S13):** concurrency cap (default 4), and optional slot booking with slot length (calculated from the longest viva, 25 minutes with default timings; the lecturer can make it longer) and number of slots per day. All times are entered and shown in Vietnam time.
+- **Capacity (M19, S13):** concurrency cap (default 4), and optional slot booking with slot length (calculated from the longest viva, 30 minutes with default timings; the lecturer can make it longer) and number of slots per day. All times are entered and shown in Vietnam time.
 - **Exclude patterns (M3):** the default list of paths to skip for every team; L7 can add more for one team.
 - **Rubric (S14):** criteria names and the wording of each level from 0 to 3; the standard rubric (M15) is used until it is changed.
 - **Reminders (S6):** on or off, and how many hours before the window closes (48 and 24 by default).
@@ -183,8 +183,8 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L7 · Team and repo setup
 
 - **Part 1, Members:** the team's students, with add and remove.
-- **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
-- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button.
+- **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving; it can be kept, replaced or removed), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
+- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button. While a re-import runs or after it fails, the last successful import stays in use and is labelled as such.
 - **Part 4, Author mapping:** every Git name and email found, with commit and line counts, and a dropdown to map it to a team member or mark it "ignore" (for example, a bot). Unmapped authors block question generation and are highlighted.
 - **Actions:** re-import at a different commit (warns that existing questions will be replaced; not possible once any team member has started a viva).
 - **Exclude patterns (M3):** the paths the analysis skips, prefilled with the defaults, plus any `.vivaignore` found in the repo.
@@ -196,7 +196,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Centre:** the selected file's code with line numbers, each line shaded by author; functions outlined with their owner and share.
 - **Right:** per student summary: total lines, owned functions, shared functions, and their hot spots (score and signals: complexity, churn, late commit).
 - **Actions:** filter by student; jump to a hot spot; approve a claimed-code request (S4).
-- **Flags:** commit mismatches (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.
+- **Flags:** commit mismatches and late pushes (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.
 
 #### L9 · Question review
 
@@ -222,7 +222,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
 - **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
-- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch flags (M4) for the code in this viva.
+- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.
 
@@ -244,9 +244,9 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### ST1 · Student home
 
-- **Shows:** one card per assignment with a viva: title, course, viva window (opens and closes, with a countdown), status (not open yet, ready, interrupted, paused, submitted, decided, expired, declined), and expected length, calculated from the assignment's timings (about 15 minutes, up to about 25 minutes with the defaults).
+- **Shows:** one card per assignment with a viva: title, course, viva window (opens and closes, with a countdown), status (not open yet, ready, interrupted, paused, submitted, decided, expired, declined), and expected length, calculated from the assignment's timings (about 17 minutes, up to about 27 minutes with the defaults).
 - **Actions:** **Start viva** (when ready) or **Resume viva** (when interrupted); **Try a practice viva** (ST6).
-- **Also shows:** a short "How the viva works" panel: spoken answers, answering starts as soon as each question is read, the assignment's answer limit (90 seconds by default) and any thinking time, the viva runs fullscreen in one tab, no going back, use a quiet room and headphones with a mic if possible.
+- **Also shows:** a short "How the viva works" panel: spoken answers, the assignment's thinking time (10 seconds by default) after each question is read, then the answer limit (90 seconds by default), the viva runs fullscreen in one tab, no going back, use a quiet room and headphones with a mic if possible.
 - **Students never see scores or flags, only the lecturer's decision (S19).**
 - **Slots (S13):** when slot booking is on, the card shows **Book a slot** and then the booked time; Start viva unlocks at that time; a missed slot can be rebooked while slots remain; if the lecturer cancels or moves a booked slot, the student is emailed and can rebook first.
 - **Reopened vivas (M20):** a banner "Your viva has been reopened" with the new deadline.
@@ -275,8 +275,8 @@ The most important page. It is one screen that changes with the viva state ([sec
 - **Question panel:** the question text in large type, and a **Replay question** button (1 replay).
 - **Code panel:** the cited code with line numbers and the asked-about lines highlighted. Code is shown as an image-like block that cannot be selected or copied.
 - **Answer panel, by state:**
-  - *Thinking:* a countdown ring, only when the lecturer sets a thinking time (off by default), and a **Start answering now** button.
-  - *Recording:* starts by itself once the question has been read aloud; a red recording dot, a live level meter, the remaining answer time (90 seconds by default), and a **Done** button.
+  - *Thinking:* a countdown ring (10 seconds by default; skipped when the lecturer sets 0), and a **Start answering now** button.
+  - *Recording:* starts by itself when the thinking time ends; a red recording dot, a live level meter, the remaining answer time (90 seconds by default), and a **Done** button.
   - *Uploading and transcribing:* a spinner with "Saving your answer…"; if the upload fails, "Retrying…" and the audio is kept in the browser.
   - *Transcript shown:* the student's transcript for 3 seconds (read-only), then the next question appears.
 - **Keyboard:** Space ends the answer (the same as Done); every control is reachable by Tab.

@@ -18,9 +18,9 @@ Most tests run on every pull request with the fake provider, so they are free, f
 | End to end | Refresh mid-viva (only the remaining time comes back, 2 reloads raise a flag, the 4th interruption pauses the viva), network cut during upload, leaving fullscreen, a second tab | Playwright | Every merge to main |
 | Accessibility | Contrast, labels and keyboard use on main pages | axe with Playwright | Every merge to main |
 | Prompt regression | Real models on fixture repos: grounding rate, valid JSON, no answer leaks, ignores "ignore your instructions" in transcripts | promptfoo | On demand, when a prompt or model changes |
-| Transcription check | 20 recorded test answers (English and Vietnamese, different accents) against hand-written transcripts | Script, word error rate | Week 7, and again in week 10 |
+| Transcription check | 20 recorded test answers (English and Vietnamese, different accents) against hand-written transcripts | Script, word error rate | Week 9, and again in week 10 |
 | User testing | Team test run on the live site and, if we run it, a pilot with friends | Survey, review logs | Week 8; pilot in week 9 or 10 |
-| Load | 20 simulated students taking vivas at once, with a fake provider that enforces a per-minute token limit; checks the concurrency cap, queue and scoring queue | Locust | Week 8 |
+| Load | 20 simulated students taking vivas at once, with a fake provider that enforces a per-minute token limit; checks the concurrency cap, queue and scoring queue | Locust | Week 9 |
 | Security | Fixture repos with instruction-like comments are flagged; forged --author commits are flagged; CSRF and CORS rules reject cross-site requests | pytest, promptfoo | Every pull request (pytest); on demand (promptfoo) |
 | Unit | Timing settings: allowed ranges, and the calculated viva length, slot length, grace period and suggested cap | pytest | Every pull request |
 | Unit | Permissions: each role can do exactly what the table in M1 allows, on every route | pytest | Every pull request |

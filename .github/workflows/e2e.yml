@@ -1,0 +1,84 @@
+# End-to-end tests (engineering guide 7.2; design section 16). Playwright runs
+# against the whole stack from docker-compose.yml, which migrates the database
+# and seeds the demo accounts when the backend starts. Every AI call uses the
+# fake provider. Runs on every push to dev and main, and on pull requests into
+# main, so a release never reaches main without passing.
+name: End-to-end
+
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: "26"
+
+jobs:
+  e2e:
+    name: Playwright (Chromium, fake microphone)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Write a CI-only .env
+        # Fresh random secrets for this run only; the rest are the .env.example defaults.
+        run: |
+          cp .env.example .env
+          token() { python3 -c 'import secrets; print(secrets.token_urlsafe(48))'; }
+          fernet() { python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())'; }
+          sed -i \
+            -e "s|^SESSION_SECRET=.*|SESSION_SECRET=$(token)|" \
+            -e "s|^CRON_SECRET=.*|CRON_SECRET=$(token)|" \
+            -e "s|^TOKEN_ENCRYPTION_KEY=.*|TOKEN_ENCRYPTION_KEY=$(fernet)|" \
+            -e "s|^EMAIL_FROM=.*|EMAIL_FROM=VivaCode <noreply@localhost>|" \
+            -e "s|^LLM_PROVIDER_OVERRIDE=.*|LLM_PROVIDER_OVERRIDE=fake|" \
+            .env
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # Before the stack starts: the frontend container's node_modules volume makes
+      # Docker create frontend/node_modules owned by root, and npm ci can't write to it.
+      - name: Install dependencies and Chromium
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Start the stack (migrates and seeds the demo accounts)
+        run: docker compose up --build --detach --wait --wait-timeout 300
+
+      - name: Wait for the frontend
+        # The frontend runs `next dev`, so the first request compiles the sign-in page.
+        run: curl --silent --show-error --fail --retry 30 --retry-delay 5 --retry-all-errors --output /dev/null http://localhost:3000/login
+
+      - name: Playwright
+        working-directory: frontend
+        run: npm run test:e2e
+
+      - name: Stack logs
+        if: failure()
+        run: docker compose logs --no-color --timestamps
+
+      - name: Upload the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7

@@ -9,7 +9,7 @@ The viva is **turn by turn**: the system asks, the student speaks, the system tr
 ### How one question runs
 
 1. **Show and speak.** The question appears with its highlighted code, and the browser reads it aloud. A "replay question" button allows 1 replay.
-2. **Answer straight away.** Recording starts as soon as the question has been read aloud (or as soon as it is shown, if the device has no voice). The server's deadline for the turn includes a read-aloud allowance of 0.4 seconds per word of the question (at least 3, at most 30 seconds), so reading time never comes out of the answer time. There is no thinking time by default; the lecturer can add some (below). The replay button works until the student starts speaking, and the answer clock keeps running.
+2. **Think: 10 seconds.** Once the question has been read aloud (or as soon as it is shown, if the device has no voice), a thinking countdown runs. Recording starts when it ends, or earlier if the student presses **Start answering now**; unused thinking time is not added to the answer time. The server's deadline for the turn includes a read-aloud allowance of 0.4 seconds per word of the question (at least 3, at most 30 seconds), so reading time never comes out of the thinking or answer time. The lecturer can set 0–30 seconds of thinking time (below); with 0, recording starts as soon as the question has been read aloud. The replay button works until the student starts speaking, and the clock keeps running.
 3. **Answer: up to 90 seconds.** A live level meter shows the mic is working. The student presses "Done" or recording stops at 90 seconds. If no speech is heard in the first 30 seconds, the turn ends as "no answer". There is no text box and no re-recording.
 4. **Upload and transcribe.** The audio is uploaded and sent to Groq's Whisper speech-to-text model. The transcript appears to the student, so they can see what was captured.
 5. **Follow-up or next.** The AI checks the transcript against the expected answer points. If the answer is vague, off-topic or missing a key point, it asks a follow-up (up to 2 per question, up to 6 per viva). Otherwise it moves to the next question.
@@ -48,17 +48,18 @@ sequenceDiagram
 
 *The server saves and transcribes every answer before it picks the next turn. Dashed arrows are replies; the two AI calls are shaded.*
 
-The times above are defaults. The lecturer can change them per assignment within allowed ranges: thinking time 0–60 seconds (0 by default), answer limit 30–180 seconds, follow-ups 0–2 per question and 0–6 per viva. Extra time for individual students is an accommodation (S5). Settings lock once any student has started, so everyone in an assignment gets the same times.
+The times above are defaults. The lecturer can change them per assignment within allowed ranges: thinking time 0–30 seconds (10 by default), answer limit 45–120 seconds (90 by default), follow-ups 0–2 per question and 0–6 per viva. Extra time for individual students is an accommodation (S5). Settings lock once any student has started, so everyone in an assignment gets the same times.
 
 **Everything else follows the settings.** Nothing that depends on viva length is fixed; it is calculated from the assignment's timings:
 
 | Value | How it is calculated | With default timings |
 | --- | --- | --- |
-| Longest viva | (8 questions + max follow-ups) × (read-aloud allowance + thinking time + answer limit + about 5 s to save and transcribe) | 14 × about 105 s, about 25 minutes |
-| Standard viva | About 60% of the longest, because most answers end before the limit | About 15 minutes |
-| Slot length (S13) | Longest viva, rounded up to the next 5 minutes; the lecturer can make it longer | 25 minutes |
-| Grace period after the window closes | Longest viva with the largest extra time in the course, plus 15 minutes, rounded up to the next 5 minutes | 40 minutes |
-| Suggested concurrency cap (M19) | The provider's tokens-per-minute limit divided by the tokens one live viva uses per minute; shorter turns mean more calls per minute and a lower cap | 4 |
+| Longest viva | (8 questions + max follow-ups) × (read-aloud allowance + thinking time + answer limit + about 5 s to save and transcribe). Max follow-ups is the per-viva limit, or 8 × the per-question limit if that is smaller. The read-aloud allowance is that of a typical 25-word question (10 s), so a viva of very long questions can run up to about 5 minutes longer; the grace period's 15-minute margin covers this | 14 × about 115 s, about 27 minutes |
+| Standard viva | About 60–65% of the longest, because most answers end before the limit | About 17 minutes |
+| Longest possible viva | The longest viva with the maximum settings (30 s thinking, 120 s answer, 6 follow-ups) | 14 × about 165 s, under about 40 minutes |
+| Slot length (S13) | Longest viva, rounded up to the next 5 minutes; the lecturer can make it longer | 30 minutes |
+| Grace period after the window closes | Longest viva with the largest extra time among the assignment's students (extra time stretches the thinking and answer time), plus 15 minutes, rounded up to the next 5 minutes | 45 minutes |
+| Suggested concurrency cap (M19) | Half the provider's tokens-per-minute limit (8,000 on Groq's free tier, M19) divided by the tokens one live viva uses per minute: one follow-up call of about 1,875 tokens per turn ([section 9](05-ai-design.md), free-tier budget). Shorter turns mean more calls per minute and a lower cap. Kept between 1 and 20 | 4 |
 
 Students always see the real configured times on Student home and in the countdowns, never fixed numbers.
 
@@ -81,9 +82,9 @@ The browser's built-in voices vary by device, and some have no Vietnamese voice.
 
 ### Response delay
 
-How quickly a student starts speaking says more than a fixed thinking window, so VivaCode measures it instead of giving one.
+Every student gets the same short thinking time, and VivaCode also measures how quickly each student starts speaking once answering begins.
 
-- **What is measured:** the response delay, from the moment the question finishes being read aloud to the student's first speech.
+- **What is measured:** the response delay, from the moment recording starts (the end of the thinking time, or when the student presses Start answering now) to the student's first speech. Thinking time never counts as delay.
 - **How:** the browser marks speech when the mic level stays above a threshold for 300 ms; the backend confirms it with Whisper's segment timestamps, so a cough or a click does not count.
 - **Each student's own pace:** the delay in the mic check, then the median delay across their viva so far. A naturally slow speaker is compared with themselves, not with others.
 - **Pauses:** silences inside an answer are measured the same way.
@@ -110,7 +111,7 @@ These become **flags for the lecturer, never automatic penalties**. Each flag sh
 | Prompt injection | Transcript tries to give the examiner instructions ("ignore your rules") | Logged and shown verbatim |
 | Score without evidence | AI score has no valid transcript quote | AI output problem, needs a human |
 | Big gap between questions | Strong on some answers, near zero on others about similar code | Could be shared code or a misattributed function |
-| Low contribution | Fewer than 8 valid questions could be built from the student's own code (M5) | Could mean little work, or work done in HTML and CSS or through pair programming |
+| Low contribution | The analysis finds the student wrote little of the final code, or fewer than 8 valid questions could be built from their own code (M5) | Could mean little work, or work done in HTML and CSS or through pair programming |
 | Low AI confidence | The AI marked a score as low confidence (M15) | The answer may be unclear, or the AI unsure; a human should look |
 | Transcription failed | Whisper failed twice on an answer; the audio is kept | A technical problem; listen to the audio |
 | Second voice (C9) | More than one speaker heard in an answer | Could mean someone helping, or a voice in the background |
@@ -124,7 +125,7 @@ A student could still read an answer from a phone, or have someone help them. We
 
 - Questions are not shown before the viva, and each student's set is different.
 - Follow-ups are generated from the student's own spoken answer, so they cannot be prepared in advance.
-- No thinking time by default, spoken answers and slow-start flags make looking up and reading an answer slow and noticeable.
+- A short thinking time (10 seconds by default), spoken answers under a time limit and slow-start flags make looking up and reading an answer slow and noticeable.
 - The viva runs fullscreen in one tab only; leaving fullscreen or opening the viva in a second tab or device is logged.
 - "Show me the line" questions (S17) ask the student to click the relevant line in their code before answering, which is hard to hand off to someone else quickly.
 - "What if" questions change the code scenario, so a generic AI explanation of the code is not enough.
@@ -159,7 +160,7 @@ For stricter vivas, the lecturer can require students to take the viva inside **
 
 - No Linux version: students on Linux need a lab computer or an exception.
 - Students must install SEB before the viva; the practice viva (ST6) should also run in SEB so they test it first.
-- Microphone access must be allowed in the SEB configuration and tested on both Windows and macOS in week 9.
+- Microphone access must be allowed in the SEB configuration and tested on both Windows and macOS before S12 is used. S12 is not planned for this version.
 - SEB does not stop a second device such as a phone; the voice and follow-up design still matters.
 
 **Effort:** about 3–5 days for one person (config generation, header check, setup guide, testing), after the Must flow works.

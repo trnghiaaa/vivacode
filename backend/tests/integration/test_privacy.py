@@ -1,0 +1,694 @@
+"""Privacy routes and the retention tick task (PBI-37, design section 15, Privacy controls).
+
+DELETE /courses/{id}/students/{studentId}/data, DELETE /courses/{id}/data,
+POST /courses/{id}/transfer-ownership, and the course_retention tick task.
+"""
+
+import uuid
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from tests.factories import (
+    TEST_AUDIO_DIR,
+    add_course_member,
+    add_team_member,
+    create_answer_with_audio,
+    create_assignment,
+    create_authorship,
+    create_course,
+    create_function_unit,
+    create_git_alias,
+    create_question,
+    create_repository,
+    create_repository_file,
+    create_team,
+    create_user,
+    create_viva_session,
+    csrf_headers,
+    sign_in,
+)
+
+from vivacode.models import (
+    AnalysisFlag,
+    AuditLog,
+    Authorship,
+    Course,
+    CourseMember,
+    Decision,
+    Flag,
+    FunctionUnit,
+    GitAlias,
+    HotSpot,
+    IntegrityEvent,
+    Question,
+    Repository,
+    RepositoryFile,
+    SurveyResponse,
+    Team,
+    TeamMember,
+    Turn,
+    User,
+    VivaSession,
+)
+from vivacode.services import privacy
+from vivacode.storage import LocalAudioStorage, StorageError
+from vivacode.tasks import tick as tick_module
+from vivacode.tasks.tick import run_tick
+
+
+class RecordingStorage(LocalAudioStorage):
+    """The test app's local store, remembering every key it was asked to delete."""
+
+    def __init__(self, fail: bool = False) -> None:
+        super().__init__(TEST_AUDIO_DIR)
+        self.deleted: list[str] = []
+        self.fail = fail
+
+    def delete(self, keys: Iterable[str]) -> None:
+        keys = list(keys)
+        if self.fail:
+            raise StorageError("Deleting audio failed (test).")
+        self.deleted.extend(keys)
+        super().delete(keys)
+
+
+@dataclass
+class StudentData:
+    user: User
+    viva: VivaSession
+    audio_key: str
+    question: Question
+    alias: GitAlias
+
+
+@dataclass
+class CourseWorld:
+    course: Course
+    owner: User
+    co_owner: User
+    tutor: User
+    team: Team
+    repo: Repository
+    function: FunctionUnit
+    students: list[StudentData] = field(default_factory=list)
+
+
+def _student(
+    db_session: Session,
+    world_course: Course,
+    assignment: Any,
+    team: Team,
+    function: FunctionUnit,
+    repo: Repository,
+) -> StudentData:
+    member = add_course_member(db_session, course=world_course, role="student")
+    user = db_session.get(User, member.user_id)
+    assert user is not None
+    add_team_member(db_session, team=team, user=user)
+    viva = create_viva_session(db_session, assignment=assignment, user=user, state="submitted")
+    answer = create_answer_with_audio(db_session, viva_session=viva)
+    assert answer.audio_key is not None
+    db_session.add(Decision(session_id=viva.id, outcome="accept"))
+    # The viva tables from PR #67: each cascades from viva_session.
+    db_session.add(
+        IntegrityEvent(
+            session_id=viva.id,
+            turn_id=answer.id,
+            type="tab_hidden",
+            source="browser",
+            at=datetime.now(UTC),
+        )
+    )
+    db_session.add(
+        Flag(session_id=viva.id, turn_id=answer.id, type="long_pause", reason="Long pause.")
+    )
+    db_session.add(SurveyResponse(session_id=viva.id, answers={"fair": 4}))
+    question = create_question(db_session, assignment=assignment, user=user)
+    create_authorship(db_session, function_unit=function, user=user, share="0.5000")
+    db_session.add(
+        HotSpot(function_id=function.id, user_id=user.id, score=Decimal("0.5"), rank=1, signals={})
+    )
+    db_session.add(
+        AnalysisFlag(
+            repository_id=repo.id, user_id=user.id, type="low_contribution", detail="Few lines."
+        )
+    )
+    alias = create_git_alias(db_session, team=team, user=user)
+    db_session.commit()
+    return StudentData(user, viva, answer.audio_key, question, alias)
+
+
+def _world(db_session: Session, *, retention_until: date | None = None) -> CourseWorld:
+    """A course with an owner, a co-owner, a tutor and two students who each have a
+    viva with answer audio, a decision, a question and repository analysis rows."""
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner)
+    add_course_member(db_session, course=course, user=owner, role="lecturer")
+    co_owner = create_user(db_session, role="lecturer")
+    add_course_member(db_session, course=course, user=co_owner, role="lecturer")
+    tutor = create_user(db_session, role="tutor")
+    add_course_member(db_session, course=course, user=tutor, role="tutor")
+    if retention_until is not None:
+        course.retention_until = retention_until
+        db_session.commit()
+    now = datetime.now(UTC)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment)
+    repo = create_repository(
+        db_session,
+        team=team,
+        commit_sha="a" * 40,
+        commit_committed_at=now - timedelta(days=1),
+        status="analysed",
+        analysed_at=now,
+        exclude_patterns=["docs/**"],
+        vivaignore_patterns=["build/**"],
+    )
+    create_repository_file(db_session, repository=repo)
+    function = create_function_unit(db_session, repository=repo)
+    db_session.add(
+        AnalysisFlag(repository_id=repo.id, user_id=None, type="late_push", detail="Late push.")
+    )
+    create_git_alias(db_session, team=team, ignored=True)
+    db_session.commit()
+    world = CourseWorld(
+        course=course,
+        owner=owner,
+        co_owner=co_owner,
+        tutor=tutor,
+        team=team,
+        repo=repo,
+        function=function,
+    )
+    for _ in range(2):
+        world.students.append(_student(db_session, course, assignment, team, function, repo))
+    return world
+
+
+def _owner_id(db_session: Session, course: Course) -> uuid.UUID | None:
+    return db_session.scalar(select(Course.owner_id).where(Course.id == course.id))
+
+
+def _count(db_session: Session, model: Any, *where: Any) -> int:
+    return db_session.scalar(select(func.count()).select_from(model).where(*where)) or 0
+
+
+@pytest.fixture()
+def storage(client: TestClient) -> RecordingStorage:
+    recording = RecordingStorage()
+    client.app.state.audio_storage = recording  # type: ignore[attr-defined]
+    return recording
+
+
+def _delete_student(client: TestClient, course: Course, student_id: uuid.UUID) -> Any:
+    return client.delete(
+        f"/api/v1/courses/{course.id}/students/{student_id}/data", headers=csrf_headers(client)
+    )
+
+
+def _delete_course(client: TestClient, course: Course) -> Any:
+    return client.delete(f"/api/v1/courses/{course.id}/data", headers=csrf_headers(client))
+
+
+def _transfer(client: TestClient, course: Course, user_id: object) -> Any:
+    return client.post(
+        f"/api/v1/courses/{course.id}/transfer-ownership",
+        json={"user_id": str(user_id)},
+        headers=csrf_headers(client),
+    )
+
+
+def _assert_not_found(response: Any) -> None:
+    assert response.status_code == 404, response.text
+    assert response.json()["error"]["code"] == "not_found"
+
+
+# Permissions ------------------------------------------------------------------------------
+
+
+def test_co_owner_cannot_delete_all_course_data(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    sign_in(client, world.co_owner)
+
+    _assert_not_found(_delete_course(client, world.course))
+    db_session.expire_all()
+    assert _count(db_session, VivaSession, VivaSession.user_id == world.students[0].user.id) == 1
+    assert storage.deleted == []
+
+
+def test_co_owner_cannot_transfer_ownership(client: TestClient, db_session: Session) -> None:
+    world = _world(db_session)
+    other_co_owner = add_course_member(db_session, course=world.course, role="lecturer")
+    sign_in(client, world.co_owner)
+
+    _assert_not_found(_transfer(client, world.course, other_co_owner.user_id))
+    _assert_not_found(_transfer(client, world.course, world.co_owner.id))
+    db_session.expire_all()
+    assert _owner_id(db_session, world.course) == world.owner.id
+
+
+@pytest.mark.parametrize("who", ["tutor", "student", "other_owner"])
+def test_others_cannot_use_any_privacy_route(
+    client: TestClient, db_session: Session, storage: RecordingStorage, who: str
+) -> None:
+    world = _world(db_session)
+    if who == "tutor":
+        user = world.tutor
+    elif who == "student":
+        user = create_user(db_session, role="student")
+        add_course_member(db_session, course=world.course, user=user, role="student")
+    else:
+        user = create_user(db_session, role="lecturer")
+        other = create_course(db_session, owner=user)
+        add_course_member(db_session, course=other, user=user, role="lecturer")
+    sign_in(client, user)
+
+    _assert_not_found(_delete_student(client, world.course, world.students[0].user.id))
+    _assert_not_found(_delete_course(client, world.course))
+    _assert_not_found(_transfer(client, world.course, world.co_owner.id))
+    db_session.expire_all()
+    assert _count(db_session, VivaSession, VivaSession.assignment_id.is_not(None)) >= 2
+    assert storage.deleted == []
+
+
+def test_unknown_course_is_not_found(client: TestClient, db_session: Session) -> None:
+    owner = create_user(db_session, role="lecturer")
+    sign_in(client, owner)
+    missing = uuid.uuid4()
+
+    _assert_not_found(
+        client.delete(f"/api/v1/courses/{missing}/data", headers=csrf_headers(client))
+    )
+
+
+# Delete one student's data ----------------------------------------------------------------
+
+
+@pytest.mark.parametrize("who", ["owner", "co_owner"])
+def test_student_delete_removes_only_that_students_data(
+    client: TestClient, db_session: Session, storage: RecordingStorage, who: str
+) -> None:
+    world = _world(db_session)
+    gone, kept = world.students
+    sign_in(client, world.owner if who == "owner" else world.co_owner)
+
+    response = _delete_student(client, world.course, gone.user.id)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert storage.deleted == [gone.audio_key]
+    assert not (TEST_AUDIO_DIR / gone.audio_key).exists()
+    assert (TEST_AUDIO_DIR / kept.audio_key).exists()
+
+    db_session.expire_all()
+    for student, expected in ((gone, 0), (kept, 1)):
+        uid = student.user.id
+        assert _count(db_session, VivaSession, VivaSession.user_id == uid) == expected
+        assert _count(db_session, Turn, Turn.session_id == student.viva.id) == expected * 2
+        assert _count(db_session, Decision, Decision.session_id == student.viva.id) == expected
+        for model in (IntegrityEvent, Flag, SurveyResponse):
+            assert _count(db_session, model, model.session_id == student.viva.id) == expected
+        assert _count(db_session, Question, Question.user_id == uid) == expected
+        assert _count(db_session, Authorship, Authorship.user_id == uid) == expected
+        assert _count(db_session, HotSpot, HotSpot.user_id == uid) == expected
+        assert _count(db_session, AnalysisFlag, AnalysisFlag.user_id == uid) == expected
+        assert _count(db_session, GitAlias, GitAlias.user_id == uid) == expected
+
+    # The student stays in the course and their team; shared repository rows stay.
+    assert _count(db_session, CourseMember, CourseMember.user_id == gone.user.id) == 1
+    assert _count(db_session, TeamMember, TeamMember.user_id == gone.user.id) == 1
+    assert _count(db_session, FunctionUnit, FunctionUnit.repository_id == world.repo.id) == 1
+    assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == world.repo.id) == 1
+    assert db_session.get(Repository, world.repo.id).status == "analysed"  # type: ignore[union-attr]
+
+    audit = db_session.scalars(
+        select(AuditLog).where(
+            AuditLog.course_id == world.course.id, AuditLog.action == "delete_data"
+        )
+    ).one()
+    assert audit.entity == "User" and audit.entity_id == gone.user.id
+    assert audit.before is None
+    assert audit.after == {
+        "vivas": 1,
+        "questions": 1,
+        "audio_files": 1,
+        "authorship": 1,
+        "hot_spots": 1,
+        "analysis_flags": 1,
+        "git_aliases": 1,
+    }
+
+
+def test_student_delete_twice_is_safe(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    gone = world.students[0]
+    sign_in(client, world.owner)
+
+    assert _delete_student(client, world.course, gone.user.id).status_code == 204
+    second = _delete_student(client, world.course, gone.user.id)
+
+    assert second.status_code == 204
+    assert storage.deleted == [gone.audio_key]
+    db_session.expire_all()
+    assert _count(db_session, VivaSession, VivaSession.user_id == world.students[1].user.id) == 1
+
+
+def test_student_delete_leaves_their_other_courses_alone(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    gone = world.students[0]
+    other_course = create_course(db_session)
+    add_course_member(db_session, course=other_course, user=gone.user, role="student")
+    other_assignment = create_assignment(db_session, course=other_course)
+    other_viva = create_viva_session(db_session, assignment=other_assignment, user=gone.user)
+    create_question(db_session, assignment=other_assignment, user=gone.user)
+    sign_in(client, world.owner)
+
+    assert _delete_student(client, world.course, gone.user.id).status_code == 204
+
+    db_session.expire_all()
+    assert db_session.get(VivaSession, other_viva.id) is not None
+    assert _count(db_session, Question, Question.user_id == gone.user.id) == 1
+
+
+@pytest.mark.parametrize("who", ["tutor", "co_owner", "stranger", "missing"])
+def test_student_delete_of_someone_not_a_student_here_is_not_found(
+    client: TestClient, db_session: Session, storage: RecordingStorage, who: str
+) -> None:
+    world = _world(db_session)
+    target = {
+        "tutor": world.tutor.id,
+        "co_owner": world.co_owner.id,
+        "stranger": create_user(db_session, role="student").id,
+        "missing": uuid.uuid4(),
+    }[who]
+    sign_in(client, world.owner)
+
+    _assert_not_found(_delete_student(client, world.course, target))
+    assert storage.deleted == []
+
+
+def test_student_delete_rolls_back_when_audio_cannot_be_deleted(
+    client: TestClient, db_session: Session
+) -> None:
+    world = _world(db_session)
+    gone = world.students[0]
+    client.app.state.audio_storage = RecordingStorage(fail=True)  # type: ignore[attr-defined]
+    sign_in(client, world.owner)
+
+    with pytest.raises(StorageError):
+        _delete_student(client, world.course, gone.user.id)
+
+    db_session.rollback()
+    db_session.expire_all()
+    assert db_session.get(VivaSession, gone.viva.id) is not None
+    assert _count(db_session, Question, Question.user_id == gone.user.id) == 1
+    assert _count(db_session, AuditLog, AuditLog.course_id == world.course.id) == 0
+
+
+# Delete all course data -------------------------------------------------------------------
+
+
+def _assert_course_data_gone(db_session: Session, world: CourseWorld) -> None:
+    db_session.expire_all()
+    viva_ids = [s.viva.id for s in world.students]
+    user_ids = [s.user.id for s in world.students]
+    assert _count(db_session, VivaSession, VivaSession.id.in_(viva_ids)) == 0
+    assert _count(db_session, Turn, Turn.session_id.in_(viva_ids)) == 0
+    assert _count(db_session, Decision, Decision.session_id.in_(viva_ids)) == 0
+    for model in (IntegrityEvent, Flag, SurveyResponse):
+        assert _count(db_session, model, model.session_id.in_(viva_ids)) == 0
+    assert _count(db_session, Question, Question.user_id.in_(user_ids)) == 0
+    assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == world.repo.id) == 0
+    assert _count(db_session, FunctionUnit, FunctionUnit.repository_id == world.repo.id) == 0
+    assert _count(db_session, Authorship, Authorship.user_id.in_(user_ids)) == 0
+    assert _count(db_session, HotSpot, HotSpot.user_id.in_(user_ids)) == 0
+    assert _count(db_session, AnalysisFlag, AnalysisFlag.repository_id == world.repo.id) == 0
+    assert _count(db_session, GitAlias, GitAlias.team_id == world.team.id) == 0
+    for student in world.students:
+        assert not (TEST_AUDIO_DIR / student.audio_key).exists()
+
+    # What stays: the course, its people, teams and the repository's settings.
+    course = db_session.get(Course, world.course.id)
+    assert course is not None and course.owner_id == world.owner.id
+    assert _count(db_session, CourseMember, CourseMember.course_id == world.course.id) == 5
+    assert _count(db_session, TeamMember, TeamMember.team_id == world.team.id) == 2
+    repo = db_session.get(Repository, world.repo.id)
+    assert repo is not None
+    assert repo.url and repo.exclude_patterns == ["docs/**"]
+    assert repo.status == "pending"
+    assert repo.commit_sha is None and repo.analysed_at is None
+    assert repo.vivaignore_patterns == []
+
+
+def test_owner_deletes_all_course_data(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    other = _world(db_session)
+    sign_in(client, world.owner)
+
+    response = _delete_course(client, world.course)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    assert sorted(storage.deleted) == sorted(s.audio_key for s in world.students)
+    _assert_course_data_gone(db_session, world)
+
+    # Another course is untouched.
+    assert (
+        _count(db_session, VivaSession, VivaSession.id.in_([s.viva.id for s in other.students]))
+        == 2
+    )
+    assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == other.repo.id) == 1
+    assert all((TEST_AUDIO_DIR / s.audio_key).exists() for s in other.students)
+
+    audit = db_session.scalars(select(AuditLog).where(AuditLog.course_id == world.course.id)).one()
+    assert (audit.entity, audit.entity_id, audit.action) == (
+        "Course",
+        world.course.id,
+        "delete_data",
+    )
+    assert audit.actor_id == world.owner.id
+    assert audit.after == {
+        "vivas": 2,
+        "questions": 2,
+        "audio_files": 2,
+        "repository_files": 1,
+        "function_units": 1,
+        "analysis_flags": 3,
+        "git_aliases": 3,
+        "repositories_reset": 1,
+    }
+
+
+def test_course_delete_twice_is_safe(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    sign_in(client, world.owner)
+
+    assert _delete_course(client, world.course).status_code == 204
+    second = _delete_course(client, world.course)
+
+    assert second.status_code == 204
+    assert len(storage.deleted) == 2
+    _assert_course_data_gone(db_session, world)
+
+
+def test_course_delete_rolls_back_when_audio_cannot_be_deleted(
+    client: TestClient, db_session: Session
+) -> None:
+    world = _world(db_session)
+    client.app.state.audio_storage = RecordingStorage(fail=True)  # type: ignore[attr-defined]
+    sign_in(client, world.owner)
+
+    with pytest.raises(StorageError):
+        _delete_course(client, world.course)
+
+    db_session.rollback()
+    db_session.expire_all()
+    assert (
+        _count(db_session, VivaSession, VivaSession.id.in_([s.viva.id for s in world.students]))
+        == 2
+    )
+    assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == world.repo.id) == 1
+
+
+# Transfer ownership -----------------------------------------------------------------------
+
+
+def test_transfer_makes_the_co_owner_owner_and_the_owner_a_co_owner(
+    client: TestClient, db_session: Session
+) -> None:
+    world = _world(db_session)
+    sign_in(client, world.owner)
+
+    response = _transfer(client, world.course, world.co_owner.id)
+
+    assert response.status_code == 204
+    assert response.content == b""
+    db_session.expire_all()
+    course = db_session.get(Course, world.course.id)
+    assert course is not None and course.owner_id == world.co_owner.id
+    old_owner_role = db_session.scalar(
+        select(CourseMember.role).where(
+            CourseMember.course_id == course.id, CourseMember.user_id == world.owner.id
+        )
+    )
+    assert old_owner_role == "lecturer"
+
+    audit = db_session.scalars(select(AuditLog).where(AuditLog.course_id == course.id)).one()
+    assert audit.action == "transfer_ownership"
+    assert audit.before == {"owner_id": str(world.owner.id)}
+    assert audit.after == {"owner_id": str(world.co_owner.id)}
+
+    # The course page now shows the swap, and the old owner lost the owner-only routes.
+    detail = client.get(f"/api/v1/courses/{course.id}").json()
+    assert detail["my_role"] == "co_owner"
+    _assert_not_found(_transfer(client, world.course, world.owner.id))
+    _assert_not_found(_delete_course(client, world.course))
+
+    sign_in(client, world.co_owner)
+    assert client.get(f"/api/v1/courses/{course.id}").json()["my_role"] == "owner"
+
+
+def test_transfer_adds_the_member_row_when_the_owner_had_none(
+    client: TestClient, db_session: Session
+) -> None:
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner)
+    co_owner = add_course_member(db_session, course=course, role="lecturer")
+    sign_in(client, owner)
+
+    assert _transfer(client, course, co_owner.user_id).status_code == 204
+
+    db_session.expire_all()
+    role = db_session.scalar(
+        select(CourseMember.role).where(
+            CourseMember.course_id == course.id, CourseMember.user_id == owner.id
+        )
+    )
+    assert role == "lecturer"
+
+
+@pytest.mark.parametrize("who", ["tutor", "student", "stranger", "missing"])
+def test_transfer_to_someone_not_a_co_owner_is_a_validation_error(
+    client: TestClient, db_session: Session, who: str
+) -> None:
+    world = _world(db_session)
+    target = {
+        "tutor": world.tutor.id,
+        "student": world.students[0].user.id,
+        "stranger": create_user(db_session, role="lecturer").id,
+        "missing": uuid.uuid4(),
+    }[who]
+    sign_in(client, world.owner)
+
+    response = _transfer(client, world.course, target)
+
+    assert response.status_code == 422
+    body = response.json()["error"]
+    assert body["code"] == "validation_error"
+    assert "user_id" in body["fields"]
+    db_session.expire_all()
+    assert _owner_id(db_session, world.course) == world.owner.id
+
+
+def test_transfer_to_the_current_owner_is_a_conflict(
+    client: TestClient, db_session: Session
+) -> None:
+    world = _world(db_session)
+    sign_in(client, world.owner)
+
+    response = _transfer(client, world.course, world.owner.id)
+
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "conflict"
+
+
+def test_transfer_rejects_unknown_fields(client: TestClient, db_session: Session) -> None:
+    world = _world(db_session)
+    sign_in(client, world.owner)
+
+    response = client.post(
+        f"/api/v1/courses/{world.course.id}/transfer-ownership",
+        json={"user_id": str(world.co_owner.id), "keep_owner": True},
+        headers=csrf_headers(client),
+    )
+
+    assert response.status_code == 422
+
+
+# Retention tick task ----------------------------------------------------------------------
+
+NOW = datetime(2027, 6, 1, 9, 0, tzinfo=UTC)
+
+
+def test_retention_task_is_registered() -> None:
+    assert "course_retention" in tick_module.registered_tasks()
+
+
+def test_retention_deletes_only_courses_whose_date_has_come(db_session: Session) -> None:
+    past = _world(db_session, retention_until=NOW.date() - timedelta(days=1))
+    today = _world(db_session, retention_until=NOW.date())
+    future = _world(db_session, retention_until=NOW.date() + timedelta(days=1))
+    storage = RecordingStorage()
+    task = {"course_retention": tick_module.delete_courses_past_retention}
+
+    first = run_tick(db_session, NOW, task, storage=storage)
+    second = run_tick(db_session, NOW, task, storage=storage)
+
+    assert first[0].ok and first[0].changed > 0
+    assert second[0].ok and second[0].changed == 0
+    _assert_course_data_gone(db_session, past)
+    _assert_course_data_gone(db_session, today)
+    assert sorted(storage.deleted) == sorted(
+        s.audio_key for world in (past, today) for s in world.students
+    )
+
+    future_vivas = [s.viva.id for s in future.students]
+    assert _count(db_session, VivaSession, VivaSession.id.in_(future_vivas)) == 2
+    assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == future.repo.id) == 1
+    assert all((TEST_AUDIO_DIR / s.audio_key).exists() for s in future.students)
+
+    # One system audit row per course, and none from the second run.
+    rows = db_session.scalars(select(AuditLog).where(AuditLog.action == "retention_delete")).all()
+    assert sorted(r.course_id for r in rows) == sorted([past.course.id, today.course.id])
+    assert all(r.actor_id is None for r in rows)
+
+
+def test_retention_keeps_a_course_whole_when_its_audio_cannot_be_deleted(
+    db_session: Session,
+) -> None:
+    world = _world(db_session, retention_until=NOW.date() - timedelta(days=1))
+
+    changed = privacy.delete_expired_course_data(db_session, NOW, RecordingStorage(fail=True))
+    db_session.commit()
+
+    assert changed == 0
+    db_session.expire_all()
+    assert (
+        _count(db_session, VivaSession, VivaSession.id.in_([s.viva.id for s in world.students]))
+        == 2
+    )
+    assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == world.repo.id) == 1
+    assert _count(db_session, AuditLog, AuditLog.action == "retention_delete") == 0
+
+    # The next tick, with storage back, finishes the job.
+    storage = RecordingStorage()
+    assert privacy.delete_expired_course_data(db_session, NOW, storage) > 0
+    db_session.commit()
+    _assert_course_data_gone(db_session, world)

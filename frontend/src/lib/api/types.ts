@@ -1,0 +1,592 @@
+/*
+ * API shapes. The first group comes from the backend's openapi.json through
+ * schema.d.ts (engineering guide 6.4); the rest are still written by hand until
+ * their routes are on dev, then each is replaced the same way, for example
+ *   export type Me = components["schemas"]["Me"];
+ * Field names stay in snake_case, exactly as the API sends them (guide 3.3).
+ */
+
+import type { components } from "@/lib/api/schema";
+
+type Schemas = components["schemas"];
+
+// Generated: sign-in and account (P1, L13).
+
+/** GET /me, and the body POST /auth/login and PATCH /me answer with (design section 12). */
+export type Me = Schemas["Me"];
+
+export type Role = Me["role"];
+
+/** User.notification_prefs (design section 11). The server fills in a missing key as true. */
+export type NotificationPrefs = Schemas["NotificationPrefs"];
+
+/**
+ * PATCH /me (L13). Each section of Account sends only its own fields; a new
+ * password needs the current one. The server refuses null for any field.
+ */
+export type UpdateMeRequest = Schemas["UpdateMeRequest"];
+
+/** POST /auth/login */
+export type LoginRequest = Schemas["LoginRequest"];
+
+// Generated: courses, people, assignments and teams (L1-L5, L7 members).
+
+/** GET /courses: the signed-in person's courses, in the list shape of engineering guide 6.2. */
+export type CourseList = Schemas["Page_CourseSummary_"];
+
+/** One item of GET /courses: a course with the counts Courses (L1) shows. POST /courses answers with one. */
+export type CourseSummary = Schemas["CourseSummary"];
+
+/** A course's data mode, which decides which AI services see its data (design section 9). */
+export type DataMode = CourseSummary["data_mode"];
+
+/**
+ * The signed-in person's place in a course. A lecturer member is the owner or
+ * a co-owner (M1); a tutor reviews within the course.
+ */
+export type CourseRole = CourseSummary["my_role"];
+
+/** POST /courses. The creator becomes the owner; the retention date defaults on the server. */
+export type CreateCourseRequest = Schemas["CreateCourseRequest"];
+
+/** A lecturer or tutor of a course, for the line under the course title (L2). */
+export type CourseStaffMember = Schemas["CourseStaffMember"];
+
+/** One step of an assignment's progress: how many of how many are done. */
+export type ProgressCount = Schemas["ProgressCount"];
+
+/**
+ * An assignment as Course overview (L2) lists it. Times are UTC ISO strings.
+ * Each progress step counts against what can be done so far: repos against
+ * teams, approved question sets against students, finished vivas against
+ * opened ones, reviewed vivas against finished ones.
+ */
+export type AssignmentSummary = Schemas["AssignmentSummary"];
+
+/**
+ * GET /courses/{id}: the course with its staff (owner first) and assignments
+ * (latest deadline first) (L2). PATCH /courses/{id} answers with it too.
+ * `retention_until` is a date ("2027-05-31").
+ */
+export type CourseDetail = Schemas["CourseDetail"];
+
+/** PATCH /courses/{id}: Course settings (L4). Lecturers only (M1); only the fields sent change. */
+export type UpdateCourseRequest = Schemas["UpdateCourseRequest"];
+
+/**
+ * POST /courses/{id}/assignments. Times are UTC ISO strings. Timings, limits
+ * and the rest of the settings take their defaults (design section 6) and are
+ * changed in Assignment settings (L6).
+ */
+export type CreateAssignmentRequest = Schemas["CreateAssignmentRequest"];
+
+/** A student on People and invites (L3). `invite_id` is set once an invite has been sent. */
+export type CourseStudent = Schemas["CourseStudent"];
+
+/** Where an invite stands (L3): not sent yet, sent and waiting, or accepted. */
+export type InviteStatus = CourseStudent["invite_status"];
+
+/**
+ * A lecturer or tutor on People and invites (L3). Someone invited who has not
+ * accepted yet has no name, and their invite is still "sent".
+ */
+export type CourseStaffEntry = Schemas["CourseStaffEntry"];
+
+/** GET /courses/{id}/people: students by name, and staff with the owner first. */
+export type CoursePeople = Schemas["CoursePeople"];
+
+/** POST /courses/{id}/members, for one student. The invite is sent separately. */
+export type AddStudentRequest = Schemas["AddMemberRequest"];
+
+/**
+ * GET /jobs/{id} (engineering guide 6.3), polled every 2 seconds. `steps` is
+ * the job type's fixed list; `current_step` is one of them. On `failed`,
+ * `error` is a message that is safe to show.
+ */
+export type Job = Schemas["Job"];
+
+/** The steps of a team's pipeline on Assignment overview (L5, design section 13). */
+export type PipelineStepKey = keyof Schemas["PipelineSteps"];
+export type PipelineState = Schemas["PipelineSteps"][PipelineStepKey];
+
+/**
+ * One team's row on Assignment overview (L5). `unmapped_authors` block
+ * question generation (M4); `failed_job` is the team's last import or
+ * generation job when it failed, with its safe message and its id for Retry.
+ */
+export type TeamPipeline = Schemas["TeamPipeline"];
+
+/**
+ * A student of the assignment, for Open vivas (L5) and Questions (L9).
+ * `question_status` says where their questions stand: waiting for the repo
+ * import or generation, generating, waiting for approval, or approved.
+ */
+export type AssignmentStudent = Schemas["AssignmentStudent"];
+
+/** The question types and how many of each a viva asks; they add up to 8 (M6). */
+export type QuestionMix = Schemas["QuestionMix"];
+
+/**
+ * Assignment.settings as the API returns it (design section 11, JSON shapes).
+ * Ranges: thinking 0-30 s, answer 45-120 s, follow-ups 0-2 per question and
+ * 0-6 per viva, concurrency cap 1-20.
+ */
+export type AssignmentSettings = Schemas["AssignmentSettingsPublic"];
+
+/**
+ * GET /assignments/{id}: details, the team pipeline and the students (L5).
+ * Times are UTC ISO strings. `generate_job` is the latest question generation
+ * job while it is queued, running or failed. `settings_locked_at` is set when
+ * the first student starts a viva; timing changes are refused after it.
+ */
+export type AssignmentDetail = Schemas["AssignmentDetail"];
+
+/**
+ * PATCH /assignments/{id} (L6). The settings sent are merged into the stored
+ * ones. Once a viva has started, timings and the mix are refused and the
+ * window may only be extended (design section 13).
+ */
+export type UpdateAssignmentRequest = Schemas["UpdateAssignmentRequest"];
+
+/** POST /assignments/{id}/teams: add one team; members and the repo are set on Team and repo setup (L7). */
+export type AddTeamRequest = Schemas["AddTeamRequest"];
+export type TeamCreated = Schemas["TeamCreated"];
+
+/** A student as Team and repo setup (L7) lists them. */
+export type TeamMember = Schemas["TeamMemberOut"];
+
+/**
+ * GET /teams/{id}: Team and repo setup (L7). `available` are course students
+ * in no team of this assignment yet; `other_teams` are where a member can
+ * move. Moving is allowed until questions are generated (M2); re-importing,
+ * until a member starts a viva (design section 13). `repository` never
+ * includes the token.
+ */
+export type TeamDetail = Schemas["TeamDetail"];
+
+/** POST /teams/{id}/members: a course student who is in no team of this assignment. */
+export type AddTeamMemberRequest = Schemas["AddTeamMemberRequest"];
+
+/** POST /teams/{id}/members/{userId}/move: the team to move to, in the same assignment (M2). */
+export type MoveTeamMemberRequest = Schemas["MoveTeamMemberRequest"];
+
+// Generated: repository import (L7, PBI-08).
+
+/**
+ * Which commit to assess (M3): the last one before the deadline (`value`
+ * null), or a named branch, tag or hash (7 to 40 hex characters).
+ */
+export type CommitChoice = Schemas["CommitChoice"];
+export type CommitKind = CommitChoice["kind"];
+
+/**
+ * A team's repository (L7), in `TeamDetail.repository`. The token itself never
+ * comes back, only `has_token`. `assessed` is the commit the last successful
+ * import checked out; `vivaignore` is what the repo's own .vivaignore adds,
+ * read at import; `exclude_patterns` is this team's own extra paths.
+ */
+export type RepositoryInfo = Schemas["RepositoryInfo"];
+
+/** GET /repositories/{id}: the repository with its team, import status and the last import's safe error. */
+export type RepositoryDetail = Schemas["RepositoryDetail"];
+export type RepositoryStatus = RepositoryDetail["status"];
+
+/**
+ * POST /teams/{id}/repository: save the repository and start an import job
+ * (answers 202 with the Job). Leave `token` out to keep the saved one, send ""
+ * to clear it, or a new one to replace it. At most 200 exclude patterns, each
+ * one line of at most 255 characters. Extra fields are refused.
+ */
+export type SaveRepositoryRequest = Schemas["SaveRepositoryRequest"];
+
+// Generated: invites and password reset (P2, P3, L3).
+
+/**
+ * GET /invites/{token}: what Accept invite (P2) shows. `status` says whether
+ * the link still works; `has_account` whether the invited email already has an
+ * account, which switches the page to "sign in and join". For an expired or
+ * used link, `email` is empty. `inviter_name` is null when the inviting
+ * lecturer's account was deleted.
+ */
+export type InvitePreview = Schemas["InvitePreview"];
+
+/**
+ * POST /invites/{token}/accept. A new account sends a name and password; an
+ * existing account sends only its password, which signs it in. Either way the
+ * backend sets the session cookie and answers with the user (`Me`).
+ */
+export type AcceptInviteRequest = Schemas["AcceptInviteRequest"];
+
+/** POST /auth/password-reset. Always answers OK, so emails can't be probed. */
+export type PasswordResetRequest = Schemas["PasswordResetRequest"];
+
+/** POST /auth/password-reset/confirm, with the token from the emailed link. */
+export type PasswordResetConfirm = Schemas["PasswordResetConfirm"];
+
+/**
+ * POST /courses/{id}/invites: email invites to these students (at most 200 per
+ * request). Students who have already joined are skipped; `sent` counts the
+ * emails that went out.
+ */
+export type SendInvitesRequest = Schemas["SendInvitesRequest"];
+export type SendInvitesResponse = Schemas["SendInvitesResponse"];
+
+/** POST /invites/{id}/link: a fresh single-use link to copy; the emailed one stops working. */
+export type InviteLink = Schemas["InviteLink"];
+
+/** POST /courses/{id}/staff-invites. A lecturer joins as a co-owner. */
+export type StaffInviteRequest = Schemas["StaffInviteRequest"];
+
+// Written by hand until their routes are on dev.
+
+/**
+ * Every list endpoint answers in this shape (engineering guide 6.2). Lists
+ * whose routes are on dev use their generated type instead, for example
+ * `CourseList`; the audit log still uses this one.
+ */
+export type Page<T> = {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+};
+
+/** One row of a students CSV as the server read it (design section 5, CSV files). */
+export type StudentImportRow = {
+  /** The line in the file, counting the header as line 1. */
+  line: number;
+  name: string;
+  student_id: string;
+  email: string;
+  /** add: a new student; update: the email is already in the course, so its name and ID change. */
+  action: "add" | "update";
+  /** Each invalid column mapped to a message; empty when the row is fine. */
+  errors: Partial<Record<"name" | "student_id" | "email", string>>;
+};
+
+/** POST /courses/{id}/students/import with dry_run: what importing the file would do. */
+export type StudentImportPreview = { rows: StudentImportRow[] };
+
+/** POST /courses/{id}/students/import: what was saved. */
+export type StudentImportResult = { added: number; updated: number; skipped: number };
+
+/** POST /courses/{id}/transfer-ownership: the new owner must be a co-owner. The old owner stays a co-owner. */
+export type TransferOwnershipRequest = Schemas["TransferOwnershipRequest"];
+
+/** The kinds of change the audit log records (M18). */
+export type AuditType = "question_edit" | "score_override" | "decision" | "author_mapping" | "viva_reset";
+
+/**
+ * One row of GET /courses/{id}/audit-log, newest first (M18). `summary` is
+ * written by the server from the old and new values, and holds only short
+ * labels, never transcripts or code (design section 11).
+ */
+export type AuditEntry = {
+  id: string;
+  at: string;
+  actor: { id: string; display_name: string };
+  type: AuditType;
+  summary: string;
+};
+
+/**
+ * GET /assignments/{id}/timing-estimate for given timings: what they lead to
+ * (L6, design section 6). `turn_seconds` is one question or follow-up in the
+ * longest viva (read aloud, think, answer, save); `follow_ups` is how many
+ * follow-ups that viva counts, which the per-question limit can make fewer
+ * than the per-viva limit.
+ */
+export type TimingEstimate = Schemas["TimingEstimate"];
+
+/** One row of a teams CSV as the server read it (design section 5, CSV files: `team`, `email`). */
+export type TeamImportRow = {
+  line: number;
+  team: string;
+  email: string;
+  /** The course student with this email, when there is one. */
+  student_name: string | null;
+  /** add: joins the team; move: leaves `from_team` for it (M2, before questions are generated). */
+  action: "add" | "move";
+  /** The team does not exist yet and will be created. */
+  new_team: boolean;
+  from_team: string | null;
+  errors: Partial<Record<"team" | "email", string>>;
+};
+
+/** POST /assignments/{id}/teams/import with dry_run: what importing the file would do. */
+export type TeamImportPreview = { rows: TeamImportRow[] };
+
+/** POST /assignments/{id}/teams/import: what was saved. */
+export type TeamImportResult = { teams_created: number; students_placed: number; skipped: number };
+
+/** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
+export type OpenVivasRequest = Schemas["OpenVivasRequest"];
+export type OpenVivasResponse = Schemas["OpenVivasResponse"];
+
+/** One Git author found in the repository (GET /repositories/{id}/authors): mapped to `user_id`, ignored, or neither. */
+export type GitAuthor = Schemas["GitAuthor"];
+
+/** PUT /repositories/{id}/authors: every author's mapping. An author with neither is left unmapped. */
+export type SaveAuthorsRequest = Schemas["SaveAuthorsRequest"];
+
+/** One member's part of a file or function, 0 to 100, largest first. */
+export type OwnershipPart = Schemas["OwnershipPart"];
+
+/**
+ * GET /repositories/{id}/authorship: the authorship map's overview (L8, M4).
+ * `members` is the roster order, which also sets each member's colour;
+ * `files` includes skipped files (LFS, submodule, binary, too large), with
+ * `skip_reason` set, no lines and no shares.
+ */
+export type AuthorshipOverview = Schemas["AuthorshipOverview"];
+export type AuthorshipFileSummary = Schemas["AuthorshipFileSummary"];
+export type SkipReason = NonNullable<AuthorshipFileSummary["skip_reason"]>;
+
+/**
+ * GET /repositories/{id}/authorship?file=: one file's code at the assessed
+ * commit, who wrote each line (null for template code, and for unmapped or
+ * ignored Git emails), and its functions, notebook cells or 30-line blocks.
+ */
+export type FileAuthorship = Schemas["FileAuthorship"];
+export type FileFunction = Schemas["FileFunctionAuthorship"];
+
+/**
+ * One hot spot (GET /repositories/{id}/hotspots, M5): a function worth asking
+ * about, and why. `rank` is 1 for the best one for that student; `score` is 0
+ * to 1. In `signals`, `complexity` is null where lizard cannot measure the
+ * language, and `shared` means no one wrote 60% of it (`ownership` is this
+ * student's part, 0 to 1).
+ */
+export type HotSpot = Schemas["HotSpot"];
+
+/** An analysis flag (GET /repositories/{id}/flags): a reason to look, linked to the code it is about. */
+export type AnalysisFlag = {
+  id: string;
+  type: "commit_mismatch" | "instruction_comment" | "low_contribution";
+  user_id: string | null;
+  file_path: string | null;
+  line: number | null;
+  /** A short safe description written by the server. */
+  detail: string;
+};
+
+/**
+ * Where one student's viva stands, as Student home (ST1) shows it. The
+ * server works it out from VivaSession.state and the window:
+ * - not_open: the lecturer has not opened it yet;
+ * - ready: open, not started (consent and mic check may be done);
+ * - started: questions under way (open in this or another tab);
+ * - interrupted: left mid-viva; it can be resumed with the time left;
+ * - paused: stopped after 3 interruptions until the lecturer continues it;
+ * - submitted: answers sent (scoring included); reviewed: the lecturer has decided;
+ * - expired: the window closed before it started; declined: no consent given.
+ */
+export type MyVivaStatus =
+  | "not_open"
+  | "ready"
+  | "started"
+  | "interrupted"
+  | "paused"
+  | "submitted"
+  | "reviewed"
+  | "expired"
+  | "declined";
+
+/** One assignment's viva on Student home (GET /me/vivas). Never scores or flags. */
+export type MyViva = {
+  /** The VivaSession, once the viva is open for this student; null before. */
+  id: string | null;
+  assignment: { id: string; title: string };
+  course: { id: string; code: string; name: string };
+  status: MyVivaStatus;
+  /** The viva window (UTC); for a reopened viva, its new deadline closes it. */
+  opens_at: string;
+  closes_at: string;
+  /** From the assignment's timings (the L6 estimate). */
+  timings: {
+    thinking_seconds: number;
+    answer_seconds: number;
+    standard_minutes: number;
+    longest_minutes: number;
+  };
+  /** When the answers were sent, once submitted. */
+  submitted_at: string | null;
+  /** Set when the lecturer reset the viva for a new attempt (M20). */
+  reopened: { attempt: number; at: string } | null;
+};
+
+/** VivaSession.state (design section 10). */
+export type VivaState =
+  | "not_open"
+  | "ready"
+  | "consent"
+  | "mic_check"
+  | "waiting"
+  | "question_shown"
+  | "thinking"
+  | "recording"
+  | "transcribing"
+  | "deciding"
+  | "interrupted"
+  | "paused"
+  | "scoring"
+  | "submitted"
+  | "reviewed"
+  | "reset"
+  | "expired"
+  | "declined"
+  | "cancelled";
+
+/**
+ * GET /vivas/{id} (and /vivas/current): the student's own viva, for the pages
+ * from Consent to Submitted (ST2 to ST5). What the consent page names: who
+ * reviews it, which AI services process it and when it is deleted. The mic
+ * check keeps only the latest transcript (`last_transcript`), never the clip.
+ * `consent.version` is always the current consent text version. Never scores
+ * or flags. `state` is a VivaState, typed as a plain string by the API.
+ */
+export type StudentViva = Schemas["StudentVivaOut"];
+
+// Generated: consent and mic check (ST2, ST3).
+
+/** POST /vivas/{id}/consent: the consent text version the student read. */
+export type ConsentRequest = Schemas["ConsentRequest"];
+
+/**
+ * POST /vivas/{id}/consent and /decline-consent: where the viva stands now.
+ * The pages reload the full viva afterwards.
+ */
+export type VivaConsentOut = Schemas["VivaConsentOut"];
+
+/**
+ * POST /vivas/{id}/mic-check: the test clip as the server heard it (empty
+ * transcript when no speech was heard) and the tries left. No clip id: the
+ * clip is never stored.
+ */
+export type MicCheckOut = Schemas["MicCheckOut"];
+
+/** POST /vivas/{id}/mic-check/confirm (no body): the latest transcript is confirmed. */
+export type MicCheckConfirmOut = Schemas["MicCheckConfirmOut"];
+
+/** POST /vivas/{id}/attach: this tab is now the one running the viva (M14). */
+export type VivaTab = { tab_token: string };
+
+/** POST /vivas/{id}/start: the viva has begun, or waits for a place (M19). */
+export type VivaStart = { state: "waiting" | "question_shown" };
+
+/** GET /vivas/{id}/queue: the student's place while the concurrency cap is full (M19). */
+export type VivaQueue = {
+  /** True once a place has opened and the first question can be fetched. */
+  started: boolean;
+  position: number;
+  estimated_minutes: number;
+  /** How many vivas run at once. */
+  cap: number;
+};
+
+/**
+ * GET /vivas/{id}/next: the question or follow-up to answer, with its server
+ * deadline. After a reload it is the same turn (`resumed`), and only the time
+ * left counts. `done` when every question has been answered.
+ */
+export type VivaNext = { done: true } | { done: false; turn: VivaTurn };
+
+export type VivaTurn = {
+  id: string;
+  kind: "question" | "follow_up";
+  /** Which question this is, or which one a follow-up belongs to (1 to total). */
+  index: number;
+  total: number;
+  text: string;
+  /** The cited code: a snippet with some lines around the asked ones. */
+  code: {
+    path: string;
+    /** The snippet's first line number. */
+    first_line: number;
+    text: string;
+    asked: { start: number; end: number };
+  };
+  thinking_seconds: number;
+  answer_seconds: number;
+  /** When the answer must end (server clock): shown, plus read-aloud, thinking and answer time. */
+  answer_deadline: string;
+  /** This turn was shown before (a reload): no reading aloud, only the time left. */
+  resumed: boolean;
+  replays_left: number;
+};
+
+/** POST /vivas/{id}/answers: the answer as transcribed. */
+export type VivaAnswerResult = { transcript: string };
+
+/** One integrity event (M14), sent in batches to POST /vivas/{id}/events. */
+export type VivaEvent = {
+  type: "tab_hidden" | "tab_shown" | "window_blur" | "window_focus" | "fullscreen_exit" | "fullscreen_enter" | "question_replayed";
+  at: string;
+  turn_id?: string;
+};
+
+/** POST /vivas/{id}/survey: the optional fairness survey (objective O7). Each rating 1 to 5, or null if skipped. */
+export type VivaSurvey = {
+  ratings: Record<"own_code" | "enough_time" | "clear_aloud" | "transcript" | "fair", number | null>;
+  comment: string;
+};
+
+export type QuestionType = keyof QuestionMix;
+
+/**
+ * One question in a student's pool (L9, M6 to M8). `code` holds the cited
+ * lines (or their function) with a few lines around them; a question that
+ * failed the validator (M7) cannot be selected; `locked` once a student has
+ * seen it in a viva: it can no longer be edited, dropped or replaced (M8).
+ */
+export type PoolQuestion = Schemas["PoolQuestion"];
+
+/**
+ * GET /students/{id}/questions?assignment=: one student's pool, its status,
+ * the mix to fit, when the selection was approved, the low-contribution flag
+ * (M5), an approved shorter viva (3 to 7 questions) and the student's own
+ * pool regeneration job while it runs or if it failed.
+ */
+export type QuestionPool = Schemas["QuestionPool"];
+
+/** A viva's status on the Vivas list (L10), from VivaSession.state. */
+export type VivaRowStatus = Schemas["VivaRow"]["status"];
+
+/** The lecturer's decision on a viva (M16). */
+export type VivaDecision = Schemas["DecisionRequest"]["decision"];
+
+/**
+ * One student's viva on the Vivas list (GET /assignments/{id}/vivas): their
+ * latest attempt; `id` is null while their viva has not been opened.
+ * `averages` is null until the viva is scored (M15).
+ */
+export type VivaRow = Schemas["VivaRow"];
+
+/** GET /assignments/{id}/vivas: every student's viva and the live counts. */
+export type VivaList = Schemas["VivaList"];
+
+/** POST /vivas/{id}/reset: a new attempt with questions the student has not seen (M20). */
+export type ResetRequest = { type: "technical" | "second_chance"; note: string };
+
+/** The new attempt; `needs_questions` when new ones must be generated and approved on Questions (L9). */
+export type ResetResult = { attempt: number; closes_at: string; needs_questions: boolean };
+
+/** The rubric's three criteria (M15). */
+export type Criterion = Schemas["ReviewScore"]["criterion"];
+
+/** One criterion's score for one question (M15), with the AI's evidence and any human override. */
+export type ReviewScore = Schemas["ReviewScore"];
+
+/** One spoken answer: to the question, or to a follow-up (M12). `audio_url` is null without a recording. */
+export type ReviewTurn = Schemas["ReviewTurn"];
+
+export type ReviewQuestion = Schemas["ReviewQuestion"];
+
+/** A flag (M14) or an analysis flag (commit mismatch, M4), linked to its moment. */
+export type ReviewFlag = Schemas["ReviewFlag"];
+
+/**
+ * GET /vivas/{id}/review: everything the review page (L11) shows. Send
+ * `version` back with a decision; an outdated one gets `conflict`.
+ */
+export type VivaReview = Schemas["VivaReview"];

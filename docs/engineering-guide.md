@@ -26,21 +26,29 @@ Windows users: clone the repo **inside WSL** (for example `~/code/vivacode`), no
 git clone <repo-url> vivacode && cd vivacode
 cp .env.example .env                 # then set the local values in the table below
 docker compose up --build -d         # Postgres, Mailpit, backend, frontend, in the background
-docker compose exec backend alembic upgrade head
-docker compose exec backend python -m vivacode.seed
 ```
 
 Follow the logs with `docker compose logs -f backend frontend`.
+
+On every start the backend container applies the migrations (`alembic upgrade head`) and runs the seed command (`python -m vivacode.seed`) before it starts the server, so every laptop has the same database schema and the same demo accounts. Use these accounts in meetings and demos instead of making your own; the password for all of them is `VivaCode-Demo-2026`:
+
+| Role | Email | Name |
+| --- | --- | --- |
+| Lecturer | `lecturer@vivacode.test` | Demo Lecturer (owns the course) |
+| Tutor | `tutor@vivacode.test` | Demo Tutor |
+| Student | `student1@vivacode.test` to `student4@vivacode.test` | An Nguyen, Binh Tran (Team 1); Chi Le, Dung Pham (Team 2) |
+
+The seed also creates the demo course `DEMO101` (demo mode), the assignment "Team project" with its viva window open, and the two teams. It is safe to run again: it creates only what is missing, gives the demo accounts their password back and clears a sign-in lockout. It does not find the course, assignment and teams by name, so renaming them in a demo creates nothing new on the next start: the course is the demo lecturer's first course, the assignment is that course's first assignment, and the teams are created only while the assignment has none. The password is published here on purpose and protects only local and CI data; outside a laptop (a `FRONTEND_URL` that is not localhost) the seed refuses it and asks for one with `--ask-password`. On container start the seed runs with `--on-start`, so it never stops the server: outside a laptop, or when seeding fails, it prints a warning in the backend log and the server starts without the demo data. The sample repos, question pools and a finished viva join the seed in week 9 (PBI-43).
 
 `.env.example` lists every setting from [design section 18](design/12-deployment.md), with secrets empty and defaults (model names, `VERTEX_ENABLED=false`) filled in. Docker Compose passes the repo-root `.env` to the backend, and `config.py` reads the same file when the backend runs outside Docker. For local development, set these and leave the rest as they are:
 
 | Setting | Local value | Why |
 | --- | --- | --- |
-| `DATABASE_URL` | `postgresql+psycopg://vivacode:vivacode@db:5432/vivacode` | The `db` service in Docker Compose (use `localhost` instead of `db` outside Docker) |
+| `DATABASE_URL` | `postgresql+psycopg://vivacode:vivacode@db:5432/vivacode` | The `db` service in Docker Compose (use `127.0.0.1` instead of `db` outside Docker: on Windows `localhost` can resolve to IPv6 first and hang, because Compose binds only to `127.0.0.1`) |
 | `SESSION_SECRET`, `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET` | Generate each with the command below | Any random value works locally; never reuse production values |
 | `FRONTEND_URL` | `http://localhost:3000` | Links in emails and the CORS rule |
 | `LLM_PROVIDER_OVERRIDE` | `fake` | Every AI call uses the fake provider: free, offline and repeatable. Clear it only when you need real answers |
-| `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` | Emails go to Mailpit instead of real inboxes (`localhost` outside Docker) |
+| `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` | Emails go to Mailpit instead of real inboxes (`127.0.0.1` outside Docker) |
 | `EMAIL_FROM` | `VivaCode <noreply@localhost>` | Sender shown in Mailpit |
 | `STORAGE_*` | Empty | Empty `STORAGE_ENDPOINT` stores audio on local disk in `backend/.data/audio/` (ignored by Git) |
 | `GROQ_API_KEY`, `GEMINI_API_KEY`, `GITHUB_API_TOKEN` | Your own keys, only when needed | The fake provider and local fixture repos need none of them |
@@ -49,17 +57,15 @@ Follow the logs with `docker compose logs -f backend frontend`.
 Generate secrets with:
 
 ```bash
-python3 -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"   # TOKEN_ENCRYPTION_KEY (must be a Fernet key)
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"                                 # SESSION_SECRET, CRON_SECRET
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # TOKEN_ENCRYPTION_KEY (32-byte URL-safe base64 Fernet key)
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"                               # SESSION_SECRET, CRON_SECRET
 ```
-
-Run the first command inside the backend container (`docker compose exec backend python -c ...`) if `cryptography` is not installed on your laptop.
 
 Then open:
 
 | URL | What |
 | --- | --- |
-| http://localhost:3000 | Frontend (sign in with the demo lecturer that the seed command prints) |
+| http://localhost:3000 | Frontend (sign in with a demo account from the table above; never open it at 127.0.0.1:3000, or the Origin check rejects every form) |
 | http://localhost:8000/api/v1/docs | Backend API docs (FastAPI) |
 | http://localhost:8025 | Mailpit inbox: every email the app sends locally lands here |
 | localhost:5432 | Postgres (user, password and database are all `vivacode`, set in `docker-compose.yml`) |
@@ -80,11 +86,13 @@ uv tool install pre-commit && pre-commit install
 | Frontend unit tests | `cd frontend && npm test` |
 | End-to-end tests | `cd frontend && npm run test:e2e` (stack must be running) |
 | Lint and format everything | `pre-commit run --all-files` |
+| Check for hard-coded colours | `cd frontend && npm run lint:tokens` (also part of `npm run lint`) |
 | New database migration | `docker compose exec backend alembic revision --autogenerate -m "short description"` |
 | Apply migrations | `docker compose exec backend alembic upgrade head` |
 | Regenerate API types | See 6.4 (two commands) |
 | Create a lecturer account | `docker compose exec backend python -m vivacode.create_user --role lecturer` |
-| Reset demo data | `docker compose down -v && docker compose up -d && docker compose exec backend alembic upgrade head && docker compose exec backend python -m vivacode.seed` |
+| Reset demo data | `docker compose down -v && docker compose up -d` (the backend migrates and seeds again on start) |
+| Fix a locked or changed demo account | `docker compose exec backend python -m vivacode.seed` |
 
 ### 1.4 Running the backend outside Docker (optional)
 
@@ -98,7 +106,7 @@ uv run alembic upgrade head
 uv run uvicorn vivacode.main:app --reload --port 8000
 ```
 
-Set `DATABASE_URL` and `SMTP_HOST` in `.env` to `localhost` instead of the Docker service names when you do this.
+Set `DATABASE_URL` and `SMTP_HOST` in `.env` to `127.0.0.1` instead of the Docker service names when you do this. Running `uv run pytest` outside Docker works the same way: it reads `DATABASE_URL` and creates its own `vivacode_test` database.
 
 ---
 
@@ -161,6 +169,8 @@ vivacode/
 ├── docs/
 │   ├── design/                   # project design docs (the "what")
 │   ├── engineering-guide.md      # this file (the "how")
+│   ├── bug.md                    # known bugs not fixed yet (see 5.2)
+│   ├── fix-later.md              # placeholders and decisions to revisit (see 5.2)
 │   ├── lecturer-guide.md
 │   ├── student-guide.md
 │   └── deployment-guide.md
@@ -223,7 +233,7 @@ vivacode/
 │   ├── provider.py      #   LLMProvider protocol
 │   ├── openai_compatible.py  vertex.py  fake.py
 │   ├── router.py        #   routing table, retries, fallback, LLMCall logging
-│   ├── prompts.py       #   loads backend/prompts/*.md
+│   ├── prompts.py       #   loads backend/prompts/<task>.v<N>.md
 │   └── redaction.py     #   strips names, emails and secrets before any AI call
 ├── jobs/                # background work stored in the Job table
 │   └── worker.py  handlers.py
@@ -246,7 +256,7 @@ vivacode/
 ```text
 src/
 ├── app/
-│   ├── (public)/                 # P1–P4: login, invite/[token], reset-password, privacy
+│   ├── (public)/                 # P1–P4: login, invite/[token], reset-password, privacy; no-access
 │   ├── (staff)/                  # L1–L13: courses, assignments, teams, vivas/[vivaId]/review, usage, account
 │   ├── (student)/                # ST1–ST6: home, viva/[vivaId]/(consent|mic-check|done), practice
 │   ├── layout.tsx
@@ -260,6 +270,7 @@ src/
 ├── lib/
 │   ├── api/                      # openapi.json, generated schema.d.ts, typed client, query hooks, server.ts
 │   ├── audio/                    # recorder, IndexedDB buffer (idb-keyval), level meter
+│   ├── auth/                     # routing rules (who can open which page) and the session cookie reader
 │   ├── i18n/                     # next-intl setup
 │   └── time.ts                   # UTC ↔ Vietnam time formatting
 └── styles/globals.css            # Tailwind
@@ -294,22 +305,24 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 
 - **Sync, not async.** Endpoints and SQLAlchemy are synchronous (FastAPI runs them in a thread pool). Our slow work is Git and AI calls, which run in background jobs anyway, and sync code is easier to write and debug for the whole team.
 - **Database:** SQLAlchemy 2.0 typed models (`Mapped[...]`), the `psycopg` (v3) driver, one session per request from `get_session`. Services commit; routers never do.
-- **Sign-in and sessions:** passwords are hashed with Argon2 (pwdlib). Signing in sets the `vivacode_session` cookie, holding a JWT signed with `SESSION_SECRET` (PyJWT). The cookie is HTTP-only, Secure and `SameSite=Lax`. Chrome, Edge and Firefox accept Secure cookies on `http://localhost`, so local development works without HTTPS; use one of them for local testing.
-- **CSRF:** the backend also sets a readable `csrf_token` cookie on any response that lacks it (so `GET /me` on first load provides one). Every request that changes data must send the same value in the `X-CSRF-Token` header, and its `Origin` must be `FRONTEND_URL`. Both checks live in `api/deps.py` and apply to every non-GET route except `/internal/tick`, which uses `CRON_SECRET` instead.
+- **Sign-in and sessions:** passwords are hashed with Argon2 (pwdlib). Signing in sets the `vivacode_session` cookie, holding a JWT signed with `SESSION_SECRET` (PyJWT). The JWT must include `role` (`lecturer`, `tutor` or `student`) and `exp`, because the frontend route guard reads both. The cookie is HTTP-only, Secure and `SameSite=Lax`. Chrome, Edge and Firefox accept Secure cookies on `http://localhost`, so local development works without HTTPS; use one of them for local testing. Only for Safari on local HTTP, set `COOKIE_SECURE=false` in `.env`; it must stay `true` everywhere else.
+- **CSRF:** the backend also sets a readable `csrf_token` cookie on any response that lacks it. A public page such as Sign in makes no API call before its first POST, so when the cookie is missing the frontend client calls `GET /health` first to get one. Every request that changes data must send the same value in the `X-CSRF-Token` header, and its `Origin` must be `FRONTEND_URL`. Both checks live in `api/deps.py` and apply to every non-GET route except `/internal/tick`, which uses `CRON_SECRET` instead.
 - **Settings:** every environment variable is a typed field in `config.py`. Code never reads `os.environ` directly.
 - **Errors:** raise `AppError(code, message)` from services. A single handler turns it into the shared error shape and HTTP status (6.1). Unexpected exceptions return `500` with code `internal_error` and are sent to Sentry.
 - **Time:** always `datetime.now(UTC)`; database columns are `timestamptz`. Convert to Vietnam time only in the frontend.
-- **Background jobs:** `jobs/worker.py` starts one thread on app start. It claims queued rows from the `Job` table with `SELECT … FOR UPDATE SKIP LOCKED` every 2 seconds, so it is safe even if two processes run. Each job writes `progress` and a short `log`. Run Uvicorn with **one worker** on Render's free tier.
-- **Scheduled tasks:** `tasks/tick.py` holds the tasks listed in [design section 18](design/12-deployment.md). `POST /api/v1/internal/tick` runs them; GitHub Actions calls it every 15 minutes with the secret in an `X-Cron-Secret` header, and the route returns `404` when it does not match `CRON_SECRET`. Every task must be safe to run twice.
+- **Background jobs:** `jobs/worker.py` starts one thread on app start. It claims queued rows from the `Job` table with `SELECT … FOR UPDATE SKIP LOCKED` every 2 seconds, so two processes never take the same job. On startup it marks any job left `running` as failed, so it assumes **one** backend instance: run Uvicorn with **one worker** on Render's free tier. Each job writes `progress` and a short `log`. Handlers must set their own timeouts on Git and AI calls, because one stuck job blocks the worker.
+- **Scheduled tasks:** `tasks/tick.py` holds the tasks listed in [design section 18](design/12-deployment.md). `POST /api/v1/internal/tick` runs them; GitHub Actions calls it every 15 minutes with the secret in an `X-Cron-Secret` header, and the route returns `404` when it does not match `CRON_SECRET`. Every task must be safe to run twice. To add one, write a function `(session, now) -> int` in `tasks/tick.py` with `@tick_task("name")` on it: it changes what is due and returns how many rows it changed. Never commit inside a task: each runs in its own savepoint, so a task that fails is rolled back and logged while the others still run, and the route commits once at the end. A task that deletes audio gets the store from `tick.audio_storage()`; it deletes the rows first, then the audio, and leaves the commit to `run_tick()`, so a storage failure rolls the rows back. Run them locally with `curl -X POST -H "X-Cron-Secret: <your CRON_SECRET>" http://localhost:8000/api/v1/internal/tick`.
 - **Viva state machine:** all state changes go through `viva/state_machine.py`, which checks that the transition is allowed and raises `conflict` otherwise. Never set `VivaSession.state` anywhere else.
-- **Audit log:** any change to a question, score, decision, author mapping or reset calls `audit.log(...)` in the same transaction.
+- **Audit log:** any change to a question, score, decision, author mapping or reset calls `write_audit(...)` from `vivacode.audit` in the same transaction.
 - **Logging:** standard `logging`, one logger per module (`logging.getLogger(__name__)`). Never log transcripts, code snippets, audio keys, emails or tokens.
 
 ### 4.2 AI calls
 
-- Call AI only through `ai.router.complete(task, messages, schema)` and `ai.router.transcribe(audio, language)`. Tasks are `question_generation`, `follow_up_decision` and `scoring`.
-- The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs every call in `LLMCall`.
+- Call AI only through the router: `router = get_router(session)` from `ai/router.py`, then `router.complete(task, messages, schema, course_id=..., prompt_version=...)`. Pass `course_id` so the router can pick providers by the course's data mode; without it, the router uses the real-student routing. Tasks are `question_generation`, `follow_up_decision` and `scoring`. Transcription doesn't go through the router yet; it comes with the transcription and mic-check routes (PBI-10).
+- The router picks the provider from the course's data mode and `VERTEX_ENABLED` ([design section 9](design/05-ai-design.md)), retries once on 429, timeout or invalid JSON, falls back, and logs each attempt's task, provider, model, usage, latency and outcome in `LLMCall` (never prompt or response content).
 - Pass a Pydantic model as `schema` to get validated output. Never parse AI JSON by hand.
+- `PromptLoader` reads versioned Markdown with `## System` then `## Data`; put exactly one `{{data}}` marker in the Data section. `Prompt.build_messages(data)` wraps untrusted input in `<STUDENT_DATA>` delimiters. Pass `prompt.version_label` to the router so the selected version is included in the result and `LLMCall`.
+- `OpenAICompatibleProvider.groq(settings)` and `.gemini(settings)` use configured model names and a temperature of `0.2`. Vertex is selected only when `VERTEX_ENABLED=true`; its service-account file and project/location must be configured.
 - Everything sent to a provider goes through `ai/redaction.py` first (names, emails, Git author details, secrets).
 - `LLM_PROVIDER_OVERRIDE=fake` makes every call use `ai/fake.py`. Set it in your local `.env` (1.2); CI and the test suite always set it.
 
@@ -318,7 +331,7 @@ The frontend keeps API field names in `snake_case` exactly as generated. Do not 
 - **Server components by default.** Add `"use client"` only for interactive parts: forms, the viva page, audio, polling.
 - **Data in client components:** TanStack Query hooks in `lib/api/` wrap the typed client and call `/api/...`, so the browser sends the session cookie itself. Pages never call `fetch` directly.
 - **Data in server components** (for example code highlighted with Shiki on the server): use `lib/api/server.ts`, which calls `BACKEND_URL` directly and forwards the incoming request's cookies. Never cache these responses between users.
-- **Route guard:** `src/proxy.ts` checks the session cookie and role before a page loads ([design section 13](design/09-frontend.md)). Its `matcher` skips `/api`, `/_next` and static files, so API calls and assets are never redirected.
+- **Route guard:** `src/proxy.ts` checks the session cookie and role before a page loads ([design section 13](design/09-frontend.md)). Its `matcher` skips `/api`, `/_next` and static files, so API calls and assets are never redirected. It reads the role from the cookie without checking the signature, because it only decides which page to show; the backend checks the session and role on every API call. Who can open which page is in `lib/auth/routes.ts`. The wrong role sees `/no-access` at the same address, with status 403.
 - **API calls go to `/api/...` on the same site.** `next.config.ts` rewrites `/api/:path*` to `BACKEND_URL`. The client adds the `X-CSRF-Token` header (read from the `csrf_token` cookie) to every request that changes data.
 - **Forms:** React Hook Form + Zod. Keep Zod rules in line with the backend's Pydantic models.
 - **Viva page:** a `useReducer` state machine that mirrors the server. On load and reconnect it asks `GET /vivas/{id}/next` for the real state; the server always wins.
@@ -354,7 +367,7 @@ gitGraph
   checkout dev
   merge feat/M6-question-pool
   checkout main
-  merge dev tag: "v0.3.0"
+  merge dev tag: "v0.2.0"
   checkout dev
   branch fix/ST4-upload-retry
   commit id: "fix"
@@ -367,7 +380,7 @@ gitGraph
 *Work branches merge into `dev`; `dev` merges into `main` only when a version goes live.*
 
 - **Every piece of work** starts from `dev` on a short-lived branch, and goes back into `dev` through a pull request.
-- **`dev` into `main`** only when a version has to go live: for the pilot (week 8), when every feature is done (week 10) and when everything is done (week 11), as the project plan sets out. Open a pull request from `dev` to `main`, check that the end-to-end tests on `dev` are green, and have the whole team agree.
+- **`dev` into `main`** only when a version has to go live: for the pilot (end of sprint 2, week 8), when every feature is done (end of sprint 3, week 10) and when everything is done (sprint 4, week 11), as 5.4 and the project plan set out. Open a pull request from `dev` to `main`, check that the end-to-end tests on `dev` are green, and have the whole team agree.
 - **Urgent production fix** (for example during the pilot): branch from `main` as `hotfix/<short-description>`, open a pull request into `main`, then merge `main` back into `dev` straight away so the fix is not lost.
 - Never push to `main` or `dev` directly.
 - Branch name: `<type>/<id>-<short-description>`, where `<id>` is a feature or page ID from the design docs.
@@ -388,18 +401,21 @@ Start a branch and keep it up to date:
 git switch dev && git pull
 git switch -c feat/M19-waiting-room
 # …work and commit…
-git pull --rebase origin dev        # before opening or updating the pull request
+git pull --no-rebase origin dev     # before opening or updating the pull request (or --rebase, see below)
 git push -u origin feat/M19-waiting-room
 ```
+
+Bring in the latest `dev` either way you like: merge it (`git pull --no-rebase origin dev`) or rebase onto it (`git pull --rebase origin dev`). If you rebase a branch you already pushed, push with `git push --force-with-lease`. Never force-push `main` or `dev`.
 
 Open the pull request **into `dev`** (GitHub suggests `main` by default, so change the base branch, or make `dev` the repo's default branch in Settings → General).
 
 ### 5.2 Pull requests
 
-- One feature or fix per pull request. Aim for under 400 changed lines (generated files and lockfiles do not count).
-- Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, screenshots for UI changes, how you tested, and the checklist below.
+- One feature or fix per pull request.
+- If your pull request leaves a placeholder (a value faked until a table or route exists), a temporary rule or a decision worth a second look, add an entry to [`docs/fix-later.md`](fix-later.md) in the same pull request, and remove the entry in the one that fixes it. A bug you find but don't fix goes in [`docs/bug.md`](bug.md).
+- Fill in the template in `.github/pull_request_template.md`: what and why, feature IDs, what it does against the [project plan](project/project-plan.md) (task, steps done, steps left, differences), how you tested, and the checklist below.
 - At least **one approval** from another team member, and all CI checks green.
-- Work branches into `dev`: **squash and merge**, with a short message that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
+- Work branches into `dev`: **create a merge commit**, never squash, so `dev` keeps every commit of the branch with its own message. Give the pull request a short title that names the feature ID, for example `Add waiting room (M19)`. Delete the branch after merging.
 - `dev` into `main`: **create a merge commit**, never squash. Squashing would give `main` commits that `dev` does not have, and the next `dev` → `main` pull request would show conflicts.
 - Merging `main` back into `dev` after a hotfix: also a merge commit.
 
@@ -410,6 +426,9 @@ Open the pull request **into `dev`** (GitHub suggests `main` by default, so chan
 - [ ] Migration included if models changed, and it runs up cleanly on a fresh database
 - [ ] `openapi.json` and generated types updated if the API changed (6.4)
 - [ ] Design docs updated if behaviour changed
+- [ ] Steps done here are ticked in `docs/project/project-plan.md`, and the task too if this finishes its last step
+- [ ] New pages pass the axe checks
+- [ ] AI changes: "AI evidence" filled in from a real-model run on demo data
 - [ ] No secrets, real student data or personal data in code, tests, logs or screenshots
 
 ### 5.3 Protecting `main` and `dev`
@@ -418,13 +437,23 @@ Turn on branch protection (or a ruleset) for both `main` and `dev`: require a pu
 
 ### 5.4 Releases
 
-The team lead tags a release at the end of sprints 1–3 and at each `dev` → `main` merge. Sprint ends are tagged on `dev`: `v0.1.0` (sprint 1, week 5), `v0.2.0` (sprint 2, week 7) and `v0.4.0` (sprint 3, week 9). The merges into `main` are tagged there: `v0.3.0` (pilot, week 8), `v0.5.0` (feature complete, week 10) and `v1.0.0` (everything done, week 11). A fix made in the spare week 12 goes out as `v1.0.1` before submission.
+We work in four two-week sprints: sprint 1 is weeks 5–6, sprint 2 weeks 7–8, sprint 3 weeks 9–10 and sprint 4 weeks 11–12. Week 12 is spare.
+
+The team lead tags one release at the end of each sprint, plus the hand-in candidate in week 11 so that the spare week stays free. Sprint 1 is tagged on `dev`; every later release is a `dev` → `main` merge, tagged on `main`. The core gate (week 7) and every Must done (week 9) are checks in the project plan, not tags.
+
+| Tag | Sprint | Week | Branch | Milestone |
+| --- | --- | --- | --- | --- |
+| `v0.1.0` | 1 (end) | 6 | `dev` | A fixture repo imports, its authorship is mapped and every student gets a validated question pool |
+| `v0.2.0` | 2 (end) | 8 | `main` | First live version: the core flow and its safeguards, for the team test run and the pilot |
+| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7 and S9 |
+| `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done: documents, evaluation report and demo video |
+| `v1.0.1` | 4 (end) | 12 | `main` | Only if a fix is made in the spare week, before submission |
 
 ---
 
 ## 6. Shared contracts
 
-Frontend and backend build against these shapes from week 4. The full endpoint list is in [design section 12](design/08-api.md); these are the details every endpoint shares.
+Frontend and backend build against these shapes from week 5. The full endpoint list is in [design section 12](design/08-api.md); these are the details every endpoint shares.
 
 ### 6.1 Errors
 
@@ -436,12 +465,13 @@ Every error response has this body:
 
 | Code | HTTP | When |
 | --- | --- | --- |
-| `validation_error` | 422 | Request body or query is invalid; `error.fields` maps each invalid field to a message, for example `{ "answer_seconds": "Must be between 30 and 180" }`. FastAPI's default 422 body is replaced by this shape |
+| `validation_error` | 422 | Request body or query is invalid; `error.fields` maps each invalid field to a message, for example `{ "answer_seconds": "Must be between 45 and 120" }`. FastAPI's default 422 body is replaced by this shape |
 | `unauthenticated` | 401 | No valid session |
 | `not_found` | 404 | Missing, or exists but the user may not see it (never 403, so IDs cannot be probed) |
 | `conflict` | 409 | Action does not fit the current state (for example the viva state) |
 | `viva_window_closed` | 409 | Outside the viva window or grace period |
 | `seb_required` | 403 | Assignment requires Safe Exam Browser and the header check failed |
+| `csrf_failed` | 403 | Missing or mismatched `Origin` or `X-CSRF-Token` on a request that changes data |
 | `rate_limited` | 429 | Too many requests: sign-in (60-second pause after 5 failures), password reset (3 per email per hour), invites (100 per course per hour) |
 | `file_too_large` | 413 | An audio upload over 5 MB or a CSV over 1 MB |
 | `ai_unavailable` | 503 | All AI providers failed after fallback |
@@ -457,7 +487,7 @@ The message is safe to show to users. It never contains stack traces, SQL or per
 
 Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` for descending.
 
-### 6.3 Key shapes for weeks 4–6
+### 6.3 Key shapes for sprints 1 and 2 (weeks 5–8)
 
 **Job** (`GET /jobs/{id}`, polled every 2 seconds):
 
@@ -472,22 +502,21 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 
 `type` is `import`, `generate`, `top_up`, `score` or `export`, and `status` is `queued`, `running`, `done` or `failed` ([design section 11](design/07-data-model.md)). `progress` is 0–100. `steps` is not stored: it is a fixed list per job type, defined next to the job's handler in `jobs/handlers.py`, and the job writes `current_step` as it moves through them. On `failed`, `error` holds a message that is safe to show; the technical detail stays in `log`, which the API does not return.
 
-**Question** (one item from `GET /students/{id}/questions?assignment=`):
+**Question** (one item of `questions` in `GET /students/{id}/questions?assignment=`):
 
 ```json
 {
-  "id": "3f2c…", "user_id": "51d0…", "assignment_id": "e7a4…", "hotspot_id": "0b9e…",
-  "type": "why", "difficulty": "medium", "source": "ai", "status": "selected",
+  "id": "3f2c…", "type": "why", "difficulty": "medium",
   "text": "Why does chargeOrder pass order.getId() as the idempotency key to the gateway?",
   "file_path": "src/main/java/shop/payments/ChargeService.java", "start_line": 40, "end_line": 44,
-  "snippet": "for (int attempt = 0; attempt < 3; attempt++) { …",
+  "code": { "path": "src/main/java/shop/payments/ChargeService.java", "first_line": 34, "text": "public Receipt chargeOrder(Order order) { …" },
   "expected_points": ["A retry after a timeout could charge the customer twice", "The key lets the gateway recognise a repeated request"],
-  "validation_log": { "passed": true, "checks": [] },
-  "approved_at": null, "prompt_version": "question_generation.v3"
+  "validator": { "passed": true, "message": null },
+  "selected": true, "locked": false
 }
 ```
 
-`type` is `explain`, `why`, `what_if` or `trace`; `source` is `ai` or `manual` (then `hotspot_id` and `prompt_version` are `null`); `status` is `pool`, `selected` or `dropped`. `difficulty` is `easy`, `medium` or `hard`. When the validator fails, `checks` lists each failed check with a short reason, for example `{ "check": "lines_owned_by_student", "detail": "Lines 40–44 are 30% this student's" }`. The check names follow the five M7 checks in order: `file_exists`, `snippet_matches`, `lines_owned_by_student`, `identifiers_exist`, `json_complete`.
+`type` is `explain`, `why`, `what_if` or `trace`; `difficulty` is `easy`, `medium` or `hard`. `code` is the cited lines, or the hot-spot function around them, with a few lines either side; `first_line` is the file line number of its first line. Dropped questions are not listed. `validator` is the latest validator run: when it failed, `message` is the first failed check's reason, and the question can't be selected. The stored `validation_log` keeps every run, one entry per check, named after the five M7 checks in order: `file_exists`, `snippet_matches_lines`, `lines_owned_by_student`, `identifiers_exist`, `valid_question_shape`. `locked` is true once a student has seen the question in a viva; it can then no longer be edited, dropped or replaced (M8). The pool around the questions also has the student, its status (`waiting`, `generating`, `needs_approval`, `approved`), the mix, `approved_at`, the low-contribution flag, `short_viva_questions` and the student's pool regeneration job.
 
 **Next turn** (`GET /vivas/{id}/next`):
 
@@ -500,8 +529,8 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
     "code": { "file_path": "src/main/java/shop/payments/ChargeService.java", "start_line": 40, "end_line": 44, "snippet": "…" }
   },
   "timing": {
-    "thinking_seconds": 0, "answer_seconds": 90, "read_aloud_seconds": 10,
-    "shown_at": "2026-11-20T02:13:30Z", "answer_deadline": "2026-11-20T02:15:10Z",
+    "thinking_seconds": 10, "answer_seconds": 90, "read_aloud_seconds": 10,
+    "shown_at": "2026-11-20T02:13:30Z", "answer_deadline": "2026-11-20T02:15:20Z",
     "seconds_left": 90
   },
   "replays_left": 1,
@@ -509,7 +538,7 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 }
 ```
 
-`state` uses the stored state values from [design section 10](design/06-viva-state-machine.md). `turn.kind` is `question` or `follow_up`. While waiting for a place: `"state": "waiting"`, `"turn": null` and `"queue": { "position": 2, "estimated_wait_seconds": 420 }`, the same object `GET /vivas/{id}/queue` returns. `timing` already includes any extra-time accommodation (S5) and per-type timings (S16), so the frontend never calculates times itself. `shown_at` and `answer_deadline` are set by the server the first time it serves a turn and never move. `answer_deadline` is `shown_at` plus `read_aloud_seconds` (0.4 seconds per word of the question, 3 to 30 seconds), any thinking time and `answer_seconds`. After a reload, `/next` returns the same turn with a smaller `seconds_left`; the countdown runs to `answer_deadline`, never from the full limit. Other `state` values the page must handle: `"interrupted"`, `"paused"` (with `"paused_reason": "interruptions"` or `"technical_problem"`, and `"turn": null`) and `"submitted"`.
+`state` uses the stored state values from [design section 10](design/06-viva-state-machine.md). `turn.kind` is `question` or `follow_up`. While waiting for a place: `"state": "waiting"`, `"turn": null` and `"queue": { "position": 2, "estimated_wait_seconds": 420 }`, the same object `GET /vivas/{id}/queue` returns. `timing` already includes any extra-time accommodation (S5) and per-type timings (S16), so the frontend never calculates times itself. `shown_at` and `answer_deadline` are set by the server the first time it serves a turn and never move. `answer_deadline` is `shown_at` plus `read_aloud_seconds` (0.4 seconds per word of the question, 3 to 30 seconds), any thinking time and `answer_seconds`. After a reload, `/next` returns the same turn with a smaller `seconds_left`; the countdown runs to `answer_deadline`, never from the full limit. `replays_left` is currently a server constant (`1` while a turn is active) because replays are not stored on the server yet ([fix-later](fix-later.md)). Other `state` values the page must handle: `"interrupted"`, `"paused"` (with `"paused_reason": "interruptions"` or `"technical_problem"`, and `"turn": null`) and `"submitted"`.
 
 **Answer upload** (`POST /vivas/{id}/answers`, `multipart/form-data`):
 
@@ -517,11 +546,12 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 | --- | --- | --- |
 | `turn_id` | string | The turn being answered |
 | `audio` | file | `audio/webm` or `audio/mp4`, at most 5 MB |
-| `speech_start_ms` | number | Browser's first-speech mark, in ms after the question finished being read aloud (or `null` for no speech) |
-| `pauses_ms` | number list | Each silence over 2 seconds inside the answer, in ms |
+| `speech_start_ms` | number | Browser's first-speech mark, in ms after recording started (end of the thinking time, or Start answering now), or `null` for no speech |
+| `pauses_ms` | JSON string (number list) | JSON-encoded array of non-negative integers (each silence over 2 seconds inside the answer, in ms) |
 | `clicked_line` | number | S17 only: the line the student clicked |
 | `click_ms` | number | S17 only: ms from the question to the click |
 | `saved_before_reload` | boolean | True when the audio comes from IndexedDB after a reload |
+| `recorded_at` | ISO 8601 UTC string (optional) | When recording started (stored on `Turn.started_at`); required when uploading a `saved_before_reload` clip after `answer_deadline` |
 
 Response: `{ "turn_id": "…", "transcript": "…" }`. The client shows the transcript for 3 seconds and calls `/next` at the same time; the follow-up decision runs during that call. The full order of calls is the diagram in [design section 6](design/03-voice-and-integrity.md). Uploading the same `turn_id` twice returns the first result (safe to retry).
 
@@ -547,7 +577,7 @@ docker compose exec -T backend python -m vivacode.export_openapi > frontend/src/
 cd frontend && npm run gen:api
 ```
 
-`-T` matters: without it Docker adds terminal characters to the output and the JSON file breaks. `export_openapi` prints only the JSON (no log lines). In `package.json`, `gen:api` is `openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts`.
+`-T` matters: without it Docker adds terminal characters to the output and the JSON file breaks. `export_openapi` prints only the JSON (no log lines). Outside Docker, run `uv run python -m vivacode.export_openapi --output ../frontend/src/lib/api/openapi.json` from `backend/` instead of redirecting: on Windows a redirect writes CRLF line endings, so the file no longer matches what CI generates. In `package.json`, `gen:api` is `openapi-typescript src/lib/api/openapi.json -o src/lib/api/schema.d.ts`.
 
 Commit both files. CI regenerates them and fails if they differ from what is committed, so the frontend can never silently fall behind the backend.
 
@@ -589,15 +619,16 @@ docker compose exec backend coverage report --fail-under=80 \
 ### 7.2 Frontend
 
 - **Unit and component tests:** Vitest and React Testing Library, next to the file (`audio-recorder.test.tsx`). Run `npm test`.
-- **End-to-end:** Playwright in `frontend/tests/e2e/`. Run `npm run test:e2e` with the stack running and the fake AI provider.
-- **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic.
-- **Accessibility:** each main page has an axe check in its end-to-end test.
+- **End-to-end:** Playwright in `frontend/tests/e2e/`. Install Chromium once with `npx playwright install chromium`, start the stack with `docker compose up` (it seeds the demo accounts, which the tests sign in with) and the fake AI provider, then run `npm run test:e2e`; `npm run test:e2e:report` opens the report with a trace of each failed test. Tests run one at a time because they share the demo data. Helpers are in `tests/e2e/support/`: `AppApi` sets up data through the API as the demo lecturer (adding a student, sending an invite) with the same `Origin` and `X-CSRF-Token` headers the browser sends, and `Inbox` reads the emails in Mailpit (`E2E_MAILPIT_URL`, default `http://127.0.0.1:8025`) so a test opens invite and reset links the way a person would. A test that adds people uses a fresh `e2e-…@vivacode.test` email, never changes a demo account's password, and takes everyone it added out of the demo course at the end. In CI, `.github/workflows/e2e.yml` starts the same stack and runs them on every push to `dev` and `main` and on pull requests into `main`; when it fails, download the `playwright-report` artifact.
+- **Fake microphone:** `playwright.config.ts` launches Chromium with `--use-fake-ui-for-media-stream`, `--use-fake-device-for-media-stream` and `--use-file-for-fake-audio-capture=tests/e2e/fixtures/answer.wav`, so the voice viva runs without a real mic. `answer.wav` is a 7-second spoken sample answer (16 kHz mono); without it Chromium's fake mic only beeps, so the config stops with an error if the file is missing. `fake-microphone.spec.ts` checks the browser really hears it.
+- **Accessibility:** each main page has an axe check in its end-to-end test: call `expectNoAxeViolations(page, "P2 Accept invite, new account")` from `tests/e2e/support/axe.ts` once the page has loaded, and again for each state worth checking (an error, a second step). It runs axe's WCAG 2.1 A and AA rules ([design section 14](design/10-quality-security-privacy.md)) and attaches the full report to the test. A problem already logged in [bug.md](bug.md) can go in `KNOWN_ISSUES` in the same file, so the tests stay green while it waits for a fix; remove it in the pull request that fixes it.
+- **Design tokens:** `npm run lint:tokens` runs `scripts/check-design-tokens.mjs`, which fails on hard-coded colours outside `src/styles/globals.css` ([UI style guide](ui-style-guide.md), rule 1). Its own tests are in `scripts/check-design-tokens.test.mjs` and run with `npm test`.
 
 ### 7.3 Prompt and load tests
 
 - **Prompt regression:** `cd promptfoo && npx promptfoo eval`. Needs real keys in your environment. Run before merging any change to `backend/prompts/` or to model names, and attach the summary to the pull request.
 - **Load:** `uvx locust -f load-tests/locustfile.py --host http://localhost:8000` against a local stack with `LLM_PROVIDER_OVERRIDE=fake`. It simulates 20 students taking vivas at once: run `python -m vivacode.seed --load-test` first to add 20 test students with open vivas to the demo course. The script calls the backend directly, so it sends the `Origin` and `X-CSRF-Token` headers the way the browser does. The fake provider enforces a tokens-per-minute limit in this test, so the concurrency cap, waiting room and scoring queue are exercised. Run before the pilot.
-- **Transcription check:** before the pilot (week 7) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
+- **Transcription check:** before the pilot (week 9) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
 
 ---
 
@@ -614,7 +645,7 @@ docker compose exec backend coverage report --fail-under=80 \
 Rules:
 
 - Never edit a migration that is already on `dev` or `main`. Write a new one.
-- If two branches both add migrations, Alembic reports "multiple heads". Fix with `alembic merge heads -m "merge"` on your branch.
+- If another migration reached `dev` after you branched, your migration and that one both follow the same parent, and `alembic upgrade head` fails with "multiple heads". Git does not show this as a conflict, and CI may have tested your pull request against an older `dev`. So before a pull request with a migration merges, merge `dev` into it and run `alembic heads`. If it lists two, change your own migration's `down_revision` to the revision that came from `dev`, then run `alembic upgrade head` again. Reviewers check this too.
 - Fixed value lists (role, status, state, type) are text columns with a check constraint ([design section 11](design/07-data-model.md)). Adding a value means a migration that updates the constraint.
 - Production runs `alembic upgrade head` on every deploy, so a broken migration breaks the deploy. Test on a fresh database first.
 
@@ -649,20 +680,39 @@ Rules:
 
 | Workflow | Runs on | What it does |
 | --- | --- | --- |
-| `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (Ruff, Prettier, gitleaks…), ESLint, TypeScript check, backend tests with a Postgres service container and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build |
+| `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (file hygiene, Ruff, gitleaks on the whole history), ESLint and the design-token check (`npm run lint`), TypeScript check, backend tests with a Postgres service container, a migration drift check and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build. Its last job, `ci`, passes only when every other job passed; branch protection requires that one check. Prettier is not a hook yet: adding it would reformat about 180 frontend files, so the Frontend owner adds it with a `.prettierrc` in one formatting-only pull request |
 | `e2e.yml` | Every push to `dev` and `main`, and every pull request into `main` | Builds the stack with Docker Compose and runs Playwright with the fake microphone and fake AI |
 | `prompt-tests.yml` | Manual (`workflow_dispatch`) | promptfoo with real keys from Actions secrets |
-| `tick.yml` | Every 15 minutes (`cron`) | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header set to the `CRON_SECRET` secret |
-| `backup.yml` | Nightly (`cron`) | `pg_dump` of production, encrypted with `BACKUP_ENCRYPTION_KEY`, keeps the last 7 |
+| `tick.yml` | Every 15 minutes (`cron`), and by hand | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header, using the Actions secrets `PRODUCTION_API_URL` (the Render backend's address) and `CRON_SECRET` (the same value as on Render). Retries for a minute while a sleeping server wakes. Runs only when the repository variable `TICK_ENABLED` is `true` (off until production is live), and does nothing and passes while either secret is missing |
+| `backup.yml` | Nightly (`cron`), and by hand | `pg_dump` of production's tables, encrypted with `BACKUP_ENCRYPTION_KEY`, kept as an artifact for 7 days, so the last 7 exist (10.3). Does nothing until the `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` Actions secrets are set |
 
 ### 10.2 Deploying
 
 - **Frontend:** Vercel project with root directory `frontend/`, production branch `main`. Environment: `BACKEND_URL`, `NEXT_PUBLIC_SENTRY_DSN`. Turn **preview deployments off** (Settings → Git → Ignored Build Step: only build `main`). There is no test backend, so a preview of `dev` or a pull request would talk to production, and its address would fail the CSRF origin check anyway.
 - **Backend:** Render web service from `backend/Dockerfile`, deploying `main`. Start command: `alembic upgrade head && uvicorn vivacode.main:app --host 0.0.0.0 --port $PORT --workers 1`. Health check path: `/api/v1/health`. Add `vertex-sa.json` as a secret file if Vertex AI is used.
 - **Database:** Supabase. Use the **session pooler** connection string for `DATABASE_URL`, because the direct connection on Supabase's free plan is IPv6-only and Render connects over IPv4. Change the start of the copied string from `postgresql://` to `postgresql+psycopg://` so SQLAlchemy uses the psycopg 3 driver.
+- **Audio storage:** Supabase Storage through its S3 connection. Create a **private** bucket (the backend only hands out signed links that last 5 minutes), turn on the S3 connection under Storage → Settings, and create an S3 access key there. `STORAGE_ENDPOINT` is the endpoint shown there (`https://<project>.storage.supabase.co/storage/v1/s3`), `STORAGE_REGION` the project's region (signing fails with any other), `STORAGE_BUCKET` the bucket's name, and `STORAGE_KEY_ID` and `STORAGE_SECRET` the access key. With `STORAGE_ENDPOINT` set, the backend refuses to start until the other four are set too.
 - **Config:** every variable from `.env.example` ([design section 18](design/12-deployment.md)) is set in Render; `.env.example` is the checklist.
 
 Full step-by-step setup goes in `docs/deployment-guide.md` (one of the documents to hand in).
+
+### 10.3 Backups and restoring one
+
+`backup.yml` runs every night at 02:00 Vietnam time (and by hand from the Actions tab). It dumps only our tables (`--schema=public`) with Postgres 17's `pg_dump`, encrypts the file with GPG (AES-256) using `BACKUP_ENCRYPTION_KEY`, and stores it as a workflow artifact named `db-backup-<time>` that GitHub deletes after 7 days. It needs the Actions secrets `DATABASE_URL` (production's session-pooler string, as on Render) and `BACKUP_ENCRYPTION_KEY`; until both are set it does nothing. Generate the key once with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and keep a copy in the team vault: without it no backup can be restored.
+
+To restore, download the artifact from the run's page, unzip it, then:
+
+```bash
+# 1. Decrypt (asks for BACKUP_ENCRYPTION_KEY)
+gpg --decrypt --output vivacode.dump vivacode-<time>.dump.gpg
+
+# 2. Restore into an empty database, never straight over production. --clean --if-exists
+#    replaces the public schema the new database already has.
+createdb -h <host> -U <user> restore_check
+pg_restore -h <host> -U <user> --no-owner --no-privileges --clean --if-exists -d restore_check vivacode.dump
+```
+
+For the restore drill (design section 14), restore into a scratch database (locally: copy the file into the `db` container with `docker compose cp`, then run the two commands there with `-U vivacode`), compare the tables, the row counts of `user` and `course` and `alembic_version` with the source, and drop it. Delete the decrypted file afterwards: it holds real student data.
 
 ---
 
@@ -671,6 +721,6 @@ Full step-by-step setup goes in `docs/deployment-guide.md` (one of the documents
 - **No secrets in Git**, ever: not in code, tests, fixtures, screenshots or pull request descriptions. The pre-commit secret scanner and CI catch most mistakes. If a key leaks, revoke it at the provider immediately and replace it; deleting the commit is not enough.
 - **No real student data outside production.** Develop and test with seed data, fixture repos and your own repositories only. Never download pilot audio, transcripts or classmates' repos to a laptop.
 - **Free Gemini keys only with demo data.** Real-student courses route only to Groq or Vertex AI ([design section 9](design/05-ai-design.md)). Do not add code paths that bypass the router.
-- **Don't log personal data:** no transcripts, code, emails, names, tokens or audio keys in logs or Sentry. Sentry runs with `send_default_pii=False` and a scrubbing filter.
+- **Don't log personal data:** no transcripts, code, emails, names, tokens or audio keys in logs or Sentry. Sentry collects no user info, bodies, cookies or stack-frame variables (`data_collection` in `monitoring.py`, sentry-sdk 3's replacement for `send_default_pii=False`), and `scrub_event` redacts every message before a report is sent. Unexpected errors are reported where they are caught (the 500 handler and the job worker), not from the logs
 - **Check permissions in every route** with the helpers in `api/deps.py`, and add an integration test that another user gets `not_found`.
 - **Student code is untrusted.** It is never executed: only read as text and Git history. Clone into a temporary folder and delete it afterwards.

@@ -1,0 +1,244 @@
+"""Viva review shapes for staff: the Vivas list (L10) and Viva review (L11)."""
+
+import uuid
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+VivaRowStatus = Literal[
+    "not_started",
+    "waiting",
+    "in_progress",
+    "interrupted",
+    "paused",
+    "submitted",
+    "reviewed",
+    "expired",
+    "declined",
+    "cancelled",
+]
+DecisionOutcome = Literal["accept", "needs_follow_up", "concern"]
+Criterion = Literal["understanding", "reasoning", "ownership"]
+PausedReason = Literal["interruptions", "technical_problem"]
+
+
+class StudentRef(BaseModel):
+    id: uuid.UUID
+    name: str
+
+
+class Averages(BaseModel):
+    """Average of the question scores per criterion, 0 to 3 (M15)."""
+
+    understanding: float
+    reasoning: float
+    ownership: float
+
+
+class FlagCounts(BaseModel):
+    review: int
+    info: int
+
+
+class Paused(BaseModel):
+    """Why a paused viva stopped, and at which question."""
+
+    reason: PausedReason
+    question: int
+
+
+class VivaRow(BaseModel):
+    """One student's viva on the Vivas list (L10): their latest attempt."""
+
+    # The viva session; null for a student whose viva has not been opened.
+    id: uuid.UUID | None
+    student: StudentRef
+    team: str | None
+    status: VivaRowStatus
+    # 1 for a first viva; 2 and up after a reset (M20).
+    attempt: int
+    started_at: datetime | None
+    duration_seconds: int | None
+    # Null until the viva is scored (M15).
+    averages: Averages | None
+    flags: FlagCounts
+    decision: DecisionOutcome | None
+    paused: Paused | None
+    can_reset: bool
+    can_continue: bool
+
+
+class LiveCounts(BaseModel):
+    in_progress: int
+    waiting: int
+    paused: int
+
+
+class VivaList(BaseModel):
+    """GET /assignments/{id}/vivas: every student's viva and the live counts."""
+
+    items: list[VivaRow]
+    live: LiveCounts
+
+
+class Override(BaseModel):
+    by: str
+    note: str
+    at: datetime
+
+
+class ReviewScore(BaseModel):
+    """One criterion's score for one question (M15), with the AI's evidence and any override."""
+
+    criterion: Criterion
+    # The score that counts, 0 to 3: the override if there is one, else the AI's.
+    score: int
+    ai_score: int
+    level_text: str
+    confidence: Literal["low", "medium", "high"]
+    # The quoted transcript words; null when the AI gave none (needs a human check).
+    quote: str | None
+    overridden: Override | None
+
+
+class ReviewTurn(BaseModel):
+    """One spoken (or typed) answer: to the question, or to a follow-up (M12)."""
+
+    id: uuid.UUID
+    kind: Literal["answer", "follow_up"]
+    # The follow-up's question; null for the main answer.
+    question: str | None
+    # Where the answer starts in the viva, and how long it is.
+    offset_seconds: float
+    audio_seconds: float
+    # GET /turns/{id}/audio; null without a recording (no answer, or text mode).
+    audio_url: str | None
+    transcript: str
+    not_accurate: bool
+
+
+class ReviewCode(BaseModel):
+    path: str
+    first_line: int
+    text: str
+
+
+class ReviewQuestion(BaseModel):
+    # 1 for the first question asked.
+    index: int
+    type: Literal["explain", "why", "what_if", "trace"]
+    text: str
+    file_path: str
+    start_line: int
+    end_line: int
+    code: ReviewCode
+    turns: list[ReviewTurn]
+    scores: list[ReviewScore]
+
+
+class ReviewFlag(BaseModel):
+    """A viva flag (M14) or an analysis flag (M4), linked to its moment when it has one."""
+
+    id: uuid.UUID
+    kind: Literal["review", "info"]
+    title: str
+    description: str
+    question: int | None
+    at_seconds: float | None
+
+
+class AssignmentRef(BaseModel):
+    id: uuid.UUID
+    title: str
+
+
+class CourseCodeRef(BaseModel):
+    id: uuid.UUID
+    code: str
+
+
+class ResetInfo(BaseModel):
+    type: Literal["technical", "second_chance"]
+    note: str
+    by: str
+
+
+class Attempt(BaseModel):
+    id: uuid.UUID
+    number: int
+    started_at: datetime | None
+    # Set on an attempt that was reset, saying why (M20).
+    reset: ResetInfo | None
+
+
+class DecisionOut(BaseModel):
+    value: DecisionOutcome
+    note: str
+    by: str
+    at: datetime
+
+
+class Position(BaseModel):
+    """This viva's place in the assignment's list, for Previous and Next viva."""
+
+    index: int
+    total: int
+    previous_id: uuid.UUID | None
+    next_id: uuid.UUID | None
+
+
+class VivaReview(BaseModel):
+    """GET /vivas/{id}/review: everything the review page (L11) shows."""
+
+    id: uuid.UUID
+    student: StudentRef
+    team: str | None
+    assignment: AssignmentRef
+    course: CourseCodeRef
+    status: VivaRowStatus
+    mode: Literal["voice", "text"]
+    started_at: datetime | None
+    duration_seconds: int | None
+    averages: Averages | None
+    questions: list[ReviewQuestion]
+    flags: list[ReviewFlag]
+    # Every attempt of this student's viva, newest first.
+    attempts: list[Attempt]
+    decision: DecisionOut | None
+    # Send it back with a decision; an outdated one gets conflict.
+    version: int
+    paused: Paused | None
+    can_reset: bool
+    can_continue: bool
+    position: Position
+
+
+class DecisionRequest(BaseModel):
+    """POST /vivas/{id}/decision: the decision, a note, and the `version` from
+    the review it was based on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    decision: DecisionOutcome
+    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+    version: Annotated[int, Field(ge=0)]
+
+
+class DecisionSaved(BaseModel):
+    decision: DecisionOut
+    # The new version, for a later change.
+    version: int
+
+
+class TurnChange(BaseModel):
+    """PATCH /turns/{id}: mark a transcript "not accurate", or clear the mark."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    not_accurate: bool
+
+
+class TurnOut(BaseModel):
+    id: uuid.UUID
+    not_accurate: bool

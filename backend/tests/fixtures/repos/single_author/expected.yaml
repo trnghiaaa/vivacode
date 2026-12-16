@@ -1,0 +1,51 @@
+# What the analysis must find in single_author at HEAD (format: ../README.md).
+fixture: single_author
+assessed_commit: c4
+
+authors:
+  an: [an.nguyen@example.test]
+
+files:
+  README.md: {an: 3}
+  legacy/ReportExport.vb: {an: 49}
+  notebooks/loans_analysis.ipynb: {an: 54}
+  src/main/java/library/Book.java: {an: 12}
+  src/main/java/library/FeeCalculator.java: {an: 17}
+  src/main/java/library/Library.java: {an: 48}
+  src/test/java/library/LibraryTest.java: {an: 24}
+
+test_files:
+  - src/test/java/library/LibraryTest.java
+
+functions:
+  - {file: src/main/java/library/Book.java, name: isClassic, kind: function, start_line: 5, end_line: 11, lines: {an: 7}, owner: an}
+  - {file: src/main/java/library/FeeCalculator.java, name: lateFee, kind: function, start_line: 7, end_line: 16, lines: {an: 10}, owner: an}
+  - {file: src/main/java/library/Library.java, name: addBook, kind: function, start_line: 14, end_line: 16, lines: {an: 3}, owner: an, skip: short}
+  - {file: src/main/java/library/Library.java, name: findByAuthor, kind: function, start_line: 18, end_line: 20, lines: {an: 3}, owner: an, skip: short}
+  - {file: src/main/java/library/Library.java, name: getBookCount, kind: function, start_line: 22, end_line: 24, lines: {an: 3}, owner: an, skip: getter}
+  - {file: src/main/java/library/Library.java, name: checkout, kind: function, start_line: 26, end_line: 38, lines: {an: 13}, owner: an, churn: 3}
+  - {file: src/main/java/library/Library.java, name: returnBook, kind: function, start_line: 40, end_line: 47, lines: {an: 8}, owner: an}
+
+# Units checked by count and kind, not exact lines.
+other_units:
+  # Read cell by cell. Code cells are 2-4 lines, so none is a hot-spot candidate.
+  - {file: notebooks/loans_analysis.ipynb, kind: notebook_cell, count: 3, owner: an}
+  # No tree-sitter grammar for VB.NET: ~30-line blocks, labelled best effort.
+  - {file: legacy/ReportExport.vb, kind: block, best_effort: true, min_count: 1, max_count: 2, owner: an}
+
+hotspots:
+  an:
+    required:
+      - src/main/java/library/Book.java#isClassic
+      - src/main/java/library/FeeCalculator.java#lateFee
+      - src/main/java/library/Library.java#checkout
+      - src/main/java/library/Library.java#returnBook
+      - legacy/ReportExport.vb#block
+
+analysis_flags: []
+
+commits:
+  c1: {author: an, mismatch: false}
+  c2: {author: an, mismatch: false}
+  c3: {author: an, mismatch: false}
+  c4: {author: an, mismatch: false}

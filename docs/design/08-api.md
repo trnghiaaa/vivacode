@@ -11,59 +11,62 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 - **Auth:** a session cookie, plus an `X-CSRF-Token` header on every request that changes data ([section 15](10-quality-security-privacy.md)).
 - **Times:** ISO 8601 in UTC, for example `2026-11-20T02:00:00Z`; the frontend shows Vietnam time.
 - **Lists:** `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field`; responses include `items`, `total`, `page` and `page_size`.
-- **Errors:** the shared error shape with these codes: `validation_error` (422, with a `fields` object naming each invalid field), `unauthenticated` (401), `not_found` (404, also used instead of 403), `conflict` (409, for example an action that does not fit the viva's current state), `viva_window_closed` (409), `seb_required` (403), `rate_limited` (429), `ai_unavailable` (503), `internal_error` (500, unexpected errors, reported to Sentry). Messages are safe to show to users and never include stack traces or personal data.
+- **Errors:** the shared error shape with these codes: `validation_error` (422, with a `fields` object naming each invalid field), `unauthenticated` (401), `not_found` (404, also used instead of 403), `conflict` (409, for example an action that does not fit the viva's current state), `viva_window_closed` (409), `seb_required` (403), `csrf_failed` (403, missing or mismatched `Origin` or `X-CSRF-Token` on a request that changes data), `rate_limited` (429), `ai_unavailable` (503), `internal_error` (500, unexpected errors, reported to Sentry). Messages are safe to show to users and never include stack traces or personal data.
 - **More error codes:** `file_too_large` (413) for an audio file over 5 MB or a CSV over 1 MB.
-- **Limits:** sign-in pauses for 60 seconds after 5 failures on one account; password reset allows 3 requests per email per hour; invites allow 100 per course per hour. Going over returns `rate_limited`.
+- **Limits:** sign-in pauses for 60 seconds after 5 failures on one account; password reset allows 3 requests per email per hour; invites allow 100 emailed invites per course per hour (copying an invite link does not count). Going over returns `rate_limited`.
 - **Request IDs:** every response carries an `X-Request-ID` header, also written to the logs and to Sentry, so a bug report can name the exact request.
 
 ### Auth and setup (lecturer, tutor)
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/auth/login` | Sign in; sets a secure session cookie |
-| POST | `/auth/logout` | Sign out |
-| GET | `/me` | Current user and role |
+| POST | `/auth/login` | Sign in; sets a secure session cookie and returns `Me` (`id`, `email`, `display_name`, `role`, `notification_prefs`) |
+| POST | `/auth/logout` | Sign out; ends every session for this user on the server (on all devices) and clears the session cookie |
+| GET | `/me` | Current user profile (`Me`: `id`, `email`, `display_name`, `role`, `notification_prefs`) and renews the sliding session cookie |
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
-| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV |
-| POST | `/courses/{id}/invites` | Create and email student invites |
-| POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job. Refused with conflict once a team member has started a viva |
+| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
+| POST | `/courses/{id}/invites` | Create and email student invites; students who have already joined are skipped, and the response says how many were sent |
+| POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
+| POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job and answers 202 with it. Leave `token` out to keep the saved one, or send `""` to clear it. Refused with conflict while an import is queued or running, or once a team member has started a viva |
 | GET | `/jobs/{id}` | Job status and progress (polled every 2 s) |
 | GET | `/repositories/{id}/authors` | Git emails found, mapped or not |
 | PUT | `/repositories/{id}/authors` | Save email-to-student mapping |
-| GET | `/repositories/{id}/authorship` | Authorship map per file and function |
+| GET | `/repositories/{id}/authorship` | Authorship map per file and function (L8). With `file=<path>` it returns that file's code, each line's author and its functions |
 | POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor |
-| POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed) |
-| POST | `/auth/password-reset/confirm` | Set a new password from the link |
+| POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed); an account with no password yet gets no email, because it joins through its invite |
+| POST | `/auth/password-reset/confirm` | Set a new password from the link; uses up every open link of the account and ends all its sessions |
 | GET | `/health` | Health check for Render and the uptime monitor |
 | PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date |
 | DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4) |
 | PATCH | `/assignments/{id}` | Edit assignment settings: timings, capacity, slots, exclude patterns, Safe Exam Browser |
 | POST | `/invites/{id}/resend` | Resend an invite email |
+| POST | `/invites/{id}/link` | A fresh single-use invite link to copy (L3); the link in the earlier email stops working |
 | PUT | `/students/{id}/accommodation?assignment=` | Set extra time, a later viva deadline or text-answer mode (S5), or approve a shorter viva for low contribution (M5) |
 | GET | `/assignments/{id}/seb-config` | Download the Safe Exam Browser configuration (S12) |
 | GET | `/auth/github, /auth/github/callback` | GitHub login for staff (S10) |
-| PATCH | `/me` | Edit display name, password and email preferences (L13) |
+| PATCH | `/me` | Edit display name, password and `notification_prefs` (L13, any signed-in role); a new password needs `current_password`, shares sign-in lockout, revokes older sessions and re-issues the cookie; returns `Me` |
 | GET | `/courses` | The user's courses with counts (L1) |
 | GET | `/courses/{id}` | Course details with assignments and progress (L2) |
 | GET | `/courses/{id}/people` | Students, tutors and invite status (L3) |
-| POST | `/courses/{id}/members` | Add one student or tutor |
+| POST | `/courses/{id}/members` | Add one student; tutors and lecturers join through staff invites |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
-| GET | `/courses/{id}/audit-log` | Audit log entries, newest first (M18) |
-| GET | `/assignments/{id}` | Assignment details, settings and the team pipeline (L5) |
+| GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18) |
+| GET | `/assignments/{id}` | Assignment details, settings, the team pipeline (L5) and where each student's questions stand: waiting, generating, needing approval or approved, with how many are selected (L9) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |
 | POST | `/assignments/{id}/teams` | Add one team |
+| GET | `/teams/{id}` | One team for Team and repo setup (L7): members, students not yet in a team, the other teams, the repository (never its token), the latest import job, and whether questions are generated or a viva has started |
 | POST | `/teams/{id}/members` | Add a student to a team |
 | DELETE | `/teams/{id}/members/{userId}` | Remove a student from a team |
 | POST | `/teams/{id}/members/{userId}/move` | Move a student to another team, with their Git emails, before questions are generated (M2) |
 | POST | `/auth/signup, /auth/signup/confirm` | Lecturer sign-up with a university email address, confirmed by an email link (C8) |
-| GET | `/repositories/{id}` | Repository status, assessed commit and template commit |
+| GET | `/repositories/{id}` | The repository (never its token) with its team, status (pending, importing, analysed, failed) and the last import's error |
 | GET | `/repositories/{id}/hotspots` | Hot spots per student with their signals (L8) |
-| GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, instruction-like comments, low contribution |
+| GET | `/repositories/{id}/flags` | Analysis flags: commit mismatches, late pushes, instruction-like comments, low contribution |
 | PATCH, DELETE | `/slots/{id}` | Move or cancel a slot; booked students are emailed and can rebook first (S13) |
-| GET | `/invites/{token}` | The invite's course, inviter and email for P2, or that it has expired or been used |
-| POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times) |
+| GET | `/invites/{token}` | The invite's course, inviter and email for P2, and whether the email already has an account; or that it has expired or been used, without the email |
+| POST | `/jobs/{id}/retry` | Retry a failed job (up to 3 times); creates and returns a new queued job. Import retries are lecturer-only |
 | POST | `/assignments/{id}/slots` | Create the slots from the slot settings (S13) |
 | POST | `/courses/{id}/transfer-ownership` | Make a co-owner the course owner (L4) |
 
@@ -75,7 +78,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/students/{id}/questions?assignment=` | One student's question pool with code |
 | PATCH | `/questions/{id}` | Edit text, select, unselect or drop; edits re-run the validator |
 | POST | `/questions/{id}/regenerate` | Replace one question |
-| POST | `/students/{id}/questions/selection` | Auto-select 8 that fit the mix, or approve the current selection |
+| POST | `/students/{id}/questions/selection?assignment=` | Auto-select 8 that fit the mix, or approve the current selection |
 | POST | `/assignments/{id}/vivas/open` | Open vivas for all or selected students; sends the "vivas are open" email |
 | POST | `/students/{id}/questions/top-up` | Generate extra questions after a reset (M20); starts a job |
 | POST | `/claims/{id}/decision` | Approve or reject a shared-code claim (S4) |
@@ -87,14 +90,16 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| POST | `/invites/{token}/accept` | Join a course: set a password, or join in one click if the account already exists |
+| POST | `/invites/{token}/accept` | Join a course: set a name and password, or, if the account already exists, enter its password to sign in and join |
 | GET | `/vivas/current?assignment=` | The student's session and its state |
-| POST | `/vivas/{id}/consent` | Record consent |
-| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript |
+| GET | `/vivas/{id}` | The student's own viva by id, for the pages from Consent to Submitted (ST2 to ST5): its state, the assignment and course, who reviews it, whether Vertex AI is on, the retention date, the consent text version, the mic check (its sentence, tries left, last transcript and whether it was confirmed), and the timings for the start screen. Never scores or flags |
+| POST | `/vivas/{id}/consent` | Record consent to the consent text version shown (`consent_at`, `consent_version`). Refused with conflict when that version is out of date, and with `viva_window_closed` outside the viva window; repeating it is safe |
+| POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all). A try that fails (`ai_unavailable`, `file_too_large`, `validation_error`) is not counted; the clip is never stored |
+| POST | `/vivas/{id}/mic-check/confirm` | The student confirms the latest transcript looks right (no body) (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
-| POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses and the clicked line (S17); accepted until the turn's server deadline, including a recording saved before a reload |
+| POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
-| POST | `/vivas/{id}/finish` | Submit; starts scoring |
+| POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer) |
 | GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (M19) |
 | GET | `/assignments/{id}/slots` | Available viva slots (S13) |
 | POST | `/slots/{id}/book` | Book or change a slot (S13) |
@@ -103,8 +108,8 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/practice` | Start a practice viva on the sample repo (S1) |
 | POST | `/vivas/{id}/survey` | Submit the pilot fairness survey |
 | GET | `/me/vivas` | Student home: each assignment's viva, window, status, slot and timings (ST1) |
-| POST | `/vivas/{id}/start` | The Start viva click; joins the waiting queue if the cap is full (M19) |
-| POST | `/vivas/{id}/decline-consent` | Student does not consent; notifies the lecturer |
+| POST | `/vivas/{id}/start` | The Start viva click: records `mode` (`voice`/`text`) and `started_at`, locks assignment timings on the first start, and returns `{id, state, mode, started_at}` (queueing when the concurrency cap is full arrives in M19) |
+| POST | `/vivas/{id}/decline-consent` | Student does not consent; emails the course lecturers. Repeating it is safe, and the student can still consent later while the window is open |
 | POST | `/vivas/{id}/attach` | Make this tab the active one; returns a tab token and closes any older tab (M14) |
 | POST | `/vivas/{id}/technical-problem` | Report a technical problem; pauses the viva and notifies the lecturer (S18) |
 | GET | `/vivas/{id}/result` | The lecturer's decision once recorded, without scores or flags (S19) |
@@ -115,11 +120,11 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/assignments/{id}/vivas` | All sessions with status and flags (S3 sorts flagged first) |
+| GET | `/assignments/{id}/vivas` | Every student's latest viva, one row each (including students whose viva isn't open yet), with status, flag counts and decision, plus the live counts. S3 sorts flagged first |
 | GET | `/vivas/{id}/review` | Transcript, audio links, code, scores, flags, timeline |
-| GET | `/turns/{id}/audio` | Short-lived signed link to an answer's audio |
+| GET | `/turns/{id}/audio` | An answer's audio: redirects (307) to a signed link that works for 5 minutes; in local development, sends the file itself |
 | POST | `/vivas/{id}/scores` | Human score override |
-| POST | `/vivas/{id}/decision` | Record or change the decision; sends the version it was based on, and an outdated one gets conflict |
+| POST | `/vivas/{id}/decision` | Record or change the decision; sends the version it was based on (the number of decisions saved so far, returned by the review), and an outdated one gets conflict |
 | GET | `/assignments/{id}/export.csv` | S7 export |
 | GET | `/admin/llm-usage` | S9 usage per provider per day |
 | POST | `/vivas/{id}/reset` | Reset a viva with a type (technical, second_chance) and a note; creates a new attempt (M20) |

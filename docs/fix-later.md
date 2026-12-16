@@ -1,0 +1,464 @@
+# Fix later
+
+Things that work for now but must be revisited: placeholder values that wait for a table or feature that doesn't exist yet, and small decisions worth a second look. Each entry says what to change and when. Remove an entry once its fix is merged into `dev`. Bugs go in [bug.md](bug.md) instead.
+
+## Placeholders until other tables exist
+
+Added with the course, assignment and team routes (PBI-07, week 5). Each spot has a short comment in the code.
+
+### Viva steps of the team pipeline on Assignment overview (L5)
+
+- **Fix when:** the week 7 student viva routes are merged (PBI-20), and the review routes for `reviewed` (PBI-24).
+- **Now:** in `GET /assignments/{id}`, every team's `vivas_done` and `reviewed` steps stay `not_started`. The question steps, `generate_job` and each student's question status are real.
+- **Change:** work out `vivas_done` (every member's viva finished) and `reviewed` (every finished viva reviewed) from `VivaSession` and the review decision, like `_team_question_steps()` does for questions.
+- **Where:** `backend/src/vivacode/services/assignments.py`, `_team_pipeline_status()` and `assignment_detail()`.
+
+## CI and tooling
+
+Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
+
+### Prettier is not a pre-commit hook yet
+
+- **Fix when:** any time; one formatting-only pull request by the Frontend owner, best before more frontend work piles up in week 6.
+- **Now:** engineering guide 10.1 and the design stack table list Prettier, but the frontend has no `.prettierrc`, and turning the hook on now would reformat about 180 frontend files.
+- **Change:** add `frontend/.prettierrc` and a Prettier hook (frontend files only) to `.pre-commit-config.yaml`, run it over every file in that one pull request, then remove the "Prettier is not a hook yet" sentence from guide 10.1.
+- **Where:** `.pre-commit-config.yaml`, `frontend/.prettierrc` (new), `docs/engineering-guide.md` (10.1, the `ci.yml` row).
+
+### CI tool versions don't follow the Dockerfiles
+
+- **Fix when:** any time; low priority.
+- **Now:** CI sets `NODE_VERSION: "26"`, which picks up the newest 26.x, while `frontend/Dockerfile` pins `node:26.13.1-slim`. CI's `UV_VERSION` copies the uv version in `backend/Dockerfile` by hand, and Dependabot updates only the Dockerfiles, so the two drift apart after its first update.
+- **Change:** pin `NODE_VERSION` to the same full version as the frontend Dockerfile, and update `NODE_VERSION` and `UV_VERSION` whenever a Dependabot pull request changes the Dockerfiles (or read both from a file the Dockerfiles also use).
+- **Where:** `.github/workflows/ci.yml`, the top-level `env`.
+
+### pre-commit itself is not pinned in CI
+
+- **Fix when:** any time; low priority.
+- **Now:** the hooks job runs `uvx pre-commit`, so every CI run uses the newest pre-commit release. The hook versions are pinned in `.pre-commit-config.yaml`, but a new pre-commit release could still change behaviour between runs.
+- **Change:** use `uvx pre-commit@<version>` in both hook steps, matching the version the team installs with `uv tool install`.
+- **Where:** `.github/workflows/ci.yml`, hooks job, both `uvx pre-commit` steps.
+
+### next dev writes an untracked frontend/AGENTS.md
+
+- **Fix when:** any time; one small frontend pull request.
+- **Now:** since Next.js 16.4, `npm run dev` creates `frontend/AGENTS.md` (a block of notes about the Next.js version) and adds it back whenever it is deleted. It shows up as untracked in everyone's `git status`, and someone will commit it by accident.
+- **Change:** either turn it off with `agentRules: false` in `next.config.ts`, or add `AGENTS.md` to `frontend/.gitignore`. Turning it off is simpler.
+- **Where:** `frontend/next.config.ts`, or `frontend/.gitignore`.
+
+## Demo data
+
+Added with the shared demo seed (PBI-03, week 6).
+
+### The demo viva window is never moved forward
+
+- **Fix when:** before the demo (week 10), or with the full seed (week 9, PBI-43).
+- **Now:** the seed creates the demo assignment once, with its viva window open from yesterday to 21 days after the first seed. A later start never moves it, so on a database seeded in week 6 the window is closed by the week 11 demo and the student pages refuse to start a viva.
+- **Change:** on every run, move the window forward while it is still the seed's assignment and no viva has started (or reset only the dates), or document `docker compose down -v` before the demo.
+- **Where:** `backend/src/vivacode/seed.py`, `seed_demo_data()`.
+
+### A demo email that already exists keeps its own role
+
+- **Fix when:** any time; low priority, with the full seed (week 9, PBI-43).
+- **Now:** if a demo email already belongs to an account with a different role (say `tutor@vivacode.test` was registered as a student), the seed keeps that account's role but gives it a course membership with the demo role, so the two disagree.
+- **Change:** set the account's role to the demo role, or skip the membership and print a warning.
+- **Where:** `backend/src/vivacode/seed.py`, `_ensure_user()` and `_ensure_member()`.
+
+### The seed docstring names the wrong file
+
+- **Fix when:** any time; next change to `seed.py`.
+- **Now:** the module docstring says Docker Compose runs the seed from `docker-compose.yml`. It is the dev stage `CMD` in `backend/Dockerfile`.
+- **Change:** point the docstring at `backend/Dockerfile`.
+- **Where:** `backend/src/vivacode/seed.py`, module docstring.
+
+## End-to-end tests
+
+Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
+
+### Repo import has no end-to-end test yet
+
+- **Fix when:** the team has a public GitHub repo for fixtures (week 6, Testing and ops: "End-to-end tests for sign-in, setup and import", PBI-13).
+- **Now:** the running app only clones `https://github.com/owner/repo` URLs, and on purpose its git calls ignore every `GIT_*` variable and global git config and allow only https (`analysis/clone.py`, `_build_git_env()`), so a test cannot point an import at a fixture repo on disk. Import is covered by the backend tests, which use the `_clone_source_resolver` test hook, but not through L7 in the browser.
+- **Change:** push one fixture (`single_author`, built by `backend/tests/fixtures/build_repos.py`) to a small public repo the team owns, then add `frontend/tests/e2e/repo-import.spec.ts`: import it on L7 at its last commit and check the authorship on L8 against its `expected.yaml`. Leave the clone rules as they are: an offline switch would loosen a security check in Backend core's code for the sake of a test.
+- **Where:** `frontend/tests/e2e/`, `docs/project/project-plan.md` (week 6, PBI-13).
+
+## Background jobs
+
+Added with the job table and worker (PBI-04, week 5).
+
+### Startup recovery assumes one backend instance
+
+- **Fix when:** only if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** on start, `recover_running_jobs()` marks every `running` job as failed, assuming it was left behind by a crash. A second instance would fail jobs the first is still running. Guide 4.1 says to run one instance.
+- **Change:** add a heartbeat: running jobs update a timestamp regularly, and recovery fails only jobs whose timestamp is older than a set limit, checked on a timer rather than only at startup.
+- **Where:** `backend/src/vivacode/jobs/worker.py`, `recover_running_jobs()` and `_run_loop()`; `JobContext` in `backend/src/vivacode/jobs/handlers.py`.
+
+## Scheduled tasks
+
+Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
+
+### tick.yml is off until production is live
+
+- **Fix when:** production is live on Render (week 8, PBI-42), together with the next entry.
+- **Now:** `tick.yml` runs only when the repository variable `TICK_ENABLED` is `true`, and it isn't set, so no scheduled task runs anywhere. The repo is private, so every run costs at least one Actions minute even when it does nothing; a job skipped by its `if` costs nothing.
+- **Change:** once the backend is on Render, set the Actions secrets `PRODUCTION_API_URL` and `CRON_SECRET` and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`.
+- **Where:** GitHub repository settings; `.github/workflows/tick.yml`, the `tick` job's `if`.
+
+### How often the tick runs
+
+- **Fix when:** before setting `TICK_ENABLED` (previous entry); a team decision.
+- **Now:** `tick.yml` runs every 15 minutes, as design section 18 says. That is about 2,900 runs a month, each billed as at least one Actions minute: nearly all of the 2,000 free minutes a month for a private repo on a free account (3,000 with GitHub Pro from the Student Pack), before CI and e2e. When the minutes run out, the required `ci` check stops running and no pull request can merge. A call every 15 minutes also keeps Render awake almost all month (about 720 to 744 of the 750 free hours per workspace).
+- **Change:** choose one: run it every 30 or 60 minutes (change the `cron` line; each task must still be correct when a tick comes late), or call the route from a free external cron service that can send a POST with a header, such as cron-job.org, and remove the `schedule` trigger from `tick.yml` (keep `workflow_dispatch`). Either way, update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1.
+- **Where:** `.github/workflows/tick.yml` (`on.schedule`), `docs/design/12-deployment.md` (Scheduled tasks), `docs/engineering-guide.md` (10.1).
+
+## Backups
+
+Added with the nightly backup (PBI-42, week 7).
+
+### The backup assumes production runs Postgres 17
+
+- **Fix when:** when the production Supabase project is created (week 7 or 8, PBI-42), before the first real backup.
+- **Now:** `backup.yml` dumps with `pg_dump` from the `postgres:17-alpine` image, and guide 10.3 restores into Postgres 17 (Compose and CI use 17 too). A dump made by Postgres 17 can fail to restore into an older server.
+- **Change:** create the Supabase project on Postgres 17, or check its version in the dashboard (Settings, Infrastructure). If it is on another major version, change the image tag in `backup.yml` to match, and restore into that version.
+- **Where:** `.github/workflows/backup.yml` (the `docker run postgres:17-alpine` line), `docs/engineering-guide.md` (10.3).
+
+## Password reset and email
+
+Added with password reset and email sending (PBI-06, week 5).
+
+### Reset response time shows whether an account exists
+
+- **Fix when:** before the first live version (week 8).
+- **Now:** for a real account, `POST /auth/password-reset` waits while the email is handed to Resend or Mailpit, often a few hundred milliseconds; for an unknown email it returns almost at once. Timing the request tells someone which emails have accounts, although the route always answers 204. Sign-in already prevents this kind of leak by checking a dummy password hash for unknown emails.
+- **Change:** save the reset token and commit, then send the email after the response (for example with FastAPI `BackgroundTasks` and its own database session for the `EmailLog` row), so both cases return in about the same time. Add a test that the route answers before the email is sent.
+- **Where:** `backend/src/vivacode/services/password_reset.py`, `request_password_reset()`, and `backend/src/vivacode/api/auth.py`, `request_password_reset()`.
+
+### Reset limit lives in memory
+
+- **Fix when:** together with "Startup recovery assumes one backend instance" above, if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** the limit of 3 reset requests per email per hour is counted in the backend process. With one instance that is enough; a restart clears the counts, which at worst allows a few extra emails.
+- **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
+- **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
+
+### Production email settings are not on Render yet
+
+- **Fix when:** when Render deploys the backend (week 7, "Production setup", PBI-42), before the first live version, since invites and password reset must reach real students.
+- **Now:** the domain is done: `vivacode.me`, the free GitHub Student Developer Pack domain, is verified in Resend (Tokyo region) and a test email went through on 16 Dec. The backend sends production email only through `ResendBackend`, which needs `RESEND_API_KEY` and `EMAIL_FROM`; Render isn't deployed yet, so neither is set there. The key, the Resend login and the Namecheap login (where the DNS records live) are in the team vault.
+- **Change:** on Render, set `RESEND_API_KEY` from the vault and `EMAIL_FROM=VivaCode <noreply@vivacode.me>`, then send one password reset to a teammate's real address and check Resend's logs. Nothing to buy, and no code change. The domain expires on 15 Dec 2027 with auto-renew off, after the course ends.
+- **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
+
+### RMIT's mail filter removes our email after delivery
+
+- **Fix when:** before the first students are invited from production (week 8, the first live version).
+- **Now:** our sending is set up correctly. A test email from `noreply@vivacode.me` reached a Gmail inbox, not spam, and Gmail showed SPF, DKIM and DMARC all passing. The same email sent to an `@rmit.edu.vn` address arrives, the phone shows a notification, and within seconds the email is gone: it is not in the inbox, Junk, Deleted Items or the student's quarantine page. Adding `vivacode.me` to the mailbox's Safe senders didn't help, so it is RMIT's central Microsoft 365 filter. Each student can't change that. The likely reason is that the domain is new, created on 16 Dec. Invites still work, because invite links can be copied by hand (L3). Password reset has no such fallback, so a student who forgets their password can't get back in.
+- **Change:** one or more of these, as a team decision. Once decided, update the email paragraph in design section 18 (`12-deployment.md`), which says email never blocks a viva, and add the open question to `13-risks-and-open-questions.md`. The options:
+  - After the Render deploy, send a real invite and a real password reset to an RMIT address. If they still vanish, try again a few weeks later, once the domain is older.
+  - Ask the lecturer whether RMIT IT can allowlist `vivacode.me`.
+  - Add a way for the lecturer or a tutor to copy a password reset link for a student, the same way invite links work.
+- **Where:** Resend's logs show whether each email was delivered. For the copy-a-reset-link option: `backend/src/vivacode/services/password_reset.py` and the People and invites page (L3, design section 13).
+
+## Invites
+
+Added with invites (PBI-06, week 5).
+
+### In-flight invite count lives in memory
+
+- **Fix when:** together with "Startup recovery assumes one backend instance" above, if we ever run more than one backend instance or Uvicorn worker.
+- **Now:** the 100 per course per hour limit counts `EmailLog` rows, plus invites committed but not yet emailed, which are kept in a dictionary in the backend process (`_in_flight_invites`). With one instance that is enough; a second instance wouldn't see the first one's in-flight invites, so both together could go slightly over 100.
+- **Change:** count in-flight invites in the database instead, for example by writing the `EmailLog` row as `pending` before sending and updating it after, so the count is the `EmailLog` rows alone.
+- **Where:** `backend/src/vivacode/services/invites.py`, `_reserve_course_invite_quota()`, `_release_in_flight()` and `_deliver_emails()`.
+
+### Students who already have an account are never told they were added
+
+- **Fix when:** decide before the first live version (week 8), since that is when students have accounts from more than one course.
+- **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
+- **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
+- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()` and the CSV import; `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
+
+## Fixture repos
+
+Added with the fixture repos (PBI-12, week 5).
+
+### No fixture has a forged `--author` commit
+
+- **Fix when:** before the commit checks are written (week 9, Backend core: "Commit and comment checks", PBI-30).
+- **Now:** every commit in every fixture has `mismatch: false`. Design section 16 (Security row) expects the fixture repos to show that forged `--author` commits get flagged, and the commit checks need one to test against.
+- **Change:** add a commit whose author is one student and whose committer is a teammate (not GitHub), for example a `c5` in `even_split` with author Chi and committer Binh, with `mismatch: true` in `expected.yaml`. Also add a test in `test_fixture_repos.py` that a commit with `mismatch: true` has an author email that differs from its committer email and a committer that isn't GitHub.
+- **Where:** `backend/tests/fixtures/repos/even_split/script.yaml` and `expected.yaml` (`commits`), `backend/tests/unit/test_fixture_repos.py`.
+
+### Fixture GitHub logins may be real accounts
+
+- **Fix when:** before the noreply matching is written (week 9, Backend core: "GitHub noreply matching", PBI-30).
+- **Now:** the scripts use plain logins (`binhtran`, `chile-dev`, `giangho`, `hoadang`, `khanhbui` and others) and the noreply ID `81234567`, which may belong to real GitHub users. Nothing calls the GitHub API with them yet.
+- **Change:** rename them to logins that are clearly fake, such as `fixture-binh`, and update the matching noreply email (`<id>+<login>@users.noreply.github.com`) in both `script.yaml` and `expected.yaml`. The noreply matching tests must mock the GitHub API and never call it with fixture data.
+- **Where:** `backend/tests/fixtures/repos/*/script.yaml` (`authors`), `backend/tests/fixtures/repos/even_split/expected.yaml` (`authors.binh`).
+
+## Repository import
+
+Added with the repository import job (PBI-08, week 6).
+
+### `tree-sitter-language-pack` is pinned to `<1.0`
+
+- **Fix when:** only if we ever need a grammar added in `1.x` and pre-fetch grammars during the Docker build.
+- **Now:** `tree-sitter-language-pack` is pinned to `>=0.13,<1.0` (`0.13.0` in `uv.lock`). Versions `1.0.0+` switched to downloading grammars on demand at runtime, which would break offline tests, CI, and Render's ephemeral disk. `.github/dependabot.yml` already skips semver-major updates.
+- **Change:** if bumping to `1.x` in the future, pre-download/cache the required grammars inside `backend/Dockerfile` so runtime never fetches grammars over the network.
+- **Where:** `backend/pyproject.toml`, `backend/uv.lock`, `backend/Dockerfile`.
+
+### No size limit on the clone
+
+- **Fix when:** "Time a real import" (week 8, PBI-14 Import speed on Render's free tier), or earlier if an import fills the disk.
+- **Now:** the import clones the full history with only a 120-second timeout (`CLONE_TIMEOUT_SECONDS`). The 50,000-line limit is checked after the clone, so a repository with a very large history or large files can fill the temporary disk before it is refused.
+- **Change:** refuse repositories over a set size before or during the clone, for example by reading the size from the GitHub API first, or by watching the temporary folder's size and stopping git when it passes a limit. Show a plain error like the 50,000-line one.
+- **Where:** `backend/src/vivacode/analysis/clone.py`, `import_and_inspect_repo()` and `_run_git()`.
+
+### Retry stays on L7 after the last import retry
+
+- **Fix when:** the Job shape is next changed, or if lecturers find the refused Retry confusing in testing (week 9).
+- **Now:** the Job schema has no attempt count, so L7 cannot tell that a failed import has used its 3 retries. Retry stays visible; clicking it gets `409 conflict` "This job has reached the maximum of 3 retries.", which L7 shows under the error. Re-import still works.
+- **Change:** add `retries_left` (or `attempts`) to the `Job` schema, regenerate the API types, and on L7 hide Retry when none are left, with a line pointing to Re-import. L5's failed-job Retry can use the same field.
+- **Where:** `backend/src/vivacode/schemas/common.py` (`Job`), `backend/src/vivacode/services/jobs.py`, `job_to_schema()`; `frontend/src/features/teams/team-repository.tsx`, `ImportProgress`.
+
+### Suggested cap uses estimated token numbers
+
+- **Fix when:** after the load test (week 9, Testing and ops: "Locust run", PBI-55), or once the AI usage page (S9) shows real tokens per follow-up call.
+- **Now:** the suggested cap assumes an 8,000 tokens-per-minute limit (the low end in design M19), about 1,875 tokens per follow-up call (15,000 tokens over 8 calls, design section 9), one call per turn, and uses half the limit as headroom. Those numbers give 4 with the default timings, as the design says, but nobody has measured them.
+- **Change:** set `PROVIDER_TOKENS_PER_MINUTE`, `TOKENS_PER_FOLLOW_UP_CALL` and the headroom share from the load test or S9 numbers, and update the expected caps in `tests/unit/test_timing.py`. If the cap should follow the provider in use (Vertex AI allows far more), read the limit from config instead.
+- **Where:** `backend/src/vivacode/viva/timing.py`, the constants above `suggested_cap()`.
+
+### Per-type timings (S16) are not in the estimate
+
+- **Fix when:** only if S16 (time per question type) is built; it is not planned.
+- **Now:** the estimate and every derived value use the main thinking and answer times for every turn. `per_type_timings` is stored and locked like the other timings, and is empty by default.
+- **Change:** work out each question's turn from its type's timings (follow-ups use the timing of the question they follow), using the stored `question_mix` to count types, in `longest_viva_seconds()`. Let the estimate route take per-type timings too.
+- **Where:** `backend/src/vivacode/viva/timing.py`, `turn_seconds()` and `longest_viva_seconds()`; `backend/src/vivacode/services/assignments.py`, `timing_estimate()`.
+
+## Authorship map
+
+Added with the authorship analysis (PBI-15, week 6).
+
+### L8 shows no flags until their route exists
+
+- **Fix when:** "Connect the L8 flags" (week 9, Frontend, PBI-30), once `GET /repositories/{id}/flags` is on dev.
+- **Now:** L8 doesn't call `GET /repositories/{id}/flags` and passes `flags={[]}`, so no flags show. `AnalysisFlag` in `types.ts` is still hand-written.
+- **Change:** load the flags with the overview, pass them to `AuthorshipMap`, and switch `AnalysisFlag` to the generated type.
+- **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `AnalysisFlag`.
+
+### No fixture has an annotated Java method
+
+- **Fix when:** any time; low priority, next time a fixture changes (for example with the hot-spot scoring, week 7, PBI-16).
+- **Now:** the analysis starts a Java method at its signature line and leaves annotations above it out, which matches the fixtures README rule. Only a unit test checks this (`test_languages_and_functions.py`, the `Order.java` source with `@Override`); the fixtures still avoid annotations, so the five fixture repos never test it.
+- **Change:** add one annotated method (for example an `@Override toString()`) to a Java fixture, with its `start_line` on the signature in `expected.yaml`, and change the README line "the fixtures avoid them".
+- **Where:** `backend/tests/fixtures/repos/*/script.yaml` and `expected.yaml` (`functions`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make").
+
+### L8 initials assume the given name comes last
+
+- **Fix when:** decide before the demo (week 10), or when the demo seed's names are settled.
+- **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
+- **Option:** keep it and write demo names family name first, or take the initial from a field the student sets, or show two letters when two members' initials clash.
+- **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
+
+## Hot-spot scoring
+
+Added with the hot-spot picker and recompute (PBI-16, week 7).
+
+### Recomputing hot spots unlinks a student's questions
+
+- **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
+- **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
+
+## Question generation
+
+Added with question generation and the validator (PBI-11, PBI-17, week 6).
+
+### Student code goes to the AI provider unredacted
+
+- **Fix when:** "Redaction" (PBI-86).
+- **Now:** the generation job sends each hot spot's source lines to Groq or Gemini as they are, with no secret scan, so an API key or password in a student's code reaches the provider. Student names and emails are not added to the payload, but names in code comments go as written.
+- **Change:** pass the hot-spot payload through the redaction and secret scanner before `generate_question_pool()`, and make sure the validator still compares snippets against the redacted lines (or skips redacted lines), so check 2 doesn't fail on them.
+- **Where:** `backend/src/vivacode/services/questions.py`, `_student_sources()` (builds `hotspot_payload`); `backend/src/vivacode/questions/generator.py`.
+
+## Viva review
+
+Added with the review routes (PBI-24, week 7).
+
+### Review routes wait for the Score table and flag wiring
+
+- **Fix when:** the scoring job merges with the `Score` table (week 7, Backend AI: "Scoring job", PBI-23) and the review service reads `Flag`.
+- **Now:** `Flag` exists on `dev`, while `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` still return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
+- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`). Give `Score` `ondelete="CASCADE"` from `viva_session` (or delete it in `_student_data()` and `_course_data()` in `services/privacy.py`), and add it to the PR #67 table checks in `tests/integration/test_privacy.py`, so the privacy deletes and the retention task remove scores too.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router; `backend/tests/integration/test_privacy.py` (`_student()`, `_assert_course_data_gone()`).
+
+### Reset and Continue are never offered on L10 and L11
+
+- **Fix when:** the continue route (week 8, Backend core: "Attach, pause and continue", PBI-33) and the reset route (week 9, PBI-35).
+- **Now:** every row and review has `can_reset: false` and `can_continue: false`, so L10 and L11 never show Reset or Continue.
+- **Change:** `can_continue` when the viva is `paused`; `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
+
+### Two copies of "the cited code with lines around it"
+
+- **Fix when:** both the question routes (PBI-18) and the review routes (PBI-24) are on `dev`.
+- **Now:** L9 and L11 each build a question's code with a few lines either side, in their own helper. L9 widens it to the hot-spot function; L11 shows only the cited lines plus 3 either side.
+- **Change:** keep one helper (for example in `services/questions.py`) used by both, and decide whether L11 should show the whole function too.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_code()`; `backend/src/vivacode/services/question_approval.py`, `code_for()` inside `_pool_questions()`.
+
+## Consent
+
+Added with the consent and decline routes (PBI-10, week 6).
+
+### Consent version waits for the lecturer to review the text
+
+- **Fix when:** the lecturer has reviewed the consent text (week 5, Team lead: "Ask the lecturer to review the consent text (ST2) and the privacy notice (P4)"), and again whenever the ST2 text changes.
+- **Now:** `CONSENT_VERSION` is `2026-11-v1`, the version of the ST2 text written in week 5. `POST /vivas/{id}/consent` refuses any other version with `conflict`. Nothing ties the constant to the text, so a text change without a new version would store consent to text the student never read.
+- **Change:** when the text changes, change `vivaConsent` in `frontend/messages/en.json` and `CONSENT_VERSION` in the same pull request (for example to `2026-12-v2`). The page sends back the `consent.version` that `GET /vivas/{id}` returns, which is always `CONSENT_VERSION`.
+- **Where:** `backend/src/vivacode/viva/consent.py`, `frontend/messages/en.json` (`vivaConsent`).
+
+### Withdrawing consent after giving it
+
+- **Fix when:** decide before the first live version (week 8).
+- **Now:** declining is allowed only from `ready` and `consent`. A student who consented and is on the mic check (`mic_check`) gets `conflict` from `POST /vivas/{id}/decline-consent`; they can only leave the page. The design doesn't say whether consent can be withdrawn before the viva starts.
+- **Option:** keep it, and say so in design section 10, or allow declining from `mic_check` too (clear `consent_at`, `consent_version` and the mic check, and email the lecturers as for any decline). After the viva starts, withdrawing would mean deleting the recordings, which is the student data deletion (L4).
+- **Where:** `backend/src/vivacode/viva/state_machine.py`, `DECLINE_FROM`; `docs/design/06-viva-state-machine.md` ("Student does not consent").
+
+## Mic check
+
+Added with the transcription and mic-check routes (PBI-10, week 5).
+
+### The viva row stays locked during the Whisper call
+
+- **Fix when:** if the real-voice run below stays slow, or another route needs the viva row during the mic check.
+- **Now:** `transcribe_mic_check()` locks the viva row (`_own_viva()` uses `SELECT ... FOR UPDATE`) and keeps it locked while Groq transcribes, up to about 24 s in the only real run so far. The lock is what stops a fourth try from parallel uploads. The language is always `"en"`.
+- **Option:** keep the lock and say so, or count the try first under a short lock, call Whisper without it, and give the try back if the call fails. Pass the language from the course when Vietnamese answers are supported.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `transcribe_mic_check()`.
+
+### No real-voice Whisper run yet
+
+- **Fix when:** before the week 5 check "within 5 seconds", and before the real-microphone checks (week 6, Testing and ops: "Real microphones", PBI-10).
+- **Now:** two real Groq Whisper runs (`whisper-large-v3-turbo`), both with text-to-speech clips. The first, from a sandboxed network, took 24.2 s (`LLMCall.latency_ms` 24162). The second, during "Connect ST2 and ST3" (week 6) on a normal network, sent a 3 s webm/opus clip (29 KB) through `POST /vivas/{id}/mic-check`: the transcript and one segment came back correct in 1.2 s (`latency_ms` 1219, 1.3 s for the whole request). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until a real voice is tried.
+- **Change:** run one short webm clip of a real voice (a test sentence, no student data) through `LLMRouter.transcribe()` on a normal network. Note the transcript, the timestamps and the latency. If it is still over 5 s, find out why (network, timeout, clip size) and add it to [bug.md](bug.md).
+- **Where:** `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
+
+## Viva state machine
+
+Added with the viva state machine (PBI-20, week 7).
+
+### Resetting a viva in `scoring` must not race the scoring job
+
+- **Fix when:** the scoring job (week 7, Backend AI, PBI-23) and the reset route (week 9, Backend core: "Reset route", PBI-35) are built.
+- **Now:** `ALLOWED_TRANSITIONS` allows `scoring -> reset` so a viva whose scoring job permanently fails after its retries is not trapped in `scoring`. Neither the reset route nor the scoring job exists yet.
+- **Change:** `POST /vivas/{id}/reset` must refuse with `conflict` while a `score` job for that viva is `queued` or `running`, and the scoring job must reload and lock (`SELECT ... FOR UPDATE`) the `VivaSession` before moving it to `submitted` so a reset and a finishing job cannot overwrite each other.
+- **Where:** `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), the future `POST /vivas/{id}/reset` service (PBI-35), and the future `score` job handler (PBI-23).
+
+## Student viva routes
+
+Added with the student viva routes (PBI-20, week 7).
+
+### Follow-up decision hook in `GET /vivas/{id}/next`
+
+- **Fix when:** "Follow-up decision" (week 7, Backend AI, PBI-22).
+- **Now:** `get_next_turn()` accepts a `follow_up_decider` hook that defaults to `None`, so `/next` moves straight to the next approved question after each answer.
+- **Change:** pass the real follow-up decision AI helper into `get_next_turn()` (and raise the `injection` flag on prompt-injection attempts).
+- **Where:** `backend/src/vivacode/services/vivas.py`, `get_next_turn()`.
+
+### Answer audio duration, silence hiding, and double-failure handling
+
+- **Fix when:** "Answer transcription" (week 7, Backend AI, PBI-21) and "Response delay" (week 8, Backend AI, PBI-25).
+- **Now:** `submit_answer()` saves audio, runs `LLMRouter.transcribe()`, and records `speech_start_ms` and `pauses_ms` as sent. It does not yet measure `Turn.audio_seconds`, hide hallucinated transcripts on silent clips, verify timestamps against Whisper segments, or catch transcription outages to flag `needs_audio_review`.
+- **Change:** add Whisper segment verification, `audio_seconds` calculation, silence detection (`Turn.silent`), and double-failure `needs_audio_review` recovery inside `submit_answer()`.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`.
+
+### Scoring job handler is not registered yet
+
+- **Fix when:** "Scoring job" (week 7, Backend AI, PBI-23).
+- **Now:** `POST /vivas/{id}/finish` transitions the viva to `scoring` and enqueues `Job(type="score")`, which the background worker marks `failed` with `"This job type is not available yet."` until `"score"` is registered in `jobs/handlers.py`.
+- **Change:** register the `"score"` handler in `jobs/handlers.py` and re-queue/verify scoring end-to-end once PBI-23 lands.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `finish_viva()`; `backend/src/vivacode/jobs/handlers.py`.
+
+### `replays_left` is not stored on the server
+
+- **Fix when:** if server-side replay tracking across reloads is required before the pilot (or keep local to the browser).
+- **Now:** `GET /vivas/{id}/next` returns a constant `replays_left: 1` for active turns because neither `Turn` nor design section 11's `IntegrityEvent` event list stores replay counts, and design section 12 defines no replay endpoint. Because the replay count lives only in the browser, reloading the page resets it and gives the student another replay of the same question.
+- **Change:** decide whether the browser tracks the single local replay per turn or whether a replay endpoint/column should be added.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `_turn_next_out()`; `backend/src/vivacode/viva/deadlines.py`, `DEFAULT_REPLAYS`.
+
+### Late `saved_before_reload` uploads are not yet flagged for the lecturer
+
+- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
+- **Now:** `submit_answer()` accepts a `saved_before_reload=true` clip after `answer_deadline` when the browser-supplied `recorded_at` falls before `answer_deadline` (and within the viva's grace deadline), without writing a server `IntegrityEvent` or `Flag`. Neither `INTEGRITY_EVENT_TYPES` nor `FLAG_TYPES` in design section 11 defines a late-upload event or flag type yet (and reusing `reload` would double-count `repeated_reloads`).
+- **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).
+
+## AI provider layer
+
+Added with the AI provider layer (PBI-09, week 5).
+
+### Provider clients are never closed
+
+- **Fix when:** now: the question-generation job (PBI-11) calls `get_router()` once per student.
+- **Now:** every `get_router(session)` call builds new Groq and Gemini providers, and each one opens its own `httpx.Client`. Nothing calls `close()`, so open connections pile up until Python's garbage collector frees them.
+- **Change:** build the providers once per process (for example a cached function keyed on the settings) and give each new `LLMRouter` the shared providers, or close them when the request or job ends.
+- **Where:** `backend/src/vivacode/ai/router.py` (`get_router()`), `backend/src/vivacode/ai/openai_compatible.py` (`OpenAICompatibleProvider.close()`).
+
+### Coding errors look like an AI outage
+
+- **Fix when:** before the first live version (week 8), or sooner if a real bug hides behind `ai_unavailable`.
+- **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
+- **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
+- **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`, and `LLMRouter.transcribe()`, which catches the same errors), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+
+## Privacy deletes
+
+Added with the privacy routes and the retention tick task (PBI-37, week 8).
+
+### Rows the privacy deletes keep because the design doesn't name them
+
+- **Fix when:** before the first real-data course (week 8 pilot); a decision for the team lead and Backend core.
+- **Now:** design section 15 originally named only audio, transcripts, repository analysis, mappings and authorship, so that is all the deletes remove (section 15 now lists them). They keep: `Accommodation` rows (the lecturer's `note`), `EmailLog` rows (the student's email address), `Job` rows and their `log`, the team's `RepositoryFile.content` and `line_emails` after one student's delete (the team's code and every author's Git email, shared with the other students), and `Repository.access_token_encrypted` after a course delete or retention. `LLMCall` keeps metadata only, which is fine.
+- **Change:** decide each one. The likely answer: a student delete also removes their `Accommodation` rows and their `EmailLog` rows for the course; a course delete and retention also remove `Accommodation`, `EmailLog` and `Job` rows for the course and clear the access token. Then update the two lists of what goes and what stays in design section 15 (Privacy controls).
+- **Where:** `backend/src/vivacode/services/privacy.py` (`_student_data()`, `_course_data()` and the module docstring), `docs/design/10-quality-security-privacy.md` (Privacy controls).
+
+### A removed student's data goes only with the whole course
+
+- **Fix when:** Connect L4 (PBI-37), or when a lecturer first needs it.
+- **Now:** `DELETE /courses/{id}/students/{studentId}/data` answers `not_found` unless the person is still a student member of the course. `remove_member()` leaves the student's vivas, questions and authorship in place ("their data follows the deletion rules (L4)"), so once a student is removed their data can only go through "delete all course data" or the retention date. The L4 student picker lists only current students, so the page can't ask for it either.
+- **Change:** either accept any user who has data in the course (a viva, question, authorship or alias row) and list those people on L4 too, or delete the student's data in `remove_member()` after asking on L3. Decide with design section 15 and section 10 ("Student removed").
+- **Where:** `backend/src/vivacode/services/privacy.py` (`delete_student_data()`), `backend/src/vivacode/services/courses.py` (`remove_member()`), `frontend/src/features/courses/delete-data.tsx`.
+
+### The audit log has no type for privacy actions
+
+- **Fix when:** `GET /courses/{id}/audit-log` is built (M18).
+- **Now:** the privacy routes write audit rows with entity `User` or `Course` and action `delete_data`, `transfer_ownership` or (from the tick, with no actor) `retention_delete`. The frontend's `AuditType` filter has only `question_edit`, `score_override`, `decision`, `author_mapping` and `viva_reset`, so these rows have no type to filter by.
+- **Change:** decide whether the L4 audit log shows them (likely yes, as a `course_data` type), then map the entity and action pairs in the audit-log service and add the type to the schema.
+- **Where:** the future audit-log service; `frontend/src/lib/api/types.ts` (`AuditType`).
+
+### The retention date is read in UTC
+
+- **Fix when:** if a lecturer reports that data went a few hours early or late; otherwise leave it.
+- **Now:** the `course_retention` tick task deletes a course's data when `retention_until <= now.date()` in UTC, so from 07:00 Vietnam time on the retention date. Design section 11 says the data is deleted "on this date" and doesn't say which time zone.
+- **Change:** if needed, compare against the date in `Asia/Ho_Chi_Minh` instead, and say so in design section 11.
+- **Where:** `backend/src/vivacode/services/privacy.py` (`delete_expired_course_data()`).
+
+### A clone left by a killed import is not swept
+
+- **Fix when:** if the backend ever runs on a host whose temporary folder survives a restart.
+- **Now:** `import_and_inspect_repo()` deletes its `vivacode-import-*` temporary folder in a `finally`, so a clone outlives its import only if the process is killed mid-import. Render's disk is wiped on every restart, so nothing is left there, and the folder name holds no course ID, so the retention task can't tell which course a stray clone belongs to. The retention task deletes the stored copies (`RepositoryFile`) instead.
+- **Change:** if needed, have the startup recovery (which already fails jobs left `running`) also delete `vivacode-import-*` folders in the temporary directory.
+- **Where:** `backend/src/vivacode/analysis/clone.py` (`import_and_inspect_repo()`), `backend/src/vivacode/jobs/worker.py` (startup recovery).
+
+## Worth a second look
+
+### Pages loaded only on the server don't renew the session
+
+- **Found:** PBI-05, connecting P1 and L13 to the backend, week 5.
+- **What:** `GET /me` renews the 8-hour sliding session cookie, but server components call it through `serverGet()`, which drops the backend's `Set-Cookie`. Only calls from the browser renew the session. Most pages also load data in the browser, so this rarely matters, but someone who only opens server-loaded pages, such as Account, is signed out 8 hours after their last browser call.
+- **Option:** pass the renewed cookie on from the server (a route handler or the route guard in `src/proxy.ts` can set cookies; a server component can't), or have the staff and student shells make one `GET /me` from the browser on load. Check with Backend core first that 8 hours from the last browser call is acceptable before changing anything.
+- **Backend core note:** 8 hours from the last browser API call is acceptable (server-loaded staff/account views don't run live vivas, and every live viva call renews the cookie from the browser); ready for Frontend to close if agreed.
+- **Where:** `frontend/src/lib/api/server.ts` (`serverGet()`), `frontend/src/lib/auth/current-user.ts` (`loadSignedInUser()`).
+
+### Backups don't include the audio files
+
+- **Found:** PBI-42, nightly backups, week 7.
+- **What:** `backup.yml` dumps only the database. Answer and practice audio live in Supabase Storage, which the free plan doesn't back up either. After a restore, `Turn` rows still point to their audio keys, but if Storage itself was lost, review pages can't play those answers. Transcripts and scores are in the database, so a viva can still be reviewed from its transcript. This follows design section 18, which only names `pg_dump`.
+- **Option:** keep it as it is and say so in the restore drill (week 8) and the deployment guide, or copy the audio bucket every night too (an encrypted archive next to the dump, with the same 7-day limit so section 15's deletion promise still holds). Copying audio uses far more artifact storage (500 MB free for a private repo) and Actions minutes, so decide as a team; either way, update design section 18 (Backups) and guide 10.3.
+- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).

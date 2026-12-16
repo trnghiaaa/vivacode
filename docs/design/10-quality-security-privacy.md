@@ -10,7 +10,7 @@
 | Analysis speed | 50,000-line repo analysed in under 5 minutes | Timed import job on a test repo |
 | Reliability | A viva survives a page refresh, closed tab or lost connection, and resumes at the same question with only the time left on the server's deadline | E2E test that reloads mid-viva |
 | Audio safety | An answer's audio is kept in the browser until the server confirms the upload; failed uploads retry 3 times | E2E test with the network cut |
-| Browser support | Latest Chrome, Edge and Firefox on desktop; Safari best effort | Manual test matrix in week 7 |
+| Browser support | Latest Chrome, Edge and Firefox on desktop; Safari best effort | Manual test matrix in week 9 |
 | Security | Role checks on every route; secure HTTP-only cookies; GitHub tokens encrypted at rest; secrets only in environment variables | Automated role tests; secret scanner in pre-commit and CI |
 | Privacy | Names and emails never sent to AI; audio and transcripts deleted at course end | Prompt tests; deletion job test |
 | Accessibility | WCAG 2.1 AA contrast; full keyboard use; question always shown as text; captions of the student's own transcript | axe checks in Playwright |
@@ -20,7 +20,7 @@
 | Cost | No paid service required | Provider dashboards |
 | Concurrency | 4 vivas at once with no AI errors shown to students; anyone beyond the cap waits in a queue | Load test with 20 simulated students |
 | Time zones | All times stored in UTC and shown in Vietnam time (Asia/Ho_Chi_Minh); deadlines and viva windows checked on the server | Unit tests at the edges of each window |
-| Recoverability | Nightly database backup, last 7 kept; a restore tested in week 7 | Restore drill into a scratch database |
+| Recoverability | Nightly database backup, last 7 kept; a restore tested in week 8 | Restore drill into a scratch database |
 | Capacity | One course at a time of up to 200 students and 50 teams. The 1 GB free storage holds about 350 standard vivas of audio, and the 500 MB free database holds everything else | Seed a 200-student course; S9 monitor and the Supabase dashboard |
 
 ## 15. Security, privacy and fairness
@@ -32,7 +32,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 | Data | Why we need it | Who sees it | Sent to | Kept until |
 | --- | --- | --- | --- | --- |
 | Name, email, student ID | Accounts and invites | Lecturer, tutors | Resend (email only) | Course end |
-| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course end |
+| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course end (stored in `RepositoryFile`; temp clones deleted right after analysis) |
 | Answer audio | Transcription and lecturer review | Lecturer, tutors | Groq Whisper | Course end |
 | Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq, or Vertex AI if enabled (scoring) | Course end |
 | Focus and timing events | Integrity flags | Lecturer, tutors | Nobody | Course end |
@@ -42,7 +42,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 - **Supabase:** stores the database and the audio files, so it holds all of the data above.
 - **Render and Vercel:** run the backend and frontend. Requests pass through them, and only short-lived logs are kept.
-- **Sentry:** receives error reports. Sending personal data is switched off (`send_default_pii=False`), and a filter removes names, emails, transcripts and code before a report leaves the app.
+- **Sentry:** receives error reports. Sending personal data is switched off at the source (sentry-sdk 3's `data_collection`, which replaced `send_default_pii=False`: no user info, cookies, request bodies, query strings, stack-frame variables, database query values or AI inputs and outputs, and only a short allowlist of headers), and a filter removes names, emails, transcripts and code from messages before a report leaves the app (`backend/src/vivacode/monitoring.py`).
 - **Resend:** receives each recipient's email address and the email text.
 - **UptimeRobot:** only calls the health URL and sees no personal data.
 
@@ -59,7 +59,9 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - A secret scanner removes API keys, passwords and tokens found in student code before it is sent to an AI provider.
 - Groq Zero Data Retention is switched on for the production account.
 - Audio is stored privately and played only through short-lived signed links (5 minutes).
-- A scheduled job deletes audio, transcripts and repository clones at course end; the lecturer can also delete one student's data on request.
+- On the course's retention date a scheduled job deletes all course data; the owner can also do this at any time from Course settings (L4). This removes every viva with its turns (transcripts), decisions and answer audio, every question, and the stored repository analysis: `RepositoryFile` snapshots, `FunctionUnit` with its `Authorship` and `HotSpot` rows, `AnalysisFlag` and `GitAlias` rows. Each repository keeps its settings (URL, commit choice, exclude patterns) and goes back to `pending`. The course, its members, invites, assignments, teams, accommodations, the audit log and the email log stay.
+- The owner or a co-owner can delete one student's data on request. This removes that student's vivas (with turns, decisions and audio), questions, `Authorship`, `HotSpot` and `AnalysisFlag` rows, and their `GitAlias` mappings. The team's shared `RepositoryFile` and `FunctionUnit` rows stay, and the student stays in the course and their team.
+- Temporary Git clones are deleted immediately after the import job finishes, so no clone is kept to delete later.
 - Real student data never goes to Gemini's free tier.
 - **Privacy notice:** a public page (P4) holds the full privacy text, linked from every invite, the consent page and the footer.
 - **Student data requests (S15):** a student can download their own recordings and transcripts; deletion requests go to the lecturer, who uses Course settings (L4).
@@ -67,14 +69,14 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 ### Security controls
 
-- Passwords hashed with Argon2; session cookies are HTTP-only, Secure and SameSite.
+- Passwords hashed with Argon2; session cookies are HTTP-only, Secure and SameSite. `COOKIE_SECURE=false` drops Secure only for local HTTP testing in Safari; it stays `true` everywhere else ([section 18](12-deployment.md)).
 - Role and course membership checked on every API route, with automated tests.
 - GitHub tokens are read-only, encrypted at rest and never shown again after saving.
-- Repositories are cloned into a temporary folder, never executed, and deleted after analysis. We only read files and Git history.
+- Repositories are cloned into a temporary folder, never executed, and deleted immediately after analysis. We only read files and Git history; analysed source snapshots and per-line blame emails are persisted in PostgreSQL (`RepositoryFile`) so authorship maps work without re-cloning and cascade-delete with the course or on retention expiry.
 - Upload limits: audio files up to 5 MB, of audio types only.
 - Rate limiting on sign-in, password reset and invite routes ([section 12](08-api.md)).
 - Dependabot alerts on vulnerable libraries.
-- Sessions expire after 8 hours without activity, which is longer than any viva plus its grace period; signing out ends the session on the server.
+- Sessions expire after 8 hours without activity, which is longer than any viva plus its grace period; signing out ends every session for that user on the server.
 - Passwords must be at least 10 characters and are checked against a list of common passwords.
 - **One site for the browser:** the frontend calls `/api/...` on its own domain, and Next.js forwards those requests to the backend on Render. Session cookies stay first-party with `SameSite=Lax`, so no cross-site cookie settings are needed.
 - **CSRF protection:** every request that changes data carries a CSRF token that must match a separate cookie (double-submit pattern), and the backend also checks the `Origin` header. This stops other websites from sending requests as a signed-in user.
@@ -85,7 +87,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 - The AI never sets a grade. The lecturer decides, can override any score, and sees the evidence for every AI score.
 - Every student gets the same question mix, timings and follow-up limits; accommodations and lecturer-approved shorter vivas (M5) are recorded and visible.
-- Questions are about code the student owns (60% or more of the lines), and students can claim pair-programmed code (S4).
+- Questions are about code the student owns (60% or more of the lines), and, if S4 is built later, students can claim pair-programmed code (S4 is not planned for this version).
 - Integrity signals are flags with reasons, never penalties.
 - Students practise first (S1), so the format is not a surprise.
 - Vietnamese vivas (S2) help students less confident in English.
