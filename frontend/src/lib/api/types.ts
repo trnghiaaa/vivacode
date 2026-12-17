@@ -251,24 +251,19 @@ export type Page<T> = {
   page_size: number;
 };
 
-/** One row of a students CSV as the server read it (design section 5, CSV files). */
-export type StudentImportRow = {
-  /** The line in the file, counting the header as line 1. */
-  line: number;
-  name: string;
-  student_id: string;
-  email: string;
-  /** add: a new student; update: the email is already in the course, so its name and ID change. */
-  action: "add" | "update";
-  /** Each invalid column mapped to a message; empty when the row is fine. */
-  errors: Partial<Record<"name" | "student_id" | "email", string>>;
-};
+/**
+ * One row of a students CSV as the server read it (design section 5, CSV
+ * files). `update`: the email is already in the course, so the student's ID
+ * changes, and their name until they have joined; `kept_name` is the name a
+ * student who has joined keeps when the file has another. `errors` maps each invalid column to a message.
+ */
+export type StudentImportRow = Schemas["StudentImportRow"];
 
 /** POST /courses/{id}/students/import with dry_run: what importing the file would do. */
-export type StudentImportPreview = { rows: StudentImportRow[] };
+export type StudentImportPreview = Schemas["StudentImportPreview"];
 
 /** POST /courses/{id}/students/import: what was saved. */
-export type StudentImportResult = { added: number; updated: number; skipped: number };
+export type StudentImportResult = Schemas["StudentImportResult"];
 
 /** POST /courses/{id}/transfer-ownership: the new owner must be a co-owner. The old owner stays a co-owner. */
 export type TransferOwnershipRequest = Schemas["TransferOwnershipRequest"];
@@ -298,26 +293,18 @@ export type AuditEntry = {
  */
 export type TimingEstimate = Schemas["TimingEstimate"];
 
-/** One row of a teams CSV as the server read it (design section 5, CSV files: `team`, `email`). */
-export type TeamImportRow = {
-  line: number;
-  team: string;
-  email: string;
-  /** The course student with this email, when there is one. */
-  student_name: string | null;
-  /** add: joins the team; move: leaves `from_team` for it (M2, before questions are generated). */
-  action: "add" | "move";
-  /** The team does not exist yet and will be created. */
-  new_team: boolean;
-  from_team: string | null;
-  errors: Partial<Record<"team" | "email", string>>;
-};
+/**
+ * One row of a teams CSV as the server read it (design section 5, CSV files:
+ * `team`, `email`). `add`: joins the team; `move`: leaves `from_team` for it
+ * (M2, before questions are generated); `none`: is in the team already.
+ */
+export type TeamImportRow = Schemas["TeamImportRow"];
 
 /** POST /assignments/{id}/teams/import with dry_run: what importing the file would do. */
-export type TeamImportPreview = { rows: TeamImportRow[] };
+export type TeamImportPreview = Schemas["TeamImportPreview"];
 
 /** POST /assignments/{id}/teams/import: what was saved. */
-export type TeamImportResult = { teams_created: number; students_placed: number; skipped: number };
+export type TeamImportResult = Schemas["TeamImportResult"];
 
 /** POST /assignments/{id}/vivas/open: open the vivas of these students and email them (M8: approved only). */
 export type OpenVivasRequest = Schemas["OpenVivasRequest"];

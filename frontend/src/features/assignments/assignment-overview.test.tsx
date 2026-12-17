@@ -360,6 +360,7 @@ describe("Team actions", () => {
         { line: 2, team: "Team 8", email: "a@x.edu", student_name: "Student A", action: "add", new_team: true, from_team: null, errors: {} },
         { line: 3, team: "Team 1", email: "b@x.edu", student_name: "Student B", action: "move", new_team: false, from_team: "Team 2", errors: {} },
         { line: 4, team: "Team 1", email: "c@x.edu", student_name: "Student C", action: "add", new_team: false, from_team: null, errors: {} },
+        { line: 5, team: "Team 1", email: "d@x.edu", student_name: "Student D", action: "none", new_team: false, from_team: null, errors: {} },
       ],
     };
     backend({
@@ -378,14 +379,35 @@ describe("Team actions", () => {
     await user.upload(within(panel).getByLabelText("CSV file"), new File(["team,email\n"], "teams.csv", { type: "text/csv" }));
     await user.click(within(panel).getByRole("button", { name: "Check file" }));
 
-    expect(await within(panel).findByText("3 rows are ready, with 1 new team.")).toBeInTheDocument();
+    expect(await within(panel).findByText("3 rows are ready, with 1 new team. 1 student is already in their team.")).toBeInTheDocument();
     const rows = within(within(panel).getByRole("table", { name: "Rows in the file" })).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("Creates Team 8");
     expect(rows[2]).toHaveTextContent("Moves from Team 2 to Team 1");
     expect(rows[3]).toHaveTextContent("Joins Team 1");
+    expect(rows[4]).toHaveTextContent("Already in Team 1");
 
     await user.click(within(panel).getByRole("button", { name: "Place 3 students" }));
     expect(await screen.findByText("Import done: 1 team created, 3 students placed, 0 skipped.")).toBeInTheDocument();
+  });
+
+  it("offers nothing to import when every student is already in their team", async () => {
+    const preview: TeamImportPreview = {
+      rows: ["a", "b"].map((id, i) => ({
+        line: i + 2, team: "Team 1", email: `${id}@x.edu`, student_name: id, action: "none", new_team: false, from_team: null, errors: {},
+      })),
+    };
+    backend({ routes: { "POST /assignments/a2/teams/import": () => jsonResponse(preview) } });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Import teams from CSV" }));
+    const panel = screen.getByRole("region", { name: "Import teams from CSV" });
+    await user.upload(within(panel).getByLabelText("CSV file"), new File(["team,email\n"], "teams.csv", { type: "text/csv" }));
+    await user.click(within(panel).getByRole("button", { name: "Check file" }));
+
+    expect(await within(panel).findByText("Nothing to change: 2 students are already in their team.")).toBeInTheDocument();
+    expect(within(panel).queryByRole("button", { name: /^Place/ })).not.toBeInTheDocument();
+    expect(within(panel).getByRole("button", { name: "Choose another file" })).toBeInTheDocument();
   });
 });
 

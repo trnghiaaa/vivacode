@@ -9,7 +9,8 @@ import type { StudentImportResult, StudentImportRow } from "@/lib/api/types";
 /*
  * Import students from CSV, inside the inline panel on People and invites
  * (L3; design section 5, CSV files: name, student_id, email). An email
- * already in the course updates that student's name and ID.
+ * already in the course updates that student's ID, and their name until they
+ * have joined.
  */
 export function ImportStudents({
   courseId,
@@ -34,7 +35,11 @@ export function ImportStudents({
       preview={preview}
       save={save}
       columns={columns}
-      outcome={(row) => t(`result.${row.action}`)}
+      outcome={(row) =>
+        row.kept_name === null
+          ? t(`result.${row.action}`)
+          : t(`result.${row.action}KeepsName`, { name: row.kept_name })
+      }
       texts={{
         file: t("file"),
         fileHelp: t("fileHelp"),
