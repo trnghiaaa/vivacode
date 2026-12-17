@@ -270,9 +270,9 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 ### Recomputing hot spots unlinks a student's questions
 
 - **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
-- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move, moves in a teams CSV import included. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
 - **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
-- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
 ## Question generation
 
