@@ -643,6 +643,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
 - [ ] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
   - [ ] Check reset from L10 and L11, attempts side by side, and the ST1 banner
+- [ ] **Delete buttons for courses, assignments and teams** (PBI-07 Courses, assignments and teams). Read: §13 L4, L6 and L7; guide 6.4. Needs Backend core's delete routes (this week).
+  - [ ] Add the three buttons to §13 first, then build them: delete course in the L4 danger zone, delete assignment on L6, delete team on L7
+  - [ ] Each one opens a confirmation that says what is deleted and that it cannot be undone; a course needs its code typed, like the other L4 deletes
+  - [ ] Show each button only to the roles the route allows, and show the route's reason when a delete is refused
+  - [ ] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
+  - [ ] Unit tests for the dialogs; check all three deletes against the real backend
 - [ ] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
   - [ ] GET /courses/{id}/audit-log with actor and type filters
   - [ ] An integration test per change type proving a row is written in the same transaction

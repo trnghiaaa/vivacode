@@ -478,6 +478,17 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 - **Change:** if needed, have the startup recovery (which already fails jobs left `running`) also delete `vivacode-import-*` folders in the temporary directory.
 - **Where:** `backend/src/vivacode/analysis/clone.py` (`import_and_inspect_repo()`), `backend/src/vivacode/jobs/worker.py` (startup recovery).
 
+## Deleting courses, assignments and teams
+
+Added when the delete tasks went into the plan (PBI-07, week 9).
+
+### No way to delete a course, an assignment or a team
+
+- **Fix when:** week 9: Backend core's "Delete course, assignment and team routes", then Frontend's "Delete buttons for courses, assignments and teams" (PBI-07).
+- **Now:** no delete route and no button exists for any of the three, so one made by mistake stays until someone removes it in the database. The L4 danger zone deletes only student data and keeps the course, its assignments and its teams. The design doesn't describe these deletes either.
+- **Change:** update the design first: the rules and roles in section 5 (M1, M2), the three `DELETE` routes in section 12, and the buttons in section 13 (L4, L6, L7). Then build the routes, and add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7.
+- **Where:** `docs/design/02-features.md`, `08-api.md` and `09-frontend.md`; `backend/src/vivacode/api/courses.py`, `assignments.py` and `teams.py`; `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`.
+
 ## Worth a second look
 
 ### Pages loaded only on the server don't renew the session
