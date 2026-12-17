@@ -1,9 +1,18 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 
-from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, MailerDep, StaffUser
+from vivacode.api.deps import (
+    READ_ERRORS,
+    WRITE_ERRORS,
+    DbSession,
+    MailerDep,
+    StaffUser,
+    get_app_settings,
+)
+from vivacode.config import Settings
+from vivacode.errors import ErrorResponse
 from vivacode.schemas.assignments import (
     AddTeamRequest,
     AssignmentDetail,
@@ -15,7 +24,9 @@ from vivacode.schemas.assignments import (
 from vivacode.schemas.common import Job
 from vivacode.schemas.questions import OpenVivasRequest, OpenVivasResponse
 from vivacode.schemas.reviews import VivaList
+from vivacode.schemas.teams import TeamImportPreview, TeamImportResult
 from vivacode.services import assignments as assignment_service
+from vivacode.services import csv_import as csv_import_service
 from vivacode.services import question_approval
 from vivacode.services import questions as question_service
 from vivacode.services import reviews as review_service
@@ -89,6 +100,34 @@ def add_team(
 ) -> TeamCreated:
     """Add one team (L5)."""
     return assignment_service.add_team(session, user, assignment_id, payload)
+
+
+@router.post(
+    "/{assignment_id}/teams/import",
+    response_model=TeamImportPreview | TeamImportResult,
+    responses={**WRITE_ERRORS, 413: {"model": ErrorResponse}},
+)
+def import_teams(
+    assignment_id: uuid.UUID,
+    file: Annotated[UploadFile, File()],
+    user: StaffUser,
+    session: DbSession,
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    dry_run: Annotated[bool, Form()] = False,
+    skip_invalid: Annotated[bool, Form()] = False,
+) -> TeamImportPreview | TeamImportResult:
+    """Import teams from a CSV file (L5): team, email, one row per student.
+    `dry_run` saves nothing and returns every row; without `skip_invalid`, one
+    bad row means nothing is saved. Owner and co-owners."""
+    return csv_import_service.import_teams(
+        session,
+        user,
+        assignment_id,
+        file,
+        settings,
+        dry_run=dry_run,
+        skip_invalid=skip_invalid,
+    )
 
 
 @router.post(
