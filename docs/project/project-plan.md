@@ -669,6 +669,13 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] POST /vivas/{id}/reset with a reason type and a note
   - [ ] The old attempt stays read-only; a new attempt with unseen questions only
   - [ ] 'Viva reopened' email; write_audit()
+- [ ] **Delete course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M1 and M2; §12 Auth and setup; §15 Privacy controls.
+  - [ ] Agree the rules first and add them to §5 and §12: who can delete each one, whether a delete is refused while a viva is in progress or a job is running, and what happens to the audit log (today its rows are deleted with the course)
+  - [ ] DELETE /courses/{id}: the course with its members, invites, assignments and teams (DELETE /courses/{id}/data keeps all of these)
+  - [ ] DELETE /assignments/{id}: the assignment with its teams, repositories, questions and vivas
+  - [ ] DELETE /teams/{id}: the team with its members and repository, plus its students' questions and vivas for that assignment (these belong to the student and assignment, so deleting the team row alone leaves them)
+  - [ ] Delete the answer audio from storage too, reusing services/privacy.py; write_audit() on every delete
+  - [ ] Integration tests: role checks, nothing left behind in the database or storage, other courses, assignments and teams untouched
 - [ ] **Hotfixes from the team test run** (PBI-67 Every Must check). Read: guide 5 Git workflow.
   - [ ] Fix each through a hotfix/ branch on main
   - [ ] Merge main back into dev

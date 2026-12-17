@@ -45,6 +45,13 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 - **Change:** either turn it off with `agentRules: false` in `next.config.ts`, or add `AGENTS.md` to `frontend/.gitignore`. Turning it off is simpler.
 - **Where:** `frontend/next.config.ts`, or `frontend/.gitignore`.
 
+### Regenerating the API types takes two commands
+
+- **Fix when:** before more backend routes land in parallel (week 8), or the next time a merge conflicts in the generated files.
+- **Now:** after a backend change, someone runs `export_openapi` in `backend/` and then `npm run gen:api` in `frontend/` (guide 6.4). Running only one of them, or redirecting the export on Windows (CRLF line endings), leaves files that fail CI's up-to-date check. Merges that conflict in `openapi.json` or `schema.d.ts` get resolved by hand; in week 7 one such merge touched about 2,200 lines across the two files.
+- **Change:** add an `npm run sync:api` script that runs both steps (the export with `--output`, not a redirect), and say in guide 6.4 to resolve a conflict in those two files by taking either side and running `sync:api`, never by editing them.
+- **Where:** `frontend/package.json` (`scripts`), `docs/engineering-guide.md` (6.4).
+
 ## Demo data
 
 Added with the shared demo seed (PBI-03, week 6).
