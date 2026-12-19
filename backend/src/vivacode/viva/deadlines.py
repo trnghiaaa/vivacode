@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 
 from vivacode.viva.timing import (
     Timings,
+    grace_minutes,
     read_aloud_seconds,
     with_extra_time,
     word_count,
@@ -101,3 +102,20 @@ def is_turn_expired(
 ) -> bool:
     """Whether a turn with no uploaded answer should close as `no_answer`."""
     return now > answer_deadline + timedelta(seconds=grace_seconds)
+
+
+def viva_grace_deadline(
+    effective_closes_at: datetime,
+    timings: Timings,
+    *,
+    max_extra_time_pct: int = 0,
+) -> datetime:
+    """When a started (or waiting) viva closes after its window ends (design §6, §10).
+
+    Uses the assignment's largest `extra_time_pct` (matching Assignment settings L6).
+    Individual turn deadlines still use each student's own accommodation via
+    `compute_turn_timing()`.
+    """
+    return effective_closes_at + timedelta(
+        minutes=grace_minutes(timings, max_extra_time_pct=max_extra_time_pct)
+    )

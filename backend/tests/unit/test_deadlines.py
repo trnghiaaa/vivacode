@@ -8,8 +8,9 @@ from vivacode.viva.deadlines import (
     is_turn_expired,
     is_upload_accepted,
     remaining_seconds,
+    viva_grace_deadline,
 )
-from vivacode.viva.timing import Timings
+from vivacode.viva.timing import Timings, grace_minutes
 
 
 def test_compute_turn_timing_uses_read_aloud_thinking_and_answer_limits() -> None:
@@ -117,3 +118,21 @@ def test_upload_acceptance_and_turn_expiry_respect_grace_and_saved_reload() -> N
     assert is_turn_expired(deadline, deadline) is False
     assert is_turn_expired(within_grace, deadline) is False
     assert is_turn_expired(past_grace, deadline) is True
+
+
+def test_viva_grace_deadline_uses_assignment_max_extra_time_not_turn_timing() -> None:
+    closes = datetime(2026, 12, 20, 17, 0, 0, tzinfo=UTC)
+    timings = Timings(thinking_seconds=10, answer_seconds=90)
+
+    default_grace = viva_grace_deadline(closes, timings)
+    assert default_grace == closes + timedelta(minutes=45)
+
+    scaled_grace = viva_grace_deadline(closes, timings, max_extra_time_pct=50)
+    expected_minutes = grace_minutes(timings, max_extra_time_pct=50)
+    assert expected_minutes > 45
+    assert scaled_grace == closes + timedelta(minutes=expected_minutes)
+
+    # Individual turn timing stays independent of assignment_max_extra_time_pct.
+    student_turn = compute_turn_timing("Why does this work?", timings, shown_at=closes)
+    assert student_turn.thinking_seconds == 10
+    assert student_turn.answer_seconds == 90

@@ -498,6 +498,18 @@ def update_assignment(
     return assignment_detail(session, assignment, course, role)
 
 
+def assignment_max_extra_time_pct(session: Session, assignment_id: uuid.UUID) -> int:
+    """Largest extra_time_pct accommodation among an assignment's students (design §6)."""
+    return int(
+        session.scalar(
+            select(func.max(Accommodation.extra_time_pct)).where(
+                Accommodation.assignment_id == assignment_id
+            )
+        )
+        or 0
+    )
+
+
 def timing_estimate(
     session: Session,
     user: User,
@@ -520,16 +532,7 @@ def timing_estimate(
         follow_ups_per_question=given.get("follow_ups_per_question", saved.follow_ups_per_question),
         follow_ups_per_viva=given.get("follow_ups_per_viva", saved.follow_ups_per_viva),
     )
-    # The largest extra time (S5) among the assignment's students; 0 while S5
-    # is not built, since nothing sets it.
-    max_extra_time_pct = (
-        session.scalar(
-            select(func.max(Accommodation.extra_time_pct)).where(
-                Accommodation.assignment_id == assignment.id
-            )
-        )
-        or 0
-    )
+    max_extra_time_pct = assignment_max_extra_time_pct(session, assignment.id)
     values = timing.estimate(timings, max_extra_time_pct=max_extra_time_pct)
     return TimingEstimate(
         standard_minutes=values.standard_minutes,

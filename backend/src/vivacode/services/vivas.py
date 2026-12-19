@@ -7,7 +7,7 @@ through viva/state_machine.py.
 import json
 import logging
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Protocol
 
 from sqlalchemy import exists, func, select
@@ -61,6 +61,7 @@ from vivacode.schemas.vivas import (
     VivaRefCourse,
     VivaStartOut,
 )
+from vivacode.services.assignments import assignment_max_extra_time_pct
 from vivacode.services.audio import read_audio_upload
 from vivacode.services.jobs import enqueue_job
 from vivacode.services.question_approval import is_approved
@@ -71,7 +72,6 @@ from vivacode.viva.timing import (
     QUESTIONS_PER_VIVA,
     Timings,
     estimate,
-    grace_minutes,
     longest_viva_seconds,
     read_aloud_seconds,
     with_extra_time,
@@ -105,7 +105,7 @@ def _own_viva(
     return viva, assignment, course
 
 
-def _effective_closes_at(
+def effective_closes_at(
     viva: VivaSession | None,
     assignment: Assignment,
     accommodation: Accommodation | None,
@@ -117,6 +117,67 @@ def _effective_closes_at(
     return assignment.viva_closes_at
 
 
+def grace_deadline_for_viva(
+    session: Session,
+    viva: VivaSession,
+    assignment: Assignment,
+    accommodation: Accommodation | None,
+    *,
+    max_extra_time_pct: int | None = None,
+) -> datetime:
+    """Server grace deadline for a viva using the assignment's largest extra_time_pct (§6)."""
+    closes_at = effective_closes_at(viva, assignment, accommodation)
+    timings = Timings.from_settings(assignment.settings)
+    assignment_max = (
+        max_extra_time_pct
+        if max_extra_time_pct is not None
+        else assignment_max_extra_time_pct(session, assignment.id)
+    )
+    return deadlines.viva_grace_deadline(
+        closes_at,
+        timings,
+        max_extra_time_pct=assignment_max,
+    )
+
+
+def close_turn_as_no_answer(
+    session: Session,
+    viva: VivaSession,
+    prompt_turn: Turn,
+    *,
+    seq: int,
+    now: datetime,
+    reason: str | None = None,
+) -> Turn:
+    """Close an unanswered prompt turn as `no_answer` and log the server IntegrityEvent."""
+    answer_turn = Turn(
+        id=uuid.uuid4(),
+        session_id=viva.id,
+        question_id=prompt_turn.question_id,
+        reply_to_turn_id=prompt_turn.id,
+        seq=seq,
+        kind="answer",
+        text="",
+        no_answer=True,
+    )
+    session.add(answer_turn)
+    session.flush()
+    detail: dict[str, object] = {"prompt_turn_id": str(prompt_turn.id)}
+    if reason is not None:
+        detail["reason"] = reason
+    session.add(
+        IntegrityEvent(
+            session_id=viva.id,
+            turn_id=answer_turn.id,
+            type="no_answer",
+            source="server",
+            at=now,
+            detail=detail,
+        )
+    )
+    return answer_turn
+
+
 def _check_window(
     viva: VivaSession,
     assignment: Assignment,
@@ -125,7 +186,7 @@ def _check_window(
 ) -> None:
     """Consent, mic check, and starting are only taken while this attempt's window
     is open: from viva_opens_at until deadline_override, extended_until, or viva_closes_at."""
-    closes_at = _effective_closes_at(viva, assignment, accommodation)
+    closes_at = effective_closes_at(viva, assignment, accommodation)
     if now < assignment.viva_opens_at:
         raise AppError("viva_window_closed", "This viva's window hasn't opened yet.")
     if now >= closes_at:
@@ -286,7 +347,7 @@ def _build_student_viva_out(
             name=course.name,
             retention_until=course.retention_until,
         ),
-        closes_at=_effective_closes_at(viva, assignment, accommodation),
+        closes_at=effective_closes_at(viva, assignment, accommodation),
         reviewers=_reviewers(session, course),
         vertex_ai=bool(settings.vertex_enabled),
         consent=VivaConsent(version=CONSENT_VERSION, given_at=viva.consent_at),
@@ -371,7 +432,7 @@ def list_my_vivas(session: Session, user: User) -> list[MyVivaOut]:
                 course=VivaRefCourse(id=course.id, code=course.code, name=course.name),
                 status=status,
                 opens_at=assignment.viva_opens_at,
-                closes_at=_effective_closes_at(active_viva, assignment, acc),
+                closes_at=effective_closes_at(active_viva, assignment, acc),
                 timings=MyVivaTimings(
                     thinking_seconds=thinking_s,
                     answer_seconds=answer_s,
@@ -534,6 +595,15 @@ def record_events(
                 detail=event.detail,
             )
         )
+
+    reload_count = sum(1 for event in payload.events if event.type == "reload")
+    # Per §10, `waiting` has no active turn or concurrency slot yet so it does not
+    # enter `interrupted` or count reload interruptions.
+    if reload_count > 0 and viva.state in _ACTIVE_TURN_STATES:
+        viva.interruptions += reload_count
+        if viva.state != "interrupted":
+            state_machine.transition(viva, "interrupted")
+
     session.commit()
 
 
@@ -554,6 +624,11 @@ def finish_viva(
         raise AppError("conflict", "Finish all questions before submitting the viva.")
 
     accommodation = _accommodation_for(session, user.id, assignment.id)
+    viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+    if current_time >= viva_grace:
+        session.rollback()
+        raise AppError("viva_window_closed", "This viva's grace period has ended.")
+
     _, approved_questions = _approved_questions(session, assignment, user.id, accommodation)
     turns = list(session.scalars(select(Turn).where(Turn.session_id == viva.id)).all())
     asked_ids = {t.question_id for t in turns if t.kind == "question" and t.question_id is not None}
@@ -768,6 +843,11 @@ def get_next_turn(
         raise AppError("conflict", "This viva is not currently running.")
 
     accommodation = _accommodation_for(session, user.id, assignment.id)
+    viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+    if current_time >= viva_grace:
+        session.rollback()
+        raise AppError("viva_window_closed", "This viva's grace period has ended.")
+
     timings = Timings.from_settings(assignment.settings)
     extra_pct = accommodation.extra_time_pct if accommodation is not None else 0
 
@@ -800,16 +880,13 @@ def get_next_turn(
     if unanswered is not None:
         deadline = unanswered.answer_deadline
         if deadline is not None and deadlines.is_turn_expired(current_time, deadline):
-            no_ans = Turn(
-                session_id=viva.id,
-                question_id=unanswered.question_id,
-                reply_to_turn_id=unanswered.id,
+            no_ans = close_turn_as_no_answer(
+                session,
+                viva,
+                unanswered,
                 seq=next_seq,
-                kind="answer",
-                text="",
-                no_answer=True,
+                now=current_time,
             )
-            session.add(no_ans)
             turns.append(no_ans)
             next_seq += 1
             if viva.state != "deciding":
@@ -820,7 +897,12 @@ def get_next_turn(
             if q is None:
                 raise AppError("conflict", "Question for the current turn is missing.")
             idx = index_by_id.get(q.id, max(1, viva.current_question))
-            out = _turn_next_out(
+            if viva.state == "interrupted":
+                state_machine.transition(viva, "question_shown")
+                session.commit()
+            else:
+                session.rollback()
+            return _turn_next_out(
                 viva,
                 unanswered,
                 q,
@@ -830,8 +912,11 @@ def get_next_turn(
                 extra_pct=extra_pct,
                 now=current_time,
             )
-            session.rollback()
-            return out
+    elif viva.state == "interrupted" and turns:
+        # Reload happened after the latest prompt's answer was already saved (§10):
+        # return to `deciding`, never back to the answered question.
+        state_machine.transition(viva, "deciding")
+        mutated = True
 
     # Check pluggable follow-up decider when deciding after a spoken answer.
     if viva.state == "deciding" and follow_up_decider is not None:
@@ -852,14 +937,38 @@ def get_next_turn(
                 1 for t in turns if t.kind == "follow_up" and t.question_id == last_q.id
             )
             if follow_ups_on_q < timings.follow_ups_per_question:
-                follow_up_text = follow_up_decider(
-                    session=session,
-                    viva=viva,
-                    assignment=assignment,
-                    question=last_q,
-                    answer_turn=last_answer,
-                    follow_ups_on_question=follow_ups_on_q,
-                )
+                savepoint = session.begin_nested()
+                try:
+                    follow_up_text = follow_up_decider(
+                        session=session,
+                        viva=viva,
+                        assignment=assignment,
+                        question=last_q,
+                        answer_turn=last_answer,
+                        follow_ups_on_question=follow_ups_on_q,
+                    )
+                except AppError as exc:
+                    savepoint.rollback()
+                    if exc.code == "ai_unavailable":
+                        # Preserve earlier work in /next (such as interrupted -> deciding)
+                        # before returning 503 so the viva pauses cleanly between questions
+                        # without consuming time or counting as an interruption (§10).
+                        if mutated:
+                            session.commit()
+                        else:
+                            session.rollback()
+                        raise AppError(
+                            "ai_unavailable",
+                            "The AI service is temporarily unavailable. Your viva is paused "
+                            "between questions — wait a moment and try again. "
+                            "No time is being used.",
+                        ) from exc
+                    raise
+                except Exception:
+                    savepoint.rollback()
+                    raise
+                else:
+                    savepoint.commit()
                 if follow_up_text:
                     timing = deadlines.compute_turn_timing(
                         follow_up_text,
@@ -1061,11 +1170,9 @@ def submit_answer(
             raise AppError("conflict", "This viva is not waiting for an answer.")
 
     accommodation = _accommodation_for(session, user.id, assignment.id)
-    timings = Timings.from_settings(assignment.settings)
-    extra_pct = accommodation.extra_time_pct if accommodation is not None else 0
-    viva_grace_deadline = _effective_closes_at(viva, assignment, accommodation) + timedelta(
-        minutes=grace_minutes(timings, max_extra_time_pct=extra_pct)
-    )
+    viva_grace_deadline = grace_deadline_for_viva(session, viva, assignment, accommodation)
+    if current_time >= viva_grace_deadline:
+        raise AppError("viva_window_closed", "This viva's grace period has ended.")
     if prompt_turn.answer_deadline is not None and not deadlines.is_upload_accepted(
         current_time,
         prompt_turn.answer_deadline,
