@@ -551,10 +551,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] A turn whose deadline passed closes as 'no answer'
   - [x] Tick tasks: expire unstarted sessions after the window; submit started ones after the grace period with 'viva not finished'; delete expired invites and reset tokens
   - [x] AI provider down: the viva pauses between questions with a message and resumes when the student retries; it uses no time and is not an interruption
-- [ ] **Attach, pause and continue** (PBI-33 One tab, pause and continue). Read: §10 More than 3 interruptions, second tab; §12 attach, continue.
-  - [ ] POST /vivas/{id}/attach issues the tab token; check X-Viva-Tab on every viva request; older tab gets conflict
-  - [ ] The 4th interruption pauses the viva
-  - [ ] POST /vivas/{id}/continue resumes with the remaining time
+- [x] **Attach, pause and continue** (PBI-33 One tab, pause and continue). Read: §10 More than 3 interruptions, second tab; §12 attach, continue.
+  - [x] POST /vivas/{id}/attach issues the tab token; check X-Viva-Tab on every viva request; older tab gets conflict
+  - [x] The 4th interruption pauses the viva
+  - [x] POST /vivas/{id}/continue resumes with the remaining time
   - [ ] A lost connection without a page reload marks the session interrupted (deferred; see `docs/fix-later.md`)
 - [ ] **Queue and cap** (PBI-34 Concurrency cap and waiting room). Read: §5 M19; §10 Concurrency cap is full.
   - [ ] Concurrency cap per assignment

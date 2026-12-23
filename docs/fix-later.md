@@ -314,11 +314,11 @@ Added with the review routes (PBI-24, week 7).
 - **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
 
-### Reset and Continue are never offered on L10 and L11
+### Reset is never offered on L10 and L11
 
-- **Fix when:** the continue route (week 8, Backend core: "Attach, pause and continue", PBI-33) and the reset route (week 9, PBI-35).
-- **Now:** every row and review has `can_reset: false` and `can_continue: false`, so L10 and L11 never show Reset or Continue.
-- **Change:** `can_continue` when the viva is `paused`; `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
+- **Fix when:** the reset route (week 9, PBI-35).
+- **Now:** every row and review has `can_reset: false`, so L10 and L11 never show Reset (`can_continue` is live for `paused` vivas as of PBI-33).
+- **Change:** set `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
 
 ### Two copies of "the cited code with lines around it"
@@ -399,13 +399,6 @@ Added with the student viva routes (PBI-20, week 7).
 - **Now:** `submit_answer()` accepts a `saved_before_reload=true` clip after `answer_deadline` when the browser-supplied `recorded_at` falls before `answer_deadline` (and within the viva's grace deadline), without writing a server `IntegrityEvent` or `Flag`. Neither `INTEGRITY_EVENT_TYPES` nor `FLAG_TYPES` in design section 11 defines a late-upload event or flag type yet (and reusing `reload` would double-count `repeated_reloads`).
 - **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).
-
-### Reload interruptions depend on client `reload` events, can double-count retried batches, and miss lost connections without a reload
-
-- **Fix when:** "Attach, pause and continue" (week 8, Backend core, PBI-33).
-- **Now:** `record_events()` increments `VivaSession.interruptions` and transitions active sessions to `interrupted` only when the browser sends `POST /vivas/{id}/events` with `type="reload"`. A tab closed without returning never sends it (until grace expiry); a lost connection that comes back while the page stays open never sends `reload` either, so nothing marks the session `interrupted` or logs an interruption (uploads still retry locally while the turn's server deadline keeps running); and a retried `/events` batch that succeeded on the server before a network drop can count the same `reload` event twice. Once PBI-33 enforces the 4th-interruption pause, double-counting could pause a viva early.
-- **Change:** in PBI-33, decide a single server-side source of truth (or deduplicate retried `reload` events by `(session_id, type, at)` / `/attach` token) so `/attach` and `/events` never double-count reloads, and decide whether dropped connections without a page reload should be detected in the browser (`offline`/`online` or failed `/next`/upload recovery) and reported as an interruption.
-- **Where:** `backend/src/vivacode/services/vivas.py`, `record_events()` and future `attach_tab()`; `frontend/src/features/viva/use-viva-run.ts`.
 
 ### Overdue auto-submit already writes the `incomplete` ("Viva not finished") flag
 
