@@ -179,7 +179,7 @@ Added with invites (PBI-06, week 5).
 - **Fix when:** decide before the first live version (week 8), since that is when students have accounts from more than one course.
 - **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
 - **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
-- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()` and the CSV import; `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
+- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()`; `backend/src/vivacode/services/csv_import.py`, `import_students()` (adds every existing account in the file the same way); `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
 
 ## Fixture repos
 

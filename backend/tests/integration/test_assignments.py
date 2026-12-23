@@ -355,12 +355,16 @@ def test_add_team_creates_team_and_duplicate_name_returns_conflict(
 
     created = _send(client, "POST", path, {"name": "  Team 2 "})
     duplicate = _send(client, "POST", path, {"name": "Team 2"})
+    other_case = _send(client, "POST", path, {"name": "TEAM 2"})
     blank = _send(client, "POST", path, {"name": "  "})
 
     assert created.status_code == 201
     assert created.json()["name"] == "Team 2"
     assert duplicate.status_code == 409
     assert duplicate.json()["error"]["message"] == "Team 2 already exists in Assignment 2."
+    # Names differing only in case are the same team, as in the teams CSV import.
+    assert other_case.status_code == 409
+    assert other_case.json()["error"]["message"] == "Team 2 already exists in Assignment 2."
     assert blank.status_code == 422
     assert "name" in blank.json()["error"]["fields"]
 

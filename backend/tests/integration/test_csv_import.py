@@ -462,6 +462,39 @@ def test_teams_import_sets_up_three_teams_of_four_and_again_changes_nothing(
     assert _count(db_session, AuditLog) == 0
 
 
+def test_teams_names_match_ignoring_case(s: _Setup, db_session: Session) -> None:
+    one = create_team(db_session, assignment=s.assignment, name="Team 1")
+    s.student("a@uni.edu")
+    add_team_member(db_session, team=one, user=s.student("b@uni.edu"))
+    s.student("c@uni.edu")
+    s.student("d@uni.edu")
+    content = (
+        "team,email\n"
+        "team 1,a@uni.edu\n"  # joins the existing Team 1
+        "TEAM 1,b@uni.edu\n"  # already in Team 1
+        "Nhóm Hai,c@uni.edu\n"  # a new team, created with this first spelling
+        "NHÓM HAI,d@uni.edu\n"
+    )
+
+    rows = s.teams(content, dry_run="true").json()["rows"]
+    saved = s.teams(content)
+
+    assert [(r["team"], r["action"], r["new_team"]) for r in rows] == [
+        ("Team 1", "add", False),
+        ("Team 1", "none", False),
+        ("Nhóm Hai", "add", True),
+        ("Nhóm Hai", "add", True),
+    ]
+    assert saved.json() == {"teams_created": 1, "students_placed": 3, "skipped": 0}
+    assert s.team_names() == {"Team 1", "Nhóm Hai"}
+    assert s.placements() == {
+        "a@uni.edu": "Team 1",
+        "b@uni.edu": "Team 1",
+        "c@uni.edu": "Nhóm Hai",
+        "d@uni.edu": "Nhóm Hai",
+    }
+
+
 def test_teams_bad_rows_name_each_problem_and_skipped_rows_create_no_team(s: _Setup) -> None:
     s.student("a@uni.edu")
     s.student("b@uni.edu")

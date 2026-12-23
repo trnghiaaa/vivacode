@@ -32,7 +32,7 @@ from vivacode.schemas.courses import (
     StudentImportRow,
 )
 from vivacode.schemas.teams import TeamImportPreview, TeamImportResult, TeamImportRow
-from vivacode.services.assignments import get_assignment
+from vivacode.services.assignments import get_assignment, team_name_key
 from vivacode.services.courses import enrol_student, get_course, student_account_problem
 from vivacode.services.passwords import normalize_email
 from vivacode.services.teams import (
@@ -321,7 +321,12 @@ def _plan_teams(
     lines: list[_Line],
     teams: dict[str, Team],
 ) -> list[_TeamPlan]:
-    """Check every row against the course's students and the assignment's teams (by name)."""
+    """Check every row against the course's students and the assignment's teams.
+
+    `teams` is keyed by `team_name_key()`, so "team 9" in the file is the team
+    "Team 9". Each row shows the team's own name, or for a new team the first
+    spelling in the file, which is the one it is created with.
+    """
     students = {
         email: (user_id, name)
         for user_id, email, name in session.execute(
@@ -343,15 +348,21 @@ def _plan_teams(
 
     plans: list[_TeamPlan] = []
     first_lines: dict[str, int] = {}
+    new_spellings: dict[str, str] = {}
     for line in lines:
         name = line.cells["team"]
+        key = team_name_key(name)
         email = normalize_email(line.cells["email"])
         errors: dict[str, str] = {}
         try:
             AddTeamRequest(name=name)
         except ValidationError as exc:
             errors["team"] = _problems(exc)["name"]
-        new_team = "team" not in errors and name not in teams
+        new_team = "team" not in errors and key not in teams
+        if key in teams:
+            name = teams[key].name
+        elif new_team:
+            name = new_spellings.setdefault(key, name)
         if line.problem is not None:
             errors["team"] = line.problem
 
@@ -369,7 +380,7 @@ def _plan_teams(
         current = teams_by_id[member.team_id] if member is not None else None
         action: Literal["add", "move", "none"] = "add"
         if current is not None:
-            action = "none" if current is teams.get(name) else "move"
+            action = "none" if current is teams.get(key) else "move"
         plans.append(
             _TeamPlan(
                 row=TeamImportRow(
@@ -407,7 +418,7 @@ def _refuse_moves(
     importing = teams_being_imported(session, [team.id for team in teams.values()])
     fixed = students_fixed_in_team(session, assignment.id, [member.user_id for _, member in moving])
     for row, member in moving:
-        target = teams.get(row.team)
+        target = teams.get(team_name_key(row.team))
         if member.team_id in importing or (target is not None and target.id in importing):
             row.errors["team"] = MOVE_DURING_IMPORT
         elif member.user_id in fixed:
@@ -445,10 +456,14 @@ def import_teams(
                 .with_for_update(of=Repository)
             )
         }
-    teams = {
-        unicodedata.normalize("NFC", team.name): team
-        for team in session.scalars(select(Team).where(Team.assignment_id == assignment.id))
-    }
+    teams: dict[str, Team] = {}
+    for team in session.scalars(
+        select(Team)
+        .where(Team.assignment_id == assignment.id)
+        .order_by(Team.created_at.asc(), Team.id.asc())
+    ):
+        # Teams added before names were compared ignoring case can share a key: the oldest wins.
+        teams.setdefault(team_name_key(team.name), team)
     plans = _plan_teams(session, assignment, lines, teams)
     if dry_run:
         return TeamImportPreview(rows=[plan.row for plan in plans])
@@ -458,10 +473,11 @@ def import_teams(
         _refuse_bad_rows(bad_lines)
     ready = [plan for plan in plans if not plan.row.errors]
 
-    new_names = dict.fromkeys(plan.row.team for plan in ready if plan.row.new_team)
-    for name in new_names:
-        teams[name] = Team(assignment_id=assignment.id, name=name)
-        session.add(teams[name])
+    # Every row of a new team shows the same spelling, the one it is created with.
+    new_names = {team_name_key(plan.row.team): plan.row.team for plan in ready if plan.row.new_team}
+    for key, name in new_names.items():
+        teams[key] = Team(assignment_id=assignment.id, name=name)
+        session.add(teams[key])
     session.flush()
 
     placed = 0
@@ -469,7 +485,7 @@ def import_teams(
     for plan in ready:
         if plan.row.action == "none":
             continue
-        target = teams[plan.row.team]
+        target = teams[team_name_key(plan.row.team)]
         if plan.member is None:
             assert plan.user_id is not None  # a row with no student has an error
             place_member(session, target, plan.user_id)
