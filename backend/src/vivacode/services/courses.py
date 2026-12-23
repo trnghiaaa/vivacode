@@ -513,48 +513,66 @@ def get_people(session: Session, user: User, course_id: uuid.UUID) -> CoursePeop
     )
 
 
+def student_account_problem(account: User | None) -> str | None:
+    """Why this email's account can't be a student of a course, or None when it can."""
+    if account is not None and account.role != "student":
+        return "This email belongs to a staff account."
+    return None
+
+
+def enrol_student(
+    session: Session,
+    course: Course,
+    account: User | None,
+    payload: AddMemberRequest,
+) -> tuple[User, CourseMember]:
+    """Make a student a member of the course, creating their account (with no
+    password) if they have none. Does not commit.
+
+    An existing student account joins as it is; its name stays the one it has.
+    The caller has checked `student_account_problem()` and that the student is
+    not in the course yet.
+    """
+    if account is None:
+        account = User(
+            email=payload.email,
+            password_hash=None,
+            role="student",
+            display_name=payload.name,
+        )
+        session.add(account)
+        session.flush()
+    member = CourseMember(
+        course_id=course.id,
+        user_id=account.id,
+        role="student",
+        student_number=payload.student_id,
+    )
+    session.add(member)
+    return account, member
+
+
 def add_student(
     session: Session,
     user: User,
     course_id: uuid.UUID,
     payload: AddMemberRequest,
 ) -> CourseStudent:
-    """Add one student, creating their account (with no password) if they have none.
-
-    An existing student account joins as it is; its name stays the one it has.
-    """
+    """Add one student to the course (see `enrol_student()`)."""
     course, _ = get_course(session, user, course_id, "write")
-    student = session.scalar(select(User).where(User.email == payload.email))
-    if student is None:
-        student = User(
-            email=payload.email,
-            password_hash=None,
-            role="student",
-            display_name=payload.name,
-        )
-        session.add(student)
-        session.flush()
-    elif student.role != "student":
-        raise AppError(
-            "validation_error",
-            "Invalid request.",
-            fields={"email": "This email belongs to a staff account."},
-        )
-    elif session.scalar(
+    account = session.scalar(select(User).where(User.email == payload.email))
+    problem = student_account_problem(account)
+    if problem is not None:
+        raise AppError("validation_error", "Invalid request.", fields={"email": problem})
+    if account is not None and session.scalar(
         select(CourseMember.id).where(
             CourseMember.course_id == course.id,
-            CourseMember.user_id == student.id,
+            CourseMember.user_id == account.id,
         )
     ):
         raise AppError("conflict", f"This student is already in {course.code}.")
 
-    member = CourseMember(
-        course_id=course.id,
-        user_id=student.id,
-        role="student",
-        student_number=payload.student_id,
-    )
-    session.add(member)
+    student, member = enrol_student(session, course, account, payload)
     session.commit()
     return _course_student(student, member, None)
 

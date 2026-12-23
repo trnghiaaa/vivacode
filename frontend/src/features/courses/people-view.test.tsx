@@ -447,9 +447,9 @@ describe("Invite staff", () => {
 describe("Import from CSV", () => {
   const PREVIEW: StudentImportPreview = {
     rows: [
-      { line: 2, name: "Student 9", student_id: "s3900009", email: "s3900009@student.example.edu", action: "add", errors: {} },
-      { line: 3, name: "Student 1", student_id: "s3900001", email: "s3900001@student.example.edu", action: "update", errors: {} },
-      { line: 4, name: "", student_id: "s3900010", email: "not-an-email", action: "add", errors: { name: "Missing", email: "Not an email address" } },
+      { line: 2, name: "Student 9", student_id: "s3900009", email: "s3900009@student.example.edu", action: "add", kept_name: null, errors: {} },
+      { line: 3, name: "Student 1", student_id: "s3900001", email: "s3900001@student.example.edu", action: "update", kept_name: "Student One", errors: {} },
+      { line: 4, name: "", student_id: "s3900010", email: "not-an-email", action: "add", kept_name: null, errors: { name: "Missing", email: "Not an email address" } },
     ],
   };
   const csv = () => new File(["name,student_id,email\n"], "students.csv", { type: "text/csv" });
@@ -497,7 +497,7 @@ describe("Import from CSV", () => {
     expect(within(panel).getByText(/1 row has a problem/)).toBeInTheDocument();
     const rows = within(within(panel).getByRole("table", { name: "Rows in the file" })).getAllByRole("row");
     expect(rows[1]).toHaveTextContent("New");
-    expect(rows[2]).toHaveTextContent("Updates a student");
+    expect(rows[2]).toHaveTextContent("Updates the student ID. Keeps the name on their account: Student One");
     expect(rows[3]).toHaveTextContent("Name: Missing");
     expect(rows[3]).toHaveTextContent("Email: Not an email address");
 

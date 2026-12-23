@@ -1210,6 +1210,118 @@
         }
       }
     },
+    "/api/v1/courses/{course_id}/students/import": {
+      "post": {
+        "tags": [
+          "courses"
+        ],
+        "summary": "Import Students",
+        "description": "Import students from a CSV file (L3): name, student_id, email. `dry_run`\nsaves nothing and returns every row; without `skip_invalid`, one bad row\nmeans nothing is saved. Owner and co-owners.",
+        "operationId": "import_students_api_v1_courses__course_id__students_import_post",
+        "parameters": [
+          {
+            "name": "course_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Course Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_students_api_v1_courses__course_id__students_import_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/StudentImportPreview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StudentImportResult"
+                    }
+                  ],
+                  "title": "Response Import Students Api V1 Courses  Course Id  Students Import Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
+          }
+        }
+      }
+    },
     "/api/v1/courses/{course_id}/members/{user_id}": {
       "delete": {
         "tags": [
@@ -2309,6 +2421,118 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/assignments/{assignment_id}/teams/import": {
+      "post": {
+        "tags": [
+          "assignments"
+        ],
+        "summary": "Import Teams",
+        "description": "Import teams from a CSV file (L5): team, email, one row per student.\n`dry_run` saves nothing and returns every row; without `skip_invalid`, one\nbad row means nothing is saved. Owner and co-owners.",
+        "operationId": "import_teams_api_v1_assignments__assignment_id__teams_import_post",
+        "parameters": [
+          {
+            "name": "assignment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_import_teams_api_v1_assignments__assignment_id__teams_import_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/TeamImportPreview"
+                    },
+                    {
+                      "$ref": "#/components/schemas/TeamImportResult"
+                    }
+                  ],
+                  "title": "Response Import Teams Api V1 Assignments  Assignment Id  Teams Import Post"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Request Entity Too Large"
           }
         }
       }
@@ -6500,6 +6724,56 @@
         "title": "Averages",
         "description": "Average of the question scores per criterion, 0 to 3 (M15)."
       },
+      "Body_import_students_api_v1_courses__course_id__students_import_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          },
+          "skip_invalid": {
+            "type": "boolean",
+            "title": "Skip Invalid",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_students_api_v1_courses__course_id__students_import_post"
+      },
+      "Body_import_teams_api_v1_assignments__assignment_id__teams_import_post": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "title": "Dry Run",
+            "default": false
+          },
+          "skip_invalid": {
+            "type": "boolean",
+            "title": "Skip Invalid",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "Body_import_teams_api_v1_assignments__assignment_id__teams_import_post"
+      },
       "Body_mic_check_api_v1_vivas__viva_id__mic_check_post": {
         "properties": {
           "file": {
@@ -9722,6 +9996,112 @@
         "title": "StaffInviteRequest",
         "description": "POST /courses/{id}/staff-invites: invite a co-owner lecturer or a tutor."
       },
+      "StudentImportPreview": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/StudentImportRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "title": "StudentImportPreview",
+        "description": "POST /courses/{id}/students/import with dry_run: what importing would do."
+      },
+      "StudentImportResult": {
+        "properties": {
+          "added": {
+            "type": "integer",
+            "title": "Added"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "added",
+          "updated",
+          "skipped"
+        ],
+        "title": "StudentImportResult",
+        "description": "POST /courses/{id}/students/import: what was saved. `skipped` are the bad rows."
+      },
+      "StudentImportRow": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "student_id": {
+            "type": "string",
+            "title": "Student Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "update"
+            ],
+            "title": "Action"
+          },
+          "kept_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kept Name"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "name",
+                "student_id",
+                "email"
+              ]
+            },
+            "type": "object",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "name",
+          "student_id",
+          "email",
+          "action",
+          "kept_name",
+          "errors"
+        ],
+        "title": "StudentImportRow",
+        "description": "One row of a students CSV as the server read it (design section 5, CSV files)."
+      },
       "StudentRef": {
         "properties": {
           "id": {
@@ -10201,6 +10581,124 @@
         ],
         "title": "TeamDetail",
         "description": "GET /teams/{id}: Team and repo setup (L7). `available` are course students\nin no team of this assignment yet; `other_teams` are where a member can move.\nMoving is allowed until questions are generated (M2); re-importing, until a\nmember starts a viva."
+      },
+      "TeamImportPreview": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TeamImportRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows"
+        ],
+        "title": "TeamImportPreview",
+        "description": "POST /assignments/{id}/teams/import with dry_run: what importing would do."
+      },
+      "TeamImportResult": {
+        "properties": {
+          "teams_created": {
+            "type": "integer",
+            "title": "Teams Created"
+          },
+          "students_placed": {
+            "type": "integer",
+            "title": "Students Placed"
+          },
+          "skipped": {
+            "type": "integer",
+            "title": "Skipped"
+          }
+        },
+        "type": "object",
+        "required": [
+          "teams_created",
+          "students_placed",
+          "skipped"
+        ],
+        "title": "TeamImportResult",
+        "description": "POST /assignments/{id}/teams/import: what was saved. `students_placed`\ncounts the students who joined or moved, not those already in their team;\n`skipped` are the bad rows."
+      },
+      "TeamImportRow": {
+        "properties": {
+          "line": {
+            "type": "integer",
+            "title": "Line"
+          },
+          "team": {
+            "type": "string",
+            "title": "Team"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "student_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Student Name"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "add",
+              "move",
+              "none"
+            ],
+            "title": "Action"
+          },
+          "new_team": {
+            "type": "boolean",
+            "title": "New Team"
+          },
+          "from_team": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Team"
+          },
+          "errors": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "enum": [
+                "team",
+                "email"
+              ]
+            },
+            "type": "object",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "line",
+          "team",
+          "email",
+          "student_name",
+          "action",
+          "new_team",
+          "from_team",
+          "errors"
+        ],
+        "title": "TeamImportRow",
+        "description": "One row of a teams CSV as the server read it (design section 5, CSV files)."
       },
       "TeamMemberOut": {
         "properties": {

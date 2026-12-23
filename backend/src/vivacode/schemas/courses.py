@@ -136,3 +136,34 @@ class TransferOwnershipRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_id: uuid.UUID
+
+
+class StudentImportRow(BaseModel):
+    """One row of a students CSV as the server read it (design section 5, CSV files)."""
+
+    # The line in the file, counting the header as line 1.
+    line: int
+    name: str
+    student_id: str
+    email: str
+    # add: a new student; update: the email is already in the course, so the
+    # student's ID changes, and their name until they have joined.
+    action: Literal["add", "update"]
+    # The name a student who has joined keeps, when the file has another one.
+    kept_name: str | None
+    # Each invalid column with a message; empty when the row is fine.
+    errors: dict[Literal["name", "student_id", "email"], str]
+
+
+class StudentImportPreview(BaseModel):
+    """POST /courses/{id}/students/import with dry_run: what importing would do."""
+
+    rows: list[StudentImportRow]
+
+
+class StudentImportResult(BaseModel):
+    """POST /courses/{id}/students/import: what was saved. `skipped` are the bad rows."""
+
+    added: int
+    updated: int
+    skipped: int

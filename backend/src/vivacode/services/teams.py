@@ -1,8 +1,9 @@
 """Team members (M2, L7): add, remove and move students between teams."""
 
 import uuid
+from collections.abc import Iterable
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, union
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -13,6 +14,7 @@ from vivacode.models import (
     Course,
     CourseMember,
     GitAlias,
+    Job,
     Question,
     Repository,
     Team,
@@ -36,6 +38,10 @@ from vivacode.services.courses import Access, cancel_open_vivas, require_course_
 from vivacode.services.hotspots import recompute_repository_hotspots
 from vivacode.services.jobs import job_to_schema, latest_jobs_by_target
 from vivacode.services.repositories import has_active_import_job, repository_to_info
+
+# Why a move is refused (M2): the message for a single move and for a CSV row.
+MOVE_DURING_IMPORT = "Cannot move a team member while a repository import is in progress."
+MOVE_AFTER_QUESTIONS = "This student can't move: their questions have already been generated."
 
 
 def _not_found() -> AppError:
@@ -147,6 +153,12 @@ def get_team_detail(session: Session, user: User, team_id: uuid.UUID) -> TeamDet
     )
 
 
+def place_member(session: Session, team: Team, user_id: uuid.UUID) -> None:
+    """Put a course student who is in no team of the assignment into this one.
+    Does not commit; the caller has checked both."""
+    session.add(TeamMember(team_id=team.id, assignment_id=team.assignment_id, user_id=user_id))
+
+
 def add_member(
     session: Session,
     user: User,
@@ -171,7 +183,7 @@ def add_member(
     )
     if current_team is not None:
         raise AppError("conflict", f"This student is already in {current_team}.")
-    session.add(TeamMember(team_id=team.id, assignment_id=assignment.id, user_id=payload.user_id))
+    place_member(session, team, payload.user_id)
     session.commit()
 
 
@@ -187,12 +199,14 @@ def _team_member(session: Session, team: Team, member_user_id: uuid.UUID) -> Tea
     return member
 
 
-def _recompute_analysed_team_repo(
+def recompute_analysed_team_repo(
     session: Session,
     repo: Repository | None,
     *,
     settings: Settings,
 ) -> None:
+    """Bring an analysed repository's authorship and hot spots in line with its
+    team's members and mapped emails. Does not commit."""
     if repo is None or repo.analysed_at is None:
         return
     recompute_repository_authorship(session, repository_id=repo.id, team_id=repo.team_id)
@@ -268,8 +282,122 @@ def remove_member(
     )
     session.delete(member)
     session.flush()
-    _recompute_analysed_team_repo(session, repo, settings=settings)
+    recompute_analysed_team_repo(session, repo, settings=settings)
     session.commit()
+
+
+def teams_being_imported(session: Session, team_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """The teams whose repository import is queued or running: no one can move
+    out of or into them until it ends."""
+    return set(
+        session.scalars(
+            select(Repository.team_id)
+            .join(Job, Job.target_id == Repository.id)
+            .where(
+                Repository.team_id.in_(list(team_ids)),
+                Job.type == "import",
+                Job.status.in_(("queued", "running")),
+            )
+        )
+    )
+
+
+def students_fixed_in_team(
+    session: Session, assignment_id: uuid.UUID, user_ids: Iterable[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The students who can no longer change team (M2).
+
+    A viva needs questions, so having questions covers a started viva too; the
+    second part keeps a started viva immovable even if its questions were removed.
+    """
+    ids = list(user_ids)
+    return set(
+        session.scalars(
+            union(
+                select(Question.user_id).where(
+                    Question.assignment_id == assignment_id, Question.user_id.in_(ids)
+                ),
+                select(VivaSession.user_id).where(
+                    VivaSession.assignment_id == assignment_id,
+                    VivaSession.user_id.in_(ids),
+                    VivaSession.started_at.is_not(None),
+                ),
+            )
+        )
+    )
+
+
+def transfer_member(
+    session: Session,
+    *,
+    course_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    member: TeamMember,
+    target: Team,
+) -> None:
+    """Move a member to another team with their mapped Git emails, and audit it.
+
+    Flushes but does not commit. The caller has locked both teams' repositories,
+    checked that the move is allowed, and recomputes the repositories after.
+    """
+    source_id = member.team_id
+    locked_aliases = list(
+        session.scalars(
+            select(GitAlias)
+            .where(GitAlias.team_id.in_([source_id, target.id]))
+            .order_by(GitAlias.id.asc())
+            .with_for_update()
+        ).all()
+    )
+    aliases = [
+        item
+        for item in locked_aliases
+        if item.team_id == source_id and item.user_id == member.user_id
+    ]
+    target_by_email = {item.git_email: item for item in locked_aliases if item.team_id == target.id}
+
+    moved_aliases = 0
+    for alias in aliases:
+        existing = target_by_email.get(alias.git_email)
+        if existing is None:
+            alias.team_id = target.id
+            moved_aliases += 1
+        elif existing.user_id is None and not existing.ignored:
+            # Target repo already has this email unmapped: map it to the moving student.
+            existing.user_id = member.user_id
+            session.delete(alias)
+            moved_aliases += 1
+        else:
+            # Never overwrite a lecturer's manual choice (mapped to someone else or ignored).
+            before = {"user_id": str(alias.user_id), "ignored": alias.ignored}
+            alias.user_id = None
+            write_audit(
+                session,
+                course_id=course_id,
+                actor_id=actor_id,
+                entity="GitAlias",
+                entity_id=alias.id,
+                action="unmap_author",
+                before=before,
+                after={
+                    "user_id": None,
+                    "ignored": alias.ignored,
+                    "reason": "team member moved",
+                },
+            )
+
+    member.team_id = target.id
+    write_audit(
+        session,
+        course_id=course_id,
+        actor_id=actor_id,
+        entity="TeamMember",
+        entity_id=member.id,
+        action="move",
+        before={"team_id": str(source_id)},
+        after={"team_id": str(target.id), "git_aliases": moved_aliases},
+    )
+    session.flush()
 
 
 def move_member(
@@ -301,81 +429,14 @@ def move_member(
             .with_for_update()
         ).all()
     )
-    for locked_repo in locked_repos:
-        if has_active_import_job(session, locked_repo.id):
-            raise AppError(
-                "conflict",
-                "Cannot move a team member while a repository import is in progress.",
-            )
+    if teams_being_imported(session, [team.id, target.id]):
+        raise AppError("conflict", MOVE_DURING_IMPORT)
 
     member = _team_member(session, team, member_user_id)
-    # A viva needs questions, so the first check covers a started viva too; the
-    # second keeps a started viva immovable even if its questions were removed.
-    if _has_questions(session, assignment.id, [member_user_id]) or _viva_started(
-        session, assignment.id, [member_user_id]
-    ):
-        raise AppError(
-            "conflict",
-            "This student can't move: their questions have already been generated.",
-        )
+    if students_fixed_in_team(session, assignment.id, [member_user_id]):
+        raise AppError("conflict", MOVE_AFTER_QUESTIONS)
 
-    locked_aliases = list(
-        session.scalars(
-            select(GitAlias)
-            .where(GitAlias.team_id.in_([team.id, target.id]))
-            .order_by(GitAlias.id.asc())
-            .with_for_update()
-        ).all()
-    )
-    aliases = [
-        item
-        for item in locked_aliases
-        if item.team_id == team.id and item.user_id == member_user_id
-    ]
-    target_by_email = {item.git_email: item for item in locked_aliases if item.team_id == target.id}
-
-    moved_aliases = 0
-    for alias in aliases:
-        existing = target_by_email.get(alias.git_email)
-        if existing is None:
-            alias.team_id = target.id
-            moved_aliases += 1
-        elif existing.user_id is None and not existing.ignored:
-            # Target repo already has this email unmapped: map it to the moving student.
-            existing.user_id = member_user_id
-            session.delete(alias)
-            moved_aliases += 1
-        else:
-            # Never overwrite a lecturer's manual choice (mapped to someone else or ignored).
-            before = {"user_id": str(alias.user_id), "ignored": alias.ignored}
-            alias.user_id = None
-            write_audit(
-                session,
-                course_id=course.id,
-                actor_id=user.id,
-                entity="GitAlias",
-                entity_id=alias.id,
-                action="unmap_author",
-                before=before,
-                after={
-                    "user_id": None,
-                    "ignored": alias.ignored,
-                    "reason": "team member moved",
-                },
-            )
-
-    member.team_id = target.id
-    write_audit(
-        session,
-        course_id=course.id,
-        actor_id=user.id,
-        entity="TeamMember",
-        entity_id=member.id,
-        action="move",
-        before={"team_id": str(team.id)},
-        after={"team_id": str(target.id), "git_aliases": moved_aliases},
-    )
-    session.flush()
+    transfer_member(session, course_id=course.id, actor_id=user.id, member=member, target=target)
     for locked_repo in locked_repos:
-        _recompute_analysed_team_repo(session, locked_repo, settings=settings)
+        recompute_analysed_team_repo(session, locked_repo, settings=settings)
     session.commit()
