@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from tests.factories import (
     add_course_member,
     add_team_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_question,
@@ -17,6 +18,7 @@ from tests.factories import (
     create_viva_session,
     csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.models import Accommodation, Assignment, User, VivaSession
@@ -103,7 +105,8 @@ def test_start_viva_sets_started_at_locks_settings_and_blocks_reimport(
     viva2 = _ready_to_start_viva(db_session, assignment, student2)
 
     sign_in(client, student1)
-    start1 = client.post(f"/api/v1/vivas/{viva1.id}/start", headers=csrf_headers(client))
+    tab1 = attach_viva(client, viva1.id)
+    start1 = client.post(f"/api/v1/vivas/{viva1.id}/start", headers=viva_headers(client, tab1))
     assert start1.status_code == 200, start1.text
     assert start1.json()["state"] == "question_shown"
     assert start1.json()["mode"] == "voice"
@@ -116,13 +119,14 @@ def test_start_viva_sets_started_at_locks_settings_and_blocks_reimport(
     assert first_lock is not None
 
     # Starting again is refused with conflict.
-    repeat = client.post(f"/api/v1/vivas/{viva1.id}/start", headers=csrf_headers(client))
+    repeat = client.post(f"/api/v1/vivas/{viva1.id}/start", headers=viva_headers(client, tab1))
     assert repeat.status_code == 409
     assert repeat.json()["error"]["code"] == "conflict"
 
     # Second student starting leaves settings_locked_at unchanged.
     sign_in(client, student2)
-    start2 = client.post(f"/api/v1/vivas/{viva2.id}/start", headers=csrf_headers(client))
+    tab2 = attach_viva(client, viva2.id)
+    start2 = client.post(f"/api/v1/vivas/{viva2.id}/start", headers=viva_headers(client, tab2))
     assert start2.status_code == 200
     db_session.refresh(assignment)
     assert assignment.settings_locked_at == first_lock
@@ -178,7 +182,8 @@ def test_start_viva_enforces_consent_mic_check_window_and_approval(
     no_mic = _ready_to_start_viva(
         db_session, open_assignment, student, attempt=2, consented=True, confirmed=False
     )
-    r2 = client.post(f"/api/v1/vivas/{no_mic.id}/start", headers=csrf_headers(client))
+    tab_no_mic = attach_viva(client, no_mic.id)
+    r2 = client.post(f"/api/v1/vivas/{no_mic.id}/start", headers=viva_headers(client, tab_no_mic))
     assert r2.status_code == 409
     assert r2.json()["error"]["code"] == "conflict"
 
@@ -193,20 +198,28 @@ def test_start_viva_enforces_consent_mic_check_window_and_approval(
     no_questions = _ready_to_start_viva(
         db_session, unapproved_assignment, student, approve_questions=False
     )
-    r3 = client.post(f"/api/v1/vivas/{no_questions.id}/start", headers=csrf_headers(client))
+    tab_no_q = attach_viva(client, no_questions.id)
+    r3 = client.post(
+        f"/api/v1/vivas/{no_questions.id}/start", headers=viva_headers(client, tab_no_q)
+    )
     assert r3.status_code == 409
     assert r3.json()["error"]["code"] == "conflict"
 
-    # 4. Closed window -> 409 viva_window_closed.
+    # 4. Closed window -> 409 viva_window_closed (attach while open, then window closes).
     closed_assignment = create_assignment(
         db_session,
         course=course,
         deadline=now - timedelta(days=4),
         viva_opens_at=now - timedelta(days=3),
-        viva_closes_at=now - timedelta(hours=1),
+        viva_closes_at=now + timedelta(hours=1),
     )
     closed_viva = _ready_to_start_viva(db_session, closed_assignment, student)
-    r4 = client.post(f"/api/v1/vivas/{closed_viva.id}/start", headers=csrf_headers(client))
+    tab_closed = attach_viva(client, closed_viva.id)
+    closed_assignment.viva_closes_at = now - timedelta(hours=1)
+    db_session.commit()
+    r4 = client.post(
+        f"/api/v1/vivas/{closed_viva.id}/start", headers=viva_headers(client, tab_closed)
+    )
     assert r4.status_code == 409
     assert r4.json()["error"]["code"] == "viva_window_closed"
 
@@ -242,7 +255,8 @@ def test_start_viva_supports_text_mode_and_short_viva_accommodation(
     _approve_questions(db_session, assignment, student, types=("why", "why", "explain", "trace"))
 
     sign_in(client, student)
-    resp = client.post(f"/api/v1/vivas/{viva.id}/start", headers=csrf_headers(client))
+    tab = attach_viva(client, viva.id)
+    resp = client.post(f"/api/v1/vivas/{viva.id}/start", headers=viva_headers(client, tab))
     assert resp.status_code == 200, resp.text
     assert resp.json()["mode"] == "text"
     db_session.refresh(viva)

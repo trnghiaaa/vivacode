@@ -6,6 +6,7 @@ from sqlalchemy import Engine, delete, select
 from sqlalchemy.orm import Session
 from tests.factories import (
     add_course_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_invite,
@@ -13,8 +14,8 @@ from tests.factories import (
     create_turn,
     create_user,
     create_viva_session,
-    csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.config import Settings
@@ -394,9 +395,10 @@ def test_tick_submit_overdue_vivas_bypasses_all_answered_closes_only_open_turn_a
 
     # Before grace ends: finish_viva() refuses (not all questions answered) and tick does nothing.
     sign_in(client, student)
+    tab = attach_viva(client, viva.id)
     finish_attempt = client.post(
         f"/api/v1/vivas/{viva.id}/finish",
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert finish_attempt.status_code == 409
     assert finish_attempt.json()["error"]["code"] == "conflict"

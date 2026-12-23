@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Query, UploadFile
 
 from vivacode.api.deps import (
     READ_ERRORS,
@@ -28,6 +28,7 @@ from vivacode.schemas.vivas import (
     VivaEventsRequest,
     VivaNextOut,
     VivaStartOut,
+    VivaTabOut,
 )
 from vivacode.services import reviews as review_service
 from vivacode.services import vivas as viva_service
@@ -127,14 +128,25 @@ def confirm_mic_check(
     return viva_service.confirm_mic_check(session, user, viva_id)
 
 
+@router.post("/{viva_id}/attach", response_model=VivaTabOut, responses=WRITE_ERRORS)
+def attach_tab(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+) -> VivaTabOut:
+    """Make this tab the active one for the viva; returns a tab token for X-Viva-Tab (M14)."""
+    return viva_service.attach_tab(session, user, viva_id)
+
+
 @router.post("/{viva_id}/start", response_model=VivaStartOut, responses=WRITE_ERRORS)
 def start_viva(
     viva_id: uuid.UUID,
     user: StudentUser,
     session: DbSession,
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
 ) -> VivaStartOut:
     """Start the viva after consent and mic check; locks assignment settings on first start."""
-    return viva_service.start_viva(session, user, viva_id)
+    return viva_service.start_viva(session, user, viva_id, tab_token=x_viva_tab)
 
 
 @router.get(
@@ -147,12 +159,14 @@ def next_turn(
     user: StudentUser,
     session: DbSession,
     settings: Annotated[Settings, Depends(get_app_settings)],
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
 ) -> VivaNextOut:
     """Return the current or next turn with server deadlines (guide §6.3)."""
     return viva_service.get_next_turn(
         session,
         user,
         viva_id,
+        tab_token=x_viva_tab,
         follow_up_decider=viva_service.make_follow_up_decider(settings),
     )
 
@@ -176,6 +190,7 @@ def submit_answer(
     click_ms: Annotated[int | None, Form()] = None,
     saved_before_reload: Annotated[bool, Form()] = False,
     recorded_at: Annotated[datetime | None, Form()] = None,
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
 ) -> VivaAnswerOut:
     """Upload and transcribe a turn's audio answer; idempotent on `turn_id`."""
     parsed_pauses = viva_service.parse_pauses_ms(pauses_ms)
@@ -193,6 +208,7 @@ def submit_answer(
         click_ms=click_ms,
         saved_before_reload=saved_before_reload,
         recorded_at=recorded_at,
+        tab_token=x_viva_tab,
     )
 
 
@@ -202,9 +218,10 @@ def record_events(
     payload: VivaEventsRequest,
     user: StudentUser,
     session: DbSession,
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
 ) -> None:
     """Record a batch of browser integrity events during an open viva."""
-    viva_service.record_events(session, user, viva_id, payload)
+    viva_service.record_events(session, user, viva_id, payload, tab_token=x_viva_tab)
 
 
 @router.post("/{viva_id}/finish", status_code=204, responses=WRITE_ERRORS)
@@ -213,9 +230,10 @@ def finish_viva(
     user: StudentUser,
     session: DbSession,
     mailer: MailerDep,
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
 ) -> None:
     """Submit the viva, queue scoring, and notify lecturers who opted into emails."""
-    viva_service.finish_viva(session, mailer, user, viva_id)
+    viva_service.finish_viva(session, mailer, user, viva_id, tab_token=x_viva_tab)
 
 
 @router.post("/{viva_id}/survey", status_code=204, responses=WRITE_ERRORS)
@@ -250,3 +268,13 @@ def save_decision(
     """Record or change the decision on a submitted viva (M16). Send the
     `version` from the review; an outdated one gets conflict."""
     return review_service.save_decision(session, user, viva_id, payload)
+
+
+@router.post("/{viva_id}/continue", status_code=204, responses=WRITE_ERRORS)
+def continue_viva(
+    viva_id: uuid.UUID,
+    user: StaffUser,
+    session: DbSession,
+) -> None:
+    """Continue a paused viva with its remaining time (design §10, §12, M14, S18)."""
+    review_service.continue_viva(session, user, viva_id)

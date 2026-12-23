@@ -20,6 +20,7 @@ from sqlalchemy.orm import Session
 from vivacode.audit import write_audit
 from vivacode.errors import AppError
 from vivacode.models import (
+    Accommodation,
     AnalysisFlag,
     Assignment,
     Course,
@@ -61,6 +62,7 @@ from vivacode.schemas.reviews import (
 from vivacode.services.assignments import get_assignment
 from vivacode.services.courses import require_course_access
 from vivacode.services.turns import audio_url
+from vivacode.services.vivas import grace_deadline_for_viva, open_prompt_turn
 from vivacode.viva import state_machine
 
 # How each stored state shows on L10 and L11 (design section 13, L10).
@@ -195,7 +197,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
                 decision=decision[0].outcome if decision is not None else None,  # type: ignore[arg-type]
                 paused=_paused(viva) if viva is not None else None,
                 can_reset=False,
-                can_continue=False,
+                can_continue=viva is not None and viva.state == "paused",
             )
         )
     return rows
@@ -472,7 +474,7 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         version=current[1] if current is not None else 0,
         paused=_paused(viva),
         can_reset=False,
-        can_continue=False,
+        can_continue=viva.state == "paused",
         position=_position(_rows(session, assignment, course), viva.id),
     )
 
@@ -559,3 +561,78 @@ def change_turn(session: Session, user: User, turn_id: uuid.UUID, payload: TurnC
     result = TurnOut(id=turn.id, not_accurate=turn.transcript_marked_inaccurate)
     session.commit()
     return result
+
+
+# Continue paused viva (PBI-33, design §10, §12) -----------------------------------------------
+
+
+def continue_viva(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """POST /vivas/{id}/continue: resume a paused viva with its remaining time.
+
+    Lecturers and tutors of the course may call this (M1). Moves `paused` to
+    `interrupted` when an open unanswered turn exists (keeping `paused_at` so
+    /next or /answers shifts `answer_deadline` by `now - paused_at` capped at
+    the grace deadline and then clears `paused_at`), or to `deciding` when all
+    served prompts have been answered. Clears `paused_reason` and
+    `active_tab_token` so the student's return `/attach` does not count as an
+    interruption, while keeping `interruptions` cumulative (§10).
+    """
+    current_time = now or datetime.now(UTC)
+    viva, assignment, course = _viva_scope(session, user, viva_id, for_update=True)
+    if viva.state != "paused":
+        raise AppError("conflict", "Only a paused viva can be continued.")
+
+    accommodation = session.scalar(
+        select(Accommodation).where(
+            Accommodation.user_id == viva.user_id,
+            Accommodation.assignment_id == assignment.id,
+        )
+    )
+    viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+    if current_time >= viva_grace:
+        raise AppError(
+            "viva_window_closed",
+            "This viva's grace period has ended. Reset it with a new deadline instead.",
+        )
+
+    open_prompt = open_prompt_turn(session, viva.id)
+    has_any_turn = (
+        open_prompt is not None
+        or session.scalar(select(Turn.id).where(Turn.session_id == viva.id).limit(1)) is not None
+    )
+    if open_prompt is not None:
+        target_state = "interrupted"
+    elif has_any_turn:
+        target_state = "deciding"
+    else:
+        target_state = "interrupted"
+
+    previous_reason = viva.paused_reason
+    previous_paused_at = viva.paused_at
+    state_machine.transition(viva, target_state)
+    viva.paused_reason = None
+    viva.active_tab_token = None
+    if open_prompt is None:
+        viva.paused_at = None
+
+    write_audit(
+        session,
+        course_id=course.id,
+        actor_id=user.id,
+        entity="VivaSession",
+        entity_id=viva.id,
+        action="continue",
+        before={
+            "state": "paused",
+            "paused_reason": previous_reason,
+            "paused_at": previous_paused_at.isoformat() if previous_paused_at else None,
+        },
+        after={"state": viva.state},
+    )
+    session.commit()

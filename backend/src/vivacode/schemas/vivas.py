@@ -160,6 +160,12 @@ class VivaStartOut(BaseModel):
     started_at: datetime
 
 
+class VivaTabOut(BaseModel):
+    """POST /vivas/{id}/attach: raw tab token sent back as X-Viva-Tab (M14)."""
+
+    tab_token: str
+
+
 BrowserEventType = Literal[
     "tab_hidden",
     "tab_visible",
