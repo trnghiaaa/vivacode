@@ -1,0 +1,65 @@
+"""Unit tests for pure concurrency-cap and waiting-room queue rules (M19, PBI-34)."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+from vivacode.viva.queue import (
+    INTERRUPTED_SLOT_HOLD,
+    available_slots,
+    estimate_wait_seconds,
+    interrupted_hold_cutoff,
+    interrupted_holds_slot,
+)
+from vivacode.viva.timing import Timings
+
+
+def test_interrupted_hold_boundary_at_ten_minutes() -> None:
+    t0 = datetime(2026, 12, 20, 10, 0, 0, tzinfo=UTC)
+    assert timedelta(minutes=10) == INTERRUPTED_SLOT_HOLD
+    assert interrupted_hold_cutoff(t0 + timedelta(minutes=10)) == t0
+
+    assert interrupted_holds_slot(t0, t0) is True
+    assert interrupted_holds_slot(t0, t0 + timedelta(minutes=9, seconds=59)) is True
+    assert interrupted_holds_slot(t0, t0 + timedelta(minutes=10)) is False
+    assert interrupted_holds_slot(t0, t0 + timedelta(minutes=15)) is False
+    assert interrupted_holds_slot(None, t0) is False
+
+
+@pytest.mark.parametrize(
+    ("cap", "active", "expected"),
+    [
+        (4, 0, 4),
+        (4, 2, 2),
+        (4, 4, 0),
+        (4, 5, 0),
+        (1, 0, 1),
+        (1, 1, 0),
+    ],
+)
+def test_available_slots_clamps_at_zero(cap: int, active: int, expected: int) -> None:
+    assert available_slots(cap, active) == expected
+
+
+def test_estimate_wait_seconds_default_and_custom_timings() -> None:
+    # Default timings: standard_viva_minutes == 17 -> 1020 s per viva.
+    defaults = Timings()
+    assert estimate_wait_seconds(0, cap=4, timings=defaults) == 0
+    assert estimate_wait_seconds(-1, cap=4, timings=defaults) == 0
+    assert estimate_wait_seconds(1, cap=4, timings=defaults) == 255
+    assert estimate_wait_seconds(2, cap=4, timings=defaults) == 510
+    assert estimate_wait_seconds(3, cap=4, timings=defaults) == 765
+    assert estimate_wait_seconds(4, cap=4, timings=defaults) == 1020
+    assert estimate_wait_seconds(1, cap=1, timings=defaults) == 1020
+    assert estimate_wait_seconds(2, cap=1, timings=defaults) == 2040
+
+    # Shorter timings produce shorter estimates.
+    short = Timings(
+        thinking_seconds=0,
+        answer_seconds=45,
+        follow_ups_per_question=0,
+        follow_ups_per_viva=0,
+    )
+    assert estimate_wait_seconds(1, cap=2, timings=short) < estimate_wait_seconds(
+        1, cap=2, timings=defaults
+    )

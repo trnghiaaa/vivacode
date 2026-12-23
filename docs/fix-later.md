@@ -421,6 +421,13 @@ Added with the student viva routes (PBI-20, week 7).
 - **Change:** keep the single `Flag(type="incomplete", severity="review")` written by `submit_overdue_vivas()` and have PBI-32 avoid creating a duplicate row when one already exists.
 - **Where:** `backend/src/vivacode/services/viva_expiry.py`, `submit_overdue_vivas()`; `backend/src/vivacode/viva/integrity.py`.
 
+### Returning after a 10-minute interrupted hold can temporarily exceed the concurrency cap
+
+- **Fix when:** only if the Locust load test (PBI-55) or pilot shows returning interrupted students pushing AI tokens-per-minute over budget.
+- **Now:** an `interrupted` viva keeps its concurrency slot for 10 minutes (`VivaSession.interrupted_at`), after which the tick or queue reconciliation releases the slot so waiting students can enter (M19). If that student later returns before the grace deadline while the cap is full again, `GET /vivas/{id}/next` lets them resume directly (temporarily exceeding `concurrency_cap`) because design section 10 does not allow `interrupted -> waiting` (waiting sessions expire instead of auto-submitting at grace end). No new waiting student is promoted until active sessions drop below the cap.
+- **Change:** if strict cap enforcement is ever needed for late-returning interrupted sessions, add a dedicated waiting-to-resume state (or hold resumes behind the cap without losing already-recorded answers) in design section 10 and `viva/state_machine.py`.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `get_next_turn()`; `backend/src/vivacode/services/viva_expiry.py`, `release_interrupted_queue_places()`; `docs/design/06-viva-state-machine.md`.
+
 ### Overdue auto-submit skips the "Viva submitted" email inside `/internal/tick`
 
 - **Fix when:** decide before the pilot (week 8 or 9) whether lecturers should also be emailed when a viva is submitted automatically at grace expiry.
@@ -462,9 +469,9 @@ Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, w
 
 ### ST4 runs without a tab token, and its waiting room expects an old queue shape
 
-- **Fix when:** "Attach, pause and continue" (PBI-33) and "Queue and cap" (PBI-34) are merged into `dev`.
-- **Now:** `POST /vivas/{id}/attach` does not exist, so it answers `not_found`; the viva page then runs with no tab token, sends no `X-Viva-Tab` header, and cannot tell that the viva was opened in another tab (marked STOPGAP in the code). The waiting room polls `GET /vivas/{id}/queue` and reads the hand-written `VivaQueue` (`started`, `position`, `estimated_minutes`, `cap`), but guide 6.3 says that route returns the same object as `queue` in `GET /next` (`VivaQueueOut`: `position`, `estimated_wait_seconds`). It is never reached today, because `POST /start` never answers `waiting` yet.
-- **Change:** once attach is on `dev`, remove the `not_found` fallback so a missing token is an error again, and make `X-Viva-Tab` required in `tab()`. Once the queue route is on `dev`, replace `VivaTab` and `VivaQueue` with the generated schemas, show `estimated_wait_seconds` in minutes, drop `started` (poll until `GET /next` stops answering `state: "waiting"`) and drop or source the cap shown in the waiting room text (`vivaSession.waiting.body`). Update the "runs without a tab token" and waiting-room tests to match.
+- **Fix when:** "Connect VivaGuard, the paused screen and Continue" (PBI-33) and "Connect the waiting room and the live counter" (PBI-34) on the frontend.
+- **Now:** the backend now implements `POST /vivas/{id}/attach` (PBI-33) and `GET /vivas/{id}/queue` + queueing in `POST /vivas/{id}/start` (PBI-34, returning `VivaQueueOut`: `{position, estimated_wait_seconds}`, with `position: 0` once promoted to `question_shown`), but ST4 still carries the `not_found` stopgap in `attach()` and reads the hand-written `VivaQueue` (`started`, `position`, `estimated_minutes`, `cap`).
+- **Change:** remove the `not_found` fallback so a missing token is an error again, make `X-Viva-Tab` required in `tab()`, replace `VivaTab` and `VivaQueue` with the generated schemas, show `estimated_wait_seconds` in minutes, treat `position === 0` (or `GET /next` stopping `state: "waiting"`) as promoted, and drop or source the cap shown in `vivaSession.waiting.body`. Update the "runs without a tab token" and waiting-room tests to match.
 - **Where:** `frontend/src/features/viva/use-viva-run.ts`, `attach()` and the waiting-room effect; `frontend/src/lib/api/viva-session.ts`, `tab()`; `frontend/src/lib/api/types.ts`, `VivaTab` and `VivaQueue`; `frontend/src/features/viva/viva-session.tsx`, the `waiting` screen.
 
 ### ST4 shows only the cited lines
