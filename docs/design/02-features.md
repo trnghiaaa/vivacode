@@ -105,7 +105,7 @@ Runs automatically after generation and after any lecturer edit. A question pass
 
 1. The file exists at the assessed commit.
 2. The quoted snippet matches those lines exactly, line by line (ignoring each line's leading and trailing whitespace).
-3. At least 60% of those lines belong to the student, or to code they claimed (30% under the low-contribution rule in M5).
+3. At least 60% of those lines belong to the student, or to code they claimed (30% on a shared-function hot spot picked by the M5 fallback, or for the whole student under the M5 low-contribution flag).
 4. Every code identifier in the question (function, variable, class names) appears in the snippet or the file.
 5. The JSON is complete and the type and difficulty values are valid.
 
