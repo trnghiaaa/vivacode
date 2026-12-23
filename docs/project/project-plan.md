@@ -473,11 +473,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Runs in CI on every merge to dev
   - [ ] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing
 - [ ] **promptfoo config and cases** (PBI-27 Prompt tests). Read: §9 Prompts; §16 Prompt regression.
-  - [ ] promptfoo/promptfooconfig.yaml
+  - [x] promptfoo/promptfooconfig.yaml
   - [ ] Good and bad questions for the validator; the 'ignore your instructions' fixture comment, which must get flagged
   - [ ] A first run on the fixture repos; results posted in the team chat
   - [ ] Check grounding, valid JSON, no answer leaks, and 'ignore your instructions' in a transcript
-  - [ ] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
+  - [x] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
   - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
   - [ ] Render deploys the backend from main

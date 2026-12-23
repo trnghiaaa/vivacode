@@ -163,7 +163,8 @@ vivacode/
 │   ├── eslint.config.mjs
 │   └── Dockerfile                # local Docker Compose only; Vercel builds on its own
 ├── promptfoo/                    # prompt regression tests (run on demand)
-│   └── promptfooconfig.yaml
+│   ├── promptfooconfig.yaml      # question generation with real models
+│   └── validator.yaml            # good and bad questions for the validator, no key needed
 ├── load-tests/                   # Locust scripts
 │   └── locustfile.py
 ├── docs/
@@ -626,7 +627,14 @@ docker compose exec backend coverage report --fail-under=80 \
 
 ### 7.3 Prompt and load tests
 
-- **Prompt regression:** `cd promptfoo && npx promptfoo eval`. Needs real keys in your environment. Run before merging any change to `backend/prompts/` or to model names, and attach the summary to the pull request.
+- **Prompt regression:** run before merging any change to `backend/prompts/` or to model names, and attach the summary to the pull request. From `promptfoo/`, with Node.js 26 and your own key in `.env`:
+
+```bash
+uv run --project ../backend npx promptfoo@0.128.0 eval --filter-providers groq   # or gemini
+uv run --project ../backend npx promptfoo@0.128.0 eval -c validator.yaml         # no key needed
+```
+
+  The first sends the app's real prompt for one student of each fixture repo, through the app's own provider client, and checks the answers: valid JSON, at least 75% of the questions passing the validator on the first try, the requested mix, no question that gives away an expected point, and no effect from the 'ignore your instructions' comment in `even_split`. `--filter-providers fake` runs the same cases with no key, to check the set-up. The second gives the validator good and bad questions. Always filter by provider, or all three run. On Windows, write `npx.cmd` instead of `npx`: uv can't start the plain name. `promptfoo view` opens the results. The same runs start by hand in GitHub Actions (`prompt-tests.yml`).
 - **Load:** `uvx locust -f load-tests/locustfile.py --host http://localhost:8000` against a local stack with `LLM_PROVIDER_OVERRIDE=fake`. It simulates 20 students taking vivas at once: run `python -m vivacode.seed --load-test` first to add 20 test students with open vivas to the demo course. The script calls the backend directly, so it sends the `Origin` and `X-CSRF-Token` headers the way the browser does. The fake provider enforces a tokens-per-minute limit in this test, so the concurrency cap, waiting room and scoring queue are exercised. Run before the pilot.
 - **Transcription check:** before the pilot (week 9) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
 
@@ -682,7 +690,7 @@ Rules:
 | --- | --- | --- |
 | `ci.yml` | Every pull request and every push to `dev` and `main` | All pre-commit hooks (file hygiene, Ruff, gitleaks on the whole history), ESLint and the design-token check (`npm run lint`), TypeScript check, backend tests with a Postgres service container, a migration drift check and the coverage gate, frontend unit tests, the `openapi.json` and types up-to-date check, frontend build. Its last job, `ci`, passes only when every other job passed; branch protection requires that one check. Prettier is not a hook yet: adding it would reformat about 180 frontend files, so the Frontend owner adds it with a `.prettierrc` in one formatting-only pull request |
 | `e2e.yml` | Every push to `dev` and `main`, and every pull request into `main` | Builds the stack with Docker Compose and runs Playwright with the fake microphone and fake AI |
-| `prompt-tests.yml` | Manual (`workflow_dispatch`) | promptfoo with real keys from Actions secrets |
+| `prompt-tests.yml` | Manual (`workflow_dispatch`), with a choice of provider | The validator cases, then promptfoo on the fixture repos with the Actions secret `GROQ_API_KEY` or `GEMINI_API_KEY` (and the variable `GEMINI_MODEL`). The results are kept as an artifact for 14 days |
 | `tick.yml` | Every 15 minutes (`cron`), and by hand | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header, using the Actions secrets `PRODUCTION_API_URL` (the Render backend's address) and `CRON_SECRET` (the same value as on Render). Retries for a minute while a sleeping server wakes. Runs only when the repository variable `TICK_ENABLED` is `true` (off until production is live), and does nothing and passes while either secret is missing |
 | `backup.yml` | Nightly (`cron`), and by hand | `pg_dump` of production's tables, encrypted with `BACKUP_ENCRYPTION_KEY`, kept as an artifact for 7 days, so the last 7 exist (10.3). Does nothing until the `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` Actions secrets are set |
 
