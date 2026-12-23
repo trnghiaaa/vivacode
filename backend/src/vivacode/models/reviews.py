@@ -1,12 +1,23 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, CheckConstraint, DateTime, ForeignKey, Index, Text, text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    Text,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from vivacode.models.base import Base
 
 DECISION_OUTCOMES: tuple[str, ...] = ("accept", "needs_follow_up", "concern")
+SCORE_SOURCES: tuple[str, ...] = ("ai", "human")
+SCORE_CONFIDENCES: tuple[str, ...] = ("low", "medium", "high")
 FLAG_TYPES: tuple[str, ...] = (
     "left_page",
     "slow_start",
@@ -62,6 +73,46 @@ class Decision(Base):
         nullable=False,
         server_default=text("now()"),
     )
+
+
+class Score(Base):
+    """One criterion's score for one question (PBI-23, M15). Human overrides are
+    new rows, never edits: the newest row per (session_id, question_id, criterion) wins."""
+
+    __tablename__ = "score"
+    __table_args__ = (
+        CheckConstraint("value BETWEEN 0 AND 3", name="value"),
+        CheckConstraint(
+            f"confidence IS NULL OR confidence IN {SCORE_CONFIDENCES!r}", name="confidence"
+        ),
+        CheckConstraint(f"source IN {SCORE_SOURCES!r}", name="source"),
+        CheckConstraint("source = 'ai' OR note IS NOT NULL", name="human_note_required"),
+        Index(None, "session_id", "question_id", "criterion"),
+    )
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("viva_session.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    question_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("question.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    criterion: Mapped[str] = mapped_column(Text, nullable=False)
+    value: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    evidence_quote: Mapped[str | None] = mapped_column(Text, nullable=True)
+    confidence: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(
+        Text, nullable=False, default="ai", server_default=text("'ai'")
+    )
+    note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    scored_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    prompt_version: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class Flag(Base):

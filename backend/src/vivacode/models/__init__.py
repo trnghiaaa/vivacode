@@ -34,7 +34,16 @@ from vivacode.models.repos import (
     Repository,
     RepositoryFile,
 )
-from vivacode.models.reviews import DECISION_OUTCOMES, FLAG_SEVERITIES, FLAG_TYPES, Decision, Flag
+from vivacode.models.reviews import (
+    DECISION_OUTCOMES,
+    FLAG_SEVERITIES,
+    FLAG_TYPES,
+    SCORE_CONFIDENCES,
+    SCORE_SOURCES,
+    Decision,
+    Flag,
+    Score,
+)
 from vivacode.models.users import INVITE_ROLES, USER_ROLES, Invite, PasswordResetToken, User
 from vivacode.models.vivas import (
     BROWSER_INTEGRITY_EVENT_TYPES,
@@ -93,8 +102,11 @@ __all__ = [
     "Question",
     "LLMCall",
     "DECISION_OUTCOMES",
+    "SCORE_SOURCES",
+    "SCORE_CONFIDENCES",
     "FLAG_TYPES",
     "FLAG_SEVERITIES",
     "Decision",
+    "Score",
     "Flag",
 ]
