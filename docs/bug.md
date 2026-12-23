@@ -17,3 +17,18 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** `POST /invites/{id}/resend` and `POST /courses/{id}/staff-invites` answer 204 whatever `_deliver_emails()` returned, so the page cannot tell.
 - **Fix:** return the delivered count (or a `sent` flag) from both routes, as `POST /courses/{id}/invites` does, update the API section and the generated types, and show the "could not be sent" message on L3 when it is 0.
 - **Where:** `backend/src/vivacode/services/invites.py` (`resend_invite`, `create_staff_invite`), `backend/src/vivacode/api/` invite and course routes; `frontend/src/features/courses/people-view.tsx` (`resend`) and `staff-invite-form.tsx`.
+
+### Remove on the review desk has a different spoken name
+
+- **Found:** axe (`label-content-name-mismatch`, serious) in the core gate end-to-end test, PBI-26, week 7.
+- **What happens:** on Viva review (L11), each column's button shows "Remove" but its accessible name is "Put Transcript back on the shelf", so someone using voice control who says "Remove" can't press it.
+- **Fix:** start the accessible name with the visible word, for example "Remove Transcript from the desk".
+- **Where:** `frontend/messages/en.json` (`vivaReview.remove`). Then remove its entries from `KNOWN_ISSUES` in `frontend/tests/e2e/support/axe.ts`.
+
+### A decision during scoring blames another reviewer
+
+- **Found:** the core gate end-to-end test, PBI-26, week 7.
+- **What happens:** right after a student submits, or when the scoring job failed, Viva review (L11) already shows the decision form. Saving is refused, and the page says "Someone else saved a decision while you were reviewing", which is not true, and reloading doesn't help.
+- **Why:** the viva is still in the `scoring` state, which L11 shows as submitted. `POST /vivas/{id}/decision` answers `conflict` both for that and for an outdated version, and the page shows one text for every conflict.
+- **Fix:** show the server's own message for a conflict, and keep the decision form disabled with "Scoring in progress" until the viva is scored. Decide what a lecturer can do when scoring fails for good, because the viva can't be decided until it is scored.
+- **Where:** `frontend/src/features/review/viva-review.tsx` (`DecisionBar`), `backend/src/vivacode/services/reviews.py` (`DECIDABLE_STATES` and the status sent to L11).

@@ -15,7 +15,13 @@ const WCAG_21_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
  * out so the tests stay green, while any new problem still fails. Remove an
  * entry in the pull request that fixes it.
  */
-const KNOWN_ISSUES: { rule: string; target: string; bug: string }[] = [];
+const KNOWN_ISSUES: { rule: string; target: string; bug: string }[] = [
+  ...[
+    'section[aria-label="Transcript"] > .pb-1\\.5.border-b.items-baseline > .ml-auto.gap-3.text-13 > .link-button.disabled\\:no-underline.h-auto:nth-child(2)',
+    'button[aria-label="Put Code back on the shelf"]',
+    'section[aria-label="AI scores"] > .pb-1\\.5.border-b.items-baseline > .ml-auto.gap-3.text-13 > .link-button.disabled\\:no-underline.h-auto:nth-child(2)',
+  ].map((target) => ({ rule: "label-content-name-mismatch", target, bug: "Remove on the review desk has a different spoken name" })),
+];
 
 function isKnown(rule: string, target: string): boolean {
   return KNOWN_ISSUES.some((issue) => issue.rule === rule && issue.target === target);

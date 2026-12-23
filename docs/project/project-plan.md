@@ -466,11 +466,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **End-to-end test: review page** (PBI-24 Lecturer review page). Read: §16 End to end.
   - [ ] Open a scored viva, play audio, override a score, record a decision
 - [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
-  - [ ] Import a fixture repo and approve questions
-  - [ ] A full voice viva with the fake microphone
-  - [ ] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
+  - [x] Import a fixture repo and approve questions
+  - [x] A full voice viva with the fake microphone
+  - [x] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
   - [ ] Scoring, review and decision
-  - [ ] Runs in CI on every merge to dev
+  - [x] Runs in CI on every merge to dev
   - [ ] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing
 - [ ] **promptfoo config and cases** (PBI-27 Prompt tests). Read: §9 Prompts; §16 Prompt regression.
   - [x] promptfoo/promptfooconfig.yaml
