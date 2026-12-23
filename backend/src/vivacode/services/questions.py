@@ -233,6 +233,11 @@ def student_sources(
     for file_path, start_line, end_line in claimed_units:
         claimed_ranges.setdefault(file_path, []).append((start_line, end_line))
 
+    shared_ranges: dict[str, list[tuple[int, int]]] = {}
+    for hotspot, unit in hotspots:
+        if isinstance(hotspot.signals, dict) and hotspot.signals.get("shared"):
+            shared_ranges.setdefault(unit.file_path, []).append((unit.start_line, unit.end_line))
+
     has_low_contribution_flag = bool(
         session.scalar(
             select(
@@ -240,8 +245,9 @@ def student_sources(
                     AnalysisFlag.repository_id.in_(repository_ids),
                     AnalysisFlag.user_id == student_id,
                     AnalysisFlag.type == "low_contribution",
-                    # Only the picker's shared-code fallback lowers the threshold
-                    # (M5); the job's own flag says nothing about ownership.
+                    # Only the picker's flag (<4 candidates even after fallback)
+                    # or a shared-fallback hot spot lowers the threshold (M5);
+                    # the job's own flag says nothing about ownership.
                     AnalysisFlag.source == "analysis",
                 )
             )
@@ -251,6 +257,7 @@ def student_sources(
         files=source_files,
         student_emails=student_emails,
         claimed_ranges={path: tuple(ranges) for path, ranges in claimed_ranges.items()},
+        shared_ranges={path: tuple(ranges) for path, ranges in shared_ranges.items()},
         low_contribution=has_low_contribution_flag,
     )
     return StudentQuestionSources(

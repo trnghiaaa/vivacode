@@ -430,9 +430,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
-  - [ ] Switch the generation job from the fixtures' expected hot spots to the picker
-  - [ ] Re-run on the fixtures and post the pool sizes
+- [x] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
+  - [x] Switch the generation job from the fixtures' expected hot spots to the picker
+  - [x] Re-run on the fixtures and post the pool sizes
 - [ ] **Answer transcription** (PBI-21 Answer transcripts and audio). Read: §9; §10 Transcription fails, Silent or empty answer.
   - [ ] Transcribe inside POST /vivas/{id}/answers
   - [ ] On failure, retry once, then flag 'needs audio review' and continue

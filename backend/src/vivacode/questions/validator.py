@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from pydantic import ValidationError
@@ -26,6 +26,7 @@ class QuestionValidationContext:
     files: dict[str, SourceFile]
     student_emails: frozenset[str]
     claimed_ranges: dict[str, tuple[tuple[int, int], ...]]
+    shared_ranges: dict[str, tuple[tuple[int, int], ...]] = field(default_factory=dict)
     low_contribution: bool = False
 
 
@@ -159,8 +160,12 @@ def validate_question(
             claimed = any(first <= line_number <= last for first, last in claimed_ranges)
             if (email is not None and email.casefold() in student_emails) or claimed:
                 owned_lines += 1
+    shared_ranges = context.shared_ranges.get(question.file_path, ())
+    in_shared_range = range_is_valid and any(
+        first <= question.start_line and question.end_line <= last for first, last in shared_ranges
+    )
     ownership_ratio = owned_lines / cited_line_count if cited_line_count else 0.0
-    ownership_threshold = 0.30 if context.low_contribution else 0.60
+    ownership_threshold = 0.30 if (context.low_contribution or in_shared_range) else 0.60
     ownership_ok = ownership_ratio >= ownership_threshold
     checks.append(
         _check(
