@@ -24,9 +24,29 @@ FIXED_ANSWERS: dict[str, str] = {
         }
     ),
     "follow_up_decision": json.dumps(
-        {"action": "next", "reason": "The answer addresses the question.", "follow_up_text": ""}
+        {
+            "action": "next",
+            "reason": "The answer addresses the question.",
+            "follow_up_text": "",
+            "injection_attempt": False,
+        }
     ),
-    "scoring": json.dumps({"scores": []}),
+    "scoring": json.dumps(
+        {
+            "questions": [
+                {
+                    "question_id": "unknown",
+                    "scores": {
+                        "understanding": {"value": 0, "evidence": ""},
+                        "reasoning": {"value": 0, "evidence": ""},
+                        "ownership": {"value": 0, "evidence": ""},
+                    },
+                    "confidence": "low",
+                }
+            ],
+            "overall_note": "",
+        }
+    ),
 }
 
 
@@ -69,6 +89,8 @@ class FakeProvider:
         content = self.answers.get(task, '{"ok": true}')
         if task == "question_generation" and task not in self._custom_answers:
             content = self._fake_question_generation(messages, schema)
+        if task == "scoring" and task not in self._custom_answers:
+            content = self._fake_scoring(messages)
         parsed = schema.model_validate_json(content) if schema is not None else None
         return LLMResult(content=content, model=selected_model, parsed=parsed)
 
@@ -134,6 +156,45 @@ class FakeProvider:
                 }
             )
         return json.dumps({"questions": questions})
+
+    @staticmethod
+    def _fake_scoring(messages: list[Message]) -> str:
+        """Score each question 2/3 on every criterion, quoting its own transcript verbatim
+        (so the "quote must appear in the transcript" check always passes), or 0 with
+        "low" confidence when a question has no transcript at all."""
+        user_content = next(
+            (message["content"] for message in reversed(messages) if message["role"] == "user"),
+            "",
+        )
+        match = re.search(r"<STUDENT_DATA>\s*(.*?)\s*</STUDENT_DATA>", user_content, re.DOTALL)
+        if match is None:
+            return FIXED_ANSWERS["scoring"]
+        try:
+            payload = json.loads(match.group(1))
+        except json.JSONDecodeError:
+            return FIXED_ANSWERS["scoring"]
+        questions = payload.get("questions") or []
+        if not questions:
+            return FIXED_ANSWERS["scoring"]
+
+        scored = []
+        for question in questions:
+            transcript = str(question.get("transcript") or "").strip()
+            value = 2 if transcript else 0
+            confidence = "high" if transcript else "low"
+            criterion_score = {"value": value, "evidence": transcript}
+            scored.append(
+                {
+                    "question_id": question.get("question_id", ""),
+                    "scores": {
+                        "understanding": criterion_score,
+                        "reasoning": criterion_score,
+                        "ownership": criterion_score,
+                    },
+                    "confidence": confidence,
+                }
+            )
+        return json.dumps({"questions": scored, "overall_note": "Fake scoring run."})
 
     def transcribe(
         self,

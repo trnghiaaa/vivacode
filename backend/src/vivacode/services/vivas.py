@@ -13,6 +13,7 @@ from typing import Protocol
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from vivacode.ai.prompts import load_prompt
 from vivacode.ai.router import get_router
 from vivacode.audit import write_audit
 from vivacode.config import Settings
@@ -23,9 +24,12 @@ from vivacode.models import (
     Assignment,
     Course,
     CourseMember,
+    Flag,
+    GitAlias,
     IntegrityEvent,
     Question,
     SurveyResponse,
+    TeamMember,
     Turn,
     User,
     VivaSession,
@@ -67,6 +71,7 @@ from vivacode.services.question_approval import is_approved
 from vivacode.storage import AudioStorage, StorageError, answer_audio_key
 from vivacode.viva import deadlines, state_machine
 from vivacode.viva.consent import CONSENT_VERSION
+from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
 from vivacode.viva.timing import (
     QUESTIONS_PER_VIVA,
     Timings,
@@ -77,6 +82,7 @@ from vivacode.viva.timing import (
     with_extra_time,
     word_count,
 )
+from vivacode.viva.transcription import build_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -640,6 +646,100 @@ class FollowUpDecider(Protocol):
     ) -> str | None: ...
 
 
+def _viva_author_names(
+    session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID
+) -> list[str]:
+    """Collect display names and Git author names for the student's team (PBI-86)."""
+    team_ids = list(
+        session.scalars(
+            select(TeamMember.team_id).where(
+                TeamMember.assignment_id == assignment_id,
+                TeamMember.user_id == student_id,
+            )
+        ).all()
+    )
+    names: list[str] = []
+    student_name = session.scalar(select(User.display_name).where(User.id == student_id))
+    if student_name:
+        names.append(student_name)
+    if team_ids:
+        names.extend(
+            name
+            for name in session.scalars(
+                select(GitAlias.git_name).where(GitAlias.team_id.in_(team_ids))
+            ).all()
+            if name
+        )
+        names.extend(
+            name
+            for name in session.scalars(
+                select(User.display_name)
+                .join(TeamMember, TeamMember.user_id == User.id)
+                .where(TeamMember.team_id.in_(team_ids))
+            ).all()
+            if name
+        )
+    return names
+
+
+def make_follow_up_decider(settings: Settings) -> FollowUpDecider:
+    """Build the PBI-22 follow-up decider wired into GET /vivas/{id}/next."""
+
+    def _decide(
+        *,
+        session: Session,
+        viva: VivaSession,
+        assignment: Assignment,
+        question: Question,
+        answer_turn: Turn,
+        follow_ups_on_question: int,
+    ) -> str | None:
+        prior_answers = session.scalars(
+            select(Turn)
+            .where(
+                Turn.session_id == viva.id,
+                Turn.question_id == question.id,
+                Turn.kind == "answer",
+            )
+            .order_by(Turn.seq.asc())
+        ).all()
+        transcript = " ".join(turn.text.strip() for turn in prior_answers if turn.text)
+        timings = Timings.from_settings(assignment.settings)
+        author_names = _viva_author_names(session, assignment.id, viva.user_id)
+
+        decision = decide_follow_up(
+            get_router(session, settings),
+            load_prompt("follow_up_decision"),
+            FollowUpContext(
+                question_text=question.text,
+                snippet=question.snippet,
+                expected_points=list(question.expected_points),
+                transcript=transcript,
+            ),
+            follow_ups_used_in_session=viva.follow_ups_used,
+            follow_ups_used_on_question=follow_ups_on_question,
+            max_follow_ups_per_question=timings.follow_ups_per_question,
+            max_follow_ups_per_session=timings.follow_ups_per_viva,
+            course_id=assignment.course_id,
+            author_names=author_names,
+        )
+        if decision.injection_attempt:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_turn.id,
+                    type="injection",
+                    reason="The AI reported an instruction embedded in the spoken answer.",
+                    severity="review",
+                )
+            )
+        if decision.action == "follow_up" and decision.follow_up_text.strip():
+            return decision.follow_up_text.strip()
+        return None
+
+    return _decide
+
+
 _ACTIVE_TURN_STATES: frozenset[str] = frozenset(
     {"question_shown", "thinking", "recording", "transcribing", "deciding", "interrupted"}
 )
@@ -846,6 +946,7 @@ def get_next_turn(
             and last_q is not None
             and not last_answer.no_answer
             and not last_answer.silent
+            and not last_answer.needs_audio_review
             and viva.follow_ups_used < timings.follow_ups_per_viva
         ):
             follow_ups_on_q = sum(
@@ -860,6 +961,8 @@ def get_next_turn(
                     answer_turn=last_answer,
                     follow_ups_on_question=follow_ups_on_q,
                 )
+                if session.new or session.dirty:
+                    mutated = True
                 if follow_up_text:
                     timing = deadlines.compute_turn_timing(
                         follow_up_text,
@@ -1088,17 +1191,35 @@ def submit_answer(
 
     try:
         language = str(assignment.settings.get("language", "en"))
-        transcript = get_router(session, settings).transcribe(
-            audio_bytes,
-            language,
-            filename=filename,
-            content_type=content_type,
-            course_id=course.id,
+        try:
+            transcript = get_router(session, settings).transcribe(
+                audio_bytes,
+                language,
+                filename=filename,
+                content_type=content_type,
+                course_id=course.id,
+            )
+            transcribed_text: str | None = transcript.text
+            segments = transcript.segments
+            transcription_failed = False
+        except AppError:
+            # PBI-21 / design section 10: LLMRouter.transcribe already retried once.
+            # Keep the audio, flag needs_audio_review, and let the viva continue.
+            transcribed_text, segments, transcription_failed = None, (), True
+
+        # ST4 always sends pauses_ms and omits speech_start_ms when the browser
+        # mic heard no speech (engineering guide §6.3).
+        client_reported_silence = speech_start_ms is None and pauses_ms is not None
+        outcome = build_outcome(
+            transcribed_text=transcribed_text,
+            segments=segments,
+            client_reported_silence=client_reported_silence,
+            transcription_failed=transcription_failed,
         )
 
         longest_pause = max(pauses_ms) if pauses_ms else None
         if existing is not None:
-            existing.text = transcript.text
+            existing.text = outcome.text
             existing.audio_key = audio_key
             existing.started_at = recorded_at_utc
             existing.speech_start_ms = speech_start_ms
@@ -1107,6 +1228,8 @@ def submit_answer(
             existing.clicked_line = clicked_line
             existing.click_ms = click_ms
             existing.no_answer = False
+            existing.silent = outcome.silent
+            existing.needs_audio_review = outcome.needs_audio_review
         else:
             max_seq = session.scalar(
                 select(func.coalesce(func.max(Turn.seq), 0)).where(Turn.session_id == viva.id)
@@ -1119,7 +1242,7 @@ def submit_answer(
                     reply_to_turn_id=prompt_turn.id,
                     seq=int(max_seq or 0) + 1,
                     kind="answer",
-                    text=transcript.text,
+                    text=outcome.text,
                     audio_key=audio_key,
                     started_at=recorded_at_utc,
                     speech_start_ms=speech_start_ms,
@@ -1128,6 +1251,30 @@ def submit_answer(
                     clicked_line=clicked_line,
                     click_ms=click_ms,
                     no_answer=False,
+                    silent=outcome.silent,
+                    needs_audio_review=outcome.needs_audio_review,
+                )
+            )
+        session.flush()
+
+        if outcome.needs_audio_review:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_id,
+                    type="needs_audio_review",
+                    reason="Transcription failed twice; listen to the saved audio.",
+                    severity="review",
+                )
+            )
+        elif outcome.silent:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_id,
+                    type="silent_audio",
+                    reason="No speech was detected in this answer.",
+                    severity="info",
                 )
             )
 
@@ -1141,7 +1288,7 @@ def submit_answer(
         except Exception:
             logger.warning("Failed to clean up orphaned answer audio viva_id=%s", viva.id)
         raise
-    return VivaAnswerOut(turn_id=prompt_turn.id, transcript=transcript.text)
+    return VivaAnswerOut(turn_id=prompt_turn.id, transcript=outcome.text or "")
 
 
 def _out(viva: VivaSession) -> VivaConsentOut:
