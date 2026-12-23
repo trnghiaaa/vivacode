@@ -10,6 +10,7 @@ from sqlalchemy import delete, exists, select, update
 from sqlalchemy.orm import Session
 
 from vivacode.ai.prompts import Prompt, load_prompt
+from vivacode.ai.redaction import redact_hotspot_payload, redact_source_content
 from vivacode.ai.router import get_router
 from vivacode.analysis.blame import decode_line_emails
 from vivacode.config import Settings
@@ -30,6 +31,7 @@ from vivacode.models import (
     RepositoryFile,
     Team,
     TeamMember,
+    User,
     VivaSession,
 )
 from vivacode.questions.generator import GeneratedQuestionResult, generate_question_pool
@@ -193,6 +195,20 @@ def student_sources(
                 },
             }
         )
+    author_names: list[str] = []
+    if hotspot_payload:
+        git_names = list(
+            session.scalars(select(GitAlias.git_name).where(GitAlias.team_id.in_(team_ids))).all()
+        )
+        member_names = list(
+            session.scalars(
+                select(User.display_name)
+                .join(TeamMember, TeamMember.user_id == User.id)
+                .where(TeamMember.team_id.in_(team_ids))
+            ).all()
+        )
+        author_names = [name for name in (*git_names, *member_names) if name]
+        hotspot_payload = redact_hotspot_payload(hotspot_payload, author_names=author_names)
     if not hotspot_payload:
         return StudentQuestionSources(
             repository_ids=repository_ids,
@@ -214,7 +230,7 @@ def student_sources(
     )
     source_files = {
         row.file_path: SourceFile(
-            content=row.content,
+            content=redact_source_content(row.content, author_names=author_names),
             line_emails=tuple(decode_line_emails(row.line_emails)),
         )
         for row in files
