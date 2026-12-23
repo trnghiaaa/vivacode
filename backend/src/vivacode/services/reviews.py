@@ -986,6 +986,7 @@ def continue_viva(
     viva.paused_reason = None
     viva.paused_at = None
     viva.interruptions = 0
+    viva.interrupted_at = current_time if target_state == "interrupted" else None
 
     write_audit(
         session,

@@ -6,16 +6,18 @@ Called only from tasks/tick.py inside each task's savepoint: never commits.
 import uuid
 from datetime import datetime
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import and_, exists, func, or_, select
 from sqlalchemy.orm import Session
 
 from vivacode.models import Accommodation, Assignment, Flag, Job, Turn, VivaSession
 from vivacode.services.jobs import enqueue_job
+from vivacode.services.viva_queue import reconcile_queue
 from vivacode.services.vivas import (
     close_turn_as_no_answer,
     effective_closes_at,
     grace_deadline_for_viva,
 )
+from vivacode.viva import queue as viva_queue
 from vivacode.viva import state_machine
 
 # Per design §10: opened, unstarted states expire at window close; `not_open` never expires.
@@ -192,6 +194,7 @@ def expire_unstarted_vivas(session: Session, now: datetime) -> int:
         state_machine.transition(viva, "expired")
         if was_waiting:
             viva.queue_position = None
+        viva.interrupted_at = None
         changed += 1
 
     return changed
@@ -316,6 +319,7 @@ def submit_overdue_vivas(session: Session, now: datetime) -> int:
         viva.finished_at = now
         viva.paused_reason = None
         viva.paused_at = None
+        viva.interrupted_at = None
 
         has_score_job = bool(
             session.scalar(
@@ -336,5 +340,75 @@ def submit_overdue_vivas(session: Session, now: datetime) -> int:
                 course_id=assignment.course_id,
             )
         changed += 1
+
+    return changed
+
+
+def release_interrupted_queue_places(session: Session, now: datetime) -> int:
+    """Release concurrency slots held by interrupted vivas for 10+ minutes and
+    promote waiting vivas into any open slots (M19, design §18).
+
+    Canonical lock order: Assignment (id ASC) -> VivaSession (id ASC). Safe to
+    run twice: once `interrupted_at` is cleared and eligible waiting vivas are
+    promoted, a second run returns 0.
+    """
+    cutoff = viva_queue.interrupted_hold_cutoff(now)
+    assignment_ids = sorted(
+        {
+            aid
+            for aid in session.scalars(
+                select(VivaSession.assignment_id)
+                .where(
+                    VivaSession.is_practice.is_(False),
+                    VivaSession.assignment_id.is_not(None),
+                    or_(
+                        VivaSession.state == "waiting",
+                        and_(
+                            VivaSession.state == "interrupted",
+                            VivaSession.interrupted_at.is_not(None),
+                            VivaSession.interrupted_at <= cutoff,
+                        ),
+                    ),
+                )
+                .distinct()
+            ).all()
+            if aid is not None
+        }
+    )
+    if not assignment_ids:
+        return 0
+
+    changed = 0
+    for assignment_id in assignment_ids:
+        assignment = session.scalar(
+            select(Assignment)
+            .where(Assignment.id == assignment_id)
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        )
+        if assignment is None:
+            continue
+
+        stale_interrupted = list(
+            session.scalars(
+                select(VivaSession)
+                .where(
+                    VivaSession.assignment_id == assignment.id,
+                    VivaSession.is_practice.is_(False),
+                    VivaSession.state == "interrupted",
+                    VivaSession.interrupted_at.is_not(None),
+                    VivaSession.interrupted_at <= cutoff,
+                )
+                .order_by(VivaSession.id.asc())
+                .with_for_update(skip_locked=True)
+                .execution_options(populate_existing=True)
+            ).all()
+        )
+        for viva in stale_interrupted:
+            viva.interrupted_at = None
+            changed += 1
+
+        promoted = reconcile_queue(session, assignment, now=now)
+        changed += promoted
 
     return changed

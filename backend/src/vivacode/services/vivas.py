@@ -73,8 +73,15 @@ from vivacode.services.assignments import assignment_max_extra_time_pct
 from vivacode.services.audio import read_audio_upload
 from vivacode.services.jobs import enqueue_job
 from vivacode.services.question_approval import is_approved
+from vivacode.services.viva_queue import (
+    assignment_cap,
+    count_active_slots,
+    count_waiting,
+    reconcile_queue,
+)
 from vivacode.storage import AudioStorage, StorageError, answer_audio_key
 from vivacode.viva import deadlines, state_machine
+from vivacode.viva import queue as viva_queue
 from vivacode.viva.consent import CONSENT_VERSION
 from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
 from vivacode.viva.timing import (
@@ -204,15 +211,17 @@ def attach_tab(
 
     Re-attaching during an active turn state (when a tab token was already set) is
     the single authoritative reload/interruption counter: logs a server `reload`
-    event, increments `interruptions`, moves to `interrupted`, and pauses the viva
-    on the 4th interruption (committing the pause before returning 409 conflict).
-    A second attach within `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload
-    event is treated as a network retry (issues a fresh token without counting
-    twice). Attaching while `paused` issues a token without counting an
-    interruption so `GET /next` can return `state: "paused"` and `paused_reason`.
+    event, increments `interruptions`, moves to `interrupted` (setting
+    `interrupted_at` for the 10-minute M19 slot hold), and pauses the viva on the
+    4th interruption (releasing its slot and reconciling the queue in the same
+    transaction before returning 409 conflict). A second attach within
+    `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload event is treated as a
+    network retry (issues a fresh token without counting twice). Attaching while
+    `paused` issues a token without counting an interruption so `GET /next` can
+    return `state: "paused"` and `paused_reason`.
     """
     current_time = now or datetime.now(UTC)
-    viva, assignment, _ = _own_viva(session, user, viva_id)
+    viva, assignment, _ = _own_viva_with_assignment_lock(session, user, viva_id)
 
     if viva.state not in _ATTACHABLE_STATES:
         session.rollback()
@@ -259,7 +268,9 @@ def attach_tab(
                 state_machine.transition(viva, "paused")
                 viva.paused_reason = "interruptions"
                 viva.paused_at = current_time
+                viva.interrupted_at = None
                 viva.active_tab_token = None
+                reconcile_queue(session, assignment, now=current_time)
                 session.commit()
                 raise AppError(
                     "conflict",
@@ -268,6 +279,7 @@ def attach_tab(
                 )
             if viva.state != "interrupted":
                 state_machine.transition(viva, "interrupted")
+            viva.interrupted_at = current_time
 
     raw_token = secrets.token_urlsafe(32)
     viva.active_tab_token = _hash_tab_token(raw_token)
@@ -301,6 +313,41 @@ def _own_viva_unlocked(
     assignment = session.get(Assignment, viva.assignment_id)
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
+        raise _not_found()
+    return viva, assignment, course
+
+
+def _own_viva_with_assignment_lock(
+    session: Session, user: User, viva_id: uuid.UUID
+) -> tuple[VivaSession, Assignment, Course]:
+    """Lock Assignment then VivaSession in canonical order (prevents deadlocks).
+
+    Reads `(user_id, assignment_id)` without locking first so unknown or
+    other-student IDs return 404 without taking any lock.
+    """
+    viva_meta = session.execute(
+        select(VivaSession.user_id, VivaSession.assignment_id).where(VivaSession.id == viva_id)
+    ).one_or_none()
+    if viva_meta is None or viva_meta.user_id != user.id:
+        raise _not_found()
+    if viva_meta.assignment_id is None:
+        raise AppError("conflict", "A practice viva doesn't use this step.")
+
+    assignment = session.get(Assignment, viva_meta.assignment_id, with_for_update=True)
+    viva = session.scalar(
+        select(VivaSession)
+        .where(VivaSession.id == viva_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    course = session.get(Course, assignment.course_id) if assignment is not None else None
+    if (
+        assignment is None
+        or course is None
+        or viva is None
+        or viva.user_id != user.id
+        or viva.assignment_id != assignment.id
+    ):
         raise _not_found()
     return viva, assignment, course
 
@@ -729,36 +776,33 @@ def start_viva(
     tab_token: str | None = None,
     now: datetime | None = None,
 ) -> VivaStartOut:
-    """POST /vivas/{id}/start: start the viva, store mode & started_at, and lock
-    assignment timings on the first student start (M10, M13, docs/fix-later.md)."""
+    """POST /vivas/{id}/start: start the viva or join the waiting room when the
+    concurrency cap is full, store mode & started_at, and lock assignment timings
+    on the first student start (M10, M13, M19)."""
     current_time = now or datetime.now(UTC)
-    viva_meta = session.execute(
-        select(VivaSession.user_id, VivaSession.assignment_id).where(VivaSession.id == viva_id)
-    ).one_or_none()
-    if viva_meta is None or viva_meta.user_id != user.id:
-        raise _not_found()
-    if viva_meta.assignment_id is None:
-        raise AppError("conflict", "A practice viva doesn't use this step.")
-
-    # Canonical lock order: Assignment -> VivaSession (matches question_approval.open_vivas).
-    assignment = session.get(Assignment, viva_meta.assignment_id, with_for_update=True)
-    viva = session.scalar(
-        select(VivaSession)
-        .where(VivaSession.id == viva_id)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-    course = session.get(Course, assignment.course_id) if assignment is not None else None
-    if (
-        assignment is None
-        or course is None
-        or viva is None
-        or viva.user_id != user.id
-        or viva.assignment_id != assignment.id
-    ):
-        raise _not_found()
+    viva, assignment, _ = _own_viva_with_assignment_lock(session, user, viva_id)
 
     _require_tab_token(session, viva, tab_token, now=current_time)
+
+    # Pressing Start again while already waiting keeps the same position (or promotes
+    # if a place just opened) without re-queueing at the back.
+    if viva.state == "waiting":
+        accommodation = _accommodation_for(session, user.id, assignment.id)
+        viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+        if current_time >= viva_grace:
+            session.rollback()
+            raise AppError("viva_window_closed", "This viva's grace period has ended.")
+        reconcile_queue(session, assignment, now=current_time)
+        if viva.state == "expired":
+            session.commit()
+            raise AppError("viva_window_closed", "This viva's grace period has ended.")
+        session.commit()
+        return VivaStartOut(
+            id=viva.id,
+            state=viva.state,  # type: ignore[arg-type]
+            mode=viva.mode,  # type: ignore[arg-type]
+            started_at=viva.started_at or current_time,
+        )
 
     if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
         if viva.started_at is not None:
@@ -774,18 +818,89 @@ def start_viva(
 
     _approved_questions(session, assignment, user.id, accommodation)
 
-    state_machine.transition(viva, "question_shown")
+    # Promote already-waiting students into any newly opened slots first (strict FIFO).
+    reconcile_queue(session, assignment, now=current_time)
+    cap = assignment_cap(assignment)
+    active_slots = count_active_slots(session, assignment.id, current_time)
+    if viva_queue.available_slots(cap, active_slots) > 0:
+        state_machine.transition(viva, "question_shown")
+        viva.queue_position = None
+    else:
+        # Compute tail position before transitioning to `waiting` so `count_waiting`
+        # does not flush and count this viva itself.
+        next_pos = count_waiting(session, assignment.id) + 1
+        state_machine.transition(viva, "waiting")
+        viva.queue_position = next_pos
+
+    viva.interrupted_at = None
     viva.mode = mode
     viva.started_at = current_time
     if assignment.settings_locked_at is None:
         assignment.settings_locked_at = current_time
     session.commit()
-    logger.info("Viva started viva_id=%s mode=%s", viva.id, mode)
+    logger.info("Viva started viva_id=%s state=%s mode=%s", viva.id, viva.state, mode)
     return VivaStartOut(
         id=viva.id,
-        state="question_shown",
+        state=viva.state,  # type: ignore[arg-type]
         mode=mode,  # type: ignore[arg-type]
         started_at=current_time,
+    )
+
+
+def get_queue_status(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    tab_token: str | None = None,
+    now: datetime | None = None,
+) -> VivaQueueOut:
+    """GET /vivas/{id}/queue: place in the waiting queue and estimated wait (M19).
+
+    Reads without locking Assignment on every poll; locks and reconciles only
+    when a concurrency slot is currently available. Returns `position=0` and
+    `estimated_wait_seconds=0` once promoted to `question_shown` (guide §6.3).
+    """
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva_unlocked(session, user, viva_id)
+    _require_tab_token(session, viva, tab_token, now=current_time)
+
+    if viva.state == "question_shown":
+        return VivaQueueOut(position=0, estimated_wait_seconds=0)
+    if viva.state != "waiting":
+        raise AppError("conflict", "This viva is not waiting in the queue.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+    if current_time >= viva_grace:
+        raise AppError("viva_window_closed", "This viva's grace period has ended.")
+
+    cap = assignment_cap(assignment)
+    active_slots = count_active_slots(session, assignment.id, current_time)
+    if viva_queue.available_slots(cap, active_slots) > 0:
+        viva, assignment, _ = _own_viva_with_assignment_lock(session, user, viva_id)
+        _require_tab_token(session, viva, tab_token, now=current_time)
+        if viva.state == "waiting":
+            reconcile_queue(session, assignment, now=current_time)
+            session.commit()
+        else:
+            session.rollback()
+        if viva.state == "question_shown":
+            return VivaQueueOut(position=0, estimated_wait_seconds=0)
+        if viva.state == "expired":
+            raise AppError("viva_window_closed", "This viva's grace period has ended.")
+        if viva.state != "waiting":
+            raise AppError("conflict", "This viva is not waiting in the queue.")
+        cap = assignment_cap(assignment)
+
+    position = viva.queue_position or 1
+    return VivaQueueOut(
+        position=position,
+        estimated_wait_seconds=viva_queue.estimate_wait_seconds(
+            position,
+            cap=cap,
+            timings=Timings.from_settings(assignment.settings),
+        ),
     )
 
 
@@ -850,9 +965,10 @@ def finish_viva(
     tab_token: str | None = None,
     now: datetime | None = None,
 ) -> None:
-    """POST /vivas/{id}/finish: submit the viva, queue scoring, and notify lecturers."""
+    """POST /vivas/{id}/finish: submit the viva, promote the queue, queue scoring,
+    and notify lecturers."""
     current_time = now or datetime.now(UTC)
-    viva, assignment, course = _own_viva(session, user, viva_id)
+    viva, assignment, course = _own_viva_with_assignment_lock(session, user, viva_id)
     _require_tab_token(session, viva, tab_token, now=current_time)
     if viva.started_at is None:
         raise AppError("conflict", "This viva has not started yet.")
@@ -879,7 +995,9 @@ def finish_viva(
 
     state_machine.transition(viva, "scoring")
     viva.finished_at = current_time
+    viva.interrupted_at = None
     enqueue_job(session, job_type="score", target_id=viva.id, course_id=course.id)
+    reconcile_queue(session, assignment, now=current_time)
     session.commit()
 
     # Sent after commit so row locks are never held across network I/O.
@@ -1189,14 +1307,83 @@ def get_next_turn(
     """GET /vivas/{id}/next: return the current unanswered turn, close an expired
     one as `no_answer`, or serve the next approved question / follow-up (guide §6.3).
 
-    Never holds a row lock on `VivaSession` while calling the follow-up AI:
-    reads unlocked, runs the AI decision outside any lock, then locks
-    `VivaSession` (`FOR UPDATE`), re-checks that the viva is still in `deciding`
-    with the same latest answer, and persists.
+    Never holds a row lock on `Assignment` or `VivaSession` while calling the
+    follow-up AI:
+    - While `waiting`, reads unlocked and takes `Assignment -> VivaSession` ONLY
+      when a concurrency slot is open to promote out of the queue (committing the
+      promotion immediately so the `Assignment` lock is released before serving).
+    - For active vivas, reads unlocked, runs the AI decision with zero locks held,
+      then locks ONLY `VivaSession` (`FOR UPDATE`) to persist. That cannot deadlock
+      with `reconcile_queue()` because promotion only locks `waiting` rows.
     """
     current_time = now or datetime.now(UTC)
     viva, assignment, _ = _own_viva_unlocked(session, user, viva_id)
     _require_tab_token(session, viva, tab_token, now=current_time)
+
+    if viva.state == "waiting":
+        accommodation = _accommodation_for(session, user.id, assignment.id)
+        viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+        if current_time >= viva_grace:
+            raise AppError("viva_window_closed", "This viva's grace period has ended.")
+        cap = assignment_cap(assignment)
+        active_slots = count_active_slots(session, assignment.id, current_time)
+        if viva_queue.available_slots(cap, active_slots) == 0:
+            position = viva.queue_position or 1
+            return VivaNextOut(
+                session_id=viva.id,
+                state="waiting",
+                turn=None,
+                timing=None,
+                replays_left=0,
+                queue=VivaQueueOut(
+                    position=position,
+                    estimated_wait_seconds=viva_queue.estimate_wait_seconds(
+                        position,
+                        cap=cap,
+                        timings=Timings.from_settings(assignment.settings),
+                    ),
+                ),
+                paused_reason=None,
+            )
+
+        # A slot looks open: take Assignment -> VivaSession lock only for promotion.
+        viva, assignment, _ = _own_viva_with_assignment_lock(session, user, viva_id)
+        _require_tab_token(session, viva, tab_token, now=current_time, log_second_tab=False)
+        if viva.state == "waiting":
+            accommodation = _accommodation_for(session, user.id, assignment.id)
+            viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+            if current_time >= viva_grace:
+                session.rollback()
+                raise AppError("viva_window_closed", "This viva's grace period has ended.")
+            reconcile_queue(session, assignment, now=current_time)
+            if viva.state == "waiting":
+                cap = assignment_cap(assignment)
+                position = viva.queue_position or 1
+                session.commit()
+                return VivaNextOut(
+                    session_id=viva.id,
+                    state="waiting",
+                    turn=None,
+                    timing=None,
+                    replays_left=0,
+                    queue=VivaQueueOut(
+                        position=position,
+                        estimated_wait_seconds=viva_queue.estimate_wait_seconds(
+                            position,
+                            cap=cap,
+                            timings=Timings.from_settings(assignment.settings),
+                        ),
+                    ),
+                    paused_reason=None,
+                )
+            if viva.state == "expired":
+                session.commit()
+                raise AppError("viva_window_closed", "This viva's grace period has ended.")
+            # Commit promotion now so the Assignment lock is released immediately.
+            session.commit()
+        else:
+            # No longer waiting (already promoted concurrently); release Assignment lock.
+            session.rollback()
 
     early = _non_active_next_out(viva)
     if early is not None:
@@ -1329,6 +1516,7 @@ def get_next_turn(
             next_seq += 1
             if viva.state != "deciding":
                 state_machine.transition(viva, "deciding")
+            viva.interrupted_at = None
             mutated = True
             decided_answer_id = None
         else:
@@ -1339,6 +1527,7 @@ def get_next_turn(
             idx = index_by_id.get(q.id, max(1, viva.current_question))
             if viva.state == "interrupted":
                 state_machine.transition(viva, "question_shown")
+                viva.interrupted_at = None
                 mutated = True
             if mutated:
                 session.commit()
@@ -1358,6 +1547,7 @@ def get_next_turn(
         # Reload happened after the latest prompt's answer was already saved (§10):
         # return to `deciding`, never back to the answered question.
         state_machine.transition(viva, "deciding")
+        viva.interrupted_at = None
         mutated = True
 
     if decided_answer_id is not None and viva.state == "deciding":
@@ -1476,6 +1666,7 @@ def get_next_turn(
         next_question.first_shown_at = current_time
     if viva.state != "question_shown":
         state_machine.transition(viva, "question_shown")
+    viva.interrupted_at = None
     session.commit()
     return _turn_next_out(
         viva,
@@ -1623,6 +1814,7 @@ def submit_answer(
 
     if not replacing_no_answer:
         state_machine.transition(viva, "transcribing")
+        viva.interrupted_at = None
 
     answer_id = existing.id if existing is not None else uuid.uuid4()
     audio_key = answer_audio_key(viva.id, answer_id, content_type)

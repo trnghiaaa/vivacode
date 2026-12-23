@@ -7,6 +7,7 @@ gets not_found, never a "forbidden", so IDs cannot be probed (design section 12)
 
 import uuid
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import ColumnElement, Select, and_, delete, distinct, exists, func, or_, select
@@ -40,6 +41,7 @@ from vivacode.schemas.courses import (
     InviteStatus,
     UpdateCourseRequest,
 )
+from vivacode.services.viva_queue import reconcile_queue
 from vivacode.viva import state_machine
 
 Access = Literal["read", "write"]
@@ -590,16 +592,33 @@ def cancel_open_vivas(
     (design section 10, "Student removed"). Does not commit."""
     if not assignment_ids:
         return 0
+    unique_ids = sorted(set(assignment_ids))
+    # Canonical lock order: Assignment -> VivaSession (matches start_viva / reconcile_queue).
+    assignments = {
+        a.id: a
+        for a in session.scalars(
+            select(Assignment)
+            .where(Assignment.id.in_(unique_ids))
+            .order_by(Assignment.id.asc())
+            .with_for_update()
+        ).all()
+    }
     vivas = session.scalars(
         select(VivaSession)
-        .where(VivaSession.user_id == user_id, VivaSession.assignment_id.in_(assignment_ids))
+        .where(VivaSession.user_id == user_id, VivaSession.assignment_id.in_(unique_ids))
+        .order_by(VivaSession.id.asc())
         .with_for_update()
     ).all()
     cancelled = 0
+    affected_assignment_ids: set[uuid.UUID] = set()
     for viva in vivas:
         previous = state_machine.cancel(viva)
         if previous is None:
             continue
+        viva.queue_position = None
+        viva.interrupted_at = None
+        if viva.assignment_id is not None:
+            affected_assignment_ids.add(viva.assignment_id)
         cancelled += 1
         write_audit(
             session,
@@ -611,6 +630,12 @@ def cancel_open_vivas(
             before={"state": previous},
             after={"state": state_machine.CANCELLED, "reason": reason},
         )
+    if affected_assignment_ids:
+        now = datetime.now(UTC)
+        for assignment_id in sorted(affected_assignment_ids):
+            assignment = assignments.get(assignment_id)
+            if assignment is not None:
+                reconcile_queue(session, assignment, now=now)
     return cancelled
 
 

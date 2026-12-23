@@ -60,6 +60,7 @@ from vivacode.services.question_approval import (
     active_generation_job,
     student_question_states,
 )
+from vivacode.services.viva_queue import assignment_cap, reconcile_queue
 from vivacode.viva import timing
 
 # Settings objects whose keys are merged one level deep on PATCH. Everything else,
@@ -491,10 +492,13 @@ def update_assignment(
                 "A student has started a viva, so the timings and question mix are locked.",
             )
 
+    old_cap = assignment_cap(assignment)
     for field, value in changes.items():
         setattr(assignment, field, value)
     if new_settings is not None:
         assignment.settings = new_settings
+        if assignment_cap(assignment) > old_cap:
+            reconcile_queue(session, assignment, now=datetime.now(UTC))
     session.commit()
     return assignment_detail(session, assignment, course, role)
 
