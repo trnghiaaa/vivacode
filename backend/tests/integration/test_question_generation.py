@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
     add_team_member,
+    cleanup_committed_records,
     create_assignment,
     create_course,
     create_function_unit,
@@ -22,10 +23,10 @@ from tests.factories import (
     create_team,
     create_user,
     csrf_headers,
+    setup_committed_repo,
     sign_in,
 )
 from tests.fixtures.build_repos import BuiltRepo
-from tests.integration.test_hotspots import _cleanup_committed_records, _setup_committed_repo
 
 from vivacode.analysis.blame import encode_line_emails
 from vivacode.config import Settings
@@ -35,6 +36,7 @@ from vivacode.models import (
     AnalysisFlag,
     Assignment,
     Course,
+    FunctionUnit,
     HotSpot,
     Job,
     Question,
@@ -336,7 +338,6 @@ def test_fixture_repositories_generate_question_pools_from_the_picker(
     fixture_name: str,
     students: list[tuple[str, str]],
     low_contribution_emails: set[str],
-    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """The generation job builds each pool from the HotSpot rows the real picker
     wrote during import, not from a fixture's expected.yaml (M6)."""
@@ -354,8 +355,8 @@ def test_fixture_repositories_generate_question_pools_from_the_picker(
     )
     session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
 
-    with _cleanup_committed_records(db_engine) as tracker:
-        _lecturer_id, course_id, _team_id, repo_id, student_ids = _setup_committed_repo(
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
             db_engine,
             tracker,
             students=students,
@@ -374,13 +375,17 @@ def test_fixture_repositories_generate_question_pools_from_the_picker(
         assert import_worker.run_once()
 
         with session_factory() as session:
-            course = session.get(Course, course_id)
+            import_job = session.get(Job, setup.import_job_id)
+            assert import_job is not None
+            assert import_job.status == "done"
+            repo = session.get(Repository, setup.repo_id)
+            assert repo is not None
+            assert repo.status == "analysed"
+
+            course = session.get(Course, setup.course_id)
             assert course is not None
-            assignment = session.scalar(select(Assignment).where(Assignment.course_id == course_id))
-            assert assignment is not None
-            assignment_id = assignment.id
             generation_job = create_job(
-                session, course=course, job_type="generate", target_id=assignment_id
+                session, course=course, job_type="generate", target_id=setup.assignment_id
             )
             generation_job_id = generation_job.id
 
@@ -395,31 +400,49 @@ def test_fixture_repositories_generate_question_pools_from_the_picker(
             assert generation_job is not None
             assert generation_job.status == "done"
 
-            pool_sizes: dict[str, int] = {}
-            for email, student_id in student_ids.items():
+            for email, student_id in setup.student_ids.items():
+                student_hotspots = list(
+                    session.execute(
+                        select(HotSpot, FunctionUnit)
+                        .join(FunctionUnit, FunctionUnit.id == HotSpot.function_id)
+                        .where(
+                            FunctionUnit.repository_id == setup.repo_id,
+                            HotSpot.user_id == student_id,
+                        )
+                    ).all()
+                )
                 questions = list(
                     session.scalars(
                         select(Question).where(
-                            Question.assignment_id == assignment_id,
+                            Question.assignment_id == setup.assignment_id,
                             Question.user_id == student_id,
                             Question.status == "pool",
                         )
                     ).all()
                 )
-                pool_sizes[email] = len(questions)
                 if email in low_contribution_emails:
+                    assert len(student_hotspots) == 0
                     assert len(questions) == 0
-                    flag = session.scalar(
-                        select(AnalysisFlag).where(
-                            AnalysisFlag.repository_id == repo_id,
-                            AnalysisFlag.user_id == student_id,
-                            AnalysisFlag.type == "low_contribution",
-                            AnalysisFlag.source == "question_generation",
+                    for source in ("analysis", "question_generation"):
+                        flag = session.scalar(
+                            select(AnalysisFlag).where(
+                                AnalysisFlag.repository_id == setup.repo_id,
+                                AnalysisFlag.user_id == student_id,
+                                AnalysisFlag.type == "low_contribution",
+                                AnalysisFlag.source == source,
+                            )
                         )
-                    )
-                    assert flag is not None
+                        assert flag is not None
                 else:
+                    assert len(student_hotspots) > 0
+                    picked_hotspot_ids = {hs.id for hs, _ in student_hotspots}
+                    picked_files = {unit.file_path for _, unit in student_hotspots}
+
                     assert len(questions) == 12
+                    assert all(q.attempts_used == 0 for q in questions)
+                    assert {q.hotspot_id for q in questions} == picked_hotspot_ids
+                    if len(picked_files) >= 2:
+                        assert len({q.file_path for q in questions}) >= 2
                     assert Counter(q.type for q in questions) == {
                         "explain": 3,
                         "why": 4,
@@ -432,5 +455,117 @@ def test_fixture_repositories_generate_question_pools_from_the_picker(
                         "hard": 4,
                     }
 
-        with capsys.disabled():
-            print(f"\npool sizes for {fixture_name}: {pool_sizes}")
+                    if fixture_name == "even_split" and email == "binh.tran@example.test":
+                        shared_hotspots = [
+                            (hs, unit)
+                            for hs, unit in student_hotspots
+                            if isinstance(hs.signals, dict) and hs.signals.get("shared")
+                        ]
+                        assert len(shared_hotspots) == 1
+                        shared_hs, shared_unit = shared_hotspots[0]
+                        assert shared_unit.name == "total"
+                        assert any(q.hotspot_id == shared_hs.id for q in questions)
+                        picker_flag = session.scalar(
+                            select(AnalysisFlag).where(
+                                AnalysisFlag.repository_id == setup.repo_id,
+                                AnalysisFlag.user_id == student_id,
+                                AnalysisFlag.type == "low_contribution",
+                                AnalysisFlag.source == "analysis",
+                            )
+                        )
+                        assert picker_flag is None
+
+
+def test_generation_job_accepts_four_shared_hotspots_without_low_contribution_flag(
+    db_session: Session,
+    test_settings: Settings,
+) -> None:
+    """Four shared-fallback hot spots (>=30% each) have no low_contribution flag
+    from M5, yet M7 still validates their questions at the 30% threshold."""
+    lecturer = create_user(db_session, role="lecturer", password=None)
+    course = create_course(db_session, owner=lecturer)
+    assignment = create_assignment(db_session, course=course)
+    student = create_user(db_session, role="student", password=None)
+    teammate = create_user(db_session, role="student", password=None)
+    add_course_member(db_session, course=course, user=student, role="student")
+    add_course_member(db_session, course=course, user=teammate, role="student")
+    team = create_team(db_session, assignment=assignment)
+    add_team_member(db_session, team=team, user=student)
+    add_team_member(db_session, team=team, user=teammate)
+    repository = create_repository(db_session, team=team, status="analysed")
+    create_git_alias(db_session, team=team, user=student, git_email=student.email)
+    create_git_alias(db_session, team=team, user=teammate, git_email=teammate.email)
+
+    shared_source = (
+        "def shared_fn(value):\n"
+        "    total = value + 1\n"
+        "    if total > 10:\n"
+        "        return total * 2\n"
+        "    return total\n"
+    )
+    # 2 of 5 lines (40%) belong to `student`: valid under M5's 30% shared fallback,
+    # below the normal 60% ownership threshold.
+    line_emails = encode_line_emails(
+        [student.email, student.email, teammate.email, teammate.email, teammate.email]
+    )
+    hotspot_ids: set[uuid.UUID] = set()
+    for index in range(1, 5):
+        file_path = f"src/shared_{index}.py"
+        create_repository_file(
+            db_session,
+            repository=repository,
+            file_path=file_path,
+            language="python",
+            line_count=5,
+            content=shared_source,
+            line_emails=line_emails,
+        )
+        unit = create_function_unit(
+            db_session,
+            repository=repository,
+            file_path=file_path,
+            language="python",
+            name=f"shared_fn_{index}",
+            start_line=1,
+            end_line=5,
+        )
+        hotspot = HotSpot(
+            function_id=unit.id,
+            user_id=student.id,
+            score=Decimal("0.600"),
+            rank=index,
+            signals={"shared": True, "ownership": 0.4},
+        )
+        db_session.add(hotspot)
+        db_session.flush()
+        hotspot_ids.add(hotspot.id)
+    db_session.commit()
+
+    job = create_job(db_session, course=course, job_type="generate", target_id=assignment.id)
+    factory = sessionmaker(
+        bind=db_session.connection(),
+        autoflush=False,
+        expire_on_commit=False,
+        join_transaction_mode="create_savepoint",
+    )
+    worker = JobWorker(
+        session_factory=factory,
+        handlers={"generate": make_question_generation_job_handler(test_settings)},
+    )
+
+    assert worker.run_once()
+
+    db_session.refresh(job)
+    assert job.status == "done"
+    questions = list(
+        db_session.scalars(
+            select(Question).where(
+                Question.assignment_id == assignment.id,
+                Question.user_id == student.id,
+                Question.status == "pool",
+            )
+        ).all()
+    )
+    assert len(questions) == 12
+    assert all(q.attempts_used == 0 for q in questions)
+    assert {q.hotspot_id for q in questions} == hotspot_ids
