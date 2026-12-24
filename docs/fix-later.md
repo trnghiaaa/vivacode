@@ -88,6 +88,17 @@ Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
 - **Change:** push one fixture (`single_author`, built by `backend/tests/fixtures/build_repos.py`) to a small public repo the team owns, then add `frontend/tests/e2e/repo-import.spec.ts`: import it on L7 at its last commit and check the authorship on L8 against its `expected.yaml`. Leave the clone rules as they are: an offline switch would loosen a security check in Backend core's code for the sake of a test.
 - **Where:** `frontend/tests/e2e/`, `docs/project/project-plan.md` (week 6, PBI-13).
 
+## Prompt tests
+
+Added with the promptfoo tests (PBI-27, week 7).
+
+### The prompt tests only cover question generation
+
+- **Fix when:** the follow-up and scoring prompts are on `dev` (PBI-22, PBI-23), and instruction-like comments are flagged (PBI-30, week 9).
+- **Now:** `promptfoo/` tests the question generation prompt and the validator. There are no cases for follow-ups or scoring, so "ignore your instructions" is tested in a student's code but not in a transcript. The comment in `even_split` is checked to have no effect on the questions, but nothing checks that the app flags it, because `analysis/comments.py` is still empty.
+- **Change:** add a prompt function and cases for `follow_up_decision` (no expected point revealed, a follow-up only when one is needed, `injection_attempt` set) and for `scoring` (every quote is in the transcript, an instruction in it doesn't raise the score), and a `validator.yaml` case that the comment is flagged.
+- **Where:** `promptfoo/prompts.py`, `promptfoo/checks.py`, `promptfoo/promptfooconfig.yaml`, `promptfoo/validator.yaml`.
+
 ## Background jobs
 
 Added with the job table and worker (PBI-04, week 5).

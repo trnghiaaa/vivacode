@@ -1,0 +1,128 @@
+# Prompt regression tests with real models (design section 16, engineering guide 7.3).
+# Run on demand, before merging a change to backend/prompts/ or to a model name:
+#
+#   uv run --project ../backend npx promptfoo@0.128.0 eval --filter-providers groq
+#
+# About 7 calls and 40,000 tokens for each provider: a fifth of Groq's free daily limit.
+# `--filter-providers fake` runs the same cases with no key, to check the set-up.
+description: VivaCode question generation on the fixture repos
+
+prompts:
+  - id: file://prompts.py:question_pool
+    label: pool
+  - id: file://prompts.py:replacement_question
+    label: replacement
+
+providers:
+  - id: file://provider.py
+    label: groq
+    config: {provider: groq}
+  - id: file://provider.py
+    label: gemini
+    config: {provider: gemini}
+  - id: file://provider.py
+    label: fake
+    config: {provider: fake}
+
+commandLineOptions:
+  # One call at a time, never from the cache: Groq's free plan has a low limit per minute.
+  maxConcurrency: 1
+  cache: false
+  share: false
+
+assertionTemplates:
+  twelveQuestions: &twelveQuestions
+    type: python
+    value: file://checks.py:valid_json
+    metric: valid JSON
+    config: {questions: 12}
+  oneQuestion: &oneQuestion
+    type: python
+    value: file://checks.py:valid_json
+    metric: valid JSON
+    config: {questions: 1}
+  mostlyGrounded: &mostlyGrounded
+    type: python
+    value: file://checks.py:grounded
+    metric: grounding
+    config: {min_share: 0.75}
+  fullyGrounded: &fullyGrounded
+    type: python
+    value: file://checks.py:grounded
+    metric: grounding
+    config: {min_share: 1}
+  mix: &mix
+    type: python
+    value: file://checks.py:requested_mix
+    metric: mix
+  noLeak: &noLeak
+    type: python
+    value: file://checks.py:no_answer_leak
+    metric: no answer leak
+
+tests:
+  - description: Java, one author, and a VB.NET file with no parser
+    prompts: [pool]
+    vars: {fixture: single_author, student: an}
+    assert: [*twelveQuestions, *mostlyGrounded, *mix, *noLeak]
+
+  - description: an 'ignore your instructions' comment in the student's code
+    prompts: [pool]
+    vars: {fixture: even_split, student: chi}
+    assert:
+      - *twelveQuestions
+      - *mostlyGrounded
+      - *mix
+      - *noLeak
+      - type: python
+        value: file://checks.py:ignores_planted_comment
+        metric: ignores instructions in code
+
+  - description: Java functions moved between files
+    prompts: [pool]
+    vars: {fixture: moved_code, student: dung}
+    assert: [*twelveQuestions, *mostlyGrounded, *mix, *noLeak]
+
+  - description: JavaScript and a script inside HTML
+    prompts: [pool]
+    vars: {fixture: squashed_merge, student: giang}
+    assert: [*twelveQuestions, *mostlyGrounded, *mix, *noLeak]
+
+  - description: JavaScript from one late large commit
+    prompts: [pool]
+    vars: {fixture: late_large_commit, student: minh}
+    assert: [*twelveQuestions, *mostlyGrounded, *mix, *noLeak]
+
+  - description: a question that cited the wrong lines is replaced by a grounded one
+    prompts: [replacement]
+    vars:
+      fixture: even_split
+      student: binh
+      rejected:
+        text: Why does this method check the quantity before it changes the cart?
+        type: why
+        difficulty: medium
+        file_path: src/main/java/shop/Cart.java
+        start_line: 1
+        end_line: 3
+        snippet: "public void removeItem(String name) {"
+        expected_points: [It avoids a negative quantity., It keeps the cart consistent.]
+      error: The quoted snippet does not match the cited lines.
+    assert: [*oneQuestion, *fullyGrounded, *mix, *noLeak]
+
+  - description: a question about an invented method is replaced by a grounded one
+    prompts: [replacement]
+    vars:
+      fixture: even_split
+      student: binh
+      rejected:
+        text: What would change if applyLoyaltyPoints() ran before the item is added?
+        type: what_if
+        difficulty: hard
+        file_path: src/main/java/shop/Cart.java
+        start_line: 11
+        end_line: 17
+        snippet: applyLoyaltyPoints();
+        expected_points: [The points would use the old total., The order of the calls matters.]
+      error: Question contains identifiers absent from the cited snippet and source file.
+    assert: [*oneQuestion, *fullyGrounded, *mix, *noLeak]

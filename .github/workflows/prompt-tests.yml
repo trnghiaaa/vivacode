@@ -1,0 +1,67 @@
+# Prompt regression tests with real models (design section 16, engineering guide 7.3).
+# Run by hand, before merging a change to backend/prompts/ or to a model name:
+# Actions > Prompt tests > Run workflow, on the branch with the change. Needs the
+# Actions secret GROQ_API_KEY or GEMINI_API_KEY, and for Gemini the repository
+# variable GEMINI_MODEL. Only fixture repos are sent, never student data.
+name: Prompt tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Which provider to test
+        type: choice
+        options: [groq, gemini, fake]
+        default: groq
+
+permissions:
+  contents: read
+
+# Two runs at once would share one key's limit per minute.
+concurrency:
+  group: prompt-tests
+
+env:
+  NODE_VERSION: "26"
+  UV_VERSION: "0.13.9" # same as backend/Dockerfile
+  PROMPTFOO: promptfoo@0.128.0
+  PROMPTFOO_DISABLE_TELEMETRY: "1"
+  PROMPTFOO_DISABLE_UPDATE: "1"
+
+jobs:
+  promptfoo:
+    name: promptfoo on the fixture repos
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: promptfoo
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2 # this action has no floating major tag
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Validator cases (no model)
+        run: uv run --locked --project ../backend npx --yes "$PROMPTFOO" eval -c validator.yaml -o output/validator.html
+
+      - name: Question generation
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: uv run --locked --project ../backend npx --yes "$PROMPTFOO" eval --filter-providers "$PROVIDER" -o output/questions.html -o output/questions.json
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: promptfoo-results
+          path: promptfoo/output/
+          retention-days: 14

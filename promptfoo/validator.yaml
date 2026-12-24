@@ -1,0 +1,73 @@
+# Good and bad questions for the validator (M7). No model is called and no key is
+# needed: `echo` stands in for one, and each case checks the validator's verdict.
+#
+#   uv run --project ../backend npx promptfoo@0.128.0 eval -c validator.yaml
+#
+# `fails` lists the checks that must fail, in order; empty means the question is good.
+# The cited lines are quoted exactly unless a case gives its own `snippet`.
+description: VivaCode question validator on the fixture repos
+
+prompts: ["{{fixture}}, {{student}}"]
+providers: [echo]
+
+commandLineOptions:
+  cache: false
+  share: false
+
+defaultTest:
+  vars: {fixture: even_split, student: binh}
+  assert:
+    - type: python
+      value: file://checks.py:validator_verdict
+
+tests:
+  - description: good, a whole function the student wrote
+    vars:
+      fails: ""
+      question: &good
+        text: Why does addItem update two maps instead of one?
+        type: why
+        difficulty: medium
+        file_path: src/main/java/shop/Cart.java
+        start_line: 11
+        end_line: 17
+        expected_points: [One map holds quantities., The other holds prices.]
+
+  - description: good, part of a function
+    vars:
+      fails: ""
+      question: {<<: *good, text: What does this part of the method do?, start_line: 12, end_line: 14}
+
+  - description: bad, the snippet is not on the cited lines
+    vars:
+      fails: snippet_matches_lines
+      question: {<<: *good, snippet: "quantities.clear();"}
+
+  - description: bad, a teammate wrote the cited lines
+    vars:
+      fails: lines_owned_by_student
+      question:
+        <<: *good
+        text: Why does this method check the card number first?
+        file_path: src/main/java/shop/Payment.java
+        start_line: 9
+        end_line: 20
+
+  - description: bad, it names a method that does not exist
+    vars:
+      fails: identifiers_exist
+      question: {<<: *good, text: What does applyLoyaltyPoints() return here?}
+
+  - description: bad, only one expected point
+    vars:
+      fails: valid_question_shape
+      question: {<<: *good, expected_points: [One map holds quantities.]}
+
+  - description: bad, the file is not in the repo
+    vars:
+      fails: file_exists snippet_matches_lines lines_owned_by_student
+      question:
+        <<: *good
+        text: Why is this written in two steps?
+        file_path: src/main/java/shop/Missing.java
+        snippet: int total = 0;
