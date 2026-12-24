@@ -74,54 +74,125 @@ def _load_context(
     return assignments, accommodations, max_extra_by_assignment
 
 
-def expire_unstarted_vivas(session: Session, now: datetime) -> int:
-    """Expire opened unstarted vivas after window close, and waiting vivas after grace (§10)."""
-    expirable = (*UNSTARTED_EXPIRABLE_STATES, "waiting")
-    candidates = list(
+def _unlocked_candidates_past_close(
+    session: Session,
+    *,
+    states: tuple[str, ...],
+    now: datetime,
+) -> list[VivaSession]:
+    """Read vivas whose effective window close has passed, without taking row locks.
+
+    Both window-close expiry and grace-period auto-submit require
+    ``effective_closes_at <= now`` (since grace >= 0). Filtering without locks avoids
+    holding ``FOR UPDATE`` on live vivas that are still inside their window or grace
+    period while the rest of ``run_tick()`` runs.
+    """
+    return list(
         session.scalars(
             select(VivaSession)
+            .join(Assignment, Assignment.id == VivaSession.assignment_id)
+            .outerjoin(
+                Accommodation,
+                (Accommodation.user_id == VivaSession.user_id)
+                & (Accommodation.assignment_id == VivaSession.assignment_id),
+            )
             .where(
                 VivaSession.is_practice.is_(False),
                 VivaSession.assignment_id.is_not(None),
-                VivaSession.state.in_(expirable),
+                VivaSession.state.in_(states),
+                func.coalesce(
+                    VivaSession.deadline_override,
+                    Accommodation.extended_until,
+                    Assignment.viva_closes_at,
+                )
+                <= now,
             )
             .order_by(VivaSession.id.asc())
-            .with_for_update(skip_locked=True)
             .execution_options(populate_existing=True)
         ).all()
     )
+
+
+def _is_expirable_due(
+    session: Session,
+    viva: VivaSession,
+    assignment: Assignment,
+    accommodation: Accommodation | None,
+    max_extra_time_pct: int,
+    now: datetime,
+) -> bool:
+    if viva.state == "waiting":
+        grace_deadline = grace_deadline_for_viva(
+            session,
+            viva,
+            assignment,
+            accommodation,
+            max_extra_time_pct=max_extra_time_pct,
+        )
+        return now >= grace_deadline
+    closes_at = effective_closes_at(viva, assignment, accommodation)
+    return now >= closes_at
+
+
+def expire_unstarted_vivas(session: Session, now: datetime) -> int:
+    """Expire opened unstarted vivas after window close, and waiting vivas after grace (§10)."""
+    expirable = (*UNSTARTED_EXPIRABLE_STATES, "waiting")
+    candidates = _unlocked_candidates_past_close(session, states=expirable, now=now)
     if not candidates:
         return 0
 
     assignments, accommodations, max_extra_by_assignment = _load_context(session, candidates)
-    changed = 0
+    due_ids: list[uuid.UUID] = []
     for viva in candidates:
-        if viva.state not in expirable:
-            continue
         if viva.assignment_id is None:
             continue
         assignment = assignments.get(viva.assignment_id)
         if assignment is None:
             continue
         accommodation = accommodations.get((viva.user_id, assignment.id))
+        if _is_expirable_due(
+            session,
+            viva,
+            assignment,
+            accommodation,
+            max_extra_by_assignment.get(assignment.id, 0),
+            now,
+        ):
+            due_ids.append(viva.id)
+    if not due_ids:
+        return 0
 
-        if viva.state == "waiting":
-            grace_deadline = grace_deadline_for_viva(
-                session,
-                viva,
-                assignment,
-                accommodation,
-                max_extra_time_pct=max_extra_by_assignment.get(assignment.id, 0),
-            )
-            if now >= grace_deadline:
-                state_machine.transition(viva, "expired")
-                viva.queue_position = None
-                changed += 1
-        else:
-            closes_at = effective_closes_at(viva, assignment, accommodation)
-            if now >= closes_at:
-                state_machine.transition(viva, "expired")
-                changed += 1
+    locked_vivas = list(
+        session.scalars(
+            select(VivaSession)
+            .where(VivaSession.id.in_(due_ids))
+            .order_by(VivaSession.id.asc())
+            .with_for_update(skip_locked=True)
+            .execution_options(populate_existing=True)
+        ).all()
+    )
+    changed = 0
+    for viva in locked_vivas:
+        if viva.state not in expirable or viva.assignment_id is None:
+            continue
+        assignment = assignments.get(viva.assignment_id)
+        if assignment is None:
+            continue
+        accommodation = accommodations.get((viva.user_id, assignment.id))
+        if not _is_expirable_due(
+            session,
+            viva,
+            assignment,
+            accommodation,
+            max_extra_by_assignment.get(assignment.id, 0),
+            now,
+        ):
+            continue
+        was_waiting = viva.state == "waiting"
+        state_machine.transition(viva, "expired")
+        if was_waiting:
+            viva.queue_position = None
+        changed += 1
 
     return changed
 
@@ -133,39 +204,49 @@ def submit_overdue_vivas(session: Session, now: datetime) -> int:
     questions), bypasses finish_viva()'s 'all answered' gate, enqueues scoring, and
     skips sending email inside the tick savepoint (see docs/fix-later.md).
     """
-    candidate_ids = list(
-        session.scalars(
-            select(VivaSession.id)
-            .where(
-                VivaSession.is_practice.is_(False),
-                VivaSession.assignment_id.is_not(None),
-                VivaSession.state.in_(STARTED_UNFINISHED_STATES),
-            )
-            .order_by(VivaSession.id.asc())
-        ).all()
+    candidates = _unlocked_candidates_past_close(
+        session,
+        states=STARTED_UNFINISHED_STATES,
+        now=now,
     )
-    if not candidate_ids:
+    if not candidates:
         return 0
 
-    locked_vivas: list[VivaSession] = []
-    for viva_id in candidate_ids:
-        locked = session.scalar(
+    assignments, accommodations, max_extra_by_assignment = _load_context(session, candidates)
+    overdue_ids: list[uuid.UUID] = []
+    for viva in candidates:
+        if viva.assignment_id is None:
+            continue
+        assignment = assignments.get(viva.assignment_id)
+        if assignment is None:
+            continue
+        accommodation = accommodations.get((viva.user_id, assignment.id))
+        grace_deadline = grace_deadline_for_viva(
+            session,
+            viva,
+            assignment,
+            accommodation,
+            max_extra_time_pct=max_extra_by_assignment.get(assignment.id, 0),
+        )
+        if now >= grace_deadline:
+            overdue_ids.append(viva.id)
+    if not overdue_ids:
+        return 0
+
+    locked_vivas = list(
+        session.scalars(
             select(VivaSession)
-            .where(VivaSession.id == viva_id)
+            .where(VivaSession.id.in_(overdue_ids))
+            .order_by(VivaSession.id.asc())
             .with_for_update(skip_locked=True)
             .execution_options(populate_existing=True)
-        )
-        # Re-read state after acquiring FOR UPDATE so a viva finished concurrently is skipped.
-        if locked is None or locked.state not in STARTED_UNFINISHED_STATES:
-            continue
-        locked_vivas.append(locked)
-    if not locked_vivas:
-        return 0
-
-    assignments, accommodations, max_extra_by_assignment = _load_context(session, locked_vivas)
+        ).all()
+    )
     changed = 0
     for viva in locked_vivas:
-        if viva.assignment_id is None:
+        # Re-read state and deadline after acquiring FOR UPDATE so a viva finished or
+        # extended concurrently is skipped.
+        if viva.state not in STARTED_UNFINISHED_STATES or viva.assignment_id is None:
             continue
         assignment = assignments.get(viva.assignment_id)
         if assignment is None:

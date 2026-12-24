@@ -360,8 +360,20 @@ export function useVivaRun(viva: StudentViva) {
     }
   }, [carryOn, failed, vivaId]);
 
-  /** Sends an answer kept in the browser (from before a reload or a failure), then the next turn. */
+  const flushEvents = useCallback(async () => {
+    if (events.current.length === 0) return;
+    const batch = events.current.splice(0);
+    try {
+      await vivaSession.events(vivaId, token.current, batch);
+    } catch (error) {
+      // Kept for the next send only when the connection dropped; a refused batch would be refused again.
+      if (error instanceof ApiError && error.code === "network_error") events.current.unshift(...batch);
+    }
+  }, [vivaId]);
+
+  /** Sends any queued events (such as a reload) and saved answer before asking for the next turn. */
   const sendSavedThenNext = useCallback(async () => {
+    await flushEvents();
     try {
       const saved = await savedAnswer(vivaId);
       if (saved) {
@@ -374,7 +386,7 @@ export function useVivaRun(viva: StudentViva) {
       return;
     }
     await loadNext();
-  }, [failed, loadNext, vivaId]);
+  }, [failed, flushEvents, loadNext, vivaId]);
 
   useEffect(() => {
     loadNextRef.current = loadNext;
@@ -419,8 +431,8 @@ export function useVivaRun(viva: StudentViva) {
     unlockSpeech();
     void document.documentElement.requestFullscreen?.().catch(() => {});
     const resume = screen.resume;
-    // Coming back to a viva under way: the server counts reloads (M14).
-    if (resume) events.current.push({ type: "reload", at: new Date().toISOString() });
+    // Coming back to a viva under way: the server counts reloads (M14); waiting has no active turn (§10).
+    if (resume && viva.state !== "waiting") events.current.push({ type: "reload", at: new Date().toISOString() });
     setScreen({ kind: "busy" });
     try {
       if (!resume) {
@@ -525,12 +537,7 @@ export function useVivaRun(viva: StudentViva) {
     const log = (type: VivaEvent["type"]) =>
       events.current.push({ type, at: new Date().toISOString(), turn_id: currentTurn.current?.id ?? null });
     const flush = () => {
-      if (events.current.length === 0) return;
-      const batch = events.current.splice(0);
-      vivaSession.events(vivaId, token.current, batch).catch((error) => {
-        // Kept for the next send only when the connection dropped; a refused batch would be refused again.
-        if (error instanceof ApiError && error.code === "network_error") events.current.unshift(...batch);
-      });
+      void flushEvents();
     };
     const onVisibility = () => {
       log(document.hidden ? "tab_hidden" : "tab_visible");
@@ -555,7 +562,7 @@ export function useVivaRun(viva: StudentViva) {
       window.clearInterval(id);
       flush();
     };
-  }, [running, vivaId]);
+  }, [flushEvents, running]);
 
   // Stop everything in this tab once the viva runs elsewhere.
   useEffect(() => {

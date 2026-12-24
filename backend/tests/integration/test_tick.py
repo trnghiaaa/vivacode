@@ -533,3 +533,115 @@ def test_tick_submit_overdue_vivas_skips_viva_finished_concurrently(db_engine: E
             if created_user_ids:
                 cleanup_session.execute(delete(User).where(User.id.in_(created_user_ids)))
             cleanup_session.commit()
+
+
+def test_tick_does_not_lock_non_overdue_vivas(db_engine: Engine) -> None:
+    """Prove expire_unstarted_vivas and submit_overdue_vivas do not lock vivas still
+    within their window or grace period while the rest of run_tick() executes."""
+    now = datetime.now(UTC)
+    future_close = now + timedelta(hours=2)
+    recent_close = now - timedelta(minutes=10)  # closed, but still inside 45-min grace period
+
+    created_course_id = None
+    created_user_ids: list[object] = []
+    try:
+        with Session(db_engine) as setup_session:
+            lecturer = create_user(setup_session, role="lecturer")
+            s_unstarted = create_user(setup_session, role="student")
+            s_waiting = create_user(setup_session, role="student")
+            s_live_open = create_user(setup_session, role="student")
+            s_live_grace = create_user(setup_session, role="student")
+            course = create_course(setup_session, owner=lecturer)
+            open_assignment = create_assignment(
+                setup_session,
+                course=course,
+                deadline=now - timedelta(days=1),
+                viva_opens_at=now - timedelta(hours=2),
+                viva_closes_at=future_close,
+            )
+            grace_assignment = create_assignment(
+                setup_session,
+                course=course,
+                deadline=recent_close - timedelta(days=1),
+                viva_opens_at=recent_close - timedelta(hours=2),
+                viva_closes_at=recent_close,
+            )
+            unstarted_viva = create_viva_session(
+                setup_session, assignment=open_assignment, user=s_unstarted, state="ready"
+            )
+            waiting_viva = create_viva_session(
+                setup_session,
+                assignment=grace_assignment,
+                user=s_waiting,
+                state="waiting",
+                started_at=recent_close - timedelta(minutes=5),
+            )
+            live_open_viva = create_viva_session(
+                setup_session,
+                assignment=open_assignment,
+                user=s_live_open,
+                state="recording",
+                started_at=now - timedelta(minutes=5),
+            )
+            live_grace_viva = create_viva_session(
+                setup_session,
+                assignment=grace_assignment,
+                user=s_live_grace,
+                state="question_shown",
+                started_at=recent_close - timedelta(minutes=5),
+            )
+            setup_session.commit()
+            created_course_id = course.id
+            created_user_ids = [
+                lecturer.id,
+                s_unstarted.id,
+                s_waiting.id,
+                s_live_open.id,
+                s_live_grace.id,
+            ]
+            watch_ids = [
+                unstarted_viva.id,
+                waiting_viva.id,
+                live_open_viva.id,
+                live_grace_viva.id,
+            ]
+
+        probe_ran = False
+
+        def probe_locks(_session: Session, _now: datetime) -> int:
+            nonlocal probe_ran
+            # Runs inside the same tick transaction after expiry tasks, before commit.
+            # If any non-overdue viva were locked by the tick, NOWAIT would raise LockNotAvailable.
+            with Session(db_engine) as second_session:
+                rows = second_session.scalars(
+                    select(VivaSession)
+                    .where(VivaSession.id.in_(watch_ids))
+                    .with_for_update(nowait=True)
+                ).all()
+                assert {r.id for r in rows} == set(watch_ids)
+                second_session.rollback()
+            probe_ran = True
+            return 0
+
+        with Session(db_engine) as tick_session:
+            results = run_tick(
+                tick_session,
+                now,
+                tasks={
+                    "expire_unstarted_vivas": tick_module.expire_unstarted_vivas,
+                    "submit_overdue_vivas": tick_module.submit_overdue_vivas,
+                    "probe_locks": probe_locks,
+                },
+            )
+
+        assert probe_ran is True
+        assert all(r.ok for r in results)
+        assert next(r.changed for r in results if r.task == "expire_unstarted_vivas") == 0
+        assert next(r.changed for r in results if r.task == "submit_overdue_vivas") == 0
+    finally:
+        with Session(db_engine) as cleanup_session:
+            if created_course_id is not None:
+                cleanup_session.execute(delete(Course).where(Course.id == created_course_id))
+            if created_user_ids:
+                cleanup_session.execute(delete(User).where(User.id.in_(created_user_ids)))
+            cleanup_session.commit()
