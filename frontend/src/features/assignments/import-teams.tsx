@@ -9,7 +9,8 @@ import type { TeamImportResult, TeamImportRow } from "@/lib/api/types";
 /*
  * Import teams from CSV, inside the inline panel on Assignment overview (L5;
  * design section 5, CSV files: team, email). One row per student; a new team
- * name creates the team; a student already in another team moves (M2).
+ * name creates the team; a student already in another team moves (M2); one
+ * already in the team named stays, and is not counted.
  */
 export function ImportTeams({
   assignmentId,
@@ -34,20 +35,25 @@ export function ImportTeams({
       preview={preview}
       save={save}
       columns={columns}
-      outcome={(row) =>
-        row.action === "move"
-          ? t("result.move", { from: row.from_team ?? "", team: row.team })
-          : t(row.new_team ? "result.create" : "result.join", { team: row.team })
-      }
+      outcome={(row) => {
+        if (row.action === "none") return t("result.none", { team: row.team });
+        if (row.action === "move") return t("result.move", { from: row.from_team ?? "", team: row.team });
+        return t(row.new_team ? "result.create" : "result.join", { team: row.team });
+      }}
+      changes={(row) => row.action !== "none"}
       texts={{
         file: t("file"),
         fileHelp: t("fileHelp"),
         previewLabel: t("previewLabel"),
-        summary: (ready) =>
-          t("summary", {
-            ready: ready.length,
+        summary: (ready) => {
+          const already = ready.filter((row) => row.action === "none").length;
+          if (already > 0 && already === ready.length) return t("summaryNothing", { already });
+          return t("summary", {
+            ready: ready.length - already,
             teams: new Set(ready.filter((row) => row.new_team).map((row) => row.team)).size,
-          }),
+            already,
+          });
+        },
         submit: (count) => t("submit", { count }),
       }}
       onImported={onImported}

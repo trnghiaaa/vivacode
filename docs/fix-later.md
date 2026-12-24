@@ -179,7 +179,7 @@ Added with invites (PBI-06, week 5).
 - **Fix when:** decide before the first live version (week 8), since that is when students have accounts from more than one course.
 - **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
 - **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
-- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()` and the CSV import; `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
+- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()`; `backend/src/vivacode/services/csv_import.py`, `import_students()` (adds every existing account in the file the same way); `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
 
 ## Fixture repos
 
@@ -270,9 +270,9 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 ### Recomputing hot spots unlinks a student's questions
 
 - **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
-- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move, moves in a teams CSV import included. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
 - **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
-- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
 ## Viva review
 

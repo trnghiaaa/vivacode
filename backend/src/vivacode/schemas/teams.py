@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
@@ -65,3 +66,38 @@ class MoveTeamMemberRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     team_id: uuid.UUID
+
+
+class TeamImportRow(BaseModel):
+    """One row of a teams CSV as the server read it (design section 5, CSV files)."""
+
+    # The line in the file, counting the header as line 1.
+    line: int
+    team: str
+    email: str
+    # The course student with this email, when there is one.
+    student_name: str | None
+    # add: joins the team; move: leaves `from_team` for it (M2, before questions
+    # are generated); none: is in the team already, so nothing changes.
+    action: Literal["add", "move", "none"]
+    # The team does not exist yet and will be created.
+    new_team: bool
+    from_team: str | None
+    # Each invalid column with a message; empty when the row is fine.
+    errors: dict[Literal["team", "email"], str]
+
+
+class TeamImportPreview(BaseModel):
+    """POST /assignments/{id}/teams/import with dry_run: what importing would do."""
+
+    rows: list[TeamImportRow]
+
+
+class TeamImportResult(BaseModel):
+    """POST /assignments/{id}/teams/import: what was saved. `students_placed`
+    counts the students who joined or moved, not those already in their team;
+    `skipped` are the bad rows."""
+
+    teams_created: int
+    students_placed: int
+    skipped: int

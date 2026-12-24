@@ -27,12 +27,14 @@ QUESTION = {
 def _context(
     *,
     line_emails: tuple[str | None, ...] = ("student@example.edu",) * 3 + (None,),
+    shared_ranges: dict[str, tuple[tuple[int, int], ...]] | None = None,
     low_contribution: bool = False,
 ) -> QuestionValidationContext:
     return QuestionValidationContext(
         files={"src/ChargeService.java": SourceFile(CONTENT, line_emails)},
         student_emails=frozenset({"student@example.edu"}),
         claimed_ranges={},
+        shared_ranges=shared_ranges or {},
         low_contribution=low_contribution,
     )
 
@@ -184,3 +186,59 @@ def test_low_contribution_uses_thirty_percent_ownership_threshold() -> None:
     result = validate_question(QUESTION, context)
 
     assert result.checks[2].ok
+
+
+def test_shared_hotspot_range_uses_thirty_percent_threshold_without_low_contribution_flag() -> None:
+    context = _context(
+        line_emails=(
+            "student@example.edu",
+            "student@example.edu",
+            "other@example.edu",
+            "other@example.edu",
+        ),
+        shared_ranges={"src/ChargeService.java": ((1, 4),)},
+        low_contribution=False,
+    )
+
+    result = validate_question(QUESTION, context)
+
+    assert result.valid
+    assert result.checks[2].ok
+
+
+def test_shared_hotspot_range_below_thirty_percent_fails() -> None:
+    context = _context(
+        line_emails=(
+            "student@example.edu",
+            "other@example.edu",
+            "other@example.edu",
+            "other@example.edu",
+        ),
+        shared_ranges={"src/ChargeService.java": ((1, 4),)},
+        low_contribution=False,
+    )
+
+    result = validate_question(QUESTION, context)
+
+    assert not result.valid
+    assert result.checks[2].check == "lines_owned_by_student"
+    assert result.checks[2].ok is False
+
+
+def test_non_shared_lines_still_require_sixty_percent_when_other_range_is_shared() -> None:
+    context = _context(
+        line_emails=(
+            "student@example.edu",
+            "student@example.edu",
+            "other@example.edu",
+            "other@example.edu",
+        ),
+        shared_ranges={"src/ChargeService.java": ((10, 20),)},
+        low_contribution=False,
+    )
+
+    result = validate_question(QUESTION, context)
+
+    assert not result.valid
+    assert result.checks[2].check == "lines_owned_by_student"
+    assert result.checks[2].ok is False

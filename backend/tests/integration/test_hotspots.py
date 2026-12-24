@@ -2,28 +2,25 @@
 
 from __future__ import annotations
 
-import uuid
-from collections.abc import Generator
-from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, select
+from sqlalchemy import Engine, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
-    add_team_member,
+    cleanup_committed_records,
     create_assignment,
     create_course,
     create_function_unit,
-    create_job,
     create_repository,
     create_team,
     create_user,
     csrf_headers,
+    setup_committed_repo,
     sign_in,
 )
 from tests.fixtures.build_repos import BuiltRepo
@@ -33,29 +30,12 @@ from vivacode.jobs.worker import JobWorker
 from vivacode.models import (
     AnalysisFlag,
     Authorship,
-    Course,
     FunctionUnit,
     HotSpot,
-    Job,
     Repository,
     User,
 )
 from vivacode.services.repositories import make_import_job_handler
-
-
-@contextmanager
-def _cleanup_committed_records(engine: Engine) -> Generator[dict[str, list[uuid.UUID]], None, None]:
-    tracker: dict[str, list[uuid.UUID]] = {"courses": [], "users": []}
-    try:
-        yield tracker
-    finally:
-        with sessionmaker(bind=engine, expire_on_commit=False)() as cleanup:
-            if tracker["courses"]:
-                cleanup.execute(delete(Job).where(Job.course_id.in_(tracker["courses"])))
-                cleanup.execute(delete(Course).where(Course.id.in_(tracker["courses"])))
-            if tracker["users"]:
-                cleanup.execute(delete(User).where(User.id.in_(tracker["users"])))
-            cleanup.commit()
 
 
 def _create_app_for_committed_test(test_settings: Settings, db_engine: Engine):
@@ -71,45 +51,6 @@ def _create_app_for_committed_test(test_settings: Settings, db_engine: Engine):
 
     app.dependency_overrides[get_session] = _session
     return app
-
-
-def _setup_committed_repo(
-    db_engine: Engine,
-    tracker: dict[str, list[uuid.UUID]],
-    *,
-    students: list[tuple[str, str]],
-    commit_ref_kind: str = "before_deadline",
-    commit_ref: str | None = None,
-    deadline: datetime | None = None,
-) -> tuple[uuid.UUID, uuid.UUID, uuid.UUID, uuid.UUID, dict[str, uuid.UUID]]:
-    with sessionmaker(bind=db_engine, expire_on_commit=False)() as s:
-        lecturer = create_user(s, role="lecturer")
-        course = create_course(s, owner=lecturer)
-        assignment = create_assignment(
-            s,
-            course=course,
-            deadline=deadline or (datetime.now(UTC) + timedelta(days=7)),
-        )
-        team = create_team(s, assignment=assignment, name="Team M5")
-        student_ids: dict[str, uuid.UUID] = {}
-        for display_name, email in students:
-            stu = create_user(s, role="student", display_name=display_name, email=email)
-            add_course_member(s, course=course, user=stu, role="student")
-            add_team_member(s, team=team, user=stu)
-            student_ids[email.lower()] = stu.id
-            tracker["users"].append(stu.id)
-
-        repo = create_repository(
-            s,
-            team=team,
-            commit_ref_kind=commit_ref_kind,
-            commit_ref=commit_ref,
-        )
-        create_job(s, course=course, job_type="import", target_id=repo.id)
-        tracker["courses"].append(course.id)
-        tracker["users"].append(lecturer.id)
-        s.commit()
-        return lecturer.id, course.id, team.id, repo.id, student_ids
 
 
 def test_hotspot_and_analysis_flag_constraints_and_cascades(db_session: Session) -> None:
@@ -238,8 +179,8 @@ def test_import_persists_metrics_hotspots_and_flags_matching_fixtures(
         else None
     )
 
-    with _cleanup_committed_records(db_engine) as tracker:
-        lecturer_id, _, _, repo_id, student_ids = _setup_committed_repo(
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
             db_engine,
             tracker,
             students=students,
@@ -247,6 +188,9 @@ def test_import_persists_metrics_hotspots_and_flags_matching_fixtures(
             commit_ref=commit_ref,
             deadline=deadline,
         )
+        lecturer_id = setup.lecturer_id
+        repo_id = setup.repo_id
+        student_ids = setup.student_ids
         handler = make_import_job_handler(
             test_settings, _clone_source_resolver=lambda _r: fixture.path
         )
@@ -324,14 +268,18 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
     binh_noreply = "81234567+binhtran@users.noreply.github.com"
     chi_email = "chi.le@example.test"
 
-    with _cleanup_committed_records(db_engine) as tracker:
-        lecturer_id, course_id, team_id, repo_id, student_ids = _setup_committed_repo(
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
             db_engine,
             tracker,
             students=[("Binh Tran", binh_email), ("Chi Le", chi_email)],
             commit_ref_kind="hash",
             commit_ref=fixture.commits["c4"],
         )
+        lecturer_id = setup.lecturer_id
+        team_id = setup.team_id
+        repo_id = setup.repo_id
+        student_ids = setup.student_ids
         binh_id = student_ids[binh_email]
         chi_id = student_ids[chi_email]
 

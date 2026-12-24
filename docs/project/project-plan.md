@@ -430,9 +430,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
-  - [ ] Switch the generation job from the fixtures' expected hot spots to the picker
-  - [ ] Re-run on the fixtures and post the pool sizes
+- [x] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
+  - [x] Switch the generation job from the fixtures' expected hot spots to the picker
+  - [x] Re-run on the fixtures and post the pool sizes
 - [x] **Answer transcription** (PBI-21 Answer transcripts and audio). Read: §9; §10 Transcription fails, Silent or empty answer.
   - [x] Transcribe inside POST /vivas/{id}/answers
   - [x] On failure, retry once, then flag 'needs audio review' and continue
@@ -538,11 +538,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Vercel deploys the frontend from main, with BACKEND_URL set at build time
   - [ ] Sentry in the frontend (not installed yet): send_default_pii=False and the same filter that removes names, emails, transcripts and code
   - [ ] Vercel preview deployments off
-- [ ] **CSV imports** (PBI-85 CSV imports). Read: §5 CSV files.
-  - [ ] POST /courses/{id}/students/import and POST /assignments/{id}/teams/import, each with dry_run=true for the preview
-  - [ ] Row-level errors and the rules of the CSV table in §5 (unique email, existing email updates name and ID)
-  - [ ] Tests for duplicate emails, bad rows and existing students
-  - [ ] skip_invalid=true saves only the valid rows; CSV files over 1 MB get file_too_large
+- [x] **CSV imports** (PBI-85 CSV imports). Read: §5 CSV files.
+  - [x] POST /courses/{id}/students/import and POST /assignments/{id}/teams/import, each with dry_run=true for the preview
+  - [x] Row-level errors and the rules of the CSV table in §5 (unique email, existing email updates the ID, and the name until the student has joined)
+  - [x] Tests for duplicate emails, bad rows and existing students
+  - [x] skip_invalid=true saves only the valid rows; CSV files over 1 MB get file_too_large
 
 #### Backend core
 

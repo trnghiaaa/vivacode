@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Response
+from fastapi import APIRouter, File, Form, Query, Response, UploadFile
 
 from vivacode.api.deps import (
     READ_ERRORS,
@@ -23,6 +23,8 @@ from vivacode.schemas.courses import (
     CourseStudent,
     CourseSummary,
     CreateCourseRequest,
+    StudentImportPreview,
+    StudentImportResult,
     TransferOwnershipRequest,
     UpdateCourseRequest,
 )
@@ -33,6 +35,7 @@ from vivacode.schemas.invites import (
 )
 from vivacode.services import assignments as assignment_service
 from vivacode.services import courses as course_service
+from vivacode.services import csv_import as csv_import_service
 from vivacode.services import invites as invite_service
 from vivacode.services import privacy as privacy_service
 
@@ -102,6 +105,27 @@ def add_member(
 ) -> CourseStudent:
     """Add one student, without sending the invite. Staff join through staff invites."""
     return course_service.add_student(session, user, course_id, payload)
+
+
+@router.post(
+    "/{course_id}/students/import",
+    response_model=StudentImportPreview | StudentImportResult,
+    responses={**WRITE_ERRORS, 413: {"model": ErrorResponse}},
+)
+def import_students(
+    course_id: uuid.UUID,
+    file: Annotated[UploadFile, File()],
+    user: StaffUser,
+    session: DbSession,
+    dry_run: Annotated[bool, Form()] = False,
+    skip_invalid: Annotated[bool, Form()] = False,
+) -> StudentImportPreview | StudentImportResult:
+    """Import students from a CSV file (L3): name, student_id, email. `dry_run`
+    saves nothing and returns every row; without `skip_invalid`, one bad row
+    means nothing is saved. Owner and co-owners."""
+    return csv_import_service.import_students(
+        session, user, course_id, file, dry_run=dry_run, skip_invalid=skip_invalid
+    )
 
 
 @router.delete("/{course_id}/members/{user_id}", status_code=204, responses=WRITE_ERRORS)
