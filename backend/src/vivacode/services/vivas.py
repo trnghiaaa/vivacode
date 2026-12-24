@@ -13,6 +13,8 @@ from typing import Protocol
 from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
+from vivacode.ai.prompts import load_prompt
+from vivacode.ai.provider import ProviderError
 from vivacode.ai.router import get_router
 from vivacode.audit import write_audit
 from vivacode.config import Settings
@@ -23,9 +25,12 @@ from vivacode.models import (
     Assignment,
     Course,
     CourseMember,
+    Flag,
+    GitAlias,
     IntegrityEvent,
     Question,
     SurveyResponse,
+    TeamMember,
     Turn,
     User,
     VivaSession,
@@ -68,6 +73,7 @@ from vivacode.services.question_approval import is_approved
 from vivacode.storage import AudioStorage, StorageError, answer_audio_key
 from vivacode.viva import deadlines, state_machine
 from vivacode.viva.consent import CONSENT_VERSION
+from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
 from vivacode.viva.timing import (
     QUESTIONS_PER_VIVA,
     Timings,
@@ -77,6 +83,7 @@ from vivacode.viva.timing import (
     with_extra_time,
     word_count,
 )
+from vivacode.viva.transcription import build_outcome
 
 logger = logging.getLogger(__name__)
 
@@ -85,15 +92,48 @@ def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
 
 
-def _own_viva(
+_AI_PAUSE_MESSAGE = (
+    "The viva is paused for a moment while the AI reconnects. "
+    "Your time is not running. Press Try again to continue."
+)
+
+
+def _own_viva_unlocked(
     session: Session, user: User, viva_id: uuid.UUID
+) -> tuple[VivaSession, Assignment, Course]:
+    """Load the student's own viva without taking a row lock."""
+    viva = session.scalar(
+        select(VivaSession)
+        .where(VivaSession.id == viva_id)
+        .execution_options(populate_existing=True)
+    )
+    if viva is None or viva.user_id != user.id:
+        raise _not_found()
+    if viva.assignment_id is None:
+        raise AppError("conflict", "A practice viva doesn't use this step.")
+    assignment = session.get(Assignment, viva.assignment_id)
+    course = session.get(Course, assignment.course_id) if assignment is not None else None
+    if assignment is None or course is None:
+        raise _not_found()
+    return viva, assignment, course
+
+
+def _own_viva(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    populate_existing: bool = False,
 ) -> tuple[VivaSession, Assignment, Course]:
     """The student's own viva for an assignment, locked for this transaction.
 
     Someone else's viva answers not_found, like a missing one. Practice vivas
     (S1) have no assignment, so they never take this step.
     """
-    viva = session.scalar(select(VivaSession).where(VivaSession.id == viva_id).with_for_update())
+    stmt = select(VivaSession).where(VivaSession.id == viva_id).with_for_update()
+    if populate_existing:
+        stmt = stmt.execution_options(populate_existing=True)
+    viva = session.scalar(stmt)
     if viva is None or viva.user_id != user.id:
         raise _not_found()
     if viva.assignment_id is None:
@@ -715,6 +755,95 @@ class FollowUpDecider(Protocol):
     ) -> str | None: ...
 
 
+def _viva_author_names(
+    session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID
+) -> list[str]:
+    """Collect display names, Git author names, and emails for the student's team (PBI-86)."""
+    team_ids = list(
+        session.scalars(
+            select(TeamMember.team_id).where(
+                TeamMember.assignment_id == assignment_id,
+                TeamMember.user_id == student_id,
+            )
+        ).all()
+    )
+    names: list[str] = []
+    student_row = session.execute(
+        select(User.display_name, User.email).where(User.id == student_id)
+    ).first()
+    if student_row is not None:
+        names.extend(value for value in student_row if value)
+    if team_ids:
+        git_rows = session.execute(
+            select(GitAlias.git_name, GitAlias.git_email).where(GitAlias.team_id.in_(team_ids))
+        ).all()
+        member_rows = session.execute(
+            select(User.display_name, User.email)
+            .join(TeamMember, TeamMember.user_id == User.id)
+            .where(TeamMember.team_id.in_(team_ids))
+        ).all()
+        names.extend(value for pair in (*git_rows, *member_rows) for value in pair if value)
+    return names
+
+
+def make_follow_up_decider(settings: Settings) -> FollowUpDecider:
+    """Build the PBI-22 follow-up decider wired into GET /vivas/{id}/next."""
+
+    def _decide(
+        *,
+        session: Session,
+        viva: VivaSession,
+        assignment: Assignment,
+        question: Question,
+        answer_turn: Turn,
+        follow_ups_on_question: int,
+    ) -> str | None:
+        prior_answers = session.scalars(
+            select(Turn)
+            .where(
+                Turn.session_id == viva.id,
+                Turn.question_id == question.id,
+                Turn.kind == "answer",
+            )
+            .order_by(Turn.seq.asc())
+        ).all()
+        transcript = " ".join(turn.text.strip() for turn in prior_answers if turn.text)
+        timings = Timings.from_settings(assignment.settings)
+        author_names = _viva_author_names(session, assignment.id, viva.user_id)
+
+        decision = decide_follow_up(
+            get_router(session, settings),
+            load_prompt("follow_up_decision"),
+            FollowUpContext(
+                question_text=question.text,
+                snippet=question.snippet,
+                expected_points=list(question.expected_points),
+                transcript=transcript,
+            ),
+            follow_ups_used_in_session=viva.follow_ups_used,
+            follow_ups_used_on_question=follow_ups_on_question,
+            max_follow_ups_per_question=timings.follow_ups_per_question,
+            max_follow_ups_per_session=timings.follow_ups_per_viva,
+            course_id=assignment.course_id,
+            author_names=author_names,
+        )
+        if decision.injection_attempt:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_turn.id,
+                    type="injection",
+                    reason="The AI reported an instruction embedded in the spoken answer.",
+                    severity="review",
+                )
+            )
+        if decision.action == "follow_up" and decision.follow_up_text.strip():
+            return decision.follow_up_text.strip()
+        return None
+
+    return _decide
+
+
 _ACTIVE_TURN_STATES: frozenset[str] = frozenset(
     {"question_shown", "thinking", "recording", "transcribing", "deciding", "interrupted"}
 )
@@ -793,21 +922,8 @@ def _approved_questions(
     return all_questions, approved
 
 
-def get_next_turn(
-    session: Session,
-    user: User,
-    viva_id: uuid.UUID,
-    *,
-    now: datetime | None = None,
-    follow_up_decider: FollowUpDecider | None = None,
-) -> VivaNextOut:
-    """GET /vivas/{id}/next: return the current unanswered turn, close an expired
-    one as `no_answer`, or serve the next approved question / follow-up (guide §6.3)."""
-    current_time = now or datetime.now(UTC)
-    viva, assignment, _ = _own_viva(session, user, viva_id)
-
+def _non_active_next_out(viva: VivaSession) -> VivaNextOut | None:
     if viva.state == "waiting":
-        session.rollback()
         return VivaNextOut(
             session_id=viva.id,
             state="waiting",
@@ -818,7 +934,6 @@ def get_next_turn(
             paused_reason=None,
         )
     if viva.state == "paused":
-        session.rollback()
         return VivaNextOut(
             session_id=viva.id,
             state="paused",
@@ -829,7 +944,6 @@ def get_next_turn(
             paused_reason=viva.paused_reason,
         )
     if viva.state in _SUBMITTED_STATES:
-        session.rollback()
         return VivaNextOut(
             session_id=viva.id,
             state=viva.state,
@@ -839,6 +953,56 @@ def get_next_turn(
             queue=None,
             paused_reason=None,
         )
+    return None
+
+
+def _load_viva_turns(session: Session, viva_id: uuid.UUID) -> list[Turn]:
+    return list(
+        session.scalars(
+            select(Turn)
+            .where(Turn.session_id == viva_id)
+            .order_by(Turn.seq.asc())
+            .execution_options(populate_existing=True)
+        ).all()
+    )
+
+
+def _unanswered_prompt(turns: list[Turn]) -> Turn | None:
+    answered_ids = {
+        t.reply_to_turn_id for t in turns if t.kind == "answer" and t.reply_to_turn_id is not None
+    }
+    return next(
+        (
+            t
+            for t in reversed(turns)
+            if t.kind in ("question", "follow_up") and t.id not in answered_ids
+        ),
+        None,
+    )
+
+
+def get_next_turn(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+    follow_up_decider: FollowUpDecider | None = None,
+) -> VivaNextOut:
+    """GET /vivas/{id}/next: return the current unanswered turn, close an expired
+    one as `no_answer`, or serve the next approved question / follow-up (guide §6.3).
+
+    Never holds a row lock on `VivaSession` while calling the follow-up AI:
+    reads unlocked, runs the AI decision outside any lock, then locks
+    `VivaSession` (`FOR UPDATE`), re-checks that the viva is still in `deciding`
+    with the same latest answer, and persists.
+    """
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva_unlocked(session, user, viva_id)
+
+    early = _non_active_next_out(viva)
+    if early is not None:
+        return early
     if viva.state not in _ACTIVE_TURN_STATES:
         raise AppError("conflict", "This viva is not currently running.")
 
@@ -858,23 +1022,95 @@ def get_next_turn(
     total = len(approved_questions)
     index_by_id = {q.id: idx for idx, q in enumerate(approved_questions, start=1)}
 
-    turns = list(
-        session.scalars(
-            select(Turn).where(Turn.session_id == viva.id).order_by(Turn.seq.asc())
-        ).all()
-    )
+    turns = _load_viva_turns(session, viva.id)
+    unanswered = _unanswered_prompt(turns)
+    if unanswered is not None and viva.state != "interrupted":
+        deadline = unanswered.answer_deadline
+        if deadline is None or not deadlines.is_turn_expired(current_time, deadline):
+            q = questions_by_id.get(unanswered.question_id) if unanswered.question_id else None
+            if q is None:
+                raise AppError("conflict", "Question for the current turn is missing.")
+            idx = index_by_id.get(q.id, max(1, viva.current_question))
+            return _turn_next_out(
+                viva,
+                unanswered,
+                q,
+                index=idx,
+                total=total,
+                timings=timings,
+                extra_pct=extra_pct,
+                now=current_time,
+            )
+
+    # Run the pluggable follow-up AI decision with NO row lock held on VivaSession.
+    decided_answer_id: uuid.UUID | None = None
+    decided_question_id: uuid.UUID | None = None
+    follow_up_text: str | None = None
+    pending_flags: list[tuple[uuid.UUID, uuid.UUID | None, str, str, str]] = []
+    if (
+        unanswered is None
+        and viva.state in ("deciding", "interrupted")
+        and follow_up_decider is not None
+    ):
+        last_answer = next((t for t in reversed(turns) if t.kind == "answer"), None)
+        last_q = (
+            questions_by_id.get(last_answer.question_id)
+            if last_answer is not None and last_answer.question_id is not None
+            else None
+        )
+        if (
+            last_answer is not None
+            and last_q is not None
+            and not last_answer.no_answer
+            and not last_answer.silent
+            and not last_answer.needs_audio_review
+            and viva.follow_ups_used < timings.follow_ups_per_viva
+        ):
+            follow_ups_on_q = sum(
+                1 for t in turns if t.kind == "follow_up" and t.question_id == last_q.id
+            )
+            if follow_ups_on_q < timings.follow_ups_per_question:
+                try:
+                    follow_up_text = follow_up_decider(
+                        session=session,
+                        viva=viva,
+                        assignment=assignment,
+                        question=last_q,
+                        answer_turn=last_answer,
+                        follow_ups_on_question=follow_ups_on_q,
+                    )
+                except ProviderError as exc:
+                    session.rollback()
+                    raise AppError("ai_unavailable", _AI_PAUSE_MESSAGE) from exc
+                except AppError as exc:
+                    if exc.code == "ai_unavailable":
+                        session.rollback()
+                        raise AppError("ai_unavailable", _AI_PAUSE_MESSAGE) from exc
+                    raise
+                decided_answer_id = last_answer.id
+                decided_question_id = last_q.id
+                # Detach any Flag rows added by the decider so a losing
+                # concurrent /next call doesn't write duplicate flags.
+                for obj in list(session.new):
+                    if isinstance(obj, Flag):
+                        pending_flags.append(
+                            (obj.session_id, obj.turn_id, obj.type, obj.reason, obj.severity)
+                        )
+                        session.expunge(obj)
+
+    # Lock VivaSession only now, re-read state and turns, and apply the transition.
+    viva, assignment, _ = _own_viva(session, user, viva_id, populate_existing=True)
+    locked_early = _non_active_next_out(viva)
+    if locked_early is not None:
+        session.rollback()
+        return locked_early
+    if viva.state not in _ACTIVE_TURN_STATES:
+        session.rollback()
+        raise AppError("conflict", "This viva is not currently running.")
+
+    turns = _load_viva_turns(session, viva.id)
     next_seq = (turns[-1].seq + 1) if turns else 1
-    answered_ids = {
-        t.reply_to_turn_id for t in turns if t.kind == "answer" and t.reply_to_turn_id is not None
-    }
-    unanswered = next(
-        (
-            t
-            for t in reversed(turns)
-            if t.kind in ("question", "follow_up") and t.id not in answered_ids
-        ),
-        None,
-    )
+    unanswered = _unanswered_prompt(turns)
 
     mutated = False
     if unanswered is not None:
@@ -892,9 +1128,11 @@ def get_next_turn(
             if viva.state != "deciding":
                 state_machine.transition(viva, "deciding")
             mutated = True
+            decided_answer_id = None
         else:
             q = questions_by_id.get(unanswered.question_id) if unanswered.question_id else None
             if q is None:
+                session.rollback()
                 raise AppError("conflict", "Question for the current turn is missing.")
             idx = index_by_id.get(q.id, max(1, viva.current_question))
             if viva.state == "interrupted":
@@ -918,88 +1156,82 @@ def get_next_turn(
         state_machine.transition(viva, "deciding")
         mutated = True
 
-    # Check pluggable follow-up decider when deciding after a spoken answer.
-    if viva.state == "deciding" and follow_up_decider is not None:
-        last_answer = next((t for t in reversed(turns) if t.kind == "answer"), None)
+    if decided_answer_id is not None and viva.state == "deciding":
+        latest_answer = next((t for t in reversed(turns) if t.kind == "answer"), None)
         last_q = (
-            questions_by_id.get(last_answer.question_id)
-            if last_answer is not None and last_answer.question_id is not None
-            else None
+            questions_by_id.get(decided_question_id) if decided_question_id is not None else None
         )
         if (
-            last_answer is not None
+            latest_answer is not None
+            and latest_answer.id == decided_answer_id
             and last_q is not None
-            and not last_answer.no_answer
-            and not last_answer.silent
-            and viva.follow_ups_used < timings.follow_ups_per_viva
         ):
-            follow_ups_on_q = sum(
+            for (
+                flag_session_id,
+                flag_turn_id,
+                flag_type,
+                flag_reason,
+                flag_severity,
+            ) in pending_flags:
+                already_flagged = session.scalar(
+                    select(
+                        exists().where(
+                            Flag.session_id == flag_session_id,
+                            Flag.turn_id == flag_turn_id,
+                            Flag.type == flag_type,
+                        )
+                    )
+                )
+                if not already_flagged:
+                    session.add(
+                        Flag(
+                            session_id=flag_session_id,
+                            turn_id=flag_turn_id,
+                            type=flag_type,
+                            reason=flag_reason,
+                            severity=flag_severity,
+                        )
+                    )
+                    mutated = True
+
+            rechecked_follow_ups_on_q = sum(
                 1 for t in turns if t.kind == "follow_up" and t.question_id == last_q.id
             )
-            if follow_ups_on_q < timings.follow_ups_per_question:
-                savepoint = session.begin_nested()
-                try:
-                    follow_up_text = follow_up_decider(
-                        session=session,
-                        viva=viva,
-                        assignment=assignment,
-                        question=last_q,
-                        answer_turn=last_answer,
-                        follow_ups_on_question=follow_ups_on_q,
-                    )
-                except AppError as exc:
-                    savepoint.rollback()
-                    if exc.code == "ai_unavailable":
-                        # Preserve earlier work in /next (such as interrupted -> deciding)
-                        # before returning 503 so the viva pauses cleanly between questions
-                        # without consuming time or counting as an interruption (§10).
-                        if mutated:
-                            session.commit()
-                        else:
-                            session.rollback()
-                        raise AppError(
-                            "ai_unavailable",
-                            "The AI service is temporarily unavailable. Your viva is paused "
-                            "between questions — wait a moment and try again. "
-                            "No time is being used.",
-                        ) from exc
-                    raise
-                except Exception:
-                    savepoint.rollback()
-                    raise
-                else:
-                    savepoint.commit()
-                if follow_up_text:
-                    timing = deadlines.compute_turn_timing(
-                        follow_up_text,
-                        timings,
-                        shown_at=current_time,
-                        now=current_time,
-                        extra_time_pct=extra_pct,
-                    )
-                    prompt_turn = Turn(
-                        session_id=viva.id,
-                        question_id=last_q.id,
-                        seq=next_seq,
-                        kind="follow_up",
-                        text=follow_up_text,
-                        shown_at=current_time,
-                        answer_deadline=timing.answer_deadline,
-                    )
-                    session.add(prompt_turn)
-                    viva.follow_ups_used += 1
-                    state_machine.transition(viva, "question_shown")
-                    session.commit()
-                    return _turn_next_out(
-                        viva,
-                        prompt_turn,
-                        last_q,
-                        index=index_by_id.get(last_q.id, max(1, viva.current_question)),
-                        total=total,
-                        timings=timings,
-                        extra_pct=extra_pct,
-                        now=current_time,
-                    )
+            if (
+                follow_up_text
+                and viva.follow_ups_used < timings.follow_ups_per_viva
+                and rechecked_follow_ups_on_q < timings.follow_ups_per_question
+            ):
+                timing = deadlines.compute_turn_timing(
+                    follow_up_text,
+                    timings,
+                    shown_at=current_time,
+                    now=current_time,
+                    extra_time_pct=extra_pct,
+                )
+                prompt_turn = Turn(
+                    session_id=viva.id,
+                    question_id=last_q.id,
+                    seq=next_seq,
+                    kind="follow_up",
+                    text=follow_up_text,
+                    shown_at=current_time,
+                    answer_deadline=timing.answer_deadline,
+                )
+                session.add(prompt_turn)
+                viva.follow_ups_used += 1
+                state_machine.transition(viva, "question_shown")
+                session.commit()
+                return _turn_next_out(
+                    viva,
+                    prompt_turn,
+                    last_q,
+                    index=index_by_id.get(last_q.id, max(1, viva.current_question)),
+                    total=total,
+                    timings=timings,
+                    extra_pct=extra_pct,
+                    now=current_time,
+                )
 
     asked_ids = {t.question_id for t in turns if t.kind == "question" and t.question_id is not None}
     next_question = next((q for q in approved_questions if q.id not in asked_ids), None)
@@ -1195,17 +1427,35 @@ def submit_answer(
 
     try:
         language = str(assignment.settings.get("language", "en"))
-        transcript = get_router(session, settings).transcribe(
-            audio_bytes,
-            language,
-            filename=filename,
-            content_type=content_type,
-            course_id=course.id,
+        try:
+            transcript = get_router(session, settings).transcribe(
+                audio_bytes,
+                language,
+                filename=filename,
+                content_type=content_type,
+                course_id=course.id,
+            )
+            transcribed_text: str | None = transcript.text
+            segments = transcript.segments
+            transcription_failed = False
+        except AppError:
+            # PBI-21 / design section 10: LLMRouter.transcribe already retried once.
+            # Keep the audio, flag needs_audio_review, and let the viva continue.
+            transcribed_text, segments, transcription_failed = None, (), True
+
+        # ST4 always sends pauses_ms and omits speech_start_ms when the browser
+        # mic heard no speech (engineering guide §6.3).
+        client_reported_silence = speech_start_ms is None and pauses_ms is not None
+        outcome = build_outcome(
+            transcribed_text=transcribed_text,
+            segments=segments,
+            client_reported_silence=client_reported_silence,
+            transcription_failed=transcription_failed,
         )
 
         longest_pause = max(pauses_ms) if pauses_ms else None
         if existing is not None:
-            existing.text = transcript.text
+            existing.text = outcome.text
             existing.audio_key = audio_key
             existing.started_at = recorded_at_utc
             existing.speech_start_ms = speech_start_ms
@@ -1214,6 +1464,8 @@ def submit_answer(
             existing.clicked_line = clicked_line
             existing.click_ms = click_ms
             existing.no_answer = False
+            existing.silent = outcome.silent
+            existing.needs_audio_review = outcome.needs_audio_review
         else:
             max_seq = session.scalar(
                 select(func.coalesce(func.max(Turn.seq), 0)).where(Turn.session_id == viva.id)
@@ -1226,7 +1478,7 @@ def submit_answer(
                     reply_to_turn_id=prompt_turn.id,
                     seq=int(max_seq or 0) + 1,
                     kind="answer",
-                    text=transcript.text,
+                    text=outcome.text,
                     audio_key=audio_key,
                     started_at=recorded_at_utc,
                     speech_start_ms=speech_start_ms,
@@ -1235,6 +1487,30 @@ def submit_answer(
                     clicked_line=clicked_line,
                     click_ms=click_ms,
                     no_answer=False,
+                    silent=outcome.silent,
+                    needs_audio_review=outcome.needs_audio_review,
+                )
+            )
+        session.flush()
+
+        if outcome.needs_audio_review:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_id,
+                    type="needs_audio_review",
+                    reason="Transcription failed twice; listen to the saved audio.",
+                    severity="review",
+                )
+            )
+        elif outcome.silent:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_id,
+                    type="silent_audio",
+                    reason="No speech was detected in this answer.",
+                    severity="info",
                 )
             )
 
@@ -1248,7 +1524,7 @@ def submit_answer(
         except Exception:
             logger.warning("Failed to clean up orphaned answer audio viva_id=%s", viva.id)
         raise
-    return VivaAnswerOut(turn_id=prompt_turn.id, transcript=transcript.text)
+    return VivaAnswerOut(turn_id=prompt_turn.id, transcript=outcome.text or "")
 
 
 def _out(viva: VivaSession) -> VivaConsentOut:

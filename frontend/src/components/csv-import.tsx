@@ -49,6 +49,7 @@ export function CsvImport<Row extends CsvRow, Result>({
   save,
   columns,
   outcome,
+  changes = () => true,
   texts,
   onImported,
 }: {
@@ -60,6 +61,8 @@ export function CsvImport<Row extends CsvRow, Result>({
   columns: CsvColumn<Row>[];
   /** What a row without problems will do: "New", "Joins Team 2". */
   outcome: (row: Row) => React.ReactNode;
+  /** False for a row that is fine but changes nothing; it is left out of the button's count. */
+  changes?: (row: Row) => boolean;
   texts: {
     file: string;
     fileHelp: string;
@@ -173,7 +176,8 @@ export function CsvImport<Row extends CsvRow, Result>({
     const { rows } = checked;
     const valid = rows.filter((r) => Object.keys(r.errors).length === 0);
     const invalidCount = rows.length - valid.length;
-    const canImport = valid.length > 0 && (invalidCount === 0 || skipInvalid);
+    const changing = valid.filter(changes).length;
+    const canImport = changing > 0 && (invalidCount === 0 || skipInvalid);
     const busy = save.isPending;
 
     return (
@@ -192,7 +196,7 @@ export function CsvImport<Row extends CsvRow, Result>({
           </>
         )}
 
-        {invalidCount > 0 && valid.length > 0 ? (
+        {invalidCount > 0 && changing > 0 ? (
           <CheckboxField
             label={t("skip", { count: invalidCount })}
             checked={skipInvalid}
@@ -201,7 +205,7 @@ export function CsvImport<Row extends CsvRow, Result>({
         ) : null}
 
         <div className="flex flex-wrap items-center gap-4">
-          {valid.length > 0 ? (
+          {changing > 0 ? (
             <Button
               disabled={!canImport || busy}
               onClick={() => {
@@ -209,7 +213,7 @@ export function CsvImport<Row extends CsvRow, Result>({
                 save.mutate({ file: checked.file, skipInvalid }, { onSuccess: onImported, onError: showError });
               }}
             >
-              {busy ? t("submitting") : texts.submit(valid.length)}
+              {busy ? t("submitting") : texts.submit(changing)}
             </Button>
           ) : null}
           <Button variant="link" onClick={chooseAnother} disabled={busy}>

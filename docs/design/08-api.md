@@ -25,7 +25,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/me` | Current user profile (`Me`: `id`, `email`, `display_name`, `role`, `notification_prefs`) and renews the sliding session cookie |
 | POST | `/courses` | Create a course (includes data mode) |
 | POST | `/courses/{id}/assignments` | Create an assignment with timing settings |
-| POST | `/assignments/{id}/teams/import` | Import teams and students from CSV (L5). With `dry_run=true` it saves nothing and returns each row as create, join or move, or its problems; with `skip_invalid=true` it saves only the valid rows |
+| POST | `/assignments/{id}/teams/import` | Import teams from CSV, placing students already in the course (L5). With `dry_run=true` it saves nothing and returns each row as create, join, move or no change, or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/courses/{id}/invites` | Create and email student invites; students who have already joined are skipped, and the response says how many were sent |
 | POST | `/courses/{id}/students/import` | Import students from CSV (L3). With `dry_run=true` it saves nothing and returns each row as new, update or its problems; with `skip_invalid=true` it saves only the valid rows |
 | POST | `/teams/{id}/repository` | Add repo URL, optional token, commit to assess; starts an import job and answers 202 with it. Leave `token` out to keep the saved one, or send `""` to clear it. Refused with conflict while an import is queued or running, or once a team member has started a viva |

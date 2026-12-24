@@ -391,6 +391,40 @@ describe("VivaSession", () => {
     expect(calls("POST /vivas/v2/finish")).toHaveLength(0);
   });
 
+  it("shows the AI-down pause message and resumes on Try again", async () => {
+    const user = userEvent.setup();
+    let available = false;
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "deciding" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-9" }),
+      "GET /vivas/v2/next": () => {
+        if (!available) {
+          return jsonResponse(
+            {
+              error: {
+                code: "ai_unavailable",
+                message: "The viva is paused for a moment while the AI reconnects. Your time is not running. Press Try again to continue.",
+              },
+            },
+            { status: 503 },
+          );
+        }
+        return jsonResponse(next());
+      },
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    expect(
+      await screen.findByText(/paused for a moment while the AI reconnects/i),
+    ).toBeInTheDocument();
+
+    available = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+    expect(calls("GET /vivas/v2/next")).toHaveLength(2);
+  });
+
   it("blocks phones and tablets", async () => {
     const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)");
     backend({ "GET /vivas/v2": () => jsonResponse(VIVA) });

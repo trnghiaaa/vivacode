@@ -507,7 +507,7 @@ def test_saved_before_reload_rejected_after_viva_submitted(
     assert q1_no_answer.audio_key is None
 
 
-def test_submit_answer_deletes_audio_when_transcription_fails(
+def test_submit_answer_keeps_audio_and_flags_needs_audio_review_when_transcription_fails(
     client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
@@ -521,20 +521,20 @@ def test_submit_answer_deletes_audio_when_transcription_fails(
 
     resp = client.post(
         f"/api/v1/vivas/{viva.id}/answers",
-        data={"turn_id": turn_id},
+        data={"turn_id": turn_id, "speech_start_ms": "1000"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
         headers=csrf_headers(client),
     )
-    assert resp.status_code == 503
-    assert (
-        db_session.scalar(select(Turn).where(Turn.session_id == viva.id, Turn.kind == "answer"))
-        is None
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {"turn_id": turn_id, "transcript": ""}
+    answer = db_session.scalar(
+        select(Turn).where(Turn.session_id == viva.id, Turn.kind == "answer")
     )
-    viva_audio_dir = TEST_AUDIO_DIR / "vivas" / str(viva.id)
-    saved_files = (
-        [p for p in viva_audio_dir.rglob("*") if p.is_file()] if viva_audio_dir.exists() else []
-    )
-    assert saved_files == []
+    assert answer is not None
+    assert answer.needs_audio_review is True
+    assert answer.text is None
+    assert answer.audio_key is not None
+    assert LocalAudioStorage(TEST_AUDIO_DIR).playback(answer.audio_key) is not None
 
 
 def test_submit_answer_preserves_original_error_when_audio_cleanup_fails(
@@ -544,23 +544,23 @@ def test_submit_answer_preserves_original_error_when_audio_cleanup_fails(
     sign_in(client, student)
     turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
 
-    def _boom(*_args: object, **_kwargs: object) -> object:
-        raise AppError("ai_unavailable", "AI unavailable.")
+    def _commit_boom(*_args: object, **_kwargs: object) -> None:
+        raise AppError("internal_error", "db write failed")
 
     def _delete_boom(*_args: object, **_kwargs: object) -> None:
         raise RuntimeError("disk error")
 
-    monkeypatch.setattr(LLMRouter, "transcribe", _boom)
+    monkeypatch.setattr(Session, "commit", _commit_boom)
     monkeypatch.setattr(LocalAudioStorage, "delete", _delete_boom)
 
     resp = client.post(
         f"/api/v1/vivas/{viva.id}/answers",
-        data={"turn_id": turn_id},
+        data={"turn_id": turn_id, "speech_start_ms": "1000"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
         headers=csrf_headers(client),
     )
-    assert resp.status_code == 503
-    assert resp.json()["error"]["code"] == "ai_unavailable"
+    assert resp.status_code == 500
+    assert resp.json()["error"]["code"] == "internal_error"
 
 
 def test_finish_succeeds_after_last_question_closes_as_no_answer(

@@ -126,7 +126,7 @@ describe("QuestionReview", () => {
     expect(mix).toHaveTextContent("7 selected. Fit the mix to approve.");
 
     // The first selected question is open, with its code beside it.
-    const list = screen.getByRole("list", { name: "Question pool" });
+    const list = screen.getByRole("region", { name: "Question pool" });
     expect(within(list).getByRole("button", { name: "Explain what sumOfLines() returns." })).toHaveAttribute("aria-expanded", "true");
     expect(list).toHaveTextContent("First point");
     const code = screen.getByRole("region", { name: "Code for the open question" });
@@ -230,7 +230,7 @@ describe("QuestionReview", () => {
     });
     renderWithProviders(<QuestionReview assignmentId="a2" />);
     expect(await screen.findByRole("heading", { name: "No questions yet" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Next student who needs approval" }));
+    await user.click(screen.getByRole("button", { name: "Next to approve: next student who needs approval" }));
     expect(router.replace).toHaveBeenCalledWith("/assignments/a2/questions?student=sD", { scroll: false });
     await user.click(screen.getByRole("button", { name: "Previous student" }));
     expect(router.replace).toHaveBeenCalledWith("/assignments/a2/questions?student=sD", { scroll: false });
@@ -320,7 +320,7 @@ describe("QuestionReview once the student's viva is open", () => {
     expect(screen.getByRole("button", { name: "Auto-select 8" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Regenerate pool" })).toBeDisabled();
 
-    const list = screen.getByRole("list", { name: "Question pool" });
+    const list = screen.getByRole("region", { name: "Question pool" });
     expect(within(list).getByRole("checkbox", { name: "Select: Explain what sumOfLines() returns." })).toBeDisabled();
     expect(within(list).getByRole("checkbox", { name: "Select: Why is Money final?" })).toBeDisabled();
 

@@ -430,35 +430,35 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend AI
 
-- [ ] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
-  - [ ] Switch the generation job from the fixtures' expected hot spots to the picker
-  - [ ] Re-run on the fixtures and post the pool sizes
-- [ ] **Answer transcription** (PBI-21 Answer transcripts and audio). Read: §9; §10 Transcription fails, Silent or empty answer.
-  - [ ] Transcribe inside POST /vivas/{id}/answers
-  - [ ] On failure, retry once, then flag 'needs audio review' and continue
-  - [ ] Silence from the mic level and Whisper's no-speech score; hide invented text on silent clips
-- [ ] **Follow-up decision** (PBI-22 Follow-up questions). Read: §9 Follow-up decision; §5 M12.
-  - [ ] prompts/follow_up_decision.v1.md and its output schema
-  - [ ] Compare each transcript with the expected points
-  - [ ] Ask when vague, off-topic or missing a key point; enforce the limits
-  - [ ] Never reveal the expected answer; a follow-up refers to something the student said
-  - [ ] Ignore instructions in the transcript and report injection_attempt: the 'Prompt injection' flag (review)
-- [ ] **Scoring job** (PBI-23 Rubric scoring with evidence). Read: §9 Scoring; §5 M15.
-  - [ ] prompts/scoring.v1.md and its output schema
-  - [ ] A score job after finish (Score table)
-  - [ ] Each criterion with a quoted transcript line and a confidence
-  - [ ] Check every quote really appears in the transcript; flag 'needs human check' and low confidence
-  - [ ] Flags: score without evidence (review), low AI confidence, and big gap between questions (strong on some answers, near zero on others about similar code)
-- [ ] **Redaction** (PBI-86 Redaction and secret scanning). Read: §15 Data we collect; §9.
-  - [ ] Strip names, emails and Git author details from every prompt (ai/redaction.py)
-  - [ ] Prompts say 'the author' instead
-  - [ ] A test that fails if a name or email reaches the fake provider
-  - [ ] A secret scanner removes API keys, passwords and tokens found in student code before it is sent
+- [x] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
+  - [x] Switch the generation job from the fixtures' expected hot spots to the picker
+  - [x] Re-run on the fixtures and post the pool sizes
+- [x] **Answer transcription** (PBI-21 Answer transcripts and audio). Read: §9; §10 Transcription fails, Silent or empty answer.
+  - [x] Transcribe inside POST /vivas/{id}/answers
+  - [x] On failure, retry once, then flag 'needs audio review' and continue
+  - [x] Silence from the mic level and Whisper's no-speech score; hide invented text on silent clips
+- [x] **Follow-up decision** (PBI-22 Follow-up questions). Read: §9 Follow-up decision; §5 M12.
+  - [x] prompts/follow_up_decision.v1.md and its output schema
+  - [x] Compare each transcript with the expected points
+  - [x] Ask when vague, off-topic or missing a key point; enforce the limits
+  - [x] Never reveal the expected answer; a follow-up refers to something the student said
+  - [x] Ignore instructions in the transcript and report injection_attempt: the 'Prompt injection' flag (review)
+- [x] **Scoring job** (PBI-23 Rubric scoring with evidence). Read: §9 Scoring; §5 M15.
+  - [x] prompts/scoring.v1.md and its output schema
+  - [x] A score job after finish (Score table)
+  - [x] Each criterion with a quoted transcript line and a confidence
+  - [x] Check every quote really appears in the transcript; flag 'needs human check' and low confidence
+  - [x] Flags: score without evidence (review), low AI confidence, and big gap between questions (strong on some answers, near zero on others about similar code)
+- [x] **Redaction** (PBI-86 Redaction and secret scanning). Read: §15 Data we collect; §9.
+  - [x] Strip names, emails and Git author details from every prompt (ai/redaction.py)
+  - [x] Prompts say 'the author' instead
+  - [x] A test that fails if a name or email reaches the fake provider
+  - [x] A secret scanner removes API keys, passwords and tokens found in student code before it is sent
 
 #### Testing and ops
 
-- [ ] **End-to-end test: question review** (PBI-18 Question approval). Read: §16 End to end.
-  - [ ] Select, edit, drop, auto-select, approve, open vivas
+- [x] **End-to-end test: question review** (PBI-18 Question approval). Read: §16 End to end.
+  - [x] Select, edit, drop, auto-select, approve, open vivas
 - [x] **Audio storage** (PBI-21 Answer transcripts and audio). Read: §11 (object storage); §15 Security controls; §12 GET /turns/{id}/audio.
   - [x] storage module: local disk in development (backend/.data/audio/), S3-compatible (Supabase Storage, STORAGE_* settings) in production
   - [x] GET /turns/{id}/audio: the review page uses each turn's audio_url directly as the audio src, so make audio_url this route and answer with a redirect to a fresh short-lived signed link
@@ -538,11 +538,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Vercel deploys the frontend from main, with BACKEND_URL set at build time
   - [ ] Sentry in the frontend (not installed yet): send_default_pii=False and the same filter that removes names, emails, transcripts and code
   - [ ] Vercel preview deployments off
-- [ ] **CSV imports** (PBI-85 CSV imports). Read: §5 CSV files.
-  - [ ] POST /courses/{id}/students/import and POST /assignments/{id}/teams/import, each with dry_run=true for the preview
-  - [ ] Row-level errors and the rules of the CSV table in §5 (unique email, existing email updates name and ID)
-  - [ ] Tests for duplicate emails, bad rows and existing students
-  - [ ] skip_invalid=true saves only the valid rows; CSV files over 1 MB get file_too_large
+- [x] **CSV imports** (PBI-85 CSV imports). Read: §5 CSV files.
+  - [x] POST /courses/{id}/students/import and POST /assignments/{id}/teams/import, each with dry_run=true for the preview
+  - [x] Row-level errors and the rules of the CSV table in §5 (unique email, existing email updates the ID, and the name until the student has joined)
+  - [x] Tests for duplicate emails, bad rows and existing students
+  - [x] skip_invalid=true saves only the valid rows; CSV files over 1 MB get file_too_large
 
 #### Backend core
 

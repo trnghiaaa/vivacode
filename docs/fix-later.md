@@ -179,7 +179,7 @@ Added with invites (PBI-06, week 5).
 - **Fix when:** decide before the first live version (week 8), since that is when students have accounts from more than one course.
 - **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
 - **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
-- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()` and the CSV import; `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
+- **Where:** `backend/src/vivacode/services/courses.py`, `add_student()`; `backend/src/vivacode/services/csv_import.py`, `import_students()` (adds every existing account in the file the same way); `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
 
 ## Fixture repos
 
@@ -270,31 +270,31 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 ### Recomputing hot spots unlinks a student's questions
 
 - **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
-- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
+- **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move, moves in a teams CSV import included. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
 - **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
-- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `_recompute_analysed_team_repo()`.
+- **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
-## Question generation
+## Redaction
 
-Added with question generation and the validator (PBI-11, PBI-17, week 6).
+Added with redaction and secret scanning (PBI-86, week 7).
 
-### Student code goes to the AI provider unredacted
+### Name parts are matched as whole words regardless of case
 
-- **Fix when:** "Redaction" (PBI-86).
-- **Now:** the generation job sends each hot spot's source lines to Groq or Gemini as they are, with no secret scan, so an API key or password in a student's code reaches the provider. Student names and emails are not added to the payload, but names in code comments go as written.
-- **Change:** pass the hot-spot payload through the redaction and secret scanner before `generate_question_pool()`, and make sure the validator still compares snippets against the redacted lines (or skips redacted lines), so check 2 doesn't fail on them.
-- **Where:** `backend/src/vivacode/services/questions.py`, `_student_sources()` (builds `hotspot_payload`); `backend/src/vivacode/questions/generator.py`.
+- **Fix when:** decide before the pilot, when real student names replace the demo accounts.
+- **Now:** every part of a student's or Git author's name (3 letters or more), and each email or `noreply` username, is replaced with "the author" wherever it appears as a whole word, in any case, unless it is on the list of about 300 common code words. A name part that is also an ordinary word reaches into code: a demo account called "Test Student" turns `student.name` into `the author.name` in what the AI sees. Validation uses the same redacted text and saved snippets keep the original, so nothing breaks, but the AI reads less accurate code.
+- **Option:** match name parts case-sensitively in code and case-insensitively only in comments and transcripts, or add more words to the list after checking real class rosters.
+- **Where:** `backend/src/vivacode/ai/redaction.py`, `_name_pattern()`, `_is_safe_part()` and `_COMMON_IDENTIFIERS`.
 
 ## Viva review
 
 Added with the review routes (PBI-24, week 7).
 
-### Review routes wait for the Score table and flag wiring
+### Review routes wait for Score and Flag wiring
 
-- **Fix when:** the scoring job merges with the `Score` table (week 7, Backend AI: "Scoring job", PBI-23) and the review service reads `Flag`.
-- **Now:** `Flag` exists on `dev`, while `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` still return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
-- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`). Give `Score` `ondelete="CASCADE"` from `viva_session` (or delete it in `_student_data()` and `_course_data()` in `services/privacy.py`), and add it to the PR #67 table checks in `tests/integration/test_privacy.py`, so the privacy deletes and the retention task remove scores too.
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router; `backend/tests/integration/test_privacy.py` (`_student()`, `_assert_course_data_gone()`).
+- **Fix when:** the review service reads `Score` and `Flag` (PBI-24).
+- **Now:** `Score` and `Flag` exist on `dev` (with cascade deletes verified in `tests/integration/test_privacy.py`), while `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` still return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
+- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
 
 ### Reset and Continue are never offered on L10 and L11
 
@@ -352,35 +352,21 @@ Added with the viva state machine (PBI-20, week 7).
 
 ### Resetting a viva in `scoring` must not race the scoring job
 
-- **Fix when:** the scoring job (week 7, Backend AI, PBI-23) and the reset route (week 9, Backend core: "Reset route", PBI-35) are built.
-- **Now:** `ALLOWED_TRANSITIONS` allows `scoring -> reset` so a viva whose scoring job permanently fails after its retries is not trapped in `scoring`. Neither the reset route nor the scoring job exists yet.
-- **Change:** `POST /vivas/{id}/reset` must refuse with `conflict` while a `score` job for that viva is `queued` or `running`, and the scoring job must reload and lock (`SELECT ... FOR UPDATE`) the `VivaSession` before moving it to `submitted` so a reset and a finishing job cannot overwrite each other.
-- **Where:** `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), the future `POST /vivas/{id}/reset` service (PBI-35), and the future `score` job handler (PBI-23).
+- **Fix when:** the reset route (week 9, Backend core: "Reset route", PBI-35) is built.
+- **Now:** `ALLOWED_TRANSITIONS` allows `scoring -> reset` so a viva whose scoring job permanently fails after its retries is not trapped in `scoring`. The scoring job (PBI-23, `backend/src/vivacode/services/scoring.py`, `run_scoring_job()`) reloads and locks (`SELECT ... FOR UPDATE`) the `VivaSession` after the AI call before moving it to `submitted`, and refuses to write unless the viva is still `scoring`. The reset route doesn't exist yet.
+- **Change:** `POST /vivas/{id}/reset` must also refuse with `conflict` while a `score` job for that viva is `queued` or `running`, so a reset and a finishing job cannot race.
+- **Where:** `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), the future `POST /vivas/{id}/reset` service (PBI-35).
 
 ## Student viva routes
 
 Added with the student viva routes (PBI-20, week 7).
 
-### Follow-up decision hook in `GET /vivas/{id}/next`
+### Answer audio duration and Whisper timestamp verification
 
-- **Fix when:** "Follow-up decision" (week 7, Backend AI, PBI-22).
-- **Now:** `get_next_turn()` accepts a `follow_up_decider` hook that defaults to `None`, so `/next` moves straight to the next approved question after each answer.
-- **Change:** pass the real follow-up decision AI helper into `get_next_turn()` (and raise the `injection` flag on prompt-injection attempts).
-- **Where:** `backend/src/vivacode/services/vivas.py`, `get_next_turn()`.
-
-### Answer audio duration, silence hiding, and double-failure handling
-
-- **Fix when:** "Answer transcription" (week 7, Backend AI, PBI-21) and "Response delay" (week 8, Backend AI, PBI-25).
-- **Now:** `submit_answer()` saves audio, runs `LLMRouter.transcribe()`, and records `speech_start_ms` and `pauses_ms` as sent. It does not yet measure `Turn.audio_seconds`, hide hallucinated transcripts on silent clips, verify timestamps against Whisper segments, or catch transcription outages to flag `needs_audio_review`.
-- **Change:** add Whisper segment verification, `audio_seconds` calculation, silence detection (`Turn.silent`), and double-failure `needs_audio_review` recovery inside `submit_answer()`.
+- **Fix when:** "Response delay" (week 8, Backend AI, PBI-25).
+- **Now:** `submit_answer()` saves audio, runs `LLMRouter.transcribe()`, handles silence hiding (`Turn.silent` + `silent_audio` flag) and double-failure recovery (`Turn.needs_audio_review` + `needs_audio_review` flag), and records `speech_start_ms` and `pauses_ms` as sent. It does not yet measure `Turn.audio_seconds` from the audio file or verify `speech_start_ms` / `pauses_ms` against Whisper segment timestamps.
+- **Change:** add Whisper segment verification and `Turn.audio_seconds` measurement inside `submit_answer()`.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`.
-
-### Scoring job handler is not registered yet
-
-- **Fix when:** "Scoring job" (week 7, Backend AI, PBI-23).
-- **Now:** `POST /vivas/{id}/finish` transitions the viva to `scoring` and enqueues `Job(type="score")`, which the background worker marks `failed` with `"This job type is not available yet."` until `"score"` is registered in `jobs/handlers.py`.
-- **Change:** register the `"score"` handler in `jobs/handlers.py` and re-queue/verify scoring end-to-end once PBI-23 lands.
-- **Where:** `backend/src/vivacode/services/vivas.py`, `finish_viva()`; `backend/src/vivacode/jobs/handlers.py`.
 
 ### `replays_left` is not stored on the server
 
@@ -506,9 +492,9 @@ Added when the delete tasks went into the plan (PBI-07, week 9).
 ### No way to delete a course, an assignment or a team
 
 - **Fix when:** week 9: Backend core's "Delete course, assignment and team routes", then Frontend's "Delete buttons for courses, assignments and teams" (PBI-07).
-- **Now:** no delete route and no button exists for any of the three, so one made by mistake stays until someone removes it in the database. The L4 danger zone deletes only student data and keeps the course, its assignments and its teams. The design doesn't describe these deletes either.
-- **Change:** update the design first: the rules and roles in section 5 (M1, M2), the three `DELETE` routes in section 12, and the buttons in section 13 (L4, L6, L7). Then build the routes, and add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7.
-- **Where:** `docs/design/02-features.md`, `08-api.md` and `09-frontend.md`; `backend/src/vivacode/api/courses.py`, `assignments.py` and `teams.py`; `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`.
+- **Now:** no delete route and no button exists for any of the three, so one made by mistake stays until someone removes it in the database. The L4 danger zone deletes only student data and keeps the course, its assignments and its teams. The design doesn't describe these deletes either. The question review end-to-end test (PBI-18) makes a course of its own on each run and leaves it behind in the local or CI database.
+- **Change:** update the design first: the rules and roles in section 5 (M1, M2), the three `DELETE` routes in section 12, and the buttons in section 13 (L4, L6, L7). Then build the routes, and add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7. Once the course route exists, have `courseWithImportedRepo()` return the course id and have the test delete its course at the end, like the other tests take out the people they add.
+- **Where:** `docs/design/02-features.md`, `08-api.md` and `09-frontend.md`; `backend/src/vivacode/api/courses.py`, `assignments.py` and `teams.py`; `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`; `frontend/tests/e2e/support/course.ts` (`courseWithImportedRepo()`) and `frontend/tests/e2e/question-review.spec.ts`.
 
 ## Worth a second look
 

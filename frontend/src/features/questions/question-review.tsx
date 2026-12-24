@@ -417,50 +417,53 @@ function Pool({
       </div>
 
       <div className="mt-3 grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
-        <div role="list" aria-label={t("poolLabel")} className="border-t border-ink">
+        <section aria-label={t("poolLabel")} className="border-t border-ink">
           {TYPES.map((type) => {
             const ofType = questions.filter((q) => q.type === type);
             if (ofType.length === 0) return null;
             return (
-              <div key={type} role="presentation">
-                <div role="presentation" className="flex items-baseline gap-3 border-b border-line px-3 pt-4 pb-1.5">
-                  <h3 className="m-0 text-16 font-semibold">{t(`types.${type}`)}</h3>
+              <div key={type}>
+                <div className="flex items-baseline gap-3 border-b border-line px-3 pt-4 pb-1.5">
+                  <h3 id={`pool-type-${type}`} className="m-0 text-16 font-semibold">{t(`types.${type}`)}</h3>
                   <span className="text-13 text-ink-muted">
                     {t("groupCount", { count: count(type), of: data.mix[type] })}
                   </span>
                 </div>
-                {ofType.map((question) => (
-                  <PoolQuestionRow
-                    key={question.id}
-                    question={question}
-                    open={open?.id === question.id}
-                    busy={busyId === question.id}
-                    frozen={frozen}
-                    studentName={student.name}
-                    onOpen={() => setOpenId(open?.id === question.id ? null : question.id)}
-                    onSelect={(on) => quietly(onQuestion(question.id, () => save(question.id, { selected: on })))}
-                    // An edited or replaced question stays open, so its validator result shows.
-                    onSave={(text) => {
-                      setOpenId(question.id);
-                      return onQuestion(question.id, () => save(question.id, { text }), t("done.edited"));
-                    }}
-                    onRegenerate={() => {
-                      setOpenId(question.id);
-                      quietly(
-                        onQuestion(
-                          question.id,
-                          async () => setOpenId((await regenerate.mutateAsync(question.id)).id),
-                          t("done.regenerated"),
-                        ),
-                      );
-                    }}
-                    onDrop={() => setConfirm({ kind: "drop", question })}
-                  />
-                ))}
+                {/* One list per type, named by its heading, so a list holds only its questions. */}
+                <div role="list" aria-labelledby={`pool-type-${type}`}>
+                  {ofType.map((question) => (
+                    <PoolQuestionRow
+                      key={question.id}
+                      question={question}
+                      open={open?.id === question.id}
+                      busy={busyId === question.id}
+                      frozen={frozen}
+                      studentName={student.name}
+                      onOpen={() => setOpenId(open?.id === question.id ? null : question.id)}
+                      onSelect={(on) => quietly(onQuestion(question.id, () => save(question.id, { selected: on })))}
+                      // An edited or replaced question stays open, so its validator result shows.
+                      onSave={(text) => {
+                        setOpenId(question.id);
+                        return onQuestion(question.id, () => save(question.id, { text }), t("done.edited"));
+                      }}
+                      onRegenerate={() => {
+                        setOpenId(question.id);
+                        quietly(
+                          onQuestion(
+                            question.id,
+                            async () => setOpenId((await regenerate.mutateAsync(question.id)).id),
+                            t("done.regenerated"),
+                          ),
+                        );
+                      }}
+                      onDrop={() => setConfirm({ kind: "drop", question })}
+                    />
+                  ))}
+                </div>
               </div>
             );
           })}
-        </div>
+        </section>
         <div className="lg:sticky lg:top-4 lg:self-start">{open ? <QuestionCode question={open} /> : null}</div>
       </div>
 

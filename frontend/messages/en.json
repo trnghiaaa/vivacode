@@ -190,6 +190,7 @@
     "askedAboutOne": "Asked about: line {start}",
     "linesOf": "Lines {start} to {end} of {file}",
     "region": "Code the question is about",
+    "lines": "Code of {file}, scrolls with the arrow keys",
     "author": "Written by {name}"
   },
   "viva": {
@@ -464,7 +465,7 @@
     "importForm": {
       "title": "Import students from CSV",
       "file": "CSV file",
-      "fileHelp": "UTF-8 with a header row and the columns name, student_id and email. Up to 1 MB. An email already in the course updates that student's name and ID.",
+      "fileHelp": "UTF-8 with a header row and the columns name, student_id and email. Up to 1 MB. An email already in the course updates that student's ID, and their name if they have not joined yet.",
       "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}: {added} new, {updated} already in the course.",
       "previewLabel": "Rows in the file",
       "columns": {
@@ -474,7 +475,9 @@
       },
       "result": {
         "add": "New",
-        "update": "Updates a student"
+        "update": "Updates a student",
+        "addKeepsName": "New. Keeps the name on their account: {name}",
+        "updateKeepsName": "Updates the student ID. Keeps the name on their account: {name}"
       },
       "submit": "{count, plural, one {Import # student} other {Import # students}}"
     }
@@ -708,9 +711,11 @@
         "email": "Email",
         "student": "Student"
       },
-      "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}, with {teams, plural, =0 {no new teams} one {# new team} other {# new teams}}.",
+      "summary": "{ready, plural, one {# row is ready} other {# rows are ready}}, with {teams, plural, =0 {no new teams} one {# new team} other {# new teams}}.{already, plural, =0 {} one { # student is already in their team.} other { # students are already in their team.}}",
+      "summaryNothing": "Nothing to change: {already, plural, one {# student is already in their team.} other {# students are already in their team.}}",
       "result": {
         "join": "Joins {team}",
+        "none": "Already in {team}",
         "create": "Creates {team}",
         "move": "Moves from {from} to {team}"
       },
@@ -1355,7 +1360,7 @@
       "goTo": "Go to student",
       "option": "{name} · {status}",
       "next": "Next to approve →",
-      "nextLabel": "Next student who needs approval"
+      "nextLabel": "Next to approve: next student who needs approval"
     },
     "waitingTitle": "No questions yet",
     "waitingBody": "{name}'s questions are generated once their team's repository is imported and its Git authors are mapped. Generate them from Teams.",

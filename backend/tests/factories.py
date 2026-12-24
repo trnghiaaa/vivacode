@@ -1,13 +1,17 @@
 import os
 import tempfile
 import uuid
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from itertools import count
 from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, delete
+from sqlalchemy.orm import Session, sessionmaker
 
 from vivacode.models import (
     Assignment,
@@ -358,6 +362,7 @@ def create_turn(
     kind: str = "question",
     text: str | None = "Explain what this function does.",
     reply_to: Turn | None = None,
+    question_id: uuid.UUID | None = None,
 ) -> Turn:
     turn = Turn(
         session_id=viva_session.id,
@@ -365,6 +370,7 @@ def create_turn(
         kind=kind,
         text=text,
         reply_to_turn_id=reply_to.id if reply_to else None,
+        question_id=question_id,
     )
     return _save(session, turn)
 
@@ -521,3 +527,80 @@ def create_invite(
         updated_at=now,
     )
     return _save(session, invite), token
+
+
+@dataclass(frozen=True)
+class CommittedRepoSetup:
+    """IDs created by `setup_committed_repo` for real-commit worker tests."""
+
+    lecturer_id: uuid.UUID
+    course_id: uuid.UUID
+    assignment_id: uuid.UUID
+    team_id: uuid.UUID
+    repo_id: uuid.UUID
+    import_job_id: uuid.UUID
+    student_ids: dict[str, uuid.UUID]
+
+
+@contextmanager
+def cleanup_committed_records(engine: Engine) -> Generator[dict[str, list[uuid.UUID]], None, None]:
+    """Delete courses, jobs, and users created by real-commit integration tests."""
+    tracker: dict[str, list[uuid.UUID]] = {"courses": [], "users": []}
+    try:
+        yield tracker
+    finally:
+        with sessionmaker(bind=engine, expire_on_commit=False)() as cleanup:
+            if tracker["courses"]:
+                cleanup.execute(delete(Job).where(Job.course_id.in_(tracker["courses"])))
+                cleanup.execute(delete(Course).where(Course.id.in_(tracker["courses"])))
+            if tracker["users"]:
+                cleanup.execute(delete(User).where(User.id.in_(tracker["users"])))
+            cleanup.commit()
+
+
+def setup_committed_repo(
+    db_engine: Engine,
+    tracker: dict[str, list[uuid.UUID]],
+    *,
+    students: list[tuple[str, str]],
+    commit_ref_kind: str = "before_deadline",
+    commit_ref: str | None = None,
+    deadline: datetime | None = None,
+) -> CommittedRepoSetup:
+    """Create a committed course/team/repository and queued import job for fixture tests."""
+    with sessionmaker(bind=db_engine, expire_on_commit=False)() as session:
+        lecturer = create_user(session, role="lecturer")
+        course = create_course(session, owner=lecturer)
+        assignment = create_assignment(
+            session,
+            course=course,
+            deadline=deadline or (datetime.now(UTC) + timedelta(days=7)),
+        )
+        team = create_team(session, assignment=assignment, name="Fixture Team")
+        student_ids: dict[str, uuid.UUID] = {}
+        for display_name, email in students:
+            student = create_user(session, role="student", display_name=display_name, email=email)
+            add_course_member(session, course=course, user=student, role="student")
+            add_team_member(session, team=team, user=student)
+            student_ids[email.lower()] = student.id
+            tracker["users"].append(student.id)
+
+        repo = create_repository(
+            session,
+            team=team,
+            commit_ref_kind=commit_ref_kind,
+            commit_ref=commit_ref,
+        )
+        import_job = create_job(session, course=course, job_type="import", target_id=repo.id)
+        tracker["courses"].append(course.id)
+        tracker["users"].append(lecturer.id)
+        session.commit()
+        return CommittedRepoSetup(
+            lecturer_id=lecturer.id,
+            course_id=course.id,
+            assignment_id=assignment.id,
+            team_id=team.id,
+            repo_id=repo.id,
+            import_job_id=import_job.id,
+            student_ids=student_ids,
+        )

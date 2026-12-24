@@ -185,7 +185,8 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     assert viva.state == "interrupted"
     assert viva.interruptions == 1
 
-    # Return via GET /next with a follow-up decider: must enter deciding (not re-serve Q1!).
+    # Return via GET /next with a follow-up decider: must evaluate the saved answer
+    # (never re-serve Q1!) and move to Q2 when no follow-up is requested.
     decider_calls: list[str] = []
 
     def _decider(**kwargs: object) -> str | None:
@@ -194,7 +195,7 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
         return None
 
     out = viva_service.get_next_turn(db_session, student, viva.id, follow_up_decider=_decider)
-    assert decider_calls == ["deciding"]
+    assert decider_calls == ["interrupted"]
     assert out.state == "question_shown"
     assert out.turn is not None
     assert out.turn.index == 2
@@ -395,11 +396,11 @@ def test_grace_deadline_uses_assignment_max_extra_time_while_turn_uses_own_accom
 def test_ai_unavailable_commits_earlier_work_preserves_llm_call_and_resumes_on_retry(
     db_session: Session, test_settings: Settings
 ) -> None:
-    """When follow_up_decider fails with ai_unavailable after interrupted -> deciding:
-    - interrupted -> deciding is committed BEFORE raising 503 (verified fresh from DB)
-    - speculative writes inside the decider savepoint roll back
-    - LLMCall rows written by LLMRouter survive the savepoint rollback (for S9)
-    - zero interruptions added, zero turns created, retry resumes cleanly.
+    """When follow_up_decider fails with ai_unavailable on return from interrupted:
+    - AI runs before any VivaSession mutation, so 503 leaves the viva in `interrupted`
+    - speculative writes inside the decider roll back
+    - LLMCall rows written by LLMRouter survive the rollback (for S9)
+    - zero interruptions added, zero turns created, retry runs the same path and resumes cleanly.
     """
     now = datetime.now(UTC)
     _, student, assignment, viva, questions = _setup_viva(
@@ -484,16 +485,16 @@ def test_ai_unavailable_commits_earlier_work_preserves_llm_call_and_resumes_on_r
                 follow_up_decider=_failing_decider,
             )
         assert caught.value.code == "ai_unavailable"
-        assert "paused between questions" in caught.value.message
+        assert caught.value.message == viva_service._AI_PAUSE_MESSAGE
 
-        # Re-read viva fresh from DB: interrupted -> deciding survived the 503!
+        # Re-read viva fresh from DB: AI runs before mutating state, so 503 leaves it interrupted.
         db_session.expire_all()
         reloaded_viva = db_session.get(VivaSession, viva.id)
         assert reloaded_viva is not None
-        assert reloaded_viva.state == "deciding"
+        assert reloaded_viva.state == "interrupted"
         assert reloaded_viva.interruptions == 1  # Not counted as an interruption.
 
-        # Speculative write inside the decider savepoint was rolled back, and no new Turn created.
+        # Speculative write inside the decider was rolled back, and no new Turn created.
         assert (
             db_session.scalars(
                 select(IntegrityEvent).where(

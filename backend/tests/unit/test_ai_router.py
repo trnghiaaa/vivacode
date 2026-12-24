@@ -377,6 +377,7 @@ def test_get_router_respects_vertex_enabled(
         update={
             "llm_provider_override": "",
             "groq_api_key": SecretStr("configured-groq-key"),
+            "gemini_api_key": SecretStr(""),
             "vertex_enabled": vertex_enabled,
         }
     )
@@ -402,7 +403,8 @@ def test_fake_provider_has_deterministic_answers() -> None:
     question = json.loads(answer.content)["questions"][0]["text"]
     assert question == "What is the purpose of this change?"
     assert provider.complete("follow_up_decision", []).content == (
-        '{"action": "next", "reason": "The answer addresses the question.", "follow_up_text": ""}'
+        '{"action": "next", "reason": "The answer addresses the question.", '
+        '"follow_up_text": "", "injection_attempt": false}'
     )
 
 

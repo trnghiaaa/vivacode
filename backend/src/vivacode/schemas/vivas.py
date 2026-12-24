@@ -274,3 +274,56 @@ class VivaAnswerOut(BaseModel):
 
     turn_id: uuid.UUID
     transcript: str
+
+
+# Follow-up decision (PBI-22) ----------------------------------------------------------------
+
+
+class FollowUpDecision(BaseModel):
+    """Strict follow_up_decision output: what to do after one answer (design section 9)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: Literal["next", "follow_up"]
+    reason: Annotated[str, Field(min_length=1, max_length=500)]
+    follow_up_text: Annotated[str, Field(max_length=500)] = ""
+    injection_attempt: bool = False
+
+
+# Scoring (PBI-23) ----------------------------------------------------------------------------
+
+
+class ScoreValue(BaseModel):
+    """One criterion's value and the transcript quote it is based on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    value: Annotated[int, Field(ge=0, le=3)]
+    evidence: Annotated[str, Field(max_length=2000)] = ""
+
+
+class QuestionScores(BaseModel):
+    """The three rubric criteria for one question (design section 9, M15)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    understanding: ScoreValue
+    reasoning: ScoreValue
+    ownership: ScoreValue
+
+
+class QuestionScoring(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question_id: Annotated[str, Field(min_length=1, max_length=64)]
+    scores: QuestionScores
+    confidence: Literal["low", "medium", "high"]
+
+
+class ScoringResult(BaseModel):
+    """Strict scoring output: one call per viva, after the last answer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    questions: Annotated[list[QuestionScoring], Field(min_length=1, max_length=20)]
+    overall_note: Annotated[str, Field(max_length=1000)] = ""

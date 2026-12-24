@@ -1,5 +1,6 @@
 """Assignments and their teams (M2, L5, L6)."""
 
+import unicodedata
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -545,6 +546,12 @@ def timing_estimate(
     )
 
 
+def team_name_key(name: str) -> str:
+    """What two team names of an assignment must not share: "Team 9" and
+    "team 9" are the same team, and so is an accented name stored either way."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
 def add_team(
     session: Session,
     user: User,
@@ -552,11 +559,19 @@ def add_team(
     payload: AddTeamRequest,
 ) -> TeamCreated:
     assignment, _, _ = get_assignment(session, user, assignment_id, "write")
-    taken = session.scalar(
-        select(Team.id).where(Team.assignment_id == assignment.id, Team.name == payload.name)
+    key = team_name_key(payload.name)
+    taken = next(
+        (
+            name
+            for name in session.scalars(
+                select(Team.name).where(Team.assignment_id == assignment.id)
+            )
+            if team_name_key(name) == key
+        ),
+        None,
     )
     if taken is not None:
-        raise AppError("conflict", f"{payload.name} already exists in {assignment.title}.")
+        raise AppError("conflict", f"{taken} already exists in {assignment.title}.")
     team = Team(assignment_id=assignment.id, name=payload.name)
     session.add(team)
     session.commit()

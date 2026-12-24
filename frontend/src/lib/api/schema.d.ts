@@ -322,6 +322,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/students/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Students
+         * @description Import students from a CSV file (L3): name, student_id, email. `dry_run`
+         *     saves nothing and returns every row; without `skip_invalid`, one bad row
+         *     means nothing is saved. Owner and co-owners.
+         */
+        post: operations["import_students_api_v1_courses__course_id__students_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/courses/{course_id}/members/{user_id}": {
         parameters: {
             query?: never;
@@ -543,6 +565,28 @@ export interface paths {
          * @description Add one team (L5).
          */
         post: operations["add_team_api_v1_assignments__assignment_id__teams_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assignments/{assignment_id}/teams/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Teams
+         * @description Import teams from a CSV file (L5): team, email, one row per student.
+         *     `dry_run` saves nothing and returns every row; without `skip_invalid`, one
+         *     bad row means nothing is saved. Owner and co-owners.
+         */
+        post: operations["import_teams_api_v1_assignments__assignment_id__teams_import_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1718,6 +1762,42 @@ export interface components {
             reasoning: number;
             /** Ownership */
             ownership: number;
+        };
+        /** Body_import_students_api_v1_courses__course_id__students_import_post */
+        Body_import_students_api_v1_courses__course_id__students_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Skip Invalid
+             * @default false
+             */
+            skip_invalid: boolean;
+        };
+        /** Body_import_teams_api_v1_assignments__assignment_id__teams_import_post */
+        Body_import_teams_api_v1_assignments__assignment_id__teams_import_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Dry Run
+             * @default false
+             */
+            dry_run: boolean;
+            /**
+             * Skip Invalid
+             * @default false
+             */
+            skip_invalid: boolean;
         };
         /** Body_mic_check_api_v1_vivas__viva_id__mic_check_post */
         Body_mic_check_api_v1_vivas__viva_id__mic_check_post: {
@@ -3128,6 +3208,51 @@ export interface components {
              */
             role: "lecturer" | "tutor";
         };
+        /**
+         * StudentImportPreview
+         * @description POST /courses/{id}/students/import with dry_run: what importing would do.
+         */
+        StudentImportPreview: {
+            /** Rows */
+            rows: components["schemas"]["StudentImportRow"][];
+        };
+        /**
+         * StudentImportResult
+         * @description POST /courses/{id}/students/import: what was saved. `skipped` are the bad rows.
+         */
+        StudentImportResult: {
+            /** Added */
+            added: number;
+            /** Updated */
+            updated: number;
+            /** Skipped */
+            skipped: number;
+        };
+        /**
+         * StudentImportRow
+         * @description One row of a students CSV as the server read it (design section 5, CSV files).
+         */
+        StudentImportRow: {
+            /** Line */
+            line: number;
+            /** Name */
+            name: string;
+            /** Student Id */
+            student_id: string;
+            /** Email */
+            email: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add" | "update";
+            /** Kept Name */
+            kept_name: string | null;
+            /** Errors */
+            errors: {
+                [key: string]: string;
+            };
+        };
         /** StudentRef */
         StudentRef: {
             /**
@@ -3311,6 +3436,55 @@ export interface components {
             questions_generated: boolean;
             /** Viva Started */
             viva_started: boolean;
+        };
+        /**
+         * TeamImportPreview
+         * @description POST /assignments/{id}/teams/import with dry_run: what importing would do.
+         */
+        TeamImportPreview: {
+            /** Rows */
+            rows: components["schemas"]["TeamImportRow"][];
+        };
+        /**
+         * TeamImportResult
+         * @description POST /assignments/{id}/teams/import: what was saved. `students_placed`
+         *     counts the students who joined or moved, not those already in their team;
+         *     `skipped` are the bad rows.
+         */
+        TeamImportResult: {
+            /** Teams Created */
+            teams_created: number;
+            /** Students Placed */
+            students_placed: number;
+            /** Skipped */
+            skipped: number;
+        };
+        /**
+         * TeamImportRow
+         * @description One row of a teams CSV as the server read it (design section 5, CSV files).
+         */
+        TeamImportRow: {
+            /** Line */
+            line: number;
+            /** Team */
+            team: string;
+            /** Email */
+            email: string;
+            /** Student Name */
+            student_name: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "add" | "move" | "none";
+            /** New Team */
+            new_team: boolean;
+            /** From Team */
+            from_team: string | null;
+            /** Errors */
+            errors: {
+                [key: string]: string;
+            };
         };
         /**
          * TeamMemberOut
@@ -4706,6 +4880,86 @@ export interface operations {
             };
         };
     };
+    import_students_api_v1_courses__course_id__students_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_students_api_v1_courses__course_id__students_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentImportPreview"] | components["schemas"]["StudentImportResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     remove_member_api_v1_courses__course_id__members__user_id__delete: {
         parameters: {
             query?: never;
@@ -5495,6 +5749,86 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    import_teams_api_v1_assignments__assignment_id__teams_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_teams_api_v1_assignments__assignment_id__teams_import_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeamImportPreview"] | components["schemas"]["TeamImportResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Request Entity Too Large */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };
