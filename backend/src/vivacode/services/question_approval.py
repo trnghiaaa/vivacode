@@ -28,6 +28,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from vivacode.ai.prompts import load_prompt
+from vivacode.ai.redaction import redact_code_text
 from vivacode.ai.router import get_router
 from vivacode.audit import write_audit
 from vivacode.config import Settings
@@ -52,7 +53,7 @@ from vivacode.models import (
 )
 from vivacode.questions import generator
 from vivacode.questions.selection import QUESTION_TYPES, UNRANKED, Candidate, auto_select, fits_mix
-from vivacode.questions.validator import QuestionValidationContext, validate_question
+from vivacode.questions.validator import QuestionValidationContext, SourceFile, validate_question
 from vivacode.schemas.assignments import AssignmentSettings, QuestionMix
 from vivacode.schemas.common import CourseRole
 from vivacode.schemas.common import Job as JobOut
@@ -567,11 +568,26 @@ def change_question(
             session.rollback()
             return result
         sources = student_sources(session, assignment.id, student_id)
-        context = (
-            sources.validation_context
-            if sources is not None
-            else QuestionValidationContext({}, frozenset(), {})
-        )
+        if sources is not None:
+            # Question.snippet is stored unredacted for students and lecturers,
+            # and editing text sends nothing to an AI provider, so validate
+            # against the unredacted files.
+            unredacted_files = {
+                path: SourceFile(
+                    content=sources.original_files.get(path, source_file.content),
+                    line_emails=source_file.line_emails,
+                )
+                for path, source_file in sources.validation_context.files.items()
+            }
+            context = QuestionValidationContext(
+                files=unredacted_files,
+                student_emails=sources.validation_context.student_emails,
+                claimed_ranges=sources.validation_context.claimed_ranges,
+                shared_ranges=sources.validation_context.shared_ranges,
+                low_contribution=sources.validation_context.low_contribution,
+            )
+        else:
+            context = QuestionValidationContext({}, frozenset(), {})
         try_number = _next_try_number(question.validation_log)
         validation = validate_question(
             _as_generated(question, text=payload.text), context, try_number=try_number
@@ -648,12 +664,19 @@ def regenerate_question(
             "conflict", "There is no analysed code of this student's to ask a new question about."
         )
     prompt = load_prompt("question_generation")
+    previous = _as_generated(question)
+    redacted_previous = previous.model_copy(
+        update={
+            "text": redact_code_text(previous.text, author_names=sources.author_names),
+            "snippet": redact_code_text(previous.snippet, author_names=sources.author_names),
+        }
+    )
     result = generator.regenerate_question(
         get_router(session, settings),
         prompt,
         sources.validation_context,
         sources.hotspot_payload,
-        previous=_as_generated(question),
+        previous=redacted_previous,
         reason=REPLACE_REASON,
         course_id=assignment.course_id,
     )
@@ -670,6 +693,7 @@ def regenerate_question(
         hotspot_id=hotspot_id_for_question(result.question, sources.hotspots),
         prompt=prompt,
         status=question.status,
+        original_files=sources.original_files,
     )
     session.add(replacement)
     question.status = "dropped"

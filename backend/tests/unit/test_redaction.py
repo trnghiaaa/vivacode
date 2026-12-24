@@ -53,6 +53,42 @@ def test_redact_code_text_ignores_short_or_empty_names() -> None:
     assert redacted == line
 
 
+def test_redact_code_text_masks_individual_name_parts_and_ascii_folded_names() -> None:
+    line = "// Binh fixed this after Trần reviewed it"
+    redacted = redact_code_text(line, author_names=["Nguyễn Trần Thanh Bình"])
+    assert "Binh" not in redacted
+    assert "Trần" not in redacted
+    assert redacted.count("the author") == 2
+
+
+def test_redact_code_text_masks_github_noreply_username() -> None:
+    line = "# Maintainer: BKRMIT (see github.com/BKRMIT/vivacode)"
+    redacted = redact_code_text(
+        line,
+        author_names=["219499020+BKRMIT@users.noreply.github.com"],
+    )
+    assert "BKRMIT" not in redacted
+    assert "219499020" not in redacted
+    assert redacted.count("the author") == 2
+
+
+def test_redact_code_text_guards_short_parts_and_common_identifiers() -> None:
+    code = (
+        "# Note by Tran about Le\n"
+        "def compute(data, items):\n"
+        "    return max(len(items), min(data))\n"
+    )
+    redacted = redact_code_text(
+        code,
+        author_names=["Max Tran", "Le An", "data.user@example.edu"],
+    )
+    assert "Tran" not in redacted
+    # Short parts (<3 chars) and common code identifiers stay untouched.
+    assert "def compute(data, items):" in redacted
+    assert "return max(len(items), min(data))" in redacted
+    assert "about Le" in redacted
+
+
 def test_redact_code_text_leaves_ordinary_code_unchanged() -> None:
     line = "def process_order(order):\n    return order.total"
     assert redact_code_text(line) == line

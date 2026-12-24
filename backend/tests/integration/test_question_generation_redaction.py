@@ -119,3 +119,27 @@ def test_question_generation_redacts_names_emails_and_secrets_and_validates(
     assert len(results) == 12
     assert all(result.valid for result in results)
     assert all(result.attempts_used == 0 for result in results)
+
+    # Saved Question rows keep the original unredacted code for students and lecturers (§15).
+    prompt = load_prompt("question_generation")
+    saved_rows = [
+        questions_service.question_from_result(
+            result,
+            student_id=student.id,
+            assignment_id=assignment.id,
+            hotspot_id=questions_service.hotspot_id_for_question(result.question, sources.hotspots),
+            prompt=prompt,
+            original_files=sources.original_files,
+        )
+        for result in results
+        if result.question is not None
+    ]
+    cited_line_1 = [row for row in saved_rows if row.start_line == 1]
+    assert cited_line_1, "Expected at least one question citing line 1 with name/key."
+    for row in cited_line_1:
+        assert "An Nguyen" in row.snippet
+        assert "Minh Tran" in row.snippet
+        assert "the author" not in row.snippet
+        if row.end_line >= 2:
+            assert "AIzaSyDemoSecretKey123456789012345" in row.snippet
+            assert "[REDACTED" not in row.snippet

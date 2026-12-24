@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import delete, exists, select, update
@@ -48,6 +49,8 @@ class StudentQuestionSources:
     hotspots: list[tuple[HotSpot, FunctionUnit]]
     hotspot_payload: list[dict[str, Any]]
     validation_context: QuestionValidationContext
+    original_files: dict[str, str] = field(default_factory=dict)
+    author_names: tuple[str, ...] = ()
 
 
 def enqueue_question_generation(
@@ -197,17 +200,15 @@ def student_sources(
         )
     author_names: list[str] = []
     if hotspot_payload:
-        git_names = list(
-            session.scalars(select(GitAlias.git_name).where(GitAlias.team_id.in_(team_ids))).all()
-        )
-        member_names = list(
-            session.scalars(
-                select(User.display_name)
-                .join(TeamMember, TeamMember.user_id == User.id)
-                .where(TeamMember.team_id.in_(team_ids))
-            ).all()
-        )
-        author_names = [name for name in (*git_names, *member_names) if name]
+        git_rows = session.execute(
+            select(GitAlias.git_name, GitAlias.git_email).where(GitAlias.team_id.in_(team_ids))
+        ).all()
+        member_rows = session.execute(
+            select(User.display_name, User.email)
+            .join(TeamMember, TeamMember.user_id == User.id)
+            .where(TeamMember.team_id.in_(team_ids))
+        ).all()
+        author_names = [value for pair in (*git_rows, *member_rows) for value in pair if value]
         hotspot_payload = redact_hotspot_payload(hotspot_payload, author_names=author_names)
     if not hotspot_payload:
         return StudentQuestionSources(
@@ -228,6 +229,7 @@ def student_sources(
             )
         ).all()
     )
+    original_files = {row.file_path: row.content for row in files if row.content is not None}
     source_files = {
         row.file_path: SourceFile(
             content=redact_source_content(row.content, author_names=author_names),
@@ -282,6 +284,8 @@ def student_sources(
         hotspots=hotspots,
         hotspot_payload=hotspot_payload,
         validation_context=context,
+        original_files=original_files,
+        author_names=tuple(author_names),
     )
 
 
@@ -471,6 +475,7 @@ def _save_pool(
                 assignment_id=assignment.id,
                 hotspot_id=hotspot_id_for_question(result.question, run.sources.hotspots),
                 prompt=prompt,
+                original_files=run.sources.original_files,
             )
         )
         if result.valid:
@@ -484,6 +489,28 @@ def _save_pool(
     return valid_count
 
 
+def _original_snippet(question: Any, original_files: Mapping[str, str] | None) -> str:
+    """Return the unredacted source lines for `question.start_line..end_line`.
+
+    Redaction preserves line count, so line ranges validated against redacted
+    source map 1-to-1 to the original file (design §15 only redacts text sent
+    to AI providers, never what students or lecturers see).
+    """
+    if not original_files:
+        return str(question.snippet)
+    content = original_files.get(question.file_path)
+    if content is None:
+        return str(question.snippet)
+    lines = content.splitlines()
+    if (
+        question.start_line < 1
+        or question.end_line > len(lines)
+        or question.start_line > question.end_line
+    ):
+        return str(question.snippet)
+    return "\n".join(lines[question.start_line - 1 : question.end_line])
+
+
 def question_from_result(
     result: GeneratedQuestionResult,
     *,
@@ -492,6 +519,7 @@ def question_from_result(
     hotspot_id: uuid.UUID | None,
     prompt: Prompt,
     status: str | None = None,
+    original_files: Mapping[str, str] | None = None,
 ) -> Question:
     """A Question row for a generated question; invalid ones are saved as dropped."""
     question = result.question
@@ -506,7 +534,7 @@ def question_from_result(
         file_path=question.file_path,
         start_line=question.start_line,
         end_line=question.end_line,
-        snippet=question.snippet,
+        snippet=_original_snippet(question, original_files),
         expected_points=question.expected_points,
         source="ai",
         status=status or ("pool" if result.valid else "dropped"),
