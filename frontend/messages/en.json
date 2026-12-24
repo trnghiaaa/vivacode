@@ -623,6 +623,7 @@
     "summaryProblems": "{count, plural, one {# row has a problem} other {# rows have problems}}. Fix the file and check it again, or skip {count, plural, one {that row} other {those rows}}.",
     "noRows": "The file has no rows under its header.",
     "line": "Line",
+    "scroll": "{label}, scrolls with the arrow keys",
     "result": "Result",
     "problem": "{column}: {message}",
     "skip": "{count, plural, one {Skip the row with a problem} other {Skip the # rows with problems}}",

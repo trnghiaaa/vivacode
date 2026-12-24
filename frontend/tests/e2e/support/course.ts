@@ -1,7 +1,7 @@
 import { AppApi } from "./api";
-import { freshPassword, uniqueEmail } from "./demo";
+import { uniqueEmail } from "./demo";
 import { importFixtureRepo } from "./fixture-repo";
-import { Inbox } from "./mailpit";
+import { newLecturer } from "./lecturer";
 
 /*
  * A course of its own for a test that generates questions or opens vivas: a new
@@ -18,27 +18,6 @@ export type VivaCourse = {
 };
 
 const DAY = 24 * 60 * 60 * 1000;
-
-/** A new lecturer account, made from an invite to the demo course and then taken out of it. */
-async function newLecturer(): Promise<{ email: string; password: string }> {
-  const demoLecturer = await AppApi.signIn();
-  const visitor = await AppApi.open();
-  const lecturer = { email: uniqueEmail("lecturer"), password: freshPassword() };
-  const inbox = await Inbox.open(lecturer.email);
-  const demoCourse = await demoLecturer.demoCourseId();
-  try {
-    await demoLecturer.inviteStaff(demoCourse, lecturer.email, "lecturer");
-    const token = (await inbox.nextLink("/invite/")).split("/invite/")[1]!;
-    await visitor.acceptInvite(token, "Course Tester", lecturer.password);
-  } finally {
-    const id = await demoLecturer.staffId(demoCourse, lecturer.email);
-    if (id) await demoLecturer.removeMember(demoCourse, id);
-    await inbox.dispose();
-    await visitor.dispose();
-    await demoLecturer.dispose();
-  }
-  return lecturer;
-}
 
 export async function courseWithImportedRepo(): Promise<VivaCourse> {
   const lecturer = await newLecturer();

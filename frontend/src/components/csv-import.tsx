@@ -266,7 +266,13 @@ function PreviewTable<Row extends CsvRow>({
   const t = useTranslations("csvImport");
 
   return (
-    <div className="max-h-[360px] overflow-y-auto">
+    // Focusable, so a long preview also scrolls with the keyboard; the focus ring sits inside the box.
+    <div
+      role="group"
+      tabIndex={0}
+      aria-label={t("scroll", { label })}
+      className="max-h-[360px] overflow-y-auto focus-visible:-outline-offset-2"
+    >
       <Table aria-label={label}>
         <TableHeader>
           <TableRow>
