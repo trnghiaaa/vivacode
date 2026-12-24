@@ -295,6 +295,7 @@ describe("VivaSession", () => {
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "old-tab" }),
+      "POST /vivas/v2/events": () => jsonResponse({ error: { code: "conflict", message: "Open in another tab." } }, { status: 409 }),
       "GET /vivas/v2/next": () => jsonResponse({ error: { code: "conflict", message: "Open in another tab." } }, { status: 409 }),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
@@ -319,6 +320,29 @@ describe("VivaSession", () => {
     expect(calls("GET /vivas/v2/next")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
   });
 
+  it("sends POST /events with reload before GET /next on Continue", async () => {
+    const user = userEvent.setup();
+    const order: string[] = [];
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-7" }),
+      "POST /vivas/v2/events": (init) => {
+        const sent = JSON.parse(String(init?.body)) as { events: { type: string }[] };
+        order.push(`events:${sent.events.map((e) => e.type).join(",")}`);
+        return new Response(null, { status: 204 });
+      },
+      "GET /vivas/v2/next": () => {
+        order.push("next");
+        return jsonResponse(next(turn(), timing({ seconds_left: 40 })));
+      },
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await screen.findByRole("heading", { level: 1, name: /cap the discount/ });
+
+    expect(order).toEqual(["events:reload", "next"]);
+  });
+
   it("sends leaving the tab and the window, and a reload, with the guide's event types", async () => {
     const user = userEvent.setup();
     backend({
@@ -336,10 +360,16 @@ describe("VivaSession", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     hidden.mockRestore();
 
-    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(1));
-    const sent = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as { events: { type: string; turn_id?: string | null }[] };
-    expect(sent.events.map((event) => event.type)).toEqual(["reload", "blur", "tab_hidden"]);
-    expect(sent.events[1]!.turn_id).toBe("turn-1");
+    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(2));
+    const firstBatch = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as {
+      events: { type: string; turn_id?: string | null }[];
+    };
+    const secondBatch = JSON.parse(String(calls("POST /vivas/v2/events")[1]![1]?.body)) as {
+      events: { type: string; turn_id?: string | null }[];
+    };
+    expect(firstBatch.events.map((event) => event.type)).toEqual(["reload"]);
+    expect(secondBatch.events.map((event) => event.type)).toEqual(["blur", "tab_hidden"]);
+    expect(secondBatch.events[0]!.turn_id).toBe("turn-1");
   });
 
   it("shows Submitted when the server has no turn because the viva was finished elsewhere", async () => {
@@ -348,6 +378,7 @@ describe("VivaSession", () => {
     backend({
       "GET /vivas/v2": () => jsonResponse(finished ? { ...VIVA, state: "scoring" } : { ...VIVA, state: "deciding" }),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-8" }),
+      "POST /vivas/v2/events": () => jsonResponse({ error: { code: "conflict", message: "Events can only be recorded while the viva is running." } }, { status: 409 }),
       "GET /vivas/v2/next": () => {
         finished = true;
         return jsonResponse(noTurn("scoring"));

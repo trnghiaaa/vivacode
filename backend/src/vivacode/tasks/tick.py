@@ -23,8 +23,8 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
 from vivacode.config import get_settings
-from vivacode.models import PasswordResetToken
-from vivacode.services import privacy
+from vivacode.models import Invite, PasswordResetToken
+from vivacode.services import privacy, viva_expiry
 from vivacode.storage import AudioStorage, build_audio_storage
 
 logger = logging.getLogger(__name__)
@@ -101,9 +101,8 @@ def _run_tasks(session: Session, now: datetime, tasks: dict[str, TickTask]) -> l
 
 
 # Tasks --------------------------------------------------------------------------------
-# Still to add by their owners (design section 18): reminder and slot emails, expiring
-# and submitting sessions after the window, releasing held queue places, practice audio,
-# and expired invites.
+# Still to add by their owners (design section 18): reminder and slot emails, releasing
+# held queue places (PBI-34), and practice audio (S1).
 
 
 @tick_task("expired_password_reset_tokens")
@@ -112,6 +111,28 @@ def delete_expired_password_reset_tokens(session: Session, now: datetime) -> int
     by then it has expired too, so this removes used ones as well."""
     result = session.execute(delete(PasswordResetToken).where(PasswordResetToken.expires_at < now))
     return result.rowcount or 0
+
+
+@tick_task("expired_invites")
+def delete_expired_invites(session: Session, now: datetime) -> int:
+    """Delete unaccepted invites past their expiry (design §18). Accepted invites
+    (used_at IS NOT NULL) are kept for L3 metadata and old accepted links."""
+    result = session.execute(
+        delete(Invite).where(Invite.used_at.is_(None), Invite.expires_at <= now)
+    )
+    return result.rowcount or 0
+
+
+@tick_task("expire_unstarted_vivas")
+def expire_unstarted_vivas(session: Session, now: datetime) -> int:
+    """Expire opened unstarted vivas after window close, and waiting vivas after grace."""
+    return viva_expiry.expire_unstarted_vivas(session, now)
+
+
+@tick_task("submit_overdue_vivas")
+def submit_overdue_vivas(session: Session, now: datetime) -> int:
+    """Submit started unfinished vivas after the grace period with an 'incomplete' flag."""
+    return viva_expiry.submit_overdue_vivas(session, now)
 
 
 @tick_task("course_retention")
