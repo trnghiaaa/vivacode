@@ -96,10 +96,10 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/consent` | Record consent to the consent text version shown (`consent_at`, `consent_version`). Refused with conflict when that version is out of date, and with `viva_window_closed` outside the viva window; repeating it is safe |
 | POST | `/vivas/{id}/mic-check` | Upload a test clip; returns its transcript and the tries left (3 in all). A try that fails (`ai_unavailable`, `file_too_large`, `validation_error`) is not counted; the clip is never stored |
 | POST | `/vivas/{id}/mic-check/confirm` | The student confirms the latest transcript looks right (no body) (ST3); the viva can then start |
-| GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time |
-| POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline |
+| GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time. Refused with `viva_window_closed` after the grace period; `ai_unavailable` while the follow-up decision can't be reached (the viva waits between questions and uses no time) |
+| POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline. Refused with `viva_window_closed` after the grace period |
 | POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
-| POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer) |
+| POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer), and with `viva_window_closed` after the grace period |
 | GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (M19) |
 | GET | `/assignments/{id}/slots` | Available viva slots (S13) |
 | POST | `/slots/{id}/book` | Book or change a slot (S13) |

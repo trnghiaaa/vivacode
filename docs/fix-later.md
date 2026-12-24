@@ -396,12 +396,12 @@ Added with the student viva routes (PBI-20, week 7).
 - **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).
 
-### Reload interruptions depend on client `reload` events and can double-count retried batches
+### Reload interruptions depend on client `reload` events, can double-count retried batches, and miss lost connections without a reload
 
 - **Fix when:** "Attach, pause and continue" (week 8, Backend core, PBI-33).
-- **Now:** `record_events()` increments `VivaSession.interruptions` and transitions active sessions to `interrupted` only when the browser sends `POST /vivas/{id}/events` with `type="reload"`. A tab closed without returning never sends it (until grace expiry), and a retried `/events` batch that succeeded on the server before a network drop can count the same `reload` event twice. Once PBI-33 enforces the 4th-interruption pause, double-counting could pause a viva early.
-- **Change:** in PBI-33, decide a single server-side source of truth (or deduplicate retried `reload` events by `(session_id, type, at)` / `/attach` token) so `/attach` and `/events` never double-count reloads.
-- **Where:** `backend/src/vivacode/services/vivas.py`, `record_events()` and future `attach_tab()`.
+- **Now:** `record_events()` increments `VivaSession.interruptions` and transitions active sessions to `interrupted` only when the browser sends `POST /vivas/{id}/events` with `type="reload"`. A tab closed without returning never sends it (until grace expiry); a lost connection that comes back while the page stays open never sends `reload` either, so nothing marks the session `interrupted` or logs an interruption (uploads still retry locally while the turn's server deadline keeps running); and a retried `/events` batch that succeeded on the server before a network drop can count the same `reload` event twice. Once PBI-33 enforces the 4th-interruption pause, double-counting could pause a viva early.
+- **Change:** in PBI-33, decide a single server-side source of truth (or deduplicate retried `reload` events by `(session_id, type, at)` / `/attach` token) so `/attach` and `/events` never double-count reloads, and decide whether dropped connections without a page reload should be detected in the browser (`offline`/`online` or failed `/next`/upload recovery) and reported as an interruption.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `record_events()` and future `attach_tab()`; `frontend/src/features/viva/use-viva-run.ts`.
 
 ### Overdue auto-submit already writes the `incomplete` ("Viva not finished") flag
 
