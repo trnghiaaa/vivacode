@@ -643,12 +643,16 @@ def _name_pattern(names: Iterable[str]) -> re.Pattern[str] | None:
 
 def redact_code_text(text: str, *, author_names: Iterable[str] = ()) -> str:
     """Mask emails, API keys, secrets, and known author names in student text."""
+    return _redact_with_pattern(text, _name_pattern(author_names))
+
+
+def _redact_with_pattern(text: str, pattern: re.Pattern[str] | None) -> str:
+    """Redact one piece of text with an already-built author-name pattern."""
     redacted = _PEM_BLOCK_RE.sub("[REDACTED_PRIVATE_KEY]", text)
     redacted = _PEM_HEADER_RE.sub("[REDACTED_PRIVATE_KEY]", redacted)
     redacted = _KNOWN_API_KEY_RE.sub("[REDACTED_API_KEY]", redacted)
     redacted = _API_KEY_KV_RE.sub(r"\1[REDACTED]", redacted)
     redacted = redact_sensitive_text(redacted)
-    pattern = _name_pattern(author_names)
     if pattern is not None:
         redacted = pattern.sub("the author", redacted)
     return redacted
@@ -656,8 +660,8 @@ def redact_code_text(text: str, *, author_names: Iterable[str] = ()) -> str:
 
 def redact_source_content(content: str, *, author_names: Iterable[str] = ()) -> str:
     """Redact a full source file line-by-line while preserving exact line count."""
-    names = list(author_names)
-    return "\n".join(redact_code_text(line, author_names=names) for line in content.splitlines())
+    pattern = _name_pattern(author_names)
+    return "\n".join(_redact_with_pattern(line, pattern) for line in content.splitlines())
 
 
 def redact_hotspot_payload(
@@ -670,17 +674,16 @@ def redact_hotspot_payload(
     Each hotspot's numbered `lines` (or a plain `snippet`) is replaced with a
     redacted copy; every other field (file path, line numbers) is kept as is.
     """
-    names = list(author_names)
+    pattern = _name_pattern(author_names)
     redacted: list[dict[str, object]] = []
     for hotspot in hotspots:
         updated = dict(hotspot)
         lines = updated.get("lines")
         if isinstance(lines, Mapping):
             updated["lines"] = {
-                number: redact_code_text(str(line), author_names=names)
-                for number, line in lines.items()
+                number: _redact_with_pattern(str(line), pattern) for number, line in lines.items()
             }
         elif "snippet" in updated:
-            updated["snippet"] = redact_code_text(str(updated["snippet"]), author_names=names)
+            updated["snippet"] = _redact_with_pattern(str(updated["snippet"]), pattern)
         redacted.append(updated)
     return redacted

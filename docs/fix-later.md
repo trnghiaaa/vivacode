@@ -274,6 +274,17 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 - **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
 - **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
+## Redaction
+
+Added with redaction and secret scanning (PBI-86, week 7).
+
+### Name parts are matched as whole words regardless of case
+
+- **Fix when:** decide before the pilot, when real student names replace the demo accounts.
+- **Now:** every part of a student's or Git author's name (3 letters or more), and each email or `noreply` username, is replaced with "the author" wherever it appears as a whole word, in any case, unless it is on the list of about 300 common code words. A name part that is also an ordinary word reaches into code: a demo account called "Test Student" turns `student.name` into `the author.name` in what the AI sees. Validation uses the same redacted text and saved snippets keep the original, so nothing breaks, but the AI reads less accurate code.
+- **Option:** match name parts case-sensitively in code and case-insensitively only in comments and transcripts, or add more words to the list after checking real class rosters.
+- **Where:** `backend/src/vivacode/ai/redaction.py`, `_name_pattern()`, `_is_safe_part()` and `_COMMON_IDENTIFIERS`.
+
 ## Viva review
 
 Added with the review routes (PBI-24, week 7).

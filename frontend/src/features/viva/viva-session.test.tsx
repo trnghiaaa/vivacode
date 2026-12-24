@@ -372,7 +372,7 @@ describe("VivaSession", () => {
             {
               error: {
                 code: "ai_unavailable",
-                message: "The viva is paused for a moment while the AI reconnects. Your time is not running — press Try again to continue.",
+                message: "The viva is paused for a moment while the AI reconnects. Your time is not running. Press Try again to continue.",
               },
             },
             { status: 503 },

@@ -94,7 +94,7 @@ def _not_found() -> AppError:
 
 _AI_PAUSE_MESSAGE = (
     "The viva is paused for a moment while the AI reconnects. "
-    "Your time is not running — press Try again to continue."
+    "Your time is not running. Press Try again to continue."
 )
 
 
