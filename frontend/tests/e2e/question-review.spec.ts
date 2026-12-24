@@ -32,7 +32,7 @@ test("a lecturer reviews a student's questions, approves 8 and opens the viva", 
 
     await page.goto(`/assignments/${assignmentId}/questions`);
     await expect(page.getByRole("heading", { level: 2, name: student.name })).toBeVisible();
-    const pool = page.getByRole("list", { name: "Question pool" });
+    const pool = page.getByRole("region", { name: "Question pool" });
     const boxes = pool.getByRole("checkbox");
     const mix = page.getByRole("status", { name: "Selected per type, against the mix" });
     const approve = page.getByRole("button", { name: "Approve 8 questions" });

@@ -113,9 +113,13 @@ export function CodeViewer({
         ) : null}
       </div>
 
+      {/* Focusable, so long or wide code also scrolls with the keyboard; the focus ring sits inside the panel. */}
       <div
+        role="group"
+        tabIndex={0}
+        aria-label={t("lines", { file: fileName })}
         className={cn(
-          "min-h-0 flex-1 overflow-auto font-mono",
+          "min-h-0 flex-1 overflow-auto font-mono focus-visible:-outline-offset-2",
           size === "lg" ? "py-3.5 text-15 leading-code-lg" : "pt-3 pb-2.5 text-13 leading-code",
           protect && "select-none",
         )}

@@ -190,6 +190,7 @@
     "askedAboutOne": "Asked about: line {start}",
     "linesOf": "Lines {start} to {end} of {file}",
     "region": "Code the question is about",
+    "lines": "Code of {file}, scrolls with the arrow keys",
     "author": "Written by {name}"
   },
   "viva": {
@@ -1359,7 +1360,7 @@
       "goTo": "Go to student",
       "option": "{name} · {status}",
       "next": "Next to approve →",
-      "nextLabel": "Next student who needs approval"
+      "nextLabel": "Next to approve: next student who needs approval"
     },
     "waitingTitle": "No questions yet",
     "waitingBody": "{name}'s questions are generated once their team's repository is imported and its Git authors are mapped. Generate them from Teams.",
