@@ -201,7 +201,7 @@ def test_attach_refuses_non_attachable_states_and_closed_window(
     client: TestClient, db_session: Session
 ) -> None:
     now = datetime.now(UTC)
-    for bad_state in ("ready", "paused", "scoring", "expired"):
+    for bad_state in ("ready", "scoring", "expired"):
         _, _, student, _, viva, _ = _setup_viva(db_session, state=bad_state)
         sign_in(client, student)
         resp = client.post(f"/api/v1/vivas/{viva.id}/attach", headers=csrf_headers(client))
@@ -216,6 +216,111 @@ def test_attach_refuses_non_attachable_states_and_closed_window(
     resp2 = client.post(f"/api/v1/vivas/{closed_viva.id}/attach", headers=csrf_headers(client))
     assert resp2.status_code == 409
     assert resp2.json()["error"]["code"] == "viva_window_closed"
+
+
+def test_paused_viva_allows_attach_shows_paused_on_next_and_resumes_after_continue(
+    client: TestClient, db_session: Session
+) -> None:
+    """Paused -> attach (no interruption) -> /next returns state='paused' + paused_reason
+    -> Continue -> /next with the same tab token returns the open turn."""
+    now = datetime.now(UTC)
+    lecturer, _, student, _, viva, questions = _setup_viva(db_session, state="paused")
+    prompt = create_turn(
+        db_session, viva_session=viva, seq=1, kind="question", text=questions[0].text
+    )
+    prompt.question_id = questions[0].id
+    prompt.shown_at = now - timedelta(seconds=30)
+    prompt.answer_deadline = now + timedelta(seconds=80)
+    viva.current_question = 1
+    viva.interruptions = 4
+    viva.paused_reason = "interruptions"
+    viva.paused_at = now - timedelta(seconds=10)
+    viva.active_tab_token = None
+    db_session.commit()
+
+    sign_in(client, student)
+    tab = attach_viva(client, viva.id)
+    db_session.refresh(viva)
+    assert viva.state == "paused"
+    assert viva.interruptions == 4
+    assert (
+        db_session.scalars(
+            select(IntegrityEvent).where(
+                IntegrityEvent.session_id == viva.id,
+                IntegrityEvent.type == "reload",
+            )
+        ).all()
+        == []
+    )
+
+    paused_next = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
+    assert paused_next.status_code == 200, paused_next.text
+    assert paused_next.json()["state"] == "paused"
+    assert paused_next.json()["paused_reason"] == "interruptions"
+    assert paused_next.json()["turn"] is None
+
+    sign_in(client, lecturer)
+    cont = client.post(f"/api/v1/vivas/{viva.id}/continue", headers=csrf_headers(client))
+    assert cont.status_code == 204, cont.text
+
+    sign_in(client, student)
+    resumed = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
+    assert resumed.status_code == 200, resumed.text
+    body = resumed.json()
+    assert body["state"] == "question_shown"
+    assert body["turn"]["id"] == str(prompt.id)
+    assert body["paused_reason"] is None
+
+
+def test_retried_attach_within_dedup_window_does_not_double_count(
+    db_session: Session,
+) -> None:
+    """A retried /attach within ATTACH_RETRY_DEDUP_WINDOW issues a fresh token without
+    double-counting interruptions or writing a second reload IntegrityEvent."""
+    t0 = datetime.now(UTC)
+    _, _, student, _, viva, _ = _setup_viva(
+        db_session, state="question_shown", started_at=t0 - timedelta(minutes=1)
+    )
+    viva_service.attach_tab(db_session, student, viva.id, now=t0)
+
+    # First real reload at t0 + 10s -> counted as interruption 1.
+    tok1 = viva_service.attach_tab(
+        db_session, student, viva.id, now=t0 + timedelta(seconds=10)
+    ).tab_token
+    db_session.refresh(viva)
+    assert viva.interruptions == 1
+    assert viva.state == "interrupted"
+
+    # Retried /attach 2 seconds later (lost HTTP response) -> fresh token, NOT double-counted.
+    tok2 = viva_service.attach_tab(
+        db_session, student, viva.id, now=t0 + timedelta(seconds=12)
+    ).tab_token
+    assert tok2 != tok1
+    db_session.refresh(viva)
+    assert viva.interruptions == 1
+    reload_events = db_session.scalars(
+        select(IntegrityEvent).where(
+            IntegrityEvent.session_id == viva.id,
+            IntegrityEvent.type == "reload",
+        )
+    ).all()
+    assert len(reload_events) == 1
+
+    # Another real reload past the 5-second dedup window -> counted as interruption 2.
+    viva_service.attach_tab(db_session, student, viva.id, now=t0 + timedelta(seconds=20))
+    db_session.refresh(viva)
+    assert viva.interruptions == 2
+    reload_events_after = db_session.scalars(
+        select(IntegrityEvent).where(
+            IntegrityEvent.session_id == viva.id,
+            IntegrityEvent.type == "reload",
+        )
+    ).all()
+    assert len(reload_events_after) == 2
 
 
 def test_second_tab_rejects_older_tab_and_deduplicates_event_per_minute(
@@ -357,14 +462,30 @@ def test_fourth_interruption_pauses_viva_commits_before_409_and_enables_can_cont
         == 200
     )
 
-    # Reloads 1, 2, 3 succeed and move the viva to interrupted.
+    # Reloads 1, 2, 3 (each spaced past the 5s retry dedup window) move the viva to interrupted.
     for expected in (1, 2, 3):
+        for ev in db_session.scalars(
+            select(IntegrityEvent).where(
+                IntegrityEvent.session_id == viva.id,
+                IntegrityEvent.type == "reload",
+            )
+        ).all():
+            ev.at = ev.at - timedelta(seconds=10)
+        db_session.commit()
         tab = attach_viva(client, viva.id)
         db_session.refresh(viva)
         assert viva.interruptions == expected
         assert viva.state == "interrupted"
 
     # 4th interruption pauses the viva and commits BEFORE returning 409 conflict.
+    for ev in db_session.scalars(
+        select(IntegrityEvent).where(
+            IntegrityEvent.session_id == viva.id,
+            IntegrityEvent.type == "reload",
+        )
+    ).all():
+        ev.at = ev.at - timedelta(seconds=10)
+    db_session.commit()
     fourth = client.post(f"/api/v1/vivas/{viva.id}/attach", headers=csrf_headers(client))
     assert fourth.status_code == 409
     assert fourth.json()["error"]["code"] == "conflict"
@@ -402,18 +523,17 @@ def test_fourth_interruption_pauses_viva_commits_before_409_and_enables_can_cont
     assert review.json()["paused"] == {"reason": "interruptions", "question": 1}
 
 
-def test_continue_shifts_open_turn_deadline_on_return_caps_at_grace_and_validates_saved_clip(
+def test_continue_shifts_open_turn_deadline_immediately_resets_interruptions_and_validates_clip(
     db_session: Session, test_settings: Settings, tmp_path: object
 ) -> None:
     """Verify the full pause -> continue -> return flow:
-    - Continue moves paused -> interrupted, keeps paused_at, keeps interruptions cumulative,
-      clears paused_reason & active_tab_token, and writes an AuditLog row.
+    - Continue moves paused -> interrupted, shifts open turn answer_deadline by
+      (continue_time - paused_at) immediately, clears paused_at & paused_reason,
+      resets interruptions to 0 (recording the old count in AuditLog.before).
+    - The clock runs again right after Continue (waiting 20s consumes 20s).
     - Return /attach after Continue does not add an interruption.
-    - /next shifts open turn answer_deadline by (now - paused_at), capped at grace deadline,
-      and clears paused_at.
-    - A saved_before_reload clip is checked against the shifted deadline (accepted when recorded
-      before shifted deadline, rejected when recorded after shifted deadline).
-    - A subsequent reload (5th interruption) pauses the viva again (cumulative count per §10).
+    - A saved_before_reload clip is checked against the shifted deadline.
+    - After Continue, the student gets 3 reloads again; the 4th pauses again.
     """
     t0 = datetime.now(UTC)
     lecturer, _, student, assignment, viva, questions = _setup_viva(
@@ -438,15 +558,19 @@ def test_continue_shifts_open_turn_deadline_on_return_caps_at_grace_and_validate
         viva_service.attach_tab(db_session, student, viva.id, now=paused_at)
     assert pause_err.value.code == "conflict"
 
-    # Lecturer continues 5 minutes later.
+    # Lecturer continues 5 minutes later: deadline shifts immediately by 5 minutes,
+    # paused_at is cleared, and interruptions resets to 0.
     continued_at = paused_at + timedelta(minutes=5)
+    expected_shifted = continued_at + timedelta(seconds=60)
     review_service.continue_viva(db_session, lecturer, viva.id, now=continued_at)
     db_session.refresh(viva)
+    db_session.refresh(prompt)
     assert viva.state == "interrupted"
     assert viva.paused_reason is None
-    assert viva.paused_at == paused_at  # Kept until student returns on /next.
+    assert viva.paused_at is None
     assert viva.active_tab_token is None
-    assert viva.interruptions == 4  # Cumulative per §10.
+    assert viva.interruptions == 0
+    assert prompt.answer_deadline == expected_shifted
 
     audit = db_session.scalar(
         select(AuditLog).where(
@@ -458,31 +582,24 @@ def test_continue_shifts_open_turn_deadline_on_return_caps_at_grace_and_validate
     assert audit is not None
     assert audit.actor_id == lecturer.id
     assert audit.before["state"] == "paused"
-    assert audit.after["state"] == "interrupted"
+    assert audit.before["interruptions"] == 4
+    assert audit.after == {"state": "interrupted", "interruptions": 0}
 
-    # Student returns 2 minutes after Continue (7 minutes after pause).
-    return_at = continued_at + timedelta(minutes=2)
+    # Student returns 20 seconds after Continue: clock ran during interrupted, so 40s remain.
+    return_at = continued_at + timedelta(seconds=20)
     tab_after = viva_service.attach_tab(db_session, student, viva.id, now=return_at).tab_token
     db_session.refresh(viva)
-    assert viva.interruptions == 4  # Return /attach does not add an interruption.
-    assert viva.paused_at == paused_at
+    assert viva.interruptions == 0  # Return /attach does not add an interruption.
 
-    # /next shifts answer_deadline by (return_at - paused_at) and clears paused_at.
     resumed = viva_service.get_next_turn(
         db_session, student, viva.id, tab_token=tab_after, now=return_at
     )
-    expected_shifted = return_at + timedelta(seconds=60)
     assert resumed.state == "question_shown"
     assert resumed.turn is not None
     assert resumed.turn.id == prompt.id
     assert resumed.timing is not None
     assert resumed.timing.answer_deadline == expected_shifted
-    assert resumed.timing.seconds_left == 60
-
-    db_session.refresh(viva)
-    db_session.refresh(prompt)
-    assert viva.paused_at is None
-    assert prompt.answer_deadline == expected_shifted
+    assert resumed.timing.seconds_left == 40
 
     # Check saved_before_reload clip against the SHIFTED deadline:
     # 1. Recorded AFTER shifted deadline -> rejected with 409 conflict.
@@ -530,23 +647,36 @@ def test_continue_shifts_open_turn_deadline_on_return_caps_at_grace_and_validate
     db_session.refresh(viva)
     assert viva.state == "deciding"
 
-    # Another reload (5th interruption) pauses the viva again because count stays cumulative.
-    with pytest.raises(AppError) as fifth_err:
+    # After Continue reset interruptions to 0, reloads 1..3 succeed; the 4th pauses again.
+    for idx in (1, 2, 3):
         viva_service.attach_tab(
-            db_session, student, viva.id, now=expected_shifted + timedelta(seconds=30)
+            db_session,
+            student,
+            viva.id,
+            now=expected_shifted + timedelta(seconds=30 + idx * 10),
         )
-    assert fifth_err.value.code == "conflict"
+        db_session.refresh(viva)
+        assert viva.state == "interrupted"
+        assert viva.interruptions == idx
+
+    with pytest.raises(AppError) as fourth_after_continue:
+        viva_service.attach_tab(
+            db_session,
+            student,
+            viva.id,
+            now=expected_shifted + timedelta(seconds=70),
+        )
+    assert fourth_after_continue.value.code == "conflict"
     db_session.refresh(viva)
     assert viva.state == "paused"
-    assert viva.interruptions == 5
+    assert viva.interruptions == 4
 
 
-def test_continue_shifts_deadline_when_saved_clip_uploads_before_next_and_caps_at_grace(
+def test_continue_caps_shifted_deadline_at_grace_and_accepts_saved_clip_before_next(
     db_session: Session, test_settings: Settings, tmp_path: object
 ) -> None:
-    """When a student returns from Continue with a saved clip uploaded BEFORE /next,
-    submit_answer() applies the pause deadline shift and clears paused_at. Also verify
-    the shifted deadline never exceeds the viva grace deadline."""
+    """continue_viva() caps the shifted answer_deadline at the viva grace deadline and
+    clears paused_at immediately; a saved clip uploaded before /next validates against it."""
     t0 = datetime.now(UTC)
     closes_at = t0 + timedelta(minutes=1)
     lecturer, _, student, assignment, viva, questions = _setup_viva(
@@ -566,7 +696,7 @@ def test_continue_shifts_deadline_when_saved_clip_uploads_before_next_and_caps_a
     assert prompt1 is not None
     assert prompt1.answer_deadline is not None
 
-    # Pause with 80s left on Q1, continue, and return 30s before grace_end -> capped at grace_end!
+    # Pause with 80s left on Q1, continue 30s before grace_end -> deadline caps at grace_end.
     paused_at = prompt1.answer_deadline - timedelta(seconds=80)
     viva.state = "paused"
     viva.paused_reason = "interruptions"
@@ -574,10 +704,14 @@ def test_continue_shifts_deadline_when_saved_clip_uploads_before_next_and_caps_a
     viva.active_tab_token = None
     db_session.commit()
 
-    review_service.continue_viva(
-        db_session, lecturer, viva.id, now=grace_end - timedelta(minutes=2)
-    )
-    return_at = grace_end - timedelta(seconds=30)
+    continued_at = grace_end - timedelta(seconds=30)
+    review_service.continue_viva(db_session, lecturer, viva.id, now=continued_at)
+    db_session.refresh(viva)
+    db_session.refresh(prompt1)
+    assert viva.paused_at is None
+    assert prompt1.answer_deadline == grace_end
+
+    return_at = grace_end - timedelta(seconds=10)
     tab2 = viva_service.attach_tab(db_session, student, viva.id, now=return_at).tab_token
 
     class _FakeUpload:
@@ -588,7 +722,6 @@ def test_continue_shifts_deadline_when_saved_clip_uploads_before_next_and_caps_a
             self.file = __import__("io").BytesIO(data)
 
     audio_storage = LocalAudioStorage(tmp_path)  # type: ignore[arg-type]
-    # Upload BEFORE /next: deadline shifts to min(return_at + 80s, grace_end) = grace_end.
     out = viva_service.submit_answer(
         db_session,
         test_settings,
@@ -603,10 +736,6 @@ def test_continue_shifts_deadline_when_saved_clip_uploads_before_next_and_caps_a
         now=return_at,
     )
     assert out.turn_id == prompt1.id
-    db_session.refresh(viva)
-    db_session.refresh(prompt1)
-    assert viva.paused_at is None
-    assert prompt1.answer_deadline == grace_end
 
 
 def test_continue_does_not_revive_turn_already_expired_before_pause(
@@ -669,7 +798,7 @@ def test_continue_when_all_served_turns_answered_moves_to_deciding_and_clears_pa
     sign_in(client, student)
     tab = attach_viva(client, viva.id)
     db_session.refresh(viva)
-    assert viva.interruptions == 4
+    assert viva.interruptions == 0
     nxt = client.get(
         f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
     )
@@ -726,11 +855,11 @@ def test_continue_enforces_roles_state_and_grace_deadline(
     assert overdue.json()["error"]["code"] == "viva_window_closed"
 
 
-def test_second_pause_before_next_preserves_original_paused_at_and_remaining_time(
+def test_second_pause_before_next_shifts_each_paused_interval_accurately(
     db_session: Session,
 ) -> None:
-    """Pause -> Continue -> second pause BEFORE /next must keep the earlier paused_at
-    so the open turn keeps its original remaining time after the second Continue."""
+    """Pause 1 -> Continue 1 -> Pause 2 before /next -> Continue 2 shifts only the two
+    paused intervals; time spent unpaused between Continue 1 and Pause 2 still counts."""
     t0 = datetime.now(UTC)
     lecturer, _, student, _, viva, _ = _setup_viva(
         db_session,
@@ -753,17 +882,24 @@ def test_second_pause_before_next_preserves_original_paused_at_and_remaining_tim
         viva_service.attach_tab(db_session, student, viva.id, now=paused_at_1)
     assert first_pause.value.code == "conflict"
 
-    # 2. Continue 1 keeps paused_at_1 while moving paused -> interrupted.
+    # 2. Continue 1 shifts deadline to continued_1 + 60s, clears paused_at, resets interruptions.
     continued_1 = paused_at_1 + timedelta(minutes=5)
     review_service.continue_viva(db_session, lecturer, viva.id, now=continued_1)
     db_session.refresh(viva)
+    db_session.refresh(prompt)
     assert viva.state == "interrupted"
-    assert viva.paused_at == paused_at_1
+    assert viva.paused_at is None
+    assert viva.interruptions == 0
+    assert prompt.answer_deadline == continued_1 + timedelta(seconds=60)
 
-    # 3. Student attaches after Continue 1, does NOT call /next, and reloads again -> Pause 2.
-    reattach_at = continued_1 + timedelta(minutes=1)
-    viva_service.attach_tab(db_session, student, viva.id, now=reattach_at)
-    second_pause_at = reattach_at + timedelta(seconds=15)
+    # 3. Student attaches and reloads 4 more times without calling /next -> Pause 2 at +30s
+    #    (so 30s of the 60s were consumed while unpaused, leaving 30s remaining).
+    viva_service.attach_tab(db_session, student, viva.id, now=continued_1 + timedelta(seconds=1))
+    for step_s in (8, 16, 24):
+        viva_service.attach_tab(
+            db_session, student, viva.id, now=continued_1 + timedelta(seconds=step_s)
+        )
+    second_pause_at = continued_1 + timedelta(seconds=30)
     with pytest.raises(AppError) as second_pause:
         viva_service.attach_tab(db_session, student, viva.id, now=second_pause_at)
     assert second_pause.value.code == "conflict"
@@ -771,14 +907,13 @@ def test_second_pause_before_next_preserves_original_paused_at_and_remaining_tim
     db_session.refresh(viva)
     assert viva.state == "paused"
     assert viva.paused_reason == "interruptions"
-    assert viva.interruptions == 5
-    # Original paused_at_1 is preserved (not overwritten by second_pause_at).
-    assert viva.paused_at == paused_at_1
+    assert viva.interruptions == 4
+    assert viva.paused_at == second_pause_at
 
-    # 4. Continue 2 and student finally returns to /next: Q1 still has 60s left!
+    # 4. Continue 2 shifts deadline by (continued_2 - second_pause_at) -> continued_2 + 30s.
     continued_2 = second_pause_at + timedelta(minutes=4)
     review_service.continue_viva(db_session, lecturer, viva.id, now=continued_2)
-    return_at = continued_2 + timedelta(minutes=1)
+    return_at = continued_2 + timedelta(seconds=5)
     final_tab = viva_service.attach_tab(db_session, student, viva.id, now=return_at).tab_token
     resumed = viva_service.get_next_turn(
         db_session, student, viva.id, tab_token=final_tab, now=return_at
@@ -787,10 +922,10 @@ def test_second_pause_before_next_preserves_original_paused_at_and_remaining_tim
     assert resumed.turn is not None
     assert resumed.turn.id == prompt.id
     assert resumed.timing is not None
-    assert resumed.timing.answer_deadline == return_at + timedelta(seconds=60)
-    assert resumed.timing.seconds_left == 60
+    assert resumed.timing.answer_deadline == continued_2 + timedelta(seconds=30)
+    assert resumed.timing.seconds_left == 25
 
     db_session.refresh(viva)
     db_session.refresh(prompt)
     assert viva.paused_at is None
-    assert prompt.answer_deadline == return_at + timedelta(seconds=60)
+    assert prompt.answer_deadline == continued_2 + timedelta(seconds=30)

@@ -94,6 +94,9 @@ logger = logging.getLogger(__name__)
 MAX_INTERRUPTIONS_BEFORE_PAUSE = 3
 # Deduplicate server-logged second_tab events to at most one per session per minute.
 SECOND_TAB_DEDUP_WINDOW = timedelta(minutes=1)
+# Ignore a retried /attach within this window of the last server reload event so
+# network retries after a lost response never double-count an interruption.
+ATTACH_RETRY_DEDUP_WINDOW = timedelta(seconds=5)
 _ATTACHABLE_STATES: frozenset[str] = frozenset(
     {
         state_machine.MIC_CHECK,
@@ -104,6 +107,7 @@ _ATTACHABLE_STATES: frozenset[str] = frozenset(
         "transcribing",
         "deciding",
         "interrupted",
+        "paused",
     }
 )
 
@@ -130,32 +134,6 @@ def open_prompt_turn(session: Session, viva_id: uuid.UUID) -> Turn | None:
         ),
         None,
     )
-
-
-def _apply_pause_deadline_shift(
-    viva: VivaSession,
-    prompt_turn: Turn | None,
-    *,
-    now: datetime,
-    grace_deadline: datetime,
-) -> bool:
-    """When returning from a lecturer Continue, shift an open non-expired turn's
-    answer_deadline forward by the paused duration (capped at grace_deadline) and
-    clear `viva.paused_at` (design §10, §11)."""
-    if viva.paused_at is None or viva.state == "paused":
-        return False
-    if (
-        prompt_turn is not None
-        and prompt_turn.answer_deadline is not None
-        and prompt_turn.answer_deadline > viva.paused_at
-    ):
-        pause_delta = max(timedelta(0), now - viva.paused_at)
-        prompt_turn.answer_deadline = min(
-            prompt_turn.answer_deadline + pause_delta,
-            grace_deadline,
-        )
-    viva.paused_at = None
-    return True
 
 
 def _require_tab_token(
@@ -226,6 +204,10 @@ def attach_tab(
     the single authoritative reload/interruption counter: logs a server `reload`
     event, increments `interruptions`, moves to `interrupted`, and pauses the viva
     on the 4th interruption (committing the pause before returning 409 conflict).
+    A second attach within `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload
+    event is treated as a network retry (issues a fresh token without counting
+    twice). Attaching while `paused` issues a token without counting an
+    interruption so `GET /next` can return `state: "paused"` and `paused_reason`.
     """
     current_time = now or datetime.now(UTC)
     viva, assignment, _ = _own_viva(session, user, viva_id)
@@ -245,32 +227,45 @@ def attach_tab(
 
     is_active_reattach = viva.state in _ACTIVE_TURN_STATES and viva.active_tab_token is not None
     if is_active_reattach:
-        open_prompt = open_prompt_turn(session, viva.id)
-        viva.interruptions += 1
-        session.add(
-            IntegrityEvent(
-                session_id=viva.id,
-                turn_id=open_prompt.id if open_prompt is not None else None,
-                type="reload",
-                source="server",
-                at=current_time,
-                detail={},
+        cutoff = current_time - ATTACH_RETRY_DEDUP_WINDOW
+        recent_reload = bool(
+            session.scalar(
+                select(
+                    exists().where(
+                        IntegrityEvent.session_id == viva.id,
+                        IntegrityEvent.type == "reload",
+                        IntegrityEvent.source == "server",
+                        IntegrityEvent.at > cutoff,
+                    )
+                )
             )
         )
-        if viva.interruptions > MAX_INTERRUPTIONS_BEFORE_PAUSE:
-            state_machine.transition(viva, "paused")
-            viva.paused_reason = "interruptions"
-            if viva.paused_at is None:
-                viva.paused_at = current_time
-            viva.active_tab_token = None
-            session.commit()
-            raise AppError(
-                "conflict",
-                "This viva is paused after too many interruptions. "
-                "Wait for your lecturer to continue or reset it.",
+        if not recent_reload:
+            open_prompt = open_prompt_turn(session, viva.id)
+            viva.interruptions += 1
+            session.add(
+                IntegrityEvent(
+                    session_id=viva.id,
+                    turn_id=open_prompt.id if open_prompt is not None else None,
+                    type="reload",
+                    source="server",
+                    at=current_time,
+                    detail={},
+                )
             )
-        if viva.state != "interrupted":
-            state_machine.transition(viva, "interrupted")
+            if viva.interruptions > MAX_INTERRUPTIONS_BEFORE_PAUSE:
+                state_machine.transition(viva, "paused")
+                viva.paused_reason = "interruptions"
+                viva.paused_at = current_time
+                viva.active_tab_token = None
+                session.commit()
+                raise AppError(
+                    "conflict",
+                    "This viva is paused after too many interruptions. "
+                    "Wait for your lecturer to continue or reset it.",
+                )
+            if viva.state != "interrupted":
+                state_machine.transition(viva, "interrupted")
 
     raw_token = secrets.token_urlsafe(32)
     viva.active_tab_token = _hash_tab_token(raw_token)
@@ -1225,7 +1220,7 @@ def get_next_turn(
 
     turns = _load_viva_turns(session, viva.id)
     unanswered = _unanswered_prompt(turns)
-    if unanswered is not None and viva.state != "interrupted" and viva.paused_at is None:
+    if unanswered is not None and viva.state != "interrupted":
         deadline = unanswered.answer_deadline
         if deadline is None or not deadlines.is_turn_expired(current_time, deadline):
             q = questions_by_id.get(unanswered.question_id) if unanswered.question_id else None
@@ -1314,12 +1309,7 @@ def get_next_turn(
     next_seq = (turns[-1].seq + 1) if turns else 1
     unanswered = _unanswered_prompt(turns)
 
-    mutated = _apply_pause_deadline_shift(
-        viva,
-        unanswered,
-        now=current_time,
-        grace_deadline=viva_grace,
-    )
+    mutated = False
     if unanswered is not None:
         deadline = unanswered.answer_deadline
         if deadline is not None and deadlines.is_turn_expired(current_time, deadline):
@@ -1616,13 +1606,6 @@ def submit_answer(
     viva_grace_deadline = grace_deadline_for_viva(session, viva, assignment, accommodation)
     if current_time >= viva_grace_deadline:
         raise AppError("viva_window_closed", "This viva's grace period has ended.")
-    if not replacing_no_answer:
-        _apply_pause_deadline_shift(
-            viva,
-            prompt_turn,
-            now=current_time,
-            grace_deadline=viva_grace_deadline,
-        )
     if prompt_turn.answer_deadline is not None and not deadlines.is_upload_accepted(
         current_time,
         prompt_turn.answer_deadline,

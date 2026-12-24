@@ -219,6 +219,15 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     viva.state = "deciding"
     db_session.commit()
 
+    for ev in db_session.scalars(
+        select(IntegrityEvent).where(
+            IntegrityEvent.session_id == viva.id,
+            IntegrityEvent.type == "reload",
+        )
+    ).all():
+        ev.at = ev.at - timedelta(seconds=10)
+    db_session.commit()
+
     tab2 = attach_viva(client, viva.id)
     db_session.refresh(viva)
     assert viva.state == "interrupted"

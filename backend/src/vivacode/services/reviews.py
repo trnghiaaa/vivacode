@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -575,13 +575,15 @@ def continue_viva(
 ) -> None:
     """POST /vivas/{id}/continue: resume a paused viva with its remaining time.
 
-    Lecturers and tutors of the course may call this (M1). Moves `paused` to
-    `interrupted` when an open unanswered turn exists (keeping `paused_at` so
-    /next or /answers shifts `answer_deadline` by `now - paused_at` capped at
-    the grace deadline and then clears `paused_at`), or to `deciding` when all
-    served prompts have been answered. Clears `paused_reason` and
-    `active_tab_token` so the student's return `/attach` does not count as an
-    interruption, while keeping `interruptions` cumulative (§10).
+    Lecturers and tutors of the course may call this (M1). Shifts any open
+    non-expired turn's `answer_deadline` forward by `(continue_time - paused_at)`
+    (capped at the viva grace deadline) and clears `paused_at` and `paused_reason`.
+    Resets `interruptions` to 0 so the student gets three reloads again while
+    recording the previous count in the audit row's `before` (design §10). Keeps
+    `active_tab_token` unchanged so a tab that already attached while paused can
+    call `/next` immediately without re-attaching (and if no tab attached while
+    paused, `active_tab_token` remains None so the return `/attach` does not
+    count as an interruption).
     """
     current_time = now or datetime.now(UTC)
     viva, assignment, course = _viva_scope(session, user, viva_id, for_update=True)
@@ -615,11 +617,24 @@ def continue_viva(
 
     previous_reason = viva.paused_reason
     previous_paused_at = viva.paused_at
+    previous_interruptions = viva.interruptions
+
+    if (
+        open_prompt is not None
+        and previous_paused_at is not None
+        and open_prompt.answer_deadline is not None
+        and open_prompt.answer_deadline > previous_paused_at
+    ):
+        pause_delta = max(timedelta(0), current_time - previous_paused_at)
+        open_prompt.answer_deadline = min(
+            open_prompt.answer_deadline + pause_delta,
+            viva_grace,
+        )
+
     state_machine.transition(viva, target_state)
     viva.paused_reason = None
-    viva.active_tab_token = None
-    if open_prompt is None:
-        viva.paused_at = None
+    viva.paused_at = None
+    viva.interruptions = 0
 
     write_audit(
         session,
@@ -632,7 +647,8 @@ def continue_viva(
             "state": "paused",
             "paused_reason": previous_reason,
             "paused_at": previous_paused_at.isoformat() if previous_paused_at else None,
+            "interruptions": previous_interruptions,
         },
-        after={"state": viva.state},
+        after={"state": viva.state, "interruptions": 0},
     )
     session.commit()
