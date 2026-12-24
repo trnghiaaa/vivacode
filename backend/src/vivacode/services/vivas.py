@@ -4,10 +4,12 @@ Week 6 has consent and declining consent (M9, ST2). Every state change goes
 through viva/state_machine.py.
 """
 
+import hashlib
 import json
 import logging
+import secrets
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from sqlalchemy import exists, func, select
@@ -65,6 +67,7 @@ from vivacode.schemas.vivas import (
     VivaRefAssignment,
     VivaRefCourse,
     VivaStartOut,
+    VivaTabOut,
 )
 from vivacode.services.assignments import assignment_max_extra_time_pct
 from vivacode.services.audio import read_audio_upload
@@ -86,6 +89,190 @@ from vivacode.viva.timing import (
 from vivacode.viva.transcription import build_outcome
 
 logger = logging.getLogger(__name__)
+
+# After 3 interruptions, the 4th pauses the viva for staff review (design §10, §11).
+MAX_INTERRUPTIONS_BEFORE_PAUSE = 3
+# Deduplicate server-logged second_tab events to at most one per session per minute.
+SECOND_TAB_DEDUP_WINDOW = timedelta(minutes=1)
+# Ignore a retried /attach within this window of the last server reload event so
+# network retries after a lost response never double-count an interruption.
+ATTACH_RETRY_DEDUP_WINDOW = timedelta(seconds=5)
+_ATTACHABLE_STATES: frozenset[str] = frozenset(
+    {
+        state_machine.MIC_CHECK,
+        "waiting",
+        "question_shown",
+        "thinking",
+        "recording",
+        "transcribing",
+        "deciding",
+        "interrupted",
+        "paused",
+    }
+)
+
+
+def _hash_tab_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
+def open_prompt_turn(session: Session, viva_id: uuid.UUID) -> Turn | None:
+    """Return the latest unanswered question or follow-up turn for `viva_id`, if any."""
+    turns = list(
+        session.scalars(
+            select(Turn).where(Turn.session_id == viva_id).order_by(Turn.seq.asc())
+        ).all()
+    )
+    answered_ids = {
+        t.reply_to_turn_id for t in turns if t.kind == "answer" and t.reply_to_turn_id is not None
+    }
+    return next(
+        (
+            t
+            for t in reversed(turns)
+            if t.kind in ("question", "follow_up") and t.id not in answered_ids
+        ),
+        None,
+    )
+
+
+def _require_tab_token(
+    session: Session,
+    viva: VivaSession,
+    tab_token: str | None,
+    *,
+    now: datetime,
+    log_second_tab: bool = True,
+) -> None:
+    """Verify X-Viva-Tab against `viva.active_tab_token` (design §10, §12, M14).
+
+    A missing token or unattached viva gets 409 conflict without logging second_tab.
+    A stale non-empty token on a started viva logs one server `second_tab` event per
+    session per minute (with empty detail — never token-derived), commits it, and
+    raises 409 conflict. `log_second_tab=False` skips the event, for a check that
+    repeats one already passed in the same request.
+    """
+    if not tab_token or not tab_token.strip() or viva.active_tab_token is None:
+        session.rollback()
+        raise AppError("conflict", "Attach this tab before continuing the viva.")
+
+    candidate_hash = _hash_tab_token(tab_token)
+    if secrets.compare_digest(candidate_hash, viva.active_tab_token):
+        return
+
+    if log_second_tab and viva.started_at is not None:
+        cutoff = now - SECOND_TAB_DEDUP_WINDOW
+        recent_second_tab = bool(
+            session.scalar(
+                select(
+                    exists().where(
+                        IntegrityEvent.session_id == viva.id,
+                        IntegrityEvent.type == "second_tab",
+                        IntegrityEvent.at > cutoff,
+                    )
+                )
+            )
+        )
+        if not recent_second_tab:
+            open_prompt = open_prompt_turn(session, viva.id)
+            session.add(
+                IntegrityEvent(
+                    session_id=viva.id,
+                    turn_id=open_prompt.id if open_prompt is not None else None,
+                    type="second_tab",
+                    source="server",
+                    at=now,
+                    detail={},
+                )
+            )
+            session.commit()
+        else:
+            session.rollback()
+    else:
+        session.rollback()
+    raise AppError("conflict", "This viva is open in another tab or window.")
+
+
+def attach_tab(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> VivaTabOut:
+    """POST /vivas/{id}/attach: bind this tab as the active one for the viva (M14).
+
+    Re-attaching during an active turn state (when a tab token was already set) is
+    the single authoritative reload/interruption counter: logs a server `reload`
+    event, increments `interruptions`, moves to `interrupted`, and pauses the viva
+    on the 4th interruption (committing the pause before returning 409 conflict).
+    A second attach within `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload
+    event is treated as a network retry (issues a fresh token without counting
+    twice). Attaching while `paused` issues a token without counting an
+    interruption so `GET /next` can return `state: "paused"` and `paused_reason`.
+    """
+    current_time = now or datetime.now(UTC)
+    viva, assignment, _ = _own_viva(session, user, viva_id)
+
+    if viva.state not in _ATTACHABLE_STATES:
+        session.rollback()
+        raise AppError("conflict", "This viva cannot be attached in its current state.")
+
+    accommodation = _accommodation_for(session, user.id, assignment.id)
+    if viva.state == state_machine.MIC_CHECK:
+        _check_window(viva, assignment, current_time, accommodation)
+    else:
+        viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+        if current_time >= viva_grace:
+            session.rollback()
+            raise AppError("viva_window_closed", "This viva's grace period has ended.")
+
+    is_active_reattach = viva.state in _ACTIVE_TURN_STATES and viva.active_tab_token is not None
+    if is_active_reattach:
+        cutoff = current_time - ATTACH_RETRY_DEDUP_WINDOW
+        recent_reload = bool(
+            session.scalar(
+                select(
+                    exists().where(
+                        IntegrityEvent.session_id == viva.id,
+                        IntegrityEvent.type == "reload",
+                        IntegrityEvent.source == "server",
+                        IntegrityEvent.at > cutoff,
+                    )
+                )
+            )
+        )
+        if not recent_reload:
+            open_prompt = open_prompt_turn(session, viva.id)
+            viva.interruptions += 1
+            session.add(
+                IntegrityEvent(
+                    session_id=viva.id,
+                    turn_id=open_prompt.id if open_prompt is not None else None,
+                    type="reload",
+                    source="server",
+                    at=current_time,
+                    detail={},
+                )
+            )
+            if viva.interruptions > MAX_INTERRUPTIONS_BEFORE_PAUSE:
+                state_machine.transition(viva, "paused")
+                viva.paused_reason = "interruptions"
+                viva.paused_at = current_time
+                viva.active_tab_token = None
+                session.commit()
+                raise AppError(
+                    "conflict",
+                    "This viva is paused after too many interruptions. "
+                    "Wait for your lecturer to continue or reset it.",
+                )
+            if viva.state != "interrupted":
+                state_machine.transition(viva, "interrupted")
+
+    raw_token = secrets.token_urlsafe(32)
+    viva.active_tab_token = _hash_tab_token(raw_token)
+    session.commit()
+    return VivaTabOut(tab_token=raw_token)
 
 
 def _not_found() -> AppError:
@@ -539,6 +726,7 @@ def start_viva(
     user: User,
     viva_id: uuid.UUID,
     *,
+    tab_token: str | None = None,
     now: datetime | None = None,
 ) -> VivaStartOut:
     """POST /vivas/{id}/start: start the viva, store mode & started_at, and lock
@@ -569,6 +757,8 @@ def start_viva(
         or viva.assignment_id != assignment.id
     ):
         raise _not_found()
+
+    _require_tab_token(session, viva, tab_token, now=current_time)
 
     if viva.state != state_machine.MIC_CHECK or viva.consent_at is None:
         if viva.started_at is not None:
@@ -604,9 +794,19 @@ def record_events(
     user: User,
     viva_id: uuid.UUID,
     payload: VivaEventsRequest,
+    *,
+    tab_token: str | None = None,
+    now: datetime | None = None,
 ) -> None:
-    """POST /vivas/{id}/events: persist a batch of browser integrity events (M14)."""
+    """POST /vivas/{id}/events: persist a batch of browser integrity events (M14).
+
+    Browser `reload` events are accepted for client compatibility and ignored:
+    POST /vivas/{id}/attach is the single authoritative reload counter and writer
+    of server `reload` IntegrityEvents (guide §6.3).
+    """
+    current_time = now or datetime.now(UTC)
     viva, _, _ = _own_viva(session, user, viva_id)
+    _require_tab_token(session, viva, tab_token, now=current_time)
     if viva.started_at is None or not state_machine.is_open(viva):
         raise AppError("conflict", "Events can only be recorded while the viva is running.")
 
@@ -625,6 +825,8 @@ def record_events(
             )
 
     for event in payload.events:
+        if event.type == "reload":
+            continue
         session.add(
             IntegrityEvent(
                 session_id=viva.id,
@@ -636,14 +838,6 @@ def record_events(
             )
         )
 
-    reload_count = sum(1 for event in payload.events if event.type == "reload")
-    # Per §10, `waiting` has no active turn or concurrency slot yet so it does not
-    # enter `interrupted` or count reload interruptions.
-    if reload_count > 0 and viva.state in _ACTIVE_TURN_STATES:
-        viva.interruptions += reload_count
-        if viva.state != "interrupted":
-            state_machine.transition(viva, "interrupted")
-
     session.commit()
 
 
@@ -653,11 +847,13 @@ def finish_viva(
     user: User,
     viva_id: uuid.UUID,
     *,
+    tab_token: str | None = None,
     now: datetime | None = None,
 ) -> None:
     """POST /vivas/{id}/finish: submit the viva, queue scoring, and notify lecturers."""
     current_time = now or datetime.now(UTC)
     viva, assignment, course = _own_viva(session, user, viva_id)
+    _require_tab_token(session, viva, tab_token, now=current_time)
     if viva.started_at is None:
         raise AppError("conflict", "This viva has not started yet.")
     if viva.state != "deciding":
@@ -986,6 +1182,7 @@ def get_next_turn(
     user: User,
     viva_id: uuid.UUID,
     *,
+    tab_token: str | None = None,
     now: datetime | None = None,
     follow_up_decider: FollowUpDecider | None = None,
 ) -> VivaNextOut:
@@ -999,6 +1196,7 @@ def get_next_turn(
     """
     current_time = now or datetime.now(UTC)
     viva, assignment, _ = _own_viva_unlocked(session, user, viva_id)
+    _require_tab_token(session, viva, tab_token, now=current_time)
 
     early = _non_active_next_out(viva)
     if early is not None:
@@ -1100,6 +1298,10 @@ def get_next_turn(
 
     # Lock VivaSession only now, re-read state and turns, and apply the transition.
     viva, assignment, _ = _own_viva(session, user, viva_id, populate_existing=True)
+    # The token was valid when this request started, so a new one now usually means the
+    # page was refreshed during the AI call. A real second tab is logged on the older
+    # tab's next request.
+    _require_tab_token(session, viva, tab_token, now=current_time, log_second_tab=False)
     locked_early = _non_active_next_out(viva)
     if locked_early is not None:
         session.rollback()
@@ -1137,6 +1339,8 @@ def get_next_turn(
             idx = index_by_id.get(q.id, max(1, viva.current_question))
             if viva.state == "interrupted":
                 state_machine.transition(viva, "question_shown")
+                mutated = True
+            if mutated:
                 session.commit()
             else:
                 session.rollback()
@@ -1343,11 +1547,13 @@ def submit_answer(
     click_ms: int | None = None,
     saved_before_reload: bool = False,
     recorded_at: datetime | None = None,
+    tab_token: str | None = None,
     now: datetime | None = None,
 ) -> VivaAnswerOut:
     """POST /vivas/{id}/answers: save & transcribe one turn's audio (idempotent on `turn_id`)."""
     current_time = now or datetime.now(UTC)
     viva, assignment, course = _own_viva(session, user, viva_id)
+    _require_tab_token(session, viva, tab_token, now=current_time)
 
     prompt_turn = session.scalar(
         select(Turn).where(

@@ -314,11 +314,11 @@ Added with the review routes (PBI-24, week 7).
 - **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
 
-### Reset and Continue are never offered on L10 and L11
+### Reset is never offered on L10 and L11
 
-- **Fix when:** the continue route (week 8, Backend core: "Attach, pause and continue", PBI-33) and the reset route (week 9, PBI-35).
-- **Now:** every row and review has `can_reset: false` and `can_continue: false`, so L10 and L11 never show Reset or Continue.
-- **Change:** `can_continue` when the viva is `paused`; `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
+- **Fix when:** the reset route (week 9, PBI-35).
+- **Now:** every row and review has `can_reset: false`, so L10 and L11 never show Reset (`can_continue` is live for `paused` vivas as of PBI-33).
+- **Change:** set `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
 
 ### Two copies of "the cited code with lines around it"
@@ -400,13 +400,6 @@ Added with the student viva routes (PBI-20, week 7).
 - **Change:** record a server integrity event or `review` flag (adding the type and check constraint in a migration if needed) whenever a `saved_before_reload` upload arrives after `answer_deadline`, storing the claimed `recorded_at` and upload delay so the lecturer can review it.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`; `backend/src/vivacode/models/vivas.py` (`INTEGRITY_EVENT_TYPES`) or `backend/src/vivacode/models/reviews.py` (`FLAG_TYPES`).
 
-### Reload interruptions depend on client `reload` events, can double-count retried batches, and miss lost connections without a reload
-
-- **Fix when:** "Attach, pause and continue" (week 8, Backend core, PBI-33).
-- **Now:** `record_events()` increments `VivaSession.interruptions` and transitions active sessions to `interrupted` only when the browser sends `POST /vivas/{id}/events` with `type="reload"`. A tab closed without returning never sends it (until grace expiry); a lost connection that comes back while the page stays open never sends `reload` either, so nothing marks the session `interrupted` or logs an interruption (uploads still retry locally while the turn's server deadline keeps running); and a retried `/events` batch that succeeded on the server before a network drop can count the same `reload` event twice. Once PBI-33 enforces the 4th-interruption pause, double-counting could pause a viva early.
-- **Change:** in PBI-33, decide a single server-side source of truth (or deduplicate retried `reload` events by `(session_id, type, at)` / `/attach` token) so `/attach` and `/events` never double-count reloads, and decide whether dropped connections without a page reload should be detected in the browser (`offline`/`online` or failed `/next`/upload recovery) and reported as an interruption.
-- **Where:** `backend/src/vivacode/services/vivas.py`, `record_events()` and future `attach_tab()`; `frontend/src/features/viva/use-viva-run.ts`.
-
 ### Overdue auto-submit already writes the `incomplete` ("Viva not finished") flag
 
 - **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
@@ -420,6 +413,34 @@ Added with the student viva routes (PBI-20, week 7).
 - **Now:** design section 5 ("Emails the system sends") lists `"Viva submitted"` for when `"Student submits"`, and `submit_overdue_vivas()` runs inside a tick savepoint where network email I/O should not run, so overdue auto-submissions enqueue scoring without sending an email.
 - **Change:** if lecturers should be notified on overdue auto-submit too, collect auto-submitted session IDs during `submit_overdue_vivas()` and send opted-in lecturer emails after `run_tick()` commits.
 - **Where:** `backend/src/vivacode/services/viva_expiry.py`, `submit_overdue_vivas()`; `backend/src/vivacode/tasks/tick.py`.
+
+### "Repeated reloads" flag must count `reload` `IntegrityEvent`s, not `VivaSession.interruptions`
+
+- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
+- **Now:** `continue_viva()` resets `VivaSession.interruptions` to `0` on Continue so the student gets three reloads again before pausing, which means `interruptions` counts only reloads since the last Continue.
+- **Change:** raise "repeated reloads" from the count of `reload` `IntegrityEvent` rows for the session, not from `VivaSession.interruptions`.
+- **Where:** the PBI-32 flag code (`backend/src/vivacode/viva/integrity.py`), and `continue_viva()` in `backend/src/vivacode/services/reviews.py`.
+
+### Opening a second tab counts as a reload interruption
+
+- **Fix when:** before the pilot if students trigger false pauses from opening a second tab, or once a browser-side tab-presence signal exists.
+- **Now:** on the server, a student refreshing Tab A right after a request looks identical to opening Tab B while Tab A is open — both call `POST /vivas/{id}/attach` while a live `active_tab_token` exists and Tab A was active moments earlier. Because `attach_tab()` cannot distinguish the two reliably without a client heartbeat or `BroadcastChannel` handshake, opening a second tab increments `VivaSession.interruptions`, logs a server `reload` event, and can pause the viva after 4 tabs (while the older tab logs `second_tab` only when it next calls a viva route).
+- **Change:** add a lightweight client-side signal (such as `BroadcastChannel` or a tab heartbeat) so `attach_tab()` can tell a live second tab apart from a page refresh, logging `second_tab` without incrementing `interruptions`.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `attach_tab()` and `_require_tab_token()`; `frontend/src/features/viva/use-viva-run.ts`.
+
+### A retried first `/attach` after Continue counts as an interruption
+
+- **Fix when:** before the pilot (week 8 or 9), or sooner if `VivaSession` gets a migration for another reason.
+- **Now:** `attach_tab()` recognises a retry by the last server `reload` event, within `ATTACH_RETRY_DEDUP_WINDOW` (5 seconds). The first `/attach` after a Continue is not a reload, so it logs no event. If its response is lost and the browser tries again, the retry counts as an interruption, and the student loses one of the three reloads they got back.
+- **Change:** store when the tab last attached (for example `VivaSession.tab_attached_at`, with a migration) and measure the 5 seconds from that, so any retried `/attach` is recognised.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `attach_tab()`; `backend/src/vivacode/models/vivas.py`, `VivaSession`.
+
+### Dropped connections without a page reload are not counted as interruptions
+
+- **Fix when:** after Sprint 2 (week 9 or 10) if pilot telemetry shows network drops need to be tracked as interruptions separately from page reloads.
+- **Now:** design section 10 counts a lost connection as an interruption, but `POST /vivas/{id}/attach` is now the only interruption counter (`POST /vivas/{id}/events` ignores `reload`). If the network drops and comes back while the page stays open, the tab keeps its existing `X-Viva-Tab` token and never calls `/attach`, so the dropped connection is never counted as an interruption or moved to `interrupted` (the turn's server deadline keeps running and failed uploads retry locally).
+- **Change:** add a server-side heartbeat or connection-loss signal so a dropped connection without a page reload can be detected and logged as an interruption without relying on untrusted client `reload` events.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `attach_tab()` and `_require_tab_token()`.
 
 ## Viva session pages
 
@@ -441,8 +462,8 @@ Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, w
 
 ### A reload after "Start answering now" gives back the unused thinking time
 
-- **Fix when:** "Attach, pause and continue" (PBI-33), or earlier if the pilot shows students using it.
-- **Now:** a turn's `answer_deadline` is `shown_at` plus read-aloud, thinking and answer time, and never moves. "Start answering now" starts recording early but does not tell the server, so after a reload the page counts down to the server deadline (at most the answer limit). That can give up to the skipped thinking time back. Checked by hand: 39 seconds left before a reload, 45 after.
+- **Fix when:** before the pilot (week 9 or 10) if testing shows students using it; deferred out of PBI-33 because fixing it requires a new frontend-to-backend signal and changing `Turn.answer_deadline` mid-turn.
+- **Now:** a turn's `answer_deadline` is `shown_at` plus read-aloud, thinking and answer time, and never moves during normal turns or reloads. "Start answering now" starts recording early in the browser without notifying the server, so after a reload the page counts down to the server deadline (at most the answer limit), which can give back up to the skipped thinking time. Checked by hand: 39 seconds left before a reload, 45 after.
 - **Change:** decide whether that is acceptable. If not, have the server record when recording started (for example from the first upload attempt or a small event) and close the answer at that time plus `answer_seconds`.
 - **Where:** `backend/src/vivacode/viva/deadlines.py`, `compute_turn_timing()`; `frontend/src/features/viva/use-viva-run.ts`, `startRecording()`.
 

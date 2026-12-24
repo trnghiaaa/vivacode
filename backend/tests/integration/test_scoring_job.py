@@ -10,14 +10,15 @@ from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     FAKE_WEBM,
     add_course_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_question,
     create_turn,
     create_user,
     create_viva_session,
-    csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.config import Settings
@@ -226,19 +227,24 @@ def test_finish_enqueues_score_job_and_worker_submits_viva(
     db_session.commit()
 
     sign_in(client, student)
+    tab = attach_viva(client, viva.id)
     for _ in range(3):
-        turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+        turn_id = client.get(
+            f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+        ).json()["turn"]["id"]
         assert (
             client.post(
                 f"/api/v1/vivas/{viva.id}/answers",
                 data={"turn_id": turn_id, "speech_start_ms": "800", "pauses_ms": "[]"},
                 files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-                headers=csrf_headers(client),
+                headers=viva_headers(client, tab),
             ).status_code
             == 200
         )
     assert (
-        client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client)).status_code
+        client.post(
+            f"/api/v1/vivas/{viva.id}/finish", headers=viva_headers(client, tab)
+        ).status_code
         == 204
     )
 

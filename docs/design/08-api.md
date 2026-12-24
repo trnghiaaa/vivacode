@@ -98,7 +98,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/mic-check/confirm` | The student confirms the latest transcript looks right (no body) (ST3); the viva can then start |
 | GET | `/vivas/{id}/next` | The next question or follow-up, with its server deadline and seconds left; after a reload, the same question with only the remaining time. Refused with `viva_window_closed` after the grace period; `ai_unavailable` while the follow-up decision can't be reached (the viva waits between questions and uses no time) |
 | POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline. Refused with `viva_window_closed` after the grace period |
-| POST | `/vivas/{id}/events` | Batch of integrity events (tab hidden, blur, fullscreen exit) |
+| POST | `/vivas/{id}/events` | Batch of browser integrity events (`tab_hidden`, `tab_visible`, `blur`, `focus`, `fullscreen_exit`); `reload` is accepted and ignored because `/attach` counts reloads |
 | POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer), and with `viva_window_closed` after the grace period |
 | GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (M19) |
 | GET | `/assignments/{id}/slots` | Available viva slots (S13) |
@@ -110,7 +110,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/me/vivas` | Student home: each assignment's viva, window, status, slot and timings (ST1) |
 | POST | `/vivas/{id}/start` | The Start viva click: records `mode` (`voice`/`text`) and `started_at`, locks assignment timings on the first start, and returns `{id, state, mode, started_at}` (queueing when the concurrency cap is full arrives in M19) |
 | POST | `/vivas/{id}/decline-consent` | Student does not consent; emails the course lecturers. Repeating it is safe, and the student can still consent later while the window is open |
-| POST | `/vivas/{id}/attach` | Make this tab the active one; returns a tab token and closes any older tab (M14) |
+| POST | `/vivas/{id}/attach` | Make this tab the active one; returns `{tab_token}` (stored hashed) and closes any older tab (M14). Re-attaching during an active turn counts an interruption (deduplicated within 5 seconds for network retries) and pauses the viva on the 4th; attaching while `paused` issues a token without counting an interruption so `/next` can return `state: "paused"` |
 | POST | `/vivas/{id}/technical-problem` | Report a technical problem; pauses the viva and notifies the lecturer (S18) |
 | GET | `/vivas/{id}/result` | The lecturer's decision once recorded, without scores or flags (S19) |
 | POST | `/vivas/{id}/appeal` | Send one appeal note after the decision (S19) |
@@ -130,7 +130,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/reset` | Reset a viva with a type (technical, second_chance) and a note; creates a new attempt (M20) |
 | PATCH | `/turns/{id}` | Mark a transcript "not accurate" |
 | PATCH | `/flags/{id}` | Mark a flag "not useful" (used in the evaluation) |
-| POST | `/vivas/{id}/continue` | Continue a paused viva with its remaining time ([section 10](06-viva-state-machine.md), S18) |
+| POST | `/vivas/{id}/continue` | Lecturer or tutor continues a paused viva (`204 No Content`): moves `paused` to `interrupted` (open turn; shifts its deadline by the paused time, up to the grace deadline) or `deciding` (all served prompts answered), resets `interruptions` to 0, keeps the active tab token, and writes an audit row ([section 10](06-viva-state-machine.md), M14, S18) |
 | POST | `/appeals/{id}/reply` | Reply to a student's appeal (S19) |
 | GET | `/assignments/{id}/contribution` | Each member's share of code across the project (C6) |
 
@@ -144,4 +144,4 @@ The Safe Exam Browser header check (S12) is not a route: it runs on every viva r
 
 Every route checks the user's role and course membership. A student can only reach their own session; trying another session's ID returns 404, not 403, so IDs cannot be probed.
 
-Viva routes also need the tab token from `/vivas/{id}/attach` in an `X-Viva-Tab` header. A request from an older tab gets a `conflict` error, so only one tab can run the viva.
+Live viva routes (`/vivas/{id}/start`, `/next`, `/answers`, `/events`, `/finish`, and `/queue` in M19) require the tab token from `POST /vivas/{id}/attach` in an `X-Viva-Tab` header. A missing or stale token returns `409 conflict` (after the 404 ownership check); a stale token on a started viva also logs a server `second_tab` event (at most one per session per minute), except when the token was replaced while `/next` waited for the follow-up AI (usually a refresh), so only one tab can run the viva.

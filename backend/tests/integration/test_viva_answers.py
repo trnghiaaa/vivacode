@@ -11,14 +11,15 @@ from tests.factories import (
     FAKE_WEBM,
     add_course_member,
     add_team_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_question,
     create_team,
     create_user,
     create_viva_session,
-    csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.ai.provider import Transcript
@@ -94,7 +95,10 @@ def test_silent_clip_from_browser_mic_hides_invented_text_flags_and_skips_follow
 ) -> None:
     viva, _, student = _setup_started_viva(db_session)
     sign_in(client, student)
-    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     monkeypatch.setattr(
         LLMRouter,
@@ -115,7 +119,7 @@ def test_silent_clip_from_browser_mic_hides_invented_text_flags_and_skips_follow
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": turn_id, "pauses_ms": "[]"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"turn_id": turn_id, "transcript": ""}
@@ -134,7 +138,9 @@ def test_silent_clip_from_browser_mic_hides_invented_text_flags_and_skips_follow
     assert flag.severity == "info"
     assert flag.turn_id == answer.id
 
-    next_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    next_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert next_resp.status_code == 200
     assert next_resp.json()["turn"]["kind"] == "question"
     assert next_resp.json()["turn"]["index"] == 2
@@ -146,7 +152,10 @@ def test_silent_clip_from_whisper_no_speech_prob_hides_hallucinated_text(
 ) -> None:
     viva, _, student = _setup_started_viva(db_session)
     sign_in(client, student)
-    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     monkeypatch.setattr(
         LLMRouter,
@@ -161,7 +170,7 @@ def test_silent_clip_from_whisper_no_speech_prob_hides_hallucinated_text(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": turn_id, "speech_start_ms": "400", "pauses_ms": "[]"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json()["transcript"] == ""
@@ -176,7 +185,10 @@ def test_transcription_failure_flags_needs_audio_review_and_viva_continues(
 ) -> None:
     viva, _, student = _setup_started_viva(db_session)
     sign_in(client, student)
-    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     def _outage(*_a: object, **_k: object) -> Transcript:
         raise AppError("ai_unavailable", "down")
@@ -187,7 +199,7 @@ def test_transcription_failure_flags_needs_audio_review_and_viva_continues(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": turn_id, "speech_start_ms": "1200", "pauses_ms": "[]"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"turn_id": turn_id, "transcript": ""}
@@ -206,7 +218,9 @@ def test_transcription_failure_flags_needs_audio_review_and_viva_continues(
     assert flag.severity == "review"
     assert flag.turn_id == answer.id
 
-    next_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    next_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert next_resp.status_code == 200
     assert next_resp.json()["turn"]["kind"] == "question"
     assert next_resp.json()["turn"]["index"] == 2
@@ -217,13 +231,16 @@ def test_follow_up_decision_runs_in_next_sets_deadline_and_flags_injection(
 ) -> None:
     viva, questions, student = _setup_started_viva(db_session, num_questions=3)
     sign_in(client, student)
-    q1_turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    q1_turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     ans1 = client.post(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": q1_turn_id, "speech_start_ms": "900", "pauses_ms": "[]"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert ans1.status_code == 200, ans1.text
 
@@ -257,7 +274,9 @@ def test_follow_up_decision_runs_in_next_sets_deadline_and_flags_injection(
     )
     monkeypatch.setattr(viva_service, "decide_follow_up", lambda *_a, **_k: next(decisions))
 
-    fu_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    fu_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert fu_resp.status_code == 200, fu_resp.text
     fu_body = fu_resp.json()
     assert fu_body["turn"]["kind"] == "follow_up"
@@ -281,23 +300,27 @@ def test_follow_up_decision_runs_in_next_sets_deadline_and_flags_injection(
             f"/api/v1/vivas/{viva.id}/answers",
             data={"turn_id": str(fu_turn.id), "speech_start_ms": "700", "pauses_ms": "[]"},
             files={"audio": ("answer2.webm", FAKE_WEBM, "audio/webm")},
-            headers=csrf_headers(client),
+            headers=viva_headers(client, tab),
         ).status_code
         == 200
     )
     for _ in range(2):
-        q_turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+        q_turn_id = client.get(
+            f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+        ).json()["turn"]["id"]
         assert (
             client.post(
                 f"/api/v1/vivas/{viva.id}/answers",
                 data={"turn_id": q_turn_id, "speech_start_ms": "700", "pauses_ms": "[]"},
                 files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-                headers=csrf_headers(client),
+                headers=viva_headers(client, tab),
             ).status_code
             == 200
         )
 
-    done_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    done_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert done_resp.status_code == 200, done_resp.text
     assert done_resp.json()["turn"] is None
 
@@ -314,7 +337,10 @@ def test_quiet_mic_keeps_transcript_when_whisper_reports_speech(
 ) -> None:
     viva, _, student = _setup_started_viva(db_session)
     sign_in(client, student)
-    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     monkeypatch.setattr(
         LLMRouter,
@@ -337,7 +363,7 @@ def test_quiet_mic_keeps_transcript_when_whisper_reports_speech(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": turn_id, "pauses_ms": "[]"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json() == {
@@ -364,13 +390,16 @@ def test_follow_up_ai_outage_keeps_viva_retryable_and_resumes_on_retry(
 ) -> None:
     viva, _, student = _setup_started_viva(db_session, num_questions=3)
     sign_in(client, student)
-    q1_turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    q1_turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
     assert (
         client.post(
             f"/api/v1/vivas/{viva.id}/answers",
             data={"turn_id": q1_turn_id, "speech_start_ms": "800", "pauses_ms": "[]"},
             files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-            headers=csrf_headers(client),
+            headers=viva_headers(client, tab),
         ).status_code
         == 200
     )
@@ -389,7 +418,9 @@ def test_follow_up_ai_outage_keeps_viva_retryable_and_resumes_on_retry(
 
     monkeypatch.setattr(viva_service, "decide_follow_up", _flaky_decider)
 
-    outage_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    outage_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert outage_resp.status_code == 503, outage_resp.text
     err = outage_resp.json()["error"]
     assert err["code"] == "ai_unavailable"
@@ -405,7 +436,9 @@ def test_follow_up_ai_outage_keeps_viva_retryable_and_resumes_on_retry(
 
     # Once the AI recovers, retrying GET /next creates the follow-up cleanly.
     should_fail = False
-    retry_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    retry_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert retry_resp.status_code == 200, retry_resp.text
     body = retry_resp.json()
     assert body["turn"]["kind"] == "follow_up"
@@ -487,10 +520,12 @@ def test_get_next_turn_releases_viva_row_lock_during_ai_and_prevents_double_foll
 
             student_row = req_session.get(User, student_id)
             assert student_row is not None
+            tab_token = viva_service.attach_tab(req_session, student_row, viva_id).tab_token
             result = viva_service.get_next_turn(
                 req_session,
                 student_row,
                 viva_id,
+                tab_token=tab_token,
                 follow_up_decider=_decider_while_unlocked,
             )
             assert nowait_locked is True

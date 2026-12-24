@@ -88,6 +88,27 @@ def csrf_headers(
     return {"Origin": origin, "X-CSRF-Token": token}
 
 
+def attach_viva(client: TestClient, viva_id: uuid.UUID) -> str:
+    """Attach the current browser tab to `viva_id` and return the raw X-Viva-Tab token."""
+    response = client.post(
+        f"/api/v1/vivas/{viva_id}/attach",
+        headers=csrf_headers(client),
+    )
+    assert response.status_code == 200, response.text
+    return str(response.json()["tab_token"])
+
+
+def viva_headers(
+    client: TestClient,
+    tab_token: str,
+    *,
+    write: bool = True,
+) -> dict[str, str]:
+    """Return X-Viva-Tab header (plus CSRF headers when `write=True`)."""
+    headers = csrf_headers(client) if write else {}
+    return {**headers, "X-Viva-Tab": tab_token}
+
+
 def sign_in(
     client: TestClient,
     user: User,

@@ -1135,6 +1135,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/attach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Attach Tab
+         * @description Make this tab the active one for the viva; returns a tab token for X-Viva-Tab (M14).
+         */
+        post: operations["attach_tab_api_v1_vivas__viva_id__attach_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vivas/{viva_id}/start": {
         parameters: {
             query?: never;
@@ -1291,6 +1311,26 @@ export interface paths {
          *     `version` from the review; an outdated one gets conflict.
          */
         post: operations["save_decision_api_v1_vivas__viva_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Continue Viva
+         * @description Continue a paused viva with its remaining time (design §10, §12, M14, S18).
+         */
+        post: operations["continue_viva_api_v1_vivas__viva_id__continue_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3908,6 +3948,14 @@ export interface components {
              * Format: date-time
              */
             started_at: string;
+        };
+        /**
+         * VivaTabOut
+         * @description POST /vivas/{id}/attach: raw tab token sent back as X-Viva-Tab (M14).
+         */
+        VivaTabOut: {
+            /** Tab Token */
+            tab_token: string;
         };
     };
     responses: never;
@@ -7549,10 +7597,79 @@ export interface operations {
             };
         };
     };
-    start_viva_api_v1_vivas__viva_id__start_post: {
+    attach_tab_api_v1_vivas__viva_id__attach_post: {
         parameters: {
             query?: never;
             header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaTabOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    start_viva_api_v1_vivas__viva_id__start_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Viva-Tab"?: string | null;
+            };
             path: {
                 viva_id: string;
             };
@@ -7619,7 +7736,9 @@ export interface operations {
     next_turn_api_v1_vivas__viva_id__next_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Viva-Tab"?: string | null;
+            };
             path: {
                 viva_id: string;
             };
@@ -7686,7 +7805,9 @@ export interface operations {
     submit_answer_api_v1_vivas__viva_id__answers_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Viva-Tab"?: string | null;
+            };
             path: {
                 viva_id: string;
             };
@@ -7775,7 +7896,9 @@ export interface operations {
     record_events_api_v1_vivas__viva_id__events_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Viva-Tab"?: string | null;
+            };
             path: {
                 viva_id: string;
             };
@@ -7844,7 +7967,9 @@ export interface operations {
     finish_viva_api_v1_vivas__viva_id__finish_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Viva-Tab"?: string | null;
+            };
             path: {
                 viva_id: string;
             };
@@ -8047,6 +8172,71 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["DecisionSaved"];
                 };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    continue_viva_api_v1_vivas__viva_id__continue_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Unauthorized */
             401: {

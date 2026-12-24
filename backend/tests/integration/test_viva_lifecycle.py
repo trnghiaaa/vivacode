@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from tests.factories import (
     add_course_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_question,
@@ -19,6 +20,7 @@ from tests.factories import (
     create_viva_session,
     csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.email import Mailer, MemoryBackend
@@ -64,6 +66,7 @@ def test_record_events_persists_browser_events_and_validates_turns(
     foreign_turn = create_turn(db_session, viva_session=other_viva, seq=1)
 
     sign_in(client, student)
+    tab = attach_viva(client, viva.id)
     resp = client.post(
         f"/api/v1/vivas/{viva.id}/events",
         json={
@@ -81,7 +84,7 @@ def test_record_events_persists_browser_events_and_validates_turns(
                 },
             ]
         },
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 204, resp.text
     rows = db_session.scalars(
@@ -98,7 +101,7 @@ def test_record_events_persists_browser_events_and_validates_turns(
     bad_turn = client.post(
         f"/api/v1/vivas/{viva.id}/events",
         json={"events": [{"type": "blur", "at": now.isoformat(), "turn_id": str(foreign_turn.id)}]},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert bad_turn.status_code == 422
     assert bad_turn.json()["error"]["code"] == "validation_error"
@@ -107,7 +110,7 @@ def test_record_events_persists_browser_events_and_validates_turns(
     bad_type = client.post(
         f"/api/v1/vivas/{viva.id}/events",
         json={"events": [{"type": "tab_shown", "at": now.isoformat()}]},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert bad_type.status_code == 422
 
@@ -194,8 +197,9 @@ def test_finish_viva_queues_scoring_and_emails_opted_in_lecturers(
     db_session.commit()
 
     sign_in(client, student)
+    tab = attach_viva(client, viva.id)
     # Early /finish from question_shown is refused.
-    early_shown = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    early_shown = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=viva_headers(client, tab))
     assert early_shown.status_code == 409
 
     # Early /finish from deciding with unasked questions is also refused.
@@ -211,7 +215,9 @@ def test_finish_viva_queues_scoring_and_emails_opted_in_lecturers(
     )
     viva.state = "deciding"
     db_session.commit()
-    early_deciding = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    early_deciding = client.post(
+        f"/api/v1/vivas/{viva.id}/finish", headers=viva_headers(client, tab)
+    )
     assert early_deciding.status_code == 409
 
     # Ask and answer the remaining approved questions before finishing.
@@ -233,7 +239,7 @@ def test_finish_viva_queues_scoring_and_emails_opted_in_lecturers(
         seq += 2
     db_session.commit()
 
-    resp = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    resp = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=viva_headers(client, tab))
     assert resp.status_code == 204, resp.text
 
     db_session.refresh(viva)
@@ -256,7 +262,7 @@ def test_finish_viva_queues_scoring_and_emails_opted_in_lecturers(
     assert email_logs[0].to_email == owner.email
 
     # Repeating /finish returns 409 conflict.
-    again = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    again = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=viva_headers(client, tab))
     assert again.status_code == 409
 
 

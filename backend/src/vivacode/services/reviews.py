@@ -1,18 +1,17 @@
 """Viva review for staff: the Vivas list (L10), the review page (L11), the
-decision (M16) and marking a transcript "not accurate".
+decision (M16), marking a transcript "not accurate" and continuing a paused viva.
 
 Lecturers and tutors of the course may use all of it (M1); anyone else gets
-not_found. Scores (M15), viva flags (M14), reset (M20) and continue (S18) wait
-for their tables and routes: until then scores and averages are empty, only
-analysis flags (M4) are listed, and nothing can be reset or continued
-(docs/fix-later.md).
+not_found. Scores (M15), viva flags (M14) and reset (M20) wait for their tables
+and routes: until then scores and averages are empty, only analysis flags (M4)
+are listed, and nothing can be reset (docs/fix-later.md).
 """
 
 from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -20,6 +19,7 @@ from sqlalchemy.orm import Session
 from vivacode.audit import write_audit
 from vivacode.errors import AppError
 from vivacode.models import (
+    Accommodation,
     AnalysisFlag,
     Assignment,
     Course,
@@ -61,6 +61,7 @@ from vivacode.schemas.reviews import (
 from vivacode.services.assignments import get_assignment
 from vivacode.services.courses import require_course_access
 from vivacode.services.turns import audio_url
+from vivacode.services.vivas import grace_deadline_for_viva, open_prompt_turn
 from vivacode.viva import state_machine
 
 # How each stored state shows on L10 and L11 (design section 13, L10).
@@ -195,7 +196,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
                 decision=decision[0].outcome if decision is not None else None,  # type: ignore[arg-type]
                 paused=_paused(viva) if viva is not None else None,
                 can_reset=False,
-                can_continue=False,
+                can_continue=viva is not None and viva.state == "paused",
             )
         )
     return rows
@@ -472,7 +473,7 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         version=current[1] if current is not None else 0,
         paused=_paused(viva),
         can_reset=False,
-        can_continue=False,
+        can_continue=viva.state == "paused",
         position=_position(_rows(session, assignment, course), viva.id),
     )
 
@@ -559,3 +560,94 @@ def change_turn(session: Session, user: User, turn_id: uuid.UUID, payload: TurnC
     result = TurnOut(id=turn.id, not_accurate=turn.transcript_marked_inaccurate)
     session.commit()
     return result
+
+
+# Continue paused viva (PBI-33, design §10, §12) -----------------------------------------------
+
+
+def continue_viva(
+    session: Session,
+    user: User,
+    viva_id: uuid.UUID,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """POST /vivas/{id}/continue: resume a paused viva with its remaining time.
+
+    Lecturers and tutors of the course may call this (M1). Shifts any open
+    non-expired turn's `answer_deadline` forward by `(continue_time - paused_at)`
+    (capped at the viva grace deadline) and clears `paused_at` and `paused_reason`.
+    Resets `interruptions` to 0 so the student gets three reloads again while
+    recording the previous count in the audit row's `before` (design §10). Keeps
+    `active_tab_token` unchanged so a tab that already attached while paused can
+    call `/next` immediately without re-attaching (and if no tab attached while
+    paused, `active_tab_token` remains None so the return `/attach` does not
+    count as an interruption).
+    """
+    current_time = now or datetime.now(UTC)
+    viva, assignment, course = _viva_scope(session, user, viva_id, for_update=True)
+    if viva.state != "paused":
+        raise AppError("conflict", "Only a paused viva can be continued.")
+
+    accommodation = session.scalar(
+        select(Accommodation).where(
+            Accommodation.user_id == viva.user_id,
+            Accommodation.assignment_id == assignment.id,
+        )
+    )
+    viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+    if current_time >= viva_grace:
+        raise AppError(
+            "viva_window_closed",
+            "This viva's grace period has ended. Reset it with a new deadline instead.",
+        )
+
+    open_prompt = open_prompt_turn(session, viva.id)
+    has_any_turn = (
+        open_prompt is not None
+        or session.scalar(select(Turn.id).where(Turn.session_id == viva.id).limit(1)) is not None
+    )
+    if open_prompt is not None:
+        target_state = "interrupted"
+    elif has_any_turn:
+        target_state = "deciding"
+    else:
+        target_state = "interrupted"
+
+    previous_reason = viva.paused_reason
+    previous_paused_at = viva.paused_at
+    previous_interruptions = viva.interruptions
+
+    if (
+        open_prompt is not None
+        and previous_paused_at is not None
+        and open_prompt.answer_deadline is not None
+        and open_prompt.answer_deadline > previous_paused_at
+    ):
+        pause_delta = max(timedelta(0), current_time - previous_paused_at)
+        open_prompt.answer_deadline = min(
+            open_prompt.answer_deadline + pause_delta,
+            viva_grace,
+        )
+
+    state_machine.transition(viva, target_state)
+    viva.paused_reason = None
+    viva.paused_at = None
+    viva.interruptions = 0
+
+    write_audit(
+        session,
+        course_id=course.id,
+        actor_id=user.id,
+        entity="VivaSession",
+        entity_id=viva.id,
+        action="continue",
+        before={
+            "state": "paused",
+            "paused_reason": previous_reason,
+            "paused_at": previous_paused_at.isoformat() if previous_paused_at else None,
+            "interruptions": previous_interruptions,
+        },
+        after={"state": viva.state, "interruptions": 0},
+    )
+    session.commit()

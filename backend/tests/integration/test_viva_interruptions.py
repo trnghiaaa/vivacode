@@ -10,14 +10,15 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 from tests.factories import (
     add_course_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_question,
     create_turn,
     create_user,
     create_viva_session,
-    csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.ai.provider import LLMResult, Message, ProviderError, Task, Transcript
@@ -125,12 +126,9 @@ def test_reload_from_active_unanswered_state_returns_same_question_with_remainin
     db_session.commit()
 
     sign_in(client, student)
-    ev = client.post(
-        f"/api/v1/vivas/{viva.id}/events",
-        json={"events": [{"type": "reload", "at": now.isoformat(), "turn_id": str(prompt.id)}]},
-        headers=csrf_headers(client),
-    )
-    assert ev.status_code == 204, ev.text
+    # Initial attach binds the tab before the reload; the second attach represents the reload.
+    attach_viva(client, viva.id)
+    reloaded_tab = attach_viva(client, viva.id)
 
     db_session.refresh(viva)
     assert viva.state == "interrupted"
@@ -142,9 +140,14 @@ def test_reload_from_active_unanswered_state_returns_same_question_with_remainin
         )
     ).all()
     assert len(reload_events) == 1
+    assert reload_events[0].source == "server"
+    assert reload_events[0].turn_id == prompt.id
 
     # Return via GET /next before deadline: restores question_shown with same turn and less time.
-    nxt = client.get(f"/api/v1/vivas/{viva.id}/next")
+    nxt = client.get(
+        f"/api/v1/vivas/{viva.id}/next",
+        headers=viva_headers(client, reloaded_tab, write=False),
+    )
     assert nxt.status_code == 200, nxt.text
     body = nxt.json()
     assert body["state"] == "question_shown"
@@ -175,12 +178,8 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     db_session.commit()
 
     sign_in(client, student)
-    ev = client.post(
-        f"/api/v1/vivas/{viva.id}/events",
-        json={"events": [{"type": "reload", "at": now.isoformat()}]},
-        headers=csrf_headers(client),
-    )
-    assert ev.status_code == 204
+    attach_viva(client, viva.id)
+    tab = attach_viva(client, viva.id)
     db_session.refresh(viva)
     assert viva.state == "interrupted"
     assert viva.interruptions == 1
@@ -194,7 +193,9 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
         decider_calls.append(viva_arg.state)
         return None
 
-    out = viva_service.get_next_turn(db_session, student, viva.id, follow_up_decider=_decider)
+    out = viva_service.get_next_turn(
+        db_session, student, viva.id, tab_token=tab, follow_up_decider=_decider
+    )
     assert decider_calls == ["interrupted"]
     assert out.state == "question_shown"
     assert out.turn is not None
@@ -208,7 +209,7 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     viva.state = "deciding"
     db_session.commit()
 
-    out3 = viva_service.get_next_turn(db_session, student, viva.id)
+    out3 = viva_service.get_next_turn(db_session, student, viva.id, tab_token=tab)
     assert out3.turn is not None
     assert out3.turn.index == 3
 
@@ -218,17 +219,23 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     viva.state = "deciding"
     db_session.commit()
 
-    ev2 = client.post(
-        f"/api/v1/vivas/{viva.id}/events",
-        json={"events": [{"type": "reload", "at": now.isoformat()}]},
-        headers=csrf_headers(client),
-    )
-    assert ev2.status_code == 204
+    for ev in db_session.scalars(
+        select(IntegrityEvent).where(
+            IntegrityEvent.session_id == viva.id,
+            IntegrityEvent.type == "reload",
+        )
+    ).all():
+        ev.at = ev.at - timedelta(seconds=10)
+    db_session.commit()
+
+    tab2 = attach_viva(client, viva.id)
     db_session.refresh(viva)
     assert viva.state == "interrupted"
     assert viva.interruptions == 2
 
-    done = client.get(f"/api/v1/vivas/{viva.id}/next")
+    done = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab2, write=False)
+    )
     assert done.status_code == 200
     assert done.json()["state"] == "deciding"
     assert done.json()["turn"] is None
@@ -243,10 +250,12 @@ def test_reload_event_in_waiting_does_not_interrupt_or_increment(
     _, student, _, viva, _ = _setup_viva(db_session, state="waiting")
 
     sign_in(client, student)
+    attach_viva(client, viva.id)
+    tab = attach_viva(client, viva.id)
     resp = client.post(
         f"/api/v1/vivas/{viva.id}/events",
         json={"events": [{"type": "reload", "at": now.isoformat()}]},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 204
     db_session.refresh(viva)
@@ -261,16 +270,12 @@ def test_reload_and_upload_both_orders_succeed_cleanly(
     # Order A: reload arrives first (question_shown -> interrupted), then upload arrives.
     _, student_a, _, viva_a, _ = _setup_viva(db_session, state="question_shown", num_questions=3)
     sign_in(client, student_a)
-    q1_a = client.get(f"/api/v1/vivas/{viva_a.id}/next").json()["turn"]["id"]
+    tab_a1 = attach_viva(client, viva_a.id)
+    q1_a = client.get(
+        f"/api/v1/vivas/{viva_a.id}/next", headers=viva_headers(client, tab_a1, write=False)
+    ).json()["turn"]["id"]
 
-    assert (
-        client.post(
-            f"/api/v1/vivas/{viva_a.id}/events",
-            json={"events": [{"type": "reload", "at": now.isoformat(), "turn_id": q1_a}]},
-            headers=csrf_headers(client),
-        ).status_code
-        == 204
-    )
+    tab_a2 = attach_viva(client, viva_a.id)
     db_session.refresh(viva_a)
     assert viva_a.state == "interrupted"
 
@@ -283,7 +288,7 @@ def test_reload_and_upload_both_orders_succeed_cleanly(
             "recorded_at": now.isoformat(),
         },
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab_a2),
     )
     assert upload_a.status_code == 200, upload_a.text
     db_session.refresh(viva_a)
@@ -295,31 +300,29 @@ def test_reload_and_upload_both_orders_succeed_cleanly(
         db_session, state="question_shown", num_questions=3
     )
     sign_in(client, student_b)
-    q1_b = client.get(f"/api/v1/vivas/{viva_b.id}/next").json()["turn"]["id"]
+    tab_b1 = attach_viva(client, viva_b.id)
+    q1_b = client.get(
+        f"/api/v1/vivas/{viva_b.id}/next", headers=viva_headers(client, tab_b1, write=False)
+    ).json()["turn"]["id"]
 
     upload_b = client.post(
         f"/api/v1/vivas/{viva_b.id}/answers",
         data={"turn_id": q1_b, "speech_start_ms": "900"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab_b1),
     )
     assert upload_b.status_code == 200, upload_b.text
     db_session.refresh(viva_b)
     assert viva_b.state == "deciding"
 
-    assert (
-        client.post(
-            f"/api/v1/vivas/{viva_b.id}/events",
-            json={"events": [{"type": "reload", "at": now.isoformat(), "turn_id": q1_b}]},
-            headers=csrf_headers(client),
-        ).status_code
-        == 204
-    )
+    tab_b2 = attach_viva(client, viva_b.id)
     db_session.refresh(viva_b)
     assert viva_b.state == "interrupted"
     assert viva_b.interruptions == 1
 
-    next_b = client.get(f"/api/v1/vivas/{viva_b.id}/next")
+    next_b = client.get(
+        f"/api/v1/vivas/{viva_b.id}/next", headers=viva_headers(client, tab_b2, write=False)
+    )
     assert next_b.status_code == 200, next_b.text
     assert next_b.json()["turn"]["index"] == 2
     assert next_b.json()["turn"]["text"] == questions_b[1].text
@@ -339,7 +342,10 @@ def test_expired_turn_logs_server_no_answer_event_on_next(
     db_session.commit()
 
     sign_in(client, student)
-    resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    tab = attach_viva(client, viva.id)
+    resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert resp.status_code == 200, resp.text
     assert resp.json()["turn"]["index"] == 2
 
@@ -381,7 +387,10 @@ def test_grace_deadline_uses_assignment_max_extra_time_while_turn_uses_own_accom
     # Student with 0% extra time can still get next turn at closes_at + 50m (inside scaled grace),
     # and their own turn timing STILL uses their own 0% extra time (90s answer, 10s thinking).
     sign_in(client, student)
-    nxt = client.get(f"/api/v1/vivas/{viva.id}/next")
+    tab = attach_viva(client, viva.id)
+    nxt = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert nxt.status_code == 200, nxt.text
     assert nxt.json()["timing"]["thinking_seconds"] == 10
     assert nxt.json()["timing"]["answer_seconds"] == 90
@@ -389,7 +398,7 @@ def test_grace_deadline_uses_assignment_max_extra_time_while_turn_uses_own_accom
     # Past the assignment's scaled grace deadline, /next refuses with viva_window_closed.
     past_grace = closes_at + timedelta(minutes=scaled_grace)
     with pytest.raises(AppError) as caught:
-        viva_service.get_next_turn(db_session, student, viva.id, now=past_grace)
+        viva_service.get_next_turn(db_session, student, viva.id, tab_token=tab, now=past_grace)
     assert caught.value.code == "viva_window_closed"
 
 
@@ -415,6 +424,7 @@ def test_ai_unavailable_commits_earlier_work_preserves_llm_call_and_resumes_on_r
     ans1.reply_to_turn_id = q1.id
     viva.interruptions = 1
     db_session.commit()
+    tab = viva_service.attach_tab(db_session, student, viva.id, now=now).tab_token
 
     class _AlwaysDownProvider:
         name = "groq"
@@ -481,6 +491,7 @@ def test_ai_unavailable_commits_earlier_work_preserves_llm_call_and_resumes_on_r
                 db_session,
                 student,
                 viva.id,
+                tab_token=tab,
                 now=now,
                 follow_up_decider=_failing_decider,
             )
@@ -521,6 +532,7 @@ def test_ai_unavailable_commits_earlier_work_preserves_llm_call_and_resumes_on_r
             db_session,
             student,
             viva.id,
+            tab_token=tab,
             now=later,
             follow_up_decider=lambda **_: "Can you walk through that edge case?",
         )

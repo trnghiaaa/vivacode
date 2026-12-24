@@ -765,6 +765,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
     ),
     RoutePermission(
         method="POST",
+        path="/api/v1/vivas/{viva_id}/attach",
+        allowed_roles=_STUDENT,
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
+        method="POST",
         path="/api/v1/vivas/{viva_id}/events",
         allowed_roles=_STUDENT,
         json_body={
@@ -828,6 +835,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/vivas/{viva_id}/decision",
         allowed_roles=_STAFF,
         setup=_decision_body,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/continue",
+        allowed_roles=_STAFF,
+        setup=_submitted_viva,
         member_setup=join_course(),
     ),
     RoutePermission(

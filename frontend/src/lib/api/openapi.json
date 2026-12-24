@@ -4812,6 +4812,90 @@
         }
       }
     },
+    "/api/v1/vivas/{viva_id}/attach": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Attach Tab",
+        "description": "Make this tab the active one for the viva; returns a tab token for X-Viva-Tab (M14).",
+        "operationId": "attach_tab_api_v1_vivas__viva_id__attach_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaTabOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vivas/{viva_id}/start": {
       "post": {
         "tags": [
@@ -4829,6 +4913,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Viva Id"
+            }
+          },
+          {
+            "name": "X-Viva-Tab",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Viva-Tab"
             }
           }
         ],
@@ -4914,6 +5014,22 @@
               "format": "uuid",
               "title": "Viva Id"
             }
+          },
+          {
+            "name": "X-Viva-Tab",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Viva-Tab"
+            }
           }
         ],
         "responses": {
@@ -4997,6 +5113,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Viva Id"
+            }
+          },
+          {
+            "name": "X-Viva-Tab",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Viva-Tab"
             }
           }
         ],
@@ -5112,6 +5244,22 @@
               "format": "uuid",
               "title": "Viva Id"
             }
+          },
+          {
+            "name": "X-Viva-Tab",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Viva-Tab"
+            }
           }
         ],
         "requestBody": {
@@ -5198,6 +5346,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Viva Id"
+            }
+          },
+          {
+            "name": "X-Viva-Tab",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Viva-Tab"
             }
           }
         ],
@@ -5449,6 +5613,83 @@
                 }
               }
             }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/continue": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Continue Viva",
+        "description": "Continue a paused viva with its remaining time (design \u00a710, \u00a712, M14, S18).",
+        "operationId": "continue_viva_api_v1_vivas__viva_id__continue_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "401": {
             "content": {
@@ -11853,6 +12094,20 @@
         ],
         "title": "VivaStartOut",
         "description": "POST /vivas/{id}/start: the viva has started (or joined the queue in week 8)."
+      },
+      "VivaTabOut": {
+        "properties": {
+          "tab_token": {
+            "type": "string",
+            "title": "Tab Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "tab_token"
+        ],
+        "title": "VivaTabOut",
+        "description": "POST /vivas/{id}/attach: raw tab token sent back as X-Viva-Tab (M14)."
       }
     }
   }

@@ -11,6 +11,7 @@ from tests.factories import (
     FAKE_WEBM,
     TEST_AUDIO_DIR,
     add_course_member,
+    attach_viva,
     create_assignment,
     create_course,
     create_question,
@@ -19,6 +20,7 @@ from tests.factories import (
     create_viva_session,
     csrf_headers,
     sign_in,
+    viva_headers,
 )
 
 from vivacode.ai.router import LLMRouter
@@ -101,7 +103,10 @@ def test_next_serves_approved_questions_locks_seen_and_handles_reload(
     )
 
     sign_in(client, student)
-    first = client.get(f"/api/v1/vivas/{viva.id}/next")
+    tab = attach_viva(client, viva.id)
+    first = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert first.status_code == 200, first.text
     body1 = first.json()
     assert body1["session_id"] == str(viva.id)
@@ -134,7 +139,10 @@ def test_next_serves_approved_questions_locks_seen_and_handles_reload(
 
     # Reload returns the exact same turn with unchanged shown_at and answer_deadline.
     sign_in(client, student)
-    reloaded = client.get(f"/api/v1/vivas/{viva.id}/next")
+    tab = attach_viva(client, viva.id)
+    reloaded = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert reloaded.status_code == 200
     body2 = reloaded.json()
     assert body2["turn"]["id"] == body1["turn"]["id"]
@@ -161,7 +169,10 @@ def test_next_closes_expired_turn_as_no_answer_and_returns_done(
     db_session.commit()
 
     sign_in(client, student)
-    resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    tab = attach_viva(client, viva.id)
+    resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert resp.status_code == 200, resp.text
     assert resp.json()["turn"]["index"] == 2
     assert resp.json()["turn"]["text"] == questions[1].text
@@ -182,22 +193,26 @@ def test_next_closes_expired_turn_as_no_answer_and_returns_done(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": str(second_turn_id), "speech_start_ms": "1200"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert ans2.status_code == 200, ans2.text
 
-    third = client.get(f"/api/v1/vivas/{viva.id}/next")
+    third = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert third.status_code == 200, third.text
     assert third.json()["turn"]["index"] == 3
     ans3 = client.post(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": third.json()["turn"]["id"], "speech_start_ms": "900"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert ans3.status_code == 200, ans3.text
 
-    done = client.get(f"/api/v1/vivas/{viva.id}/next")
+    done = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert done.status_code == 200
     assert done.json()["turn"] is None
     assert done.json()["state"] == "deciding"
@@ -210,14 +225,17 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
     other = create_user(db_session, role="student")
 
     sign_in(client, student)
-    first_turn = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]
+    tab = attach_viva(client, viva.id)
+    first_turn = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]
 
     # Invalid content type -> 422; >5MB -> 413.
     bad_type = client.post(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": first_turn["id"]},
         files={"audio": ("note.txt", b"hello", "text/plain")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert bad_type.status_code == 422
 
@@ -225,7 +243,7 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": first_turn["id"]},
         files={"audio": ("huge.webm", b"0" * (MAX_AUDIO_BYTES + 1), "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert too_big.status_code == 413
 
@@ -240,7 +258,7 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
             "click_ms": "3500",
         },
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert ok.status_code == 200, ok.text
     assert ok.json() == {"turn_id": first_turn["id"], "transcript": "Fake transcript."}
@@ -267,14 +285,16 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": first_turn["id"]},
         files={"audio": ("answer.webm", b"different bytes", "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert duplicate.status_code == 200
     assert duplicate.json() == ok.json()
 
     # Second turn: past deadline rejects normal upload (409) and saved_before_reload without a
     # pre-deadline recorded_at (409), but accepts saved_before_reload recorded before deadline.
-    second_turn = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]
+    second_turn = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]
     prompt2 = db_session.get(Turn, uuid.UUID(second_turn["id"]))
     assert prompt2 is not None
     past_shown = datetime.now(UTC) - timedelta(minutes=3)
@@ -287,7 +307,7 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": second_turn["id"]},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert late.status_code == 409
 
@@ -295,7 +315,7 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": second_turn["id"], "saved_before_reload": "true"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert late_without_recorded_at.status_code == 409
 
@@ -307,7 +327,7 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
             "recorded_at": (past_deadline + timedelta(seconds=10)).isoformat(),
         },
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert late_recorded_after_deadline.status_code == 409
 
@@ -320,7 +340,7 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
             "recorded_at": valid_recorded_at.isoformat(),
         },
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert saved_reload.status_code == 200, saved_reload.text
     ans2_row = db_session.scalar(
@@ -348,7 +368,8 @@ def test_submit_answer_stores_audio_is_idempotent_and_enforces_deadline(
 
 def test_next_supports_pluggable_follow_up_decider_hook(db_session: Session) -> None:
     _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
-    first = viva_service.get_next_turn(db_session, student, viva.id)
+    tab = viva_service.attach_tab(db_session, student, viva.id).tab_token
+    first = viva_service.get_next_turn(db_session, student, viva.id, tab_token=tab)
     assert first.turn is not None
     prompt = db_session.get(Turn, first.turn.id)
     assert prompt is not None
@@ -368,6 +389,7 @@ def test_next_supports_pluggable_follow_up_decider_hook(db_session: Session) -> 
         db_session,
         student,
         viva.id,
+        tab_token=tab,
         follow_up_decider=lambda **_kwargs: "Can you explain why you chose that loop?",
     )
     assert follow_up.turn is not None
@@ -399,7 +421,10 @@ def test_next_refuses_unapproved_questions_with_conflict(
         started_at=now - timedelta(minutes=1),
     )
     sign_in(client, student)
-    resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    tab = attach_viva(client, viva.id)
+    resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "conflict"
 
@@ -409,9 +434,12 @@ def test_saved_before_reload_for_older_turn_keeps_current_question_answerable(
 ) -> None:
     _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
     sign_in(client, student)
+    tab = attach_viva(client, viva.id)
 
     # 1. /next serves Q1, then Q1's deadline passes during a reload.
-    q1_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    q1_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert q1_resp.status_code == 200
     q1_turn_id = uuid.UUID(q1_resp.json()["turn"]["id"])
     q1_prompt = db_session.get(Turn, q1_turn_id)
@@ -423,7 +451,9 @@ def test_saved_before_reload_for_older_turn_keeps_current_question_answerable(
     db_session.commit()
 
     # 2. /next closes Q1 as no_answer and serves Q2 (question_shown).
-    q2_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    q2_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert q2_resp.status_code == 200
     q2_turn_id = uuid.UUID(q2_resp.json()["turn"]["id"])
     assert q2_resp.json()["state"] == "question_shown"
@@ -438,7 +468,7 @@ def test_saved_before_reload_for_older_turn_keeps_current_question_answerable(
             "recorded_at": (q1_deadline - timedelta(seconds=15)).isoformat(),
         },
         files={"audio": ("q1.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert q1_upload.status_code == 200, q1_upload.text
     db_session.expire_all()
@@ -457,7 +487,7 @@ def test_saved_before_reload_for_older_turn_keeps_current_question_answerable(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": str(q2_turn_id), "speech_start_ms": "900"},
         files={"audio": ("q2.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert q2_upload.status_code == 200, q2_upload.text
     db_session.refresh(viva_after_q1)
@@ -512,7 +542,10 @@ def test_submit_answer_keeps_audio_and_flags_needs_audio_review_when_transcripti
 ) -> None:
     _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
     sign_in(client, student)
-    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     def _boom(*_args: object, **_kwargs: object) -> object:
         raise AppError("ai_unavailable", "AI unavailable.")
@@ -523,7 +556,7 @@ def test_submit_answer_keeps_audio_and_flags_needs_audio_review_when_transcripti
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": turn_id, "speech_start_ms": "1000"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 200, resp.text
     assert resp.json() == {"turn_id": turn_id, "transcript": ""}
@@ -542,7 +575,10 @@ def test_submit_answer_preserves_original_error_when_audio_cleanup_fails(
 ) -> None:
     _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
     sign_in(client, student)
-    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
 
     def _commit_boom(*_args: object, **_kwargs: object) -> None:
         raise AppError("internal_error", "db write failed")
@@ -557,7 +593,7 @@ def test_submit_answer_preserves_original_error_when_audio_cleanup_fails(
         f"/api/v1/vivas/{viva.id}/answers",
         data={"turn_id": turn_id, "speech_start_ms": "1000"},
         files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-        headers=csrf_headers(client),
+        headers=viva_headers(client, tab),
     )
     assert resp.status_code == 500
     assert resp.json()["error"]["code"] == "internal_error"
@@ -568,22 +604,27 @@ def test_finish_succeeds_after_last_question_closes_as_no_answer(
 ) -> None:
     _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
     sign_in(client, student)
+    tab = attach_viva(client, viva.id)
 
     # Answer Q1 and Q2 normally.
     for idx in range(1, 3):
-        next_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+        next_resp = client.get(
+            f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+        )
         assert next_resp.status_code == 200
         assert next_resp.json()["turn"]["index"] == idx
         ans_resp = client.post(
             f"/api/v1/vivas/{viva.id}/answers",
             data={"turn_id": next_resp.json()["turn"]["id"], "speech_start_ms": "1000"},
             files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
-            headers=csrf_headers(client),
+            headers=viva_headers(client, tab),
         )
         assert ans_resp.status_code == 200
 
     # Serve Q3, let its deadline pass, and close it as no_answer via /next.
-    q3_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    q3_resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert q3_resp.status_code == 200
     assert q3_resp.json()["turn"]["index"] == 3
     q3_turn_id = uuid.UUID(q3_resp.json()["turn"]["id"])
@@ -593,7 +634,9 @@ def test_finish_succeeds_after_last_question_closes_as_no_answer(
     q3_prompt.answer_deadline = datetime.now(UTC) - timedelta(minutes=1)
     db_session.commit()
 
-    after_q3 = client.get(f"/api/v1/vivas/{viva.id}/next")
+    after_q3 = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
     assert after_q3.status_code == 200
     assert after_q3.json()["turn"] is None
     assert after_q3.json()["state"] == "deciding"
@@ -605,7 +648,7 @@ def test_finish_succeeds_after_last_question_closes_as_no_answer(
     assert q3_answer.no_answer is True
 
     # Finishing must succeed once the final turn closed as no_answer.
-    finish_resp = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=csrf_headers(client))
+    finish_resp = client.post(f"/api/v1/vivas/{viva.id}/finish", headers=viva_headers(client, tab))
     assert finish_resp.status_code == 204, finish_resp.text
     db_session.refresh(viva)
     assert viva.state == "scoring"

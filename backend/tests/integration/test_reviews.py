@@ -185,6 +185,8 @@ def test_list_shows_every_students_latest_viva_and_live_counts(
     assert rows["An Nguyen"]["team"] == "Team 1"
     assert rows["Binh Tran"]["status"] == "in_progress"
     assert rows["Chi Le"]["paused"] == {"reason": "interruptions", "question": 3}
+    assert rows["Chi Le"]["can_continue"] is True
+    assert rows["Binh Tran"]["can_continue"] is False
     assert rows["Dung Pham"] | {"student": None} == {
         "id": None,
         "student": None,
