@@ -25,18 +25,17 @@ def decide_silence(
     segments: tuple[dict[str, float | str], ...],
     transcribed_text: str | None = None,
 ) -> bool:
-    """True when the browser's mic level, Whisper's average no-speech score
-    across segments, or an empty transcript says there was no real speech."""
-    if client_reported_silence:
-        return True
+    """True when an empty transcript, Whisper's average no-speech score across
+    segments, or (when Whisper gives no score) the browser's mic level says
+    there was no real speech."""
     if transcribed_text is not None and not transcribed_text.strip():
         return True
     probs = [
         float(segment["no_speech_prob"]) for segment in segments if "no_speech_prob" in segment
     ]
-    if not probs:
-        return False
-    return (sum(probs) / len(probs)) >= NO_SPEECH_PROB_THRESHOLD
+    if probs:
+        return (sum(probs) / len(probs)) >= NO_SPEECH_PROB_THRESHOLD
+    return client_reported_silence
 
 
 def build_outcome(

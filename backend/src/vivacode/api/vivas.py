@@ -140,7 +140,7 @@ def start_viva(
 @router.get(
     "/{viva_id}/next",
     response_model=VivaNextOut,
-    responses=READ_ERRORS | {409: {"model": ErrorResponse}},
+    responses=READ_ERRORS | {409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 def next_turn(
     viva_id: uuid.UUID,

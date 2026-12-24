@@ -28,6 +28,32 @@ def test_decide_silence_false_when_whisper_is_confident_speech_was_heard() -> No
     assert decide_silence(client_reported_silence=False, segments=segments) is False
 
 
+def test_decide_silence_lets_whisper_keep_quiet_speech_when_mic_reports_silence() -> None:
+    segments = ({"no_speech_prob": 0.08}, {"no_speech_prob": 0.12})
+    assert (
+        decide_silence(
+            client_reported_silence=True,
+            segments=segments,
+            transcribed_text="I checked the cache before hitting the database.",
+        )
+        is False
+    )
+
+
+def test_build_outcome_keeps_quiet_speech_when_mic_reports_silence_but_whisper_hears_speech() -> (
+    None
+):
+    outcome = build_outcome(
+        transcribed_text="I checked the cache before hitting the database.",
+        segments=({"no_speech_prob": 0.08},),
+        client_reported_silence=True,
+        transcription_failed=False,
+    )
+    assert outcome.silent is False
+    assert outcome.text == "I checked the cache before hitting the database."
+    assert outcome.needs_audio_review is False
+
+
 def test_decide_silence_false_with_no_signal_at_all() -> None:
     assert decide_silence(client_reported_silence=False, segments=()) is False
 

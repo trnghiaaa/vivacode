@@ -5,8 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, select, text
+from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     FAKE_WEBM,
     add_course_member,
@@ -307,3 +307,206 @@ def test_follow_up_decision_runs_in_next_sets_deadline_and_flags_injection(
     assert flag is not None
     assert flag.severity == "review"
     assert flag.turn_id is not None
+
+
+def test_quiet_mic_keeps_transcript_when_whisper_reports_speech(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    viva, _, student = _setup_started_viva(db_session)
+    sign_in(client, student)
+    turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+
+    monkeypatch.setattr(
+        LLMRouter,
+        "transcribe",
+        lambda *_a, **_k: Transcript(
+            text="I cached the response to avoid extra queries.",
+            segments=(
+                {
+                    "start": 0.1,
+                    "end": 2.4,
+                    "text": "I cached the response to avoid extra queries.",
+                    "no_speech_prob": 0.04,
+                },
+            ),
+        ),
+    )
+
+    # Browser mic never crossed threshold so speech_start_ms is omitted, but Whisper heard speech.
+    resp = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": turn_id, "pauses_ms": "[]"},
+        files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+        headers=csrf_headers(client),
+    )
+    assert resp.status_code == 200, resp.text
+    assert resp.json() == {
+        "turn_id": turn_id,
+        "transcript": "I cached the response to avoid extra queries.",
+    }
+
+    answer = db_session.scalar(
+        select(Turn).where(Turn.session_id == viva.id, Turn.kind == "answer")
+    )
+    assert answer is not None
+    assert answer.silent is False
+    assert answer.text == "I cached the response to avoid extra queries."
+    assert (
+        db_session.scalar(
+            select(Flag).where(Flag.session_id == viva.id, Flag.type == "silent_audio")
+        )
+        is None
+    )
+
+
+def test_follow_up_ai_outage_keeps_viva_retryable_and_resumes_on_retry(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    viva, _, student = _setup_started_viva(db_session, num_questions=3)
+    sign_in(client, student)
+    q1_turn_id = client.get(f"/api/v1/vivas/{viva.id}/next").json()["turn"]["id"]
+    assert (
+        client.post(
+            f"/api/v1/vivas/{viva.id}/answers",
+            data={"turn_id": q1_turn_id, "speech_start_ms": "800", "pauses_ms": "[]"},
+            files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+            headers=csrf_headers(client),
+        ).status_code
+        == 200
+    )
+
+    should_fail = True
+
+    def _flaky_decider(*_a: object, **_k: object) -> FollowUpDecision:
+        if should_fail:
+            raise AppError("ai_unavailable", "All AI providers failed.")
+        return FollowUpDecision(
+            action="follow_up",
+            reason="Need detail.",
+            follow_up_text="You mentioned caching — what happens on a cache miss?",
+            injection_attempt=False,
+        )
+
+    monkeypatch.setattr(viva_service, "decide_follow_up", _flaky_decider)
+
+    outage_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    assert outage_resp.status_code == 503, outage_resp.text
+    err = outage_resp.json()["error"]
+    assert err["code"] == "ai_unavailable"
+    assert "paused" in err["message"].lower()
+    assert "try again" in err["message"].lower()
+
+    db_session.refresh(viva)
+    assert viva.state == "deciding"
+    assert viva.interruptions == 0
+    assert viva.follow_ups_used == 0
+    turns = list(db_session.scalars(select(Turn).where(Turn.session_id == viva.id)).all())
+    assert len(turns) == 2  # only Q1 + A1; no new turn or timer started
+
+    # Once the AI recovers, retrying GET /next creates the follow-up cleanly.
+    should_fail = False
+    retry_resp = client.get(f"/api/v1/vivas/{viva.id}/next")
+    assert retry_resp.status_code == 200, retry_resp.text
+    body = retry_resp.json()
+    assert body["turn"]["kind"] == "follow_up"
+    assert body["turn"]["text"] == "You mentioned caching — what happens on a cache miss?"
+    assert body["timing"]["seconds_left"] > 0
+
+
+def test_get_next_turn_releases_viva_row_lock_during_ai_and_prevents_double_follow_up(
+    db_engine: Engine, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Real two-connection check: VivaSession is unlocked while decide_follow_up runs,
+    and if another /next call commits a follow-up in the meantime, this call returns
+    that follow-up instead of creating a second one."""
+    SessionMaker = sessionmaker(bind=db_engine, autoflush=False, expire_on_commit=False)
+    try:
+        with SessionMaker() as setup_session:
+            viva, questions, student = _setup_started_viva(setup_session, num_questions=3)
+            q_turn = Turn(
+                session_id=viva.id,
+                question_id=questions[0].id,
+                seq=1,
+                kind="question",
+                text=questions[0].text,
+                shown_at=datetime.now(UTC) - timedelta(seconds=30),
+                answer_deadline=datetime.now(UTC) + timedelta(seconds=60),
+            )
+            setup_session.add(q_turn)
+            setup_session.flush()
+            a_turn = Turn(
+                session_id=viva.id,
+                question_id=questions[0].id,
+                reply_to_turn_id=q_turn.id,
+                seq=2,
+                kind="answer",
+                text="It checks the cache first.",
+            )
+            setup_session.add(a_turn)
+            viva.state = "deciding"
+            viva.current_question = 1
+            setup_session.commit()
+            viva_id = viva.id
+            student_id = student.id
+            q1_id = questions[0].id
+
+        nowait_locked = False
+        concurrent_follow_up_id = None
+
+        def _decider_while_unlocked(**_kwargs: object) -> str:
+            nonlocal nowait_locked, concurrent_follow_up_id
+            # Second independent connection must be able to acquire FOR UPDATE NOWAIT
+            # while the AI call is in flight (proving no row lock is held), AND commits
+            # a competing follow-up to simulate two overlapping /next requests.
+            with SessionMaker() as other:
+                locked = other.scalar(
+                    select(VivaSession)
+                    .where(VivaSession.id == viva_id)
+                    .with_for_update(nowait=True)
+                )
+                assert locked is not None
+                nowait_locked = True
+                winning_fu = Turn(
+                    session_id=viva_id,
+                    question_id=q1_id,
+                    seq=3,
+                    kind="follow_up",
+                    text="First request's follow-up.",
+                    shown_at=datetime.now(UTC),
+                    answer_deadline=datetime.now(UTC) + timedelta(seconds=90),
+                )
+                other.add(winning_fu)
+                locked.follow_ups_used = 1
+                locked.state = "question_shown"
+                other.commit()
+                concurrent_follow_up_id = winning_fu.id
+            return "Second request's duplicate follow-up."
+
+        with SessionMaker() as req_session:
+            from vivacode.models import User
+
+            student_row = req_session.get(User, student_id)
+            assert student_row is not None
+            result = viva_service.get_next_turn(
+                req_session,
+                student_row,
+                viva_id,
+                follow_up_decider=_decider_while_unlocked,
+            )
+            assert nowait_locked is True
+            assert result.turn is not None
+            assert result.turn.id == concurrent_follow_up_id
+            assert result.turn.text == "First request's follow-up."
+
+        with SessionMaker() as verify_session:
+            follow_ups = list(
+                verify_session.scalars(
+                    select(Turn).where(Turn.session_id == viva_id, Turn.kind == "follow_up")
+                ).all()
+            )
+            assert len(follow_ups) == 1
+            refreshed = verify_session.get(VivaSession, viva_id)
+            assert refreshed is not None and refreshed.follow_ups_used == 1
+    finally:
+        with db_engine.begin() as conn:
+            conn.execute(text('TRUNCATE TABLE "user" CASCADE'))
