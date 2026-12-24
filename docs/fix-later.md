@@ -94,10 +94,10 @@ Added with the promptfoo tests (PBI-27, week 7).
 
 ### The prompt tests only cover question generation
 
-- **Fix when:** the follow-up and scoring prompts are on `dev` (PBI-22, PBI-23), and instruction-like comments are flagged (PBI-30, week 9).
-- **Now:** `promptfoo/` tests the question generation prompt and the validator. There are no cases for follow-ups or scoring, so "ignore your instructions" is tested in a student's code but not in a transcript. The comment in `even_split` is checked to have no effect on the questions, but nothing checks that the app flags it, because `analysis/comments.py` is still empty.
-- **Change:** add a prompt function and cases for `follow_up_decision` (no expected point revealed, a follow-up only when one is needed, `injection_attempt` set) and for `scoring` (every quote is in the transcript, an instruction in it doesn't raise the score), and a `validator.yaml` case that the comment is flagged.
-- **Where:** `promptfoo/prompts.py`, `promptfoo/checks.py`, `promptfoo/promptfooconfig.yaml`, `promptfoo/validator.yaml`.
+- **Fix when:** now for the follow-up and scoring cases and the redaction: both prompts and `ai/redaction.py` are on `dev` (PBI-22, PBI-23, PBI-86). The flag case waits until instruction-like comments are flagged (PBI-30, week 9).
+- **Now:** `promptfoo/` tests the question generation prompt and the validator. There are no cases for follow-ups or scoring, so "ignore your instructions" is tested in a student's code but not in a transcript. The comment in `even_split` is checked to have no effect on the questions, but nothing checks that the app flags it, because `analysis/comments.py` is still empty. The hot spots also go to the model unredacted, while the app now removes names, emails and secrets first (`redact_hotspot_payload()` in `student_sources()`). Today's fixtures have none in their code, so the results are the same, but a fixture that adds one would test a prompt the app never sends.
+- **Change:** add a prompt function and cases for `follow_up_decision` (no expected point revealed, a follow-up only when one is needed, `injection_attempt` set) and for `scoring` (every quote is in the transcript, an instruction in it doesn't raise the score), and a `validator.yaml` case that the comment is flagged. Pass each case's hot spots through `redact_hotspot_payload()` with the fixture's author names and emails, and validate against `redact_source_content()` of each file, as `student_sources()` does.
+- **Where:** `promptfoo/fixtures.py` (`student_code()`), `promptfoo/prompts.py`, `promptfoo/checks.py`, `promptfoo/promptfooconfig.yaml`, `promptfoo/validator.yaml`.
 
 ## Background jobs
 
