@@ -555,7 +555,6 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /vivas/{id}/attach issues the tab token; check X-Viva-Tab on every viva request; older tab gets conflict
   - [x] The 4th interruption pauses the viva
   - [x] POST /vivas/{id}/continue resumes with the remaining time
-  - [ ] A lost connection without a page reload marks the session interrupted (deferred; see `docs/fix-later.md`)
 - [ ] **Queue and cap** (PBI-34 Concurrency cap and waiting room). Read: §5 M19; §10 Concurrency cap is full.
   - [ ] Concurrency cap per assignment
   - [ ] Queue with positions and estimated wait; POST /vivas/{id}/start joins it; GET /vivas/{id}/queue

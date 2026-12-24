@@ -459,10 +459,10 @@ Index: (`user_id`, `assignment_id`, `status`).
 | `finished_at` | timestamptz | yes |  | Submit, or closed at the end of the grace period |
 | `seb_used` | boolean | no | false | True when the Safe Exam Browser header was present (S12) |
 | `queue_position` | smallint | yes |  | Set only while `waiting` (M19) |
-| `interruptions` | smallint | no | 0 | Counted on each reload or lost connection; the 4th pauses the viva |
+| `interruptions` | smallint | no | 0 | Counted on each reload or lost connection; the 4th pauses the viva; reset to 0 on Continue (total reloads stay in `IntegrityEvent`) |
 | `active_tab_token` | text | yes |  | Hash of the current tab's token; a new `/attach` replaces it |
 | `paused_reason` | text | yes |  | Check: `interruptions`, `technical_problem`. Set only while `paused` |
-| `paused_at` | timestamptz | yes |  | Set when entering `paused`; kept across `/continue` when an open turn remains so `/next` (or `/answers`) shifts its deadline by the paused duration and then clears it |
+| `paused_at` | timestamptz | yes |  | Set only while `paused`; cleared by `/continue` after shifting any open turn's `answer_deadline` forward by `(continue_time - paused_at)` (capped at the viva grace deadline) |
 | `deadline_override` | timestamptz | yes |  | A later close time for this attempt, set by a reset |
 | `reset_type` | text | yes |  | Check: `technical`, `second_chance`. Set on the attempt that was reset |
 | `reset_reason` | text | yes |  | Required note when reset |
@@ -485,7 +485,7 @@ One row per spoken line. A question or follow-up row holds what was asked and it
 | `audio_key` | text | yes |  | Object storage key; answer rows in voice mode only |
 | `audio_seconds` | numeric(6,2) | yes |  | Measured from the file |
 | `shown_at` | timestamptz | yes |  | Question rows: when the server first served it. Never changes |
-| `answer_deadline` | timestamptz | yes |  | Question rows: `shown_at` plus the read-aloud allowance, thinking time and answer limit, with extra time applied. Never changes during normal turns or reloads; shifted forward by `(now - paused_at)` (capped at the viva grace deadline) when a paused viva is continued and the student returns |
+| `answer_deadline` | timestamptz | yes |  | Question rows: `shown_at` plus the read-aloud allowance, thinking time and answer limit, with extra time applied. Never changes during normal turns or reloads; shifted forward by `(continue_time - paused_at)` (capped at the viva grace deadline) when a paused viva is continued |
 | `started_at` | timestamptz | yes |  | Answer rows: when recording started |
 | `speech_start_ms` | integer | yes |  | Answer rows: first speech after recording started (end of the thinking time, or Start answering now), checked against Whisper. Empty for no speech |
 | `longest_pause_ms` | integer | yes |  | Answer rows |
