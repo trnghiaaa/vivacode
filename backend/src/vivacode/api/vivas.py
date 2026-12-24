@@ -140,15 +140,21 @@ def start_viva(
 @router.get(
     "/{viva_id}/next",
     response_model=VivaNextOut,
-    responses=READ_ERRORS | {409: {"model": ErrorResponse}},
+    responses=READ_ERRORS | {409: {"model": ErrorResponse}, 503: {"model": ErrorResponse}},
 )
 def next_turn(
     viva_id: uuid.UUID,
     user: StudentUser,
     session: DbSession,
+    settings: Annotated[Settings, Depends(get_app_settings)],
 ) -> VivaNextOut:
     """Return the current or next turn with server deadlines (guide §6.3)."""
-    return viva_service.get_next_turn(session, user, viva_id)
+    return viva_service.get_next_turn(
+        session,
+        user,
+        viva_id,
+        follow_up_decider=viva_service.make_follow_up_decider(settings),
+    )
 
 
 @router.post(

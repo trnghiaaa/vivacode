@@ -167,6 +167,13 @@ class OpenAICompatibleProvider:
                     "start": float(segment["start"]),
                     "end": float(segment["end"]),
                     "text": str(segment["text"]),
+                    # Used to tell real silence from Whisper inventing words on a
+                    # silent clip (design section 10, "Silent or empty answer").
+                    **(
+                        {"no_speech_prob": float(segment["no_speech_prob"])}
+                        if "no_speech_prob" in segment
+                        else {}
+                    ),
                 }
                 for segment in body.get("segments", [])
             )
@@ -188,7 +195,7 @@ class OpenAICompatibleProvider:
         except httpx.TimeoutException as exc:
             raise ProviderError("Provider request timed out", retryable=True) from exc
         except httpx.HTTPError as exc:
-            raise ProviderError("Provider request failed") from exc
+            raise ProviderError("Provider request failed", retryable=True) from exc
 
         if response.is_error:
             retry_after: float | None = None
@@ -199,6 +206,7 @@ class OpenAICompatibleProvider:
             raise ProviderError(
                 f"{self.name} request failed",
                 status_code=response.status_code,
+                retryable=response.status_code == 429 or response.status_code >= 500,
                 retry_after=retry_after,
             )
         return response

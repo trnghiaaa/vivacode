@@ -433,27 +433,27 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [x] **Generate from the real hot spots** (PBI-16 Hot-spot picker). Read: §5 M6.
   - [x] Switch the generation job from the fixtures' expected hot spots to the picker
   - [x] Re-run on the fixtures and post the pool sizes
-- [ ] **Answer transcription** (PBI-21 Answer transcripts and audio). Read: §9; §10 Transcription fails, Silent or empty answer.
-  - [ ] Transcribe inside POST /vivas/{id}/answers
-  - [ ] On failure, retry once, then flag 'needs audio review' and continue
-  - [ ] Silence from the mic level and Whisper's no-speech score; hide invented text on silent clips
-- [ ] **Follow-up decision** (PBI-22 Follow-up questions). Read: §9 Follow-up decision; §5 M12.
-  - [ ] prompts/follow_up_decision.v1.md and its output schema
-  - [ ] Compare each transcript with the expected points
-  - [ ] Ask when vague, off-topic or missing a key point; enforce the limits
-  - [ ] Never reveal the expected answer; a follow-up refers to something the student said
-  - [ ] Ignore instructions in the transcript and report injection_attempt: the 'Prompt injection' flag (review)
-- [ ] **Scoring job** (PBI-23 Rubric scoring with evidence). Read: §9 Scoring; §5 M15.
-  - [ ] prompts/scoring.v1.md and its output schema
-  - [ ] A score job after finish (Score table)
-  - [ ] Each criterion with a quoted transcript line and a confidence
-  - [ ] Check every quote really appears in the transcript; flag 'needs human check' and low confidence
-  - [ ] Flags: score without evidence (review), low AI confidence, and big gap between questions (strong on some answers, near zero on others about similar code)
-- [ ] **Redaction** (PBI-86 Redaction and secret scanning). Read: §15 Data we collect; §9.
-  - [ ] Strip names, emails and Git author details from every prompt (ai/redaction.py)
-  - [ ] Prompts say 'the author' instead
-  - [ ] A test that fails if a name or email reaches the fake provider
-  - [ ] A secret scanner removes API keys, passwords and tokens found in student code before it is sent
+- [x] **Answer transcription** (PBI-21 Answer transcripts and audio). Read: §9; §10 Transcription fails, Silent or empty answer.
+  - [x] Transcribe inside POST /vivas/{id}/answers
+  - [x] On failure, retry once, then flag 'needs audio review' and continue
+  - [x] Silence from the mic level and Whisper's no-speech score; hide invented text on silent clips
+- [x] **Follow-up decision** (PBI-22 Follow-up questions). Read: §9 Follow-up decision; §5 M12.
+  - [x] prompts/follow_up_decision.v1.md and its output schema
+  - [x] Compare each transcript with the expected points
+  - [x] Ask when vague, off-topic or missing a key point; enforce the limits
+  - [x] Never reveal the expected answer; a follow-up refers to something the student said
+  - [x] Ignore instructions in the transcript and report injection_attempt: the 'Prompt injection' flag (review)
+- [x] **Scoring job** (PBI-23 Rubric scoring with evidence). Read: §9 Scoring; §5 M15.
+  - [x] prompts/scoring.v1.md and its output schema
+  - [x] A score job after finish (Score table)
+  - [x] Each criterion with a quoted transcript line and a confidence
+  - [x] Check every quote really appears in the transcript; flag 'needs human check' and low confidence
+  - [x] Flags: score without evidence (review), low AI confidence, and big gap between questions (strong on some answers, near zero on others about similar code)
+- [x] **Redaction** (PBI-86 Redaction and secret scanning). Read: §15 Data we collect; §9.
+  - [x] Strip names, emails and Git author details from every prompt (ai/redaction.py)
+  - [x] Prompts say 'the author' instead
+  - [x] A test that fails if a name or email reaches the fake provider
+  - [x] A secret scanner removes API keys, passwords and tokens found in student code before it is sent
 
 #### Testing and ops
 

@@ -47,6 +47,7 @@ from vivacode.services.password_reset import new_reset_limiter
 from vivacode.services.passwords import get_dummy_password_hash
 from vivacode.services.questions import make_question_generation_job_handler
 from vivacode.services.repositories import make_import_job_handler
+from vivacode.services.scoring import make_scoring_job_handler
 from vivacode.storage import build_audio_storage
 
 _app_instance: FastAPI | None = None
@@ -277,6 +278,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     application.state.job_worker = None
     register_handler("import", make_import_job_handler(cfg))
     register_handler("generate", make_question_generation_job_handler(cfg))
+    register_handler("score", make_scoring_job_handler(cfg))
 
     # Added first so it runs inside CORSMiddleware and RequestIDMiddleware.
     application.add_middleware(CSRFCookieMiddleware, cookie_secure=cfg.cookie_secure)

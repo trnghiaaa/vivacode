@@ -362,6 +362,7 @@ def create_turn(
     kind: str = "question",
     text: str | None = "Explain what this function does.",
     reply_to: Turn | None = None,
+    question_id: uuid.UUID | None = None,
 ) -> Turn:
     turn = Turn(
         session_id=viva_session.id,
@@ -369,6 +370,7 @@ def create_turn(
         kind=kind,
         text=text,
         reply_to_turn_id=reply_to.id if reply_to else None,
+        question_id=question_id,
     )
     return _save(session, turn)
 

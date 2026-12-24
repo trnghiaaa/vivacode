@@ -50,6 +50,7 @@ from vivacode.models import (
     Question,
     Repository,
     RepositoryFile,
+    Score,
     SurveyResponse,
     Team,
     TeamMember,
@@ -131,6 +132,18 @@ def _student(
     )
     db_session.add(SurveyResponse(session_id=viva.id, answers={"fair": 4}))
     question = create_question(db_session, assignment=assignment, user=user)
+    db_session.add(
+        Score(
+            session_id=viva.id,
+            question_id=question.id,
+            criterion="understanding",
+            value=2,
+            evidence_quote="It retries.",
+            confidence="high",
+            source="ai",
+            prompt_version="scoring.v1",
+        )
+    )
     create_authorship(db_session, function_unit=function, user=user, share="0.5000")
     db_session.add(
         HotSpot(function_id=function.id, user_id=user.id, score=Decimal("0.5"), rank=1, signals={})
@@ -315,7 +328,7 @@ def test_student_delete_removes_only_that_students_data(
         assert _count(db_session, VivaSession, VivaSession.user_id == uid) == expected
         assert _count(db_session, Turn, Turn.session_id == student.viva.id) == expected * 2
         assert _count(db_session, Decision, Decision.session_id == student.viva.id) == expected
-        for model in (IntegrityEvent, Flag, SurveyResponse):
+        for model in (IntegrityEvent, Flag, Score, SurveyResponse):
             assert _count(db_session, model, model.session_id == student.viva.id) == expected
         assert _count(db_session, Question, Question.user_id == uid) == expected
         assert _count(db_session, Authorship, Authorship.user_id == uid) == expected
@@ -428,7 +441,7 @@ def _assert_course_data_gone(db_session: Session, world: CourseWorld) -> None:
     assert _count(db_session, VivaSession, VivaSession.id.in_(viva_ids)) == 0
     assert _count(db_session, Turn, Turn.session_id.in_(viva_ids)) == 0
     assert _count(db_session, Decision, Decision.session_id.in_(viva_ids)) == 0
-    for model in (IntegrityEvent, Flag, SurveyResponse):
+    for model in (IntegrityEvent, Flag, Score, SurveyResponse):
         assert _count(db_session, model, model.session_id.in_(viva_ids)) == 0
     assert _count(db_session, Question, Question.user_id.in_(user_ids)) == 0
     assert _count(db_session, RepositoryFile, RepositoryFile.repository_id == world.repo.id) == 0
