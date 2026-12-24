@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections import defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -38,6 +39,8 @@ class ScoringQuestion:
     expected_points: list[str]
     transcript: str
     turn_id: uuid.UUID | None = None
+    file_path: str = ""
+    hotspot_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -54,6 +57,8 @@ class ScoredQuestion:
     scores: tuple[ScoredCriterion, ...]
     flags: tuple[tuple[str, str], ...]  # (flag type, reason)
     turn_id: uuid.UUID | None = None
+    file_path: str = ""
+    hotspot_id: uuid.UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -177,6 +182,8 @@ def _score_question(
         scores=tuple(scores),
         flags=tuple(flags),
         turn_id=question.turn_id,
+        file_path=question.file_path,
+        hotspot_id=question.hotspot_id,
     )
 
 
@@ -190,18 +197,38 @@ def _unscored(question: ScoringQuestion, reason: str) -> ScoredQuestion:
         scores=scores,
         flags=(("no_evidence", reason),),
         turn_id=question.turn_id,
+        file_path=question.file_path,
+        hotspot_id=question.hotspot_id,
     )
 
 
 def _big_gap_flags(scored: tuple[ScoredQuestion, ...]) -> tuple[tuple[str, str], ...]:
-    if len(scored) < MIN_QUESTIONS_FOR_GAP_FLAG:
+    """Raise one session-level `big_gap` flag when answers about the same file
+    or hot spot span at least BIG_GAP_THRESHOLD points out of 9 (M15, §6)."""
+    groups: dict[tuple[str, str], list[ScoredQuestion]] = defaultdict(list)
+    for question in scored:
+        file_path = question.file_path.strip()
+        if file_path:
+            groups[("file", file_path)].append(question)
+        elif question.hotspot_id is not None:
+            groups[("hotspot", str(question.hotspot_id))].append(question)
+
+    widest: tuple[int, int, int, str] | None = None  # (spread, low, high, label)
+    for (kind, key), members in groups.items():
+        if len(members) < MIN_QUESTIONS_FOR_GAP_FLAG:
+            continue
+        totals = [sum(s.value for s in question.scores) for question in members]
+        low, high = min(totals), max(totals)
+        spread = high - low
+        if spread >= BIG_GAP_THRESHOLD and (widest is None or spread > widest[0]):
+            label = f" in {key}" if kind == "file" else " on the same hot spot"
+            widest = (spread, low, high, label)
+
+    if widest is None:
         return ()
-    totals = [sum(s.value for s in question.scores) for question in scored]
-    low, high = min(totals), max(totals)
-    if high - low < BIG_GAP_THRESHOLD:
-        return ()
+    _, low, high, label = widest
     reason = (
-        f"This viva's questions range from {low} to {high} out of "
+        f"Questions{label} range from {low} to {high} out of "
         f"{MAX_CRITERION_VALUE * len(CRITERIA)}: strong on some answers, "
         "near zero on others about similar code."
     )

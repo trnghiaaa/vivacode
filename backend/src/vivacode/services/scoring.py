@@ -64,6 +64,8 @@ def _scoring_questions(
                 expected_points=list(question.expected_points),
                 transcript=transcript,
                 turn_id=linked_turn_id,
+                file_path=question.file_path,
+                hotspot_id=question.hotspot_id,
             )
         )
     return result

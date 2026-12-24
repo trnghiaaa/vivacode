@@ -26,6 +26,8 @@ def _question(
     transcript: str = "It retries after a timeout.",
     snippet: str = "for attempt in range(3): ...",
     turn_id=None,
+    file_path: str = "src/orders.py",
+    hotspot_id=None,
 ) -> ScoringQuestion:
     return ScoringQuestion(
         question_id=question_id,
@@ -34,6 +36,8 @@ def _question(
         expected_points=["Retries guard against a flaky network."],
         transcript=transcript,
         turn_id=turn_id,
+        file_path=file_path,
+        hotspot_id=hotspot_id,
     )
 
 
@@ -114,8 +118,8 @@ def test_score_viva_emits_a_single_session_big_gap_flag() -> None:
         )
     )
     questions = [
-        _question(strong_id, transcript="Strong transcript."),
-        _question(weak_id, transcript="Weak."),
+        _question(strong_id, transcript="Strong transcript.", file_path="src/orders.py"),
+        _question(weak_id, transcript="Weak.", file_path="src/orders.py"),
     ]
     assert BIG_GAP_THRESHOLD <= (3 * 3) - (0 * 3)
 
@@ -123,7 +127,59 @@ def test_score_viva_emits_a_single_session_big_gap_flag() -> None:
 
     assert len(result.session_flags) == 1
     assert result.session_flags[0][0] == "big_gap"
+    assert "src/orders.py" in result.session_flags[0][1]
     assert not any(flag_type == "big_gap" for q in result.questions for flag_type, _ in q.flags)
+
+
+def test_score_viva_does_not_flag_big_gap_across_different_files() -> None:
+    strong_id, weak_id = uuid4(), uuid4()
+    router = StubRouter(
+        ScoringResult(
+            questions=[
+                _scoring(strong_id, evidence="Strong transcript.", value=3),
+                _scoring(weak_id, evidence="Weak.", value=0),
+            ]
+        )
+    )
+    questions = [
+        _question(strong_id, transcript="Strong transcript.", file_path="src/orders.py"),
+        _question(weak_id, transcript="Weak.", file_path="src/payments.py"),
+    ]
+
+    result = score_viva(router, PROMPT, questions, course_id=uuid4())
+
+    assert result.session_flags == ()
+
+
+def test_score_viva_flags_big_gap_for_same_hotspot_when_file_path_is_blank() -> None:
+    strong_id, weak_id, hotspot_id = uuid4(), uuid4(), uuid4()
+    router = StubRouter(
+        ScoringResult(
+            questions=[
+                _scoring(strong_id, evidence="Strong transcript.", value=3),
+                _scoring(weak_id, evidence="Weak.", value=0),
+            ]
+        )
+    )
+    questions = [
+        _question(
+            strong_id,
+            transcript="Strong transcript.",
+            file_path="",
+            hotspot_id=hotspot_id,
+        ),
+        _question(
+            weak_id,
+            transcript="Weak.",
+            file_path="",
+            hotspot_id=hotspot_id,
+        ),
+    ]
+
+    result = score_viva(router, PROMPT, questions, course_id=uuid4())
+
+    assert len(result.session_flags) == 1
+    assert result.session_flags[0][0] == "big_gap"
 
 
 def test_score_viva_leaves_a_small_gap_unflagged() -> None:
