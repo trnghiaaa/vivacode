@@ -27,11 +27,14 @@ export function TranscriptColumn({
   question,
   flags,
   showEvidence,
+  readOnly = false,
   onNotAccurate,
 }: {
   question: ReviewQuestion;
   flags: ReviewFlag[];
   showEvidence: boolean;
+  /** A reset attempt: its marks show but can't change. */
+  readOnly?: boolean;
   onNotAccurate: (turnId: string, value: boolean) => void;
 }) {
   const t = useTranslations("vivaReview");
@@ -78,6 +81,7 @@ export function TranscriptColumn({
                 : undefined
             }
             notAccurate={turn.not_accurate}
+            readOnly={readOnly}
             onNotAccurateChange={(value) => onNotAccurate(turn.id, value)}
           />
         );
@@ -110,12 +114,18 @@ const CRITERIA: readonly Criterion[] = ["understanding", "reasoning", "ownership
 export function ScoresColumn({
   question,
   saving,
+  readOnly = false,
   onOverride,
 }: {
   question: ReviewQuestion;
   saving: boolean;
-  /** Resolves once saved; rejects to keep the form open. */
-  onOverride: (criterion: Criterion, score: number, note: string) => Promise<void>;
+  /** No Override: the viva isn't submitted, or this attempt was reset. */
+  readOnly?: boolean;
+  /**
+   * Saves over the score with the ID `basedOnId`, the one shown. Resolves once
+   * saved; rejects to keep the form open.
+   */
+  onOverride: (criterion: Criterion, score: number, note: string, basedOnId: string) => Promise<void>;
 }) {
   const t = useTranslations("vivaReview");
   const [editing, setEditing] = useState<Criterion | null>(null);
@@ -135,7 +145,7 @@ export function ScoresColumn({
               saving={saving}
               onCancel={() => setEditing(null)}
               onSave={async (value, note) => {
-                await onOverride(criterion, value, note);
+                await onOverride(criterion, value, note, score.id);
                 setEditing(null);
               }}
             />
@@ -147,7 +157,7 @@ export function ScoresColumn({
                 levelText={score.level_text}
                 confidence={score.confidence}
                 quote={score.quote ?? undefined}
-                onOverride={() => setEditing(criterion)}
+                onOverride={readOnly ? undefined : () => setEditing(criterion)}
                 className={score.overridden ? "border-b-0 pb-1" : undefined}
               />
               {!score.quote ? <span className="block pb-2 text-13 font-semibold">{t("noQuote")}</span> : null}
@@ -200,6 +210,11 @@ function OverrideForm({
       className="flex flex-col gap-3 border-b border-line py-3"
     >
       <span className="font-semibold">{t("title", { criterion: tCriteria(score.criterion), ai: score.ai_score })}</span>
+      {score.overridden ? (
+        <span className="text-13 text-ink-muted">
+          {t("current", { score: score.score, by: score.overridden.by, note: score.overridden.note })}
+        </span>
+      ) : null}
       <Field id={`override-${score.criterion}`} label={t("score")} className="w-[160px]">
         <NativeSelect value={value} onChange={(event) => setValue(event.target.value)}>
           {[0, 1, 2, 3].map((n) => (

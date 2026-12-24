@@ -18,6 +18,7 @@ from vivacode.models import (
     Authorship,
     Course,
     CourseMember,
+    Flag,
     FunctionUnit,
     GitAlias,
     Invite,
@@ -25,6 +26,7 @@ from vivacode.models import (
     Question,
     Repository,
     RepositoryFile,
+    Score,
     Team,
     TeamMember,
     Turn,
@@ -394,6 +396,51 @@ def create_turn(
         question_id=question_id,
     )
     return _save(session, turn)
+
+
+def create_score(
+    session: Session,
+    *,
+    viva_session: VivaSession,
+    question_id: uuid.UUID,
+    criterion: str = "understanding",
+    value: int = 2,
+    evidence_quote: str | None = None,
+    confidence: str | None = "medium",
+    created_at: datetime | None = None,
+) -> Score:
+    """One AI score, as the scoring job saves it."""
+    score = Score(
+        session_id=viva_session.id,
+        question_id=question_id,
+        criterion=criterion,
+        value=value,
+        evidence_quote=evidence_quote,
+        confidence=confidence,
+        source="ai",
+        prompt_version="scoring.v1",
+        created_at=created_at,
+    )
+    return _save(session, score)
+
+
+def create_flag(
+    session: Session,
+    *,
+    viva_session: VivaSession,
+    turn: Turn | None = None,
+    type: str = "low_confidence",
+    reason: str = "The AI was not confident in this question's scores.",
+    severity: str = "info",
+) -> Flag:
+    flag = Flag(
+        session_id=viva_session.id,
+        turn_id=turn.id if turn else None,
+        type=type,
+        reason=reason,
+        severity=severity,
+    )
+    return _save(session, flag)
 
 
 def create_answer_with_audio(

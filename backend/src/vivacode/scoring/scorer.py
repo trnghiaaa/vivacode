@@ -22,6 +22,31 @@ from vivacode.schemas.vivas import QuestionScoring, ScoringResult
 
 CRITERIA: tuple[str, ...] = ("understanding", "reasoning", "ownership")
 MAX_CRITERION_VALUE = 3
+# What each value from 0 to 3 means (design section 5, M15), shown beside a
+# score on L11. The prompt the AI scores with uses the same wording.
+LEVEL_TEXT: dict[str, tuple[str, str, str, str]] = {
+    "understanding": (
+        "Wrong or no answer",
+        "Partly correct, major gaps",
+        "Mostly correct",
+        "Correct and complete",
+    ),
+    "reasoning": (
+        "None",
+        "Restates the code",
+        "Gives a reason",
+        "Weighs alternatives or consequences",
+    ),
+    "ownership": (
+        "None",
+        "Generic only",
+        "Some specific details",
+        "Names specific choices, bugs or history",
+    ),
+}
+# Shown instead for a question the AI returned no score for: `_unscored()` saves
+# a 0 with no confidence, which is no judgement of the answer.
+UNSCORED_TEXT = "The AI returned no score"
 # A "big gap": with at least this many scored questions, the viva's highest
 # and lowest question totals (each out of 3 criteria x 3 points) differ by
 # at least this many points - strong on some answers, near zero on others.

@@ -30,6 +30,7 @@ export function TranscriptBlock({
   note,
   notAccurate,
   onNotAccurateChange,
+  readOnly = false,
   className,
 }: {
   kind?: "answer" | "followUp";
@@ -47,6 +48,8 @@ export function TranscriptBlock({
   note?: React.ReactNode;
   notAccurate?: boolean;
   onNotAccurateChange?: (value: boolean) => void;
+  /** Shows the "not accurate" mark without letting it change. */
+  readOnly?: boolean;
   className?: string;
 }) {
   const t = useTranslations("review");
@@ -84,7 +87,12 @@ export function TranscriptBlock({
 
       {onNotAccurateChange ? (
         <label className="flex items-center gap-2 text-13 text-ink-muted">
-          <Checkbox size="sm" checked={!!notAccurate} onChange={(e) => onNotAccurateChange(e.target.checked)} />
+          <Checkbox
+            size="sm"
+            checked={!!notAccurate}
+            disabled={readOnly}
+            onChange={(e) => onNotAccurateChange(e.target.checked)}
+          />
           {t("markNotAccurate")}
         </label>
       ) : null}

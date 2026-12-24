@@ -307,19 +307,33 @@ Added with redaction and secret scanning (PBI-86, week 7).
 
 Added with the review routes (PBI-24, week 7).
 
-### Review routes wait for Score and Flag wiring
-
-- **Fix when:** the review service reads `Score` and `Flag` (PBI-24).
-- **Now:** `Score` and `Flag` exist on `dev` (with cascade deletes verified in `tests/integration/test_privacy.py`), while `GET /assignments/{id}/vivas` and `GET /vivas/{id}/review` still return `averages: null`, `scores: []` for every question and `flags: {review: 0, info: 0}` on each row. L11 lists only the commit-mismatch and late-push analysis flags (M4), and L10 doesn't count them. `POST /vivas/{id}/scores` and `PATCH /flags/{id}` are not built, so the plan steps "POST /vivas/{id}/scores", "PATCH /flags/{id}" and "write_audit() for overrides" stay open.
-- **Change:** read each question's current scores (the newest row per question and criterion; an override is a `human` row with its note) with the rubric's level text and the AI score beside it, and average them per criterion. Add the viva's `Flag` rows (with their turn's question and time) to L11 and count them on L10, analysis flags included. Build `POST /vivas/{id}/scores` (a required note, a new `human` row, `write_audit()`) and `PATCH /flags/{id}` (`marked_not_useful`).
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()`, `_questions()` and `get_review()`; new routes in `backend/src/vivacode/api/vivas.py` and a flags router.
-
 ### Reset is never offered on L10 and L11
 
 - **Fix when:** the reset route (week 9, PBI-35).
 - **Now:** every row and review has `can_reset: false`, so L10 and L11 never show Reset (`can_continue` is live for `paused` vivas as of PBI-33).
 - **Change:** set `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
+
+### Flags marked "not useful" are still listed and counted
+
+- **Fix when:** "Connect L10 and L11" (PBI-24), when L11 gets the button, or once the evaluation has used the marks.
+- **Now:** `PATCH /flags/{id}` only stores `marked_not_useful`, and design section 12 says the mark is used in the evaluation. The flag still shows on L11 (with `not_useful: true`) and counts on L10, so a viva whose only "review" flag was judged not useful still looks as if it needs attention. Analysis flags (M4) can't be marked at all: they come with `not_useful: null` and their IDs answer `not_found`.
+- **Option:** keep it, or leave marked flags out of the L10 counts and the class overview's "flagged first" sort (S3) while L11 still lists them.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_flag_counts()`.
+
+### Analysis flags with no student and no file show on no viva
+
+- **Fix when:** "Commit and comment checks" (PBI-30, week 9), which creates the commit mismatch and late push flags.
+- **Now:** L11 lists an analysis flag, and L10 counts it, when it names the student or a file they were asked about. One that names neither, such as a late push for the whole team, shows on nobody's review. Nothing creates these flags yet.
+- **Change:** set `user_id` when the flag is created (one flag per student whose commit was pushed late), or show a flag that names nobody on the review of every member of that team.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `_about_viva()`; the commit checks in `backend/src/vivacode/analysis/`.
+
+### The review's level text is always the standard rubric
+
+- **Fix when:** only if S14 (custom rubric per assignment) is built; it is not planned.
+- **Now:** `assignment.settings.rubric` can be saved, but the scoring prompt scores the three M15 criteria, and L11 shows the M15 wording for each level. Scores for any other criterion are left out of the review and the averages, and an override only takes the three.
+- **Change:** score against the assignment's rubric, take the level text and criteria from it, and widen `Criterion` and `Averages`.
+- **Where:** `backend/src/vivacode/scoring/scorer.py` (`CRITERIA`, `LEVEL_TEXT`), `backend/prompts/scoring.v1.md`, `backend/src/vivacode/schemas/reviews.py`.
 
 ### Two copies of "the cited code with lines around it"
 
@@ -507,7 +521,7 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 
 - **Fix when:** `GET /courses/{id}/audit-log` is built (M18).
 - **Now:** the privacy routes write audit rows with entity `User` or `Course` and action `delete_data`, `transfer_ownership` or (from the tick, with no actor) `retention_delete`. The frontend's `AuditType` filter has only `question_edit`, `score_override`, `decision`, `author_mapping` and `viva_reset`, so these rows have no type to filter by.
-- **Change:** decide whether the L4 audit log shows them (likely yes, as a `course_data` type), then map the entity and action pairs in the audit-log service and add the type to the schema.
+- **Change:** decide whether the L4 audit log shows them (likely yes, as a `course_data` type), then map the entity and action pairs in the audit-log service and add the type to the schema. Decide the same for the two review marks, which have no type either: `Turn` with `mark_not_accurate` or `clear_not_accurate`, and `Flag` with `mark_not_useful` or `clear_not_useful`. Score overrides (`Score`, `override`) and decisions (`Decision`, `decide`) map to `score_override` and `decision`.
 - **Where:** the future audit-log service; `frontend/src/lib/api/types.ts` (`AuditType`).
 
 ### The retention date is read in UTC

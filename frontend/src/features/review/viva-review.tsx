@@ -186,6 +186,11 @@ function Review({ data }: { data: VivaReview }) {
   const info = data.flags.length - review;
   const list = new Intl.ListFormat("en", { type: "conjunction" });
 
+  // A score can change once the viva is submitted, as a decision can.
+  const decidable = data.status === "submitted" || data.status === "reviewed";
+  // A reset attempt stays read-only (design section 10).
+  const wasReset = data.attempts.some((a) => a.id === data.id && a.reset !== null);
+
   const position = data.position;
   const base = { label: t("crumbs.vivas"), href: `/assignments/${assignmentId}/vivas` };
 
@@ -436,6 +441,7 @@ function Review({ data }: { data: VivaReview }) {
                       question={question}
                       flags={data.flags}
                       showEvidence={desk.includes("scores")}
+                      readOnly={wasReset}
                       onNotAccurate={(turnId, value) => {
                         setOutcome(null);
                         mark.mutate({ turnId, notAccurate: value }, { onError: failed });
@@ -445,12 +451,21 @@ function Review({ data }: { data: VivaReview }) {
                     <CodeColumn question={question} />
                   ) : column === "scores" ? (
                     <ScoresColumn
+                      // A form left open must not save its note to the next question.
+                      key={question.index}
                       question={question}
                       saving={override.isPending}
-                      onOverride={async (criterion, score, note) => {
+                      readOnly={!decidable}
+                      onOverride={async (criterion, score, note, basedOnId) => {
                         setOutcome(null);
                         try {
-                          await override.mutateAsync({ question: question.index, criterion, score, note });
+                          await override.mutateAsync({
+                            question: question.index,
+                            criterion,
+                            score,
+                            note,
+                            based_on_id: basedOnId,
+                          });
                           setOutcome({ tone: "info", message: t("overrideSaved", { criterion: t(`criteria.${criterion}`) }) });
                         } catch (error) {
                           failed(error);
@@ -470,7 +485,7 @@ function Review({ data }: { data: VivaReview }) {
         <p className="m-0 mt-6 text-ink-muted">{t("noQuestions")}</p>
       )}
 
-      {data.status === "submitted" || data.status === "reviewed" ? <DecisionBar data={data} /> : null}
+      {decidable ? <DecisionBar data={data} /> : null}
     </>
   );
 }

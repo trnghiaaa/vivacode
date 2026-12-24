@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VivaReviewView } from "@/features/review/viva-review";
-import type { ReviewQuestion, VivaReview } from "@/lib/api/types";
+import type { ReviewQuestion, ReviewScore, VivaReview } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 vi.mock("@/lib/code/highlight-action", () => ({ highlightCode: () => new Promise(() => {}) }));
@@ -53,9 +53,9 @@ const Q3: ReviewQuestion = {
     },
   ],
   scores: [
-    { criterion: "understanding", score: 3, ai_score: 3, level_text: "Correct and complete.", confidence: "high", quote: "The total would be minus twenty thousand", overridden: null },
-    { criterion: "reasoning", score: 2, ai_score: 2, level_text: "Gives a reason.", confidence: "low", quote: "because then the total would be wrong", overridden: null },
-    { criterion: "ownership", score: 3, ai_score: 3, level_text: "Names specific choices, bugs or history.", confidence: "high", quote: "We actually had that in sprint two", overridden: null },
+    { id: "s1", criterion: "understanding", score: 3, ai_score: 3, level_text: "Correct and complete.", confidence: "high", quote: "The total would be minus twenty thousand", overridden: null },
+    { id: "s2", criterion: "reasoning", score: 2, ai_score: 2, level_text: "Gives a reason.", confidence: "low", quote: "because then the total would be wrong", overridden: null },
+    { id: "s3", criterion: "ownership", score: 3, ai_score: 3, level_text: "Names specific choices, bugs or history.", confidence: "high", quote: "We actually had that in sprint two", overridden: null },
   ],
 };
 
@@ -80,8 +80,8 @@ const REVIEW: VivaReview = {
   averages: { understanding: 2.4, reasoning: 1.9, ownership: 2.6 },
   questions: [Q3, Q2],
   flags: [
-    { id: "f1", kind: "info", title: "Left fullscreen", description: "For 3 seconds.", question: 1, at_seconds: 252 },
-    { id: "f2", kind: "review", title: "Long pause", description: "12 seconds before answering.", question: 2, at_seconds: 300 },
+    { id: "f1", kind: "info", title: "Left fullscreen", description: "For 3 seconds.", question: 1, at_seconds: 252, not_useful: false },
+    { id: "f2", kind: "review", title: "Long pause", description: "12 seconds before answering.", question: 2, at_seconds: 300, not_useful: false },
   ],
   attempts: [
     { id: "v-a", number: 2, started_at: "2026-11-14T07:05:00Z", reset: null },
@@ -197,8 +197,74 @@ describe("VivaReviewView", () => {
       criterion: "reasoning",
       score: 3,
       note: "The follow-up shows the reason clearly.",
+      based_on_id: "s2",
     });
     expect(await screen.findByText("The Reasoning score is changed. The AI's score stays in the audit log.")).toBeInTheDocument();
+  });
+
+  it("shows a colleague's newer score on a conflict, keeps the note, and saves over it when asked again", async () => {
+    const user = userEvent.setup();
+    const [understanding, reasoning, ownership] = Q3.scores as [ReviewScore, ReviewScore, ReviewScore];
+    const theirs: ReviewScore = {
+      ...reasoning,
+      id: "s2-tutor",
+      score: 3,
+      overridden: { by: "Tutor Lan", note: "Explained it in the follow-up.", at: "2026-11-15T02:00:00Z" },
+    };
+    let changed = false;
+    backend({
+      "GET /vivas/v-a/review": () =>
+        jsonResponse(changed ? { ...REVIEW, questions: [{ ...Q3, scores: [understanding, theirs, ownership] }, Q2] } : REVIEW),
+      "POST /vivas/v-a/scores": () => {
+        if (changed) return OK();
+        changed = true;
+        return jsonResponse({ error: { code: "conflict", message: "Someone else changed this score." } }, { status: 409 });
+      },
+      "GET /assignments/a2": () => jsonResponse({}),
+    });
+    renderWithProviders(<VivaReviewView vivaId="v-a" />);
+    const scores = await screen.findByRole("region", { name: "AI scores" });
+    await user.click(within(scores).getAllByRole("button", { name: "Override" })[1]!);
+    const form = within(scores).getByRole("form", { name: "Override the Reasoning score" });
+    await user.type(within(form).getByRole("textbox", { name: /Why/ }), "Only restates the code.");
+    await user.click(within(form).getByRole("button", { name: "Save score" }));
+
+    expect(await screen.findByText("Someone else changed this score.")).toBeInTheDocument();
+    expect(form).toHaveTextContent('Now 3 of 3, changed by Tutor Lan: "Explained it in the follow-up."');
+    expect(within(form).getByRole("textbox", { name: /Why/ })).toHaveValue("Only restates the code.");
+
+    await user.click(within(form).getByRole("button", { name: "Save score" }));
+    await waitFor(() => expect(calls("POST /vivas/v-a/scores")).toHaveLength(2));
+    const sent = calls("POST /vivas/v-a/scores").map(([, init]) => JSON.parse(String(init?.body)).based_on_id);
+    expect(sent).toEqual(["s2", "s2-tutor"]);
+  });
+
+  it("closes the override form when another question is opened", async () => {
+    const user = userEvent.setup();
+    backend({ "GET /vivas/v-a/review": () => jsonResponse(REVIEW) });
+    renderWithProviders(<VivaReviewView vivaId="v-a" />);
+    const scores = await screen.findByRole("region", { name: "AI scores" });
+    await user.click(within(scores).getAllByRole("button", { name: "Override" })[1]!);
+    await user.click(screen.getByRole("button", { name: /^Question 2, not opened yet/ }));
+    expect(screen.queryByRole("form", { name: "Override the Reasoning score" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a reset attempt read-only", async () => {
+    const old: VivaReview = {
+      ...REVIEW,
+      id: "v-a-1",
+      status: "cancelled",
+      questions: [{ ...Q3, turns: [{ ...Q3.turns[0]!, not_accurate: true }] }],
+    };
+    backend({ "GET /vivas/v-a-1/review": () => jsonResponse(old) });
+    renderWithProviders(<VivaReviewView vivaId="v-a-1" />);
+
+    const mark = await screen.findByRole("checkbox", { name: "Mark transcript not accurate" });
+    expect(mark).toBeChecked();
+    expect(mark).toBeDisabled();
+    expect(screen.getByRole("region", { name: "AI scores" })).toHaveTextContent("Reasoning2 / 3");
+    expect(screen.queryByRole("button", { name: "Override" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("form", { name: "Decision" })).not.toBeInTheDocument();
   });
 
   it("marks a transcript not accurate", async () => {

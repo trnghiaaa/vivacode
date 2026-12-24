@@ -1628,6 +1628,7 @@
     "override": {
       "label": "Override the {criterion} score",
       "title": "{criterion}: the AI gave {ai} of 3",
+      "current": "Now {score} of 3, changed by {by}: \"{note}\"",
       "score": "Score",
       "scoreOption": "{score} of 3",
       "note": "Why (required)",

@@ -41,10 +41,12 @@ from tests.factories import (
     create_answer_with_audio,
     create_assignment,
     create_course,
+    create_flag,
     create_invite,
     create_job,
     create_question,
     create_repository,
+    create_score,
     create_team,
     create_turn,
     create_user,
@@ -371,6 +373,40 @@ def _decision_body(db_session: Session) -> dict[str, Any]:
     return {
         **_submitted_viva(db_session),
         "json_body": {"decision": "accept", "note": "", "version": 0},
+    }
+
+
+def _score_override(db_session: Session) -> dict[str, Any]:
+    """A submitted viva with one scored question."""
+    assignment = create_assignment(db_session)
+    viva = create_viva_session(db_session, assignment=assignment, state="submitted")
+    student = db_session.get(User, viva.user_id)
+    assert student is not None
+    question = create_question(db_session, assignment=assignment, user=student)
+    create_turn(db_session, viva_session=viva, question_id=question.id)
+    score = create_score(db_session, viva_session=viva, question_id=question.id)
+    return {
+        "course_id": assignment.course_id,
+        "viva_id": viva.id,
+        "json_body": {
+            "question": 1,
+            "criterion": "understanding",
+            "score": 3,
+            "note": "Right.",
+            "based_on_id": str(score.id),
+        },
+    }
+
+
+def _flag_change(db_session: Session) -> dict[str, Any]:
+    params = _submitted_viva(db_session)
+    viva = db_session.get(VivaSession, params["viva_id"])
+    assert viva is not None
+    flag = create_flag(db_session, viva_session=viva)
+    return {
+        "course_id": params["course_id"],
+        "flag_id": flag.id,
+        "json_body": {"not_useful": True},
     }
 
 
@@ -886,6 +922,20 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/assignments/{assignment_id}/vivas/open",
         allowed_roles=_LECTURER,
         setup=_open_vivas_body,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/scores",
+        allowed_roles=_STAFF,
+        setup=_score_override,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="PATCH",
+        path="/api/v1/flags/{flag_id}",
+        allowed_roles=_STAFF,
+        setup=_flag_change,
         member_setup=join_course(),
     ),
     RoutePermission(

@@ -1,16 +1,18 @@
-"""Viva review for staff: the Vivas list (L10), the review page (L11), the
-decision (M16), marking a transcript "not accurate" and continuing a paused viva.
+"""Viva review for staff: the Vivas list (L10), the review page (L11), score
+overrides (M15), the decision (M16), marking a transcript "not accurate" or a
+flag "not useful", and continuing a paused viva.
 
 Lecturers and tutors of the course may use all of it (M1); anyone else gets
-not_found. Scores (M15), viva flags (M14) and reset (M20) wait for their tables
-and routes: until then scores and averages are empty, only analysis flags (M4)
-are listed, and nothing can be reset (docs/fix-later.md).
+not_found. Reset (M20) waits for its route: until then nothing can be reset
+(docs/fix-later.md).
 """
 
 from __future__ import annotations
 
 import uuid
+from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
@@ -25,9 +27,11 @@ from vivacode.models import (
     Course,
     CourseMember,
     Decision,
+    Flag,
     Question,
     Repository,
     RepositoryFile,
+    Score,
     Team,
     TeamMember,
     Turn,
@@ -37,19 +41,25 @@ from vivacode.models import (
 from vivacode.schemas.reviews import (
     AssignmentRef,
     Attempt,
+    Averages,
     CourseCodeRef,
     DecisionOut,
     DecisionRequest,
     DecisionSaved,
+    FlagChange,
     FlagCounts,
+    FlagOut,
     LiveCounts,
+    Override,
     Paused,
     Position,
     ResetInfo,
     ReviewCode,
     ReviewFlag,
     ReviewQuestion,
+    ReviewScore,
     ReviewTurn,
+    ScoreOverrideRequest,
     StudentRef,
     TurnChange,
     TurnOut,
@@ -58,6 +68,7 @@ from vivacode.schemas.reviews import (
     VivaRow,
     VivaRowStatus,
 )
+from vivacode.scoring.scorer import CRITERIA, LEVEL_TEXT, UNSCORED_TEXT
 from vivacode.services.assignments import get_assignment
 from vivacode.services.courses import require_course_access
 from vivacode.services.turns import audio_url
@@ -88,7 +99,8 @@ STATUS_BY_STATE: dict[str, VivaRowStatus] = {
     # An old attempt after a reset; the list shows the newest attempt instead.
     "reset": "cancelled",
 }
-# A decision can be recorded once the viva is submitted, and changed after.
+# A score can be overridden, and a decision recorded, once the viva is submitted
+# (so it has been scored); both can be changed after.
 DECIDABLE_STATES: frozenset[str] = frozenset({"submitted", "reviewed"})
 CODE_CONTEXT_LINES = 3
 FORMER_STAFF = "A former staff member"
@@ -96,6 +108,28 @@ FORMER_STAFF = "A former staff member"
 _ANALYSIS_FLAGS: dict[str, tuple[str, str]] = {
     "commit_mismatch": ("review", "Commit author mismatch"),
     "late_push": ("info", "Pushed after the deadline"),
+}
+# What L11 calls each viva flag (design section 6, integrity signals). The Flag
+# row holds its own severity and reason.
+_FLAG_TITLES: dict[str, str] = {
+    "left_page": "Left the page",
+    "slow_start": "Slow start",
+    "long_pause": "Long pause",
+    "no_answer": "No answer",
+    "delay_pattern": "Pattern of delays",
+    "left_fullscreen": "Left fullscreen",
+    "second_tab": "Second tab or device",
+    "repeated_reloads": "Repeated reloads",
+    "line_miss": "Point-to-line miss",
+    "short_answer": "Very short answer",
+    "silent_audio": "Silent or noisy audio",
+    "injection": "Prompt injection",
+    "no_evidence": "Score without evidence",
+    "low_confidence": "Low AI confidence",
+    "big_gap": "Big gap between questions",
+    "needs_audio_review": "Transcription failed",
+    "second_voice": "Second voice",
+    "incomplete": "Viva not finished",
 }
 
 
@@ -126,6 +160,95 @@ def _names(session: Session, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.
     return dict(session.execute(select(User.id, User.display_name).where(User.id.in_(ids))).all())
 
 
+# Scores (M15) ---------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class _CurrentScore:
+    """One criterion of one question: the row that counts and the AI's own."""
+
+    current: Score  # the newest row: the override if there is one
+    ai: Score
+
+
+# Keyed by question and criterion.
+_Scores = dict[tuple[uuid.UUID, str], _CurrentScore]
+
+
+def _current_scores(session: Session, viva_id: uuid.UUID) -> _Scores:
+    """A viva's scores. Rows are never edited, so the newest one for a question
+    and criterion counts (design section 11)."""
+    newest: dict[tuple[uuid.UUID, str], Score] = {}
+    ai: dict[tuple[uuid.UUID, str], Score] = {}
+    for row in session.scalars(
+        select(Score)
+        .where(
+            Score.session_id == viva_id,
+            Score.question_id.is_not(None),
+            Score.criterion.in_(CRITERIA),
+        )
+        .order_by(Score.created_at)
+    ):
+        assert row.question_id is not None
+        key = (row.question_id, row.criterion)
+        newest[key] = row
+        if row.source == "ai":
+            ai[key] = row
+    return {key: _CurrentScore(current=newest[key], ai=ai_row) for key, ai_row in ai.items()}
+
+
+def _averages(session: Session, viva_ids: list[uuid.UUID]) -> dict[uuid.UUID, Averages]:
+    """Each scored viva's current scores averaged per criterion (M15). Worked out
+    in the database: L10 asks for a whole class every few seconds."""
+    if not viva_ids:
+        return {}
+    # The newest row per question and criterion, as in _current_scores().
+    current = (
+        select(Score.session_id, Score.criterion, Score.value)
+        .distinct(Score.session_id, Score.question_id, Score.criterion)
+        .where(
+            Score.session_id.in_(viva_ids),
+            Score.question_id.is_not(None),
+            Score.criterion.in_(CRITERIA),
+        )
+        .order_by(Score.session_id, Score.question_id, Score.criterion, Score.created_at.desc())
+        .subquery()
+    )
+    values: defaultdict[uuid.UUID, dict[str, float]] = defaultdict(dict)
+    for viva_id, criterion, average in session.execute(
+        select(current.c.session_id, current.c.criterion, func.avg(current.c.value)).group_by(
+            current.c.session_id, current.c.criterion
+        )
+    ):
+        values[viva_id][criterion] = float(average)
+    return {
+        viva_id: Averages(**averages)
+        for viva_id, averages in values.items()
+        if len(averages) == len(CRITERIA)
+    }
+
+
+def _review_score(criterion: str, score: _CurrentScore, names: dict[uuid.UUID, str]) -> ReviewScore:
+    current, ai = score.current, score.ai
+    overridden = None
+    if current.source == "human":
+        by = names.get(current.scored_by) if current.scored_by else None
+        overridden = Override(by=by or FORMER_STAFF, note=current.note or "", at=current.created_at)
+    level_text = LEVEL_TEXT[criterion][current.value]
+    if current.source == "ai" and current.confidence is None:
+        level_text = UNSCORED_TEXT
+    return ReviewScore(
+        id=current.id,
+        criterion=criterion,  # type: ignore[arg-type]
+        score=current.value,
+        ai_score=ai.value,
+        level_text=level_text,
+        confidence=ai.confidence,  # type: ignore[arg-type]
+        quote=ai.evidence_quote,
+        overridden=overridden,
+    )
+
+
 # The list (L10) -------------------------------------------------------------------------------
 
 
@@ -146,8 +269,11 @@ def _latest_decisions(
     return result
 
 
-def _rows(session: Session, assignment: Assignment, course: Course) -> list[VivaRow]:
-    """Every student of the assignment: in a team, or with a viva of it."""
+def _listed(
+    session: Session, assignment: Assignment, course: Course
+) -> tuple[list[tuple[uuid.UUID, str]], dict[uuid.UUID, str], dict[uuid.UUID, VivaSession]]:
+    """Who is on the Vivas list: every student of the assignment in a team or
+    with a viva of it. Returns their (id, name) in order, teams and latest vivas."""
     teams = dict(
         session.execute(
             select(TeamMember.user_id, Team.name)
@@ -164,7 +290,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
         latest[viva.user_id] = viva
     student_ids = set(teams) | set(latest)
     if not student_ids:
-        return []
+        return [], teams, latest
     students = session.execute(
         select(User.id, User.display_name)
         .join(CourseMember, CourseMember.user_id == User.id)
@@ -175,7 +301,16 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
         )
         .order_by(func.lower(User.display_name), User.email)
     ).all()
-    decisions = _latest_decisions(session, [viva.id for viva in latest.values()])
+    return [(student_id, name) for student_id, name in students], teams, latest
+
+
+def _rows(session: Session, assignment: Assignment, course: Course) -> list[VivaRow]:
+    """The Vivas list's rows: each listed student's latest viva (L10)."""
+    students, teams, latest = _listed(session, assignment, course)
+    viva_ids = [viva.id for viva in latest.values()]
+    decisions = _latest_decisions(session, viva_ids)
+    averages = _averages(session, viva_ids)
+    flags = _flag_counts(session, assignment.id, list(latest.values()))
 
     rows: list[VivaRow] = []
     for student_id, name in students:
@@ -190,9 +325,8 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
                 attempt=viva.attempt if viva is not None else 1,
                 started_at=viva.started_at if viva is not None else None,
                 duration_seconds=_duration(viva) if viva is not None else None,
-                # Placeholders until the Score and Flag tables exist (docs/fix-later.md).
-                averages=None,
-                flags=FlagCounts(review=0, info=0),
+                averages=averages.get(viva.id) if viva is not None else None,
+                flags=flags[viva.id] if viva is not None else FlagCounts(review=0, info=0),
                 decision=decision[0].outcome if decision is not None else None,  # type: ignore[arg-type]
                 paused=_paused(viva) if viva is not None else None,
                 can_reset=False,
@@ -233,16 +367,16 @@ def _viva_scope(
     return viva, assignment, course
 
 
-def _student_repository_ids(
-    session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID
-) -> list[uuid.UUID]:
-    return list(
-        session.scalars(
-            select(Repository.id)
-            .join(TeamMember, TeamMember.team_id == Repository.team_id)
-            .where(TeamMember.assignment_id == assignment_id, TeamMember.user_id == student_id)
-        ).all()
-    )
+def _repository_ids(session: Session, assignment_id: uuid.UUID) -> dict[uuid.UUID, list[uuid.UUID]]:
+    """Each student's team repository in the assignment."""
+    result: defaultdict[uuid.UUID, list[uuid.UUID]] = defaultdict(list)
+    for student_id, repository_id in session.execute(
+        select(TeamMember.user_id, Repository.id)
+        .join(Repository, Repository.team_id == TeamMember.team_id)
+        .where(TeamMember.assignment_id == assignment_id)
+    ):
+        result[student_id].append(repository_id)
+    return dict(result)
 
 
 def _file_contents(
@@ -285,11 +419,26 @@ def _seconds_into(viva: VivaSession, at: datetime | None) -> float:
     return max(0.0, round((at - viva.started_at).total_seconds(), 1))
 
 
-def _questions(session: Session, viva: VivaSession, assignment: Assignment) -> list[ReviewQuestion]:
-    """The questions asked, in order, each with its answers and follow-ups (L11)."""
-    turns = list(
-        session.scalars(select(Turn).where(Turn.session_id == viva.id).order_by(Turn.seq)).all()
+def _turns(session: Session, viva_id: uuid.UUID) -> list[Turn]:
+    return list(
+        session.scalars(select(Turn).where(Turn.session_id == viva_id).order_by(Turn.seq)).all()
     )
+
+
+def _asked(turns: list[Turn]) -> list[Turn]:
+    """The question turns in order: a question's `index` on L11 is its place here, from 1."""
+    return [turn for turn in turns if turn.kind == "question"]
+
+
+def _questions(
+    session: Session,
+    viva: VivaSession,
+    assignment: Assignment,
+    turns: list[Turn],
+    scores: _Scores,
+) -> list[ReviewQuestion]:
+    """The questions asked, in order, each with its answers, follow-ups and scores (L11)."""
+    names = _names(session, (score.current.scored_by for score in scores.values()))
     question_ids = {turn.question_id for turn in turns if turn.question_id is not None}
     questions = (
         {q.id: q for q in session.scalars(select(Question).where(Question.id.in_(question_ids)))}
@@ -298,7 +447,7 @@ def _questions(session: Session, viva: VivaSession, assignment: Assignment) -> l
     )
     contents = _file_contents(
         session,
-        _student_repository_ids(session, assignment.id, viva.user_id),
+        _repository_ids(session, assignment.id).get(viva.user_id, []),
         {q.file_path for q in questions.values()},
     )
     by_id = {turn.id: turn for turn in turns}
@@ -317,8 +466,11 @@ def _questions(session: Session, viva: VivaSession, assignment: Assignment) -> l
                     end_line=question.end_line if question is not None else 1,
                     code=_code(question, contents),
                     turns=[],
-                    # Placeholder until the Score table exists (docs/fix-later.md).
-                    scores=[],
+                    scores=[
+                        _review_score(criterion, scores[(turn.question_id, criterion)], names)
+                        for criterion in CRITERIA
+                        if turn.question_id is not None and (turn.question_id, criterion) in scores
+                    ],
                 )
             )
         elif turn.kind == "answer" and result:
@@ -341,6 +493,27 @@ def _questions(session: Session, viva: VivaSession, assignment: Assignment) -> l
     return result
 
 
+def _about_viva(flag: AnalysisFlag, student_id: uuid.UUID, paths: set[str]) -> bool:
+    """Whether a flag of the student's own repository is on their work or the code
+    they were asked about."""
+    return flag.user_id == student_id or flag.file_path in paths
+
+
+def _analysis_flag_rows(session: Session, repository_ids: list[uuid.UUID]) -> list[AnalysisFlag]:
+    if not repository_ids:
+        return []
+    return list(
+        session.scalars(
+            select(AnalysisFlag)
+            .where(
+                AnalysisFlag.repository_id.in_(repository_ids),
+                AnalysisFlag.type.in_(_ANALYSIS_FLAGS),
+            )
+            .order_by(AnalysisFlag.type, AnalysisFlag.file_path, AnalysisFlag.line)
+        ).all()
+    )
+
+
 def _analysis_flags(
     session: Session,
     viva: VivaSession,
@@ -348,21 +521,11 @@ def _analysis_flags(
     questions: list[ReviewQuestion],
 ) -> list[ReviewFlag]:
     """Commit mismatches and late pushes (M4) on the student's work or the code asked about."""
-    repository_ids = _student_repository_ids(session, assignment.id, viva.user_id)
-    if not repository_ids:
-        return []
+    repository_ids = _repository_ids(session, assignment.id).get(viva.user_id, [])
     paths = {q.file_path for q in questions if q.file_path}
-    flags = session.scalars(
-        select(AnalysisFlag)
-        .where(
-            AnalysisFlag.repository_id.in_(repository_ids),
-            AnalysisFlag.type.in_(_ANALYSIS_FLAGS),
-        )
-        .order_by(AnalysisFlag.type, AnalysisFlag.file_path, AnalysisFlag.line)
-    ).all()
     result: list[ReviewFlag] = []
-    for flag in flags:
-        if flag.user_id != viva.user_id and flag.file_path not in paths:
+    for flag in _analysis_flag_rows(session, repository_ids):
+        if not _about_viva(flag, viva.user_id, paths):
             continue
         kind, title = _ANALYSIS_FLAGS[flag.type]
         question = next(
@@ -382,10 +545,90 @@ def _analysis_flags(
                 description=flag.detail,
                 question=question,
                 at_seconds=None,
+                not_useful=None,
             )
         )
-    result.sort(key=lambda flag: flag.kind != "review")
     return result
+
+
+def _viva_flags(session: Session, viva: VivaSession, turns: list[Turn]) -> list[ReviewFlag]:
+    """The viva's own flags (M14, M15), each with its turn's question and time."""
+    by_id = {turn.id: turn for turn in turns}
+    indexes = {turn.question_id: index for index, turn in enumerate(_asked(turns), start=1)}
+    indexes.pop(None, None)
+    result: list[ReviewFlag] = []
+    for flag in session.scalars(
+        select(Flag).where(Flag.session_id == viva.id).order_by(Flag.created_at, Flag.id)
+    ):
+        turn = by_id.get(flag.turn_id) if flag.turn_id else None
+        at: datetime | None = None
+        if turn is not None:
+            # An answer starts where its recording did, as in the transcript.
+            prompt = by_id.get(turn.reply_to_turn_id) if turn.reply_to_turn_id else None
+            at = turn.started_at or turn.shown_at or (prompt.shown_at if prompt else None)
+        result.append(
+            ReviewFlag(
+                id=flag.id,
+                kind=flag.severity,  # type: ignore[arg-type]
+                title=_FLAG_TITLES[flag.type],
+                description=flag.reason,
+                question=indexes.get(turn.question_id) if turn is not None else None,
+                at_seconds=_seconds_into(viva, at) if at and viva.started_at else None,
+                not_useful=flag.marked_not_useful,
+            )
+        )
+    return result
+
+
+def _flags(
+    session: Session,
+    viva: VivaSession,
+    assignment: Assignment,
+    turns: list[Turn],
+    questions: list[ReviewQuestion],
+) -> list[ReviewFlag]:
+    """The viva's flags and the analysis flags: "review" first, then by their moment."""
+    flags = _viva_flags(session, viva, turns)
+    flags += _analysis_flags(session, viva, assignment, questions)
+    flags.sort(key=lambda f: (f.kind != "review", f.at_seconds is None, f.at_seconds or 0.0))
+    return flags
+
+
+def _flag_counts(
+    session: Session, assignment_id: uuid.UUID, vivas: list[VivaSession]
+) -> dict[uuid.UUID, FlagCounts]:
+    """How many flags each viva's review lists (L10): its own and the analysis flags."""
+    viva_ids = [viva.id for viva in vivas]
+    if not viva_ids:
+        return {}
+    counts = {viva_id: {"review": 0, "info": 0} for viva_id in viva_ids}
+    for viva_id, severity, total in session.execute(
+        select(Flag.session_id, Flag.severity, func.count())
+        .where(Flag.session_id.in_(viva_ids))
+        .group_by(Flag.session_id, Flag.severity)
+    ):
+        counts[viva_id][severity] += total
+
+    repositories = _repository_ids(session, assignment_id)
+    by_repository: defaultdict[uuid.UUID, list[AnalysisFlag]] = defaultdict(list)
+    for flag in _analysis_flag_rows(
+        session, list({repository for ids in repositories.values() for repository in ids})
+    ):
+        by_repository[flag.repository_id].append(flag)
+    if by_repository:
+        paths: defaultdict[uuid.UUID, set[str]] = defaultdict(set)
+        for viva_id, path in session.execute(
+            select(Turn.session_id, Question.file_path)
+            .join(Question, Question.id == Turn.question_id)
+            .where(Turn.session_id.in_(viva_ids), Turn.kind == "question")
+        ):
+            paths[viva_id].add(path)
+        for viva in vivas:
+            for repository_id in repositories.get(viva.user_id, []):
+                for flag in by_repository.get(repository_id, []):
+                    if _about_viva(flag, viva.user_id, paths[viva.id]):
+                        counts[viva.id][_ANALYSIS_FLAGS[flag.type][0]] += 1
+    return {viva_id: FlagCounts(**count) for viva_id, count in counts.items()}
 
 
 def _attempts(session: Session, viva: VivaSession) -> list[Attempt]:
@@ -427,8 +670,11 @@ def _decision_out(session: Session, decision: Decision) -> DecisionOut:
     )
 
 
-def _position(rows: list[VivaRow], viva_id: uuid.UUID) -> Position:
-    ids = [row.id for row in rows if row.id is not None]
+def _position(
+    session: Session, assignment: Assignment, course: Course, viva_id: uuid.UUID
+) -> Position:
+    students, _, latest = _listed(session, assignment, course)
+    ids = [latest[student_id].id for student_id, _ in students if student_id in latest]
     if viva_id not in ids:
         # An older attempt: it isn't on the list, which shows the newest one.
         return Position(index=0, total=len(ids), previous_id=None, next_id=None)
@@ -442,8 +688,8 @@ def _position(rows: list[VivaRow], viva_id: uuid.UUID) -> Position:
 
 
 def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
-    """GET /vivas/{id}/review: transcript, audio links, code, flags, attempts and
-    the decision (L11)."""
+    """GET /vivas/{id}/review: transcript, audio links, code, scores, flags,
+    attempts and the decision (L11)."""
     viva, assignment, course = _viva_scope(session, user, viva_id)
     student = session.get(User, viva.user_id)
     if student is None:
@@ -453,7 +699,9 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         .join(TeamMember, TeamMember.team_id == Team.id)
         .where(TeamMember.assignment_id == assignment.id, TeamMember.user_id == student.id)
     )
-    questions = _questions(session, viva, assignment)
+    turns = _turns(session, viva.id)
+    scores = _current_scores(session, viva.id)
+    questions = _questions(session, viva, assignment, turns, scores)
     current = _latest_decisions(session, [viva.id]).get(viva.id)
     return VivaReview(
         id=viva.id,
@@ -465,17 +713,86 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         mode=viva.mode,  # type: ignore[arg-type]
         started_at=viva.started_at,
         duration_seconds=_duration(viva),
-        averages=None,
+        averages=_averages(session, [viva.id]).get(viva.id),
         questions=questions,
-        flags=_analysis_flags(session, viva, assignment, questions),
+        flags=_flags(session, viva, assignment, turns, questions),
         attempts=_attempts(session, viva),
         decision=_decision_out(session, current[0]) if current is not None else None,
         version=current[1] if current is not None else 0,
         paused=_paused(viva),
         can_reset=False,
         can_continue=viva.state == "paused",
-        position=_position(_rows(session, assignment, course), viva.id),
+        position=_position(session, assignment, course, viva.id),
     )
+
+
+# Score overrides (M15, M16) -------------------------------------------------------------------
+
+
+def override_score(
+    session: Session, user: User, viva_id: uuid.UUID, payload: ScoreOverrideRequest
+) -> ReviewScore:
+    """POST /vivas/{id}/scores: a human score with its note, saved as a new row
+    beside the AI's, and written to the audit log.
+
+    `based_on_id` is the score the reviewer's page showed; when someone changed it
+    in between, the request gets conflict, as an outdated decision does.
+    """
+    # The lock keeps two overrides of one viva in order.
+    viva, _, course = _viva_scope(session, user, viva_id, for_update=True)
+    if viva.state not in DECIDABLE_STATES:
+        raise AppError("conflict", "A score can be changed once the viva is submitted.")
+    asked = _asked(_turns(session, viva.id))
+    if payload.question > len(asked):
+        raise _not_found()
+    question_id = asked[payload.question - 1].question_id
+    scores = _current_scores(session, viva.id)
+    previous = scores.get((question_id, payload.criterion)) if question_id else None
+    if previous is None:
+        raise AppError("conflict", "This question has no score to change.")
+    if payload.based_on_id != previous.current.id:
+        raise AppError(
+            "conflict",
+            "Someone else changed this score. Check their change before you save yours.",
+        )
+
+    row = Score(
+        session_id=viva.id,
+        question_id=question_id,
+        criterion=payload.criterion,
+        value=payload.score,
+        source="human",
+        note=payload.note,
+        scored_by=user.id,
+        # The newest row counts, so this one must be later than the row it
+        # replaces even on a coarse clock, or one that has stepped back.
+        created_at=max(datetime.now(UTC), previous.current.created_at + timedelta(microseconds=1)),
+    )
+    session.add(row)
+    session.flush()
+    # The note is staff text: it stays on the Score row, out of the audit log.
+    target = {
+        "session_id": str(viva.id),
+        "question_id": str(question_id),
+        "criterion": payload.criterion,
+    }
+    write_audit(
+        session,
+        course_id=course.id,
+        actor_id=user.id,
+        entity="Score",
+        entity_id=row.id,
+        action="override",
+        before=target | {"value": previous.current.value, "source": previous.current.source},
+        after=target | {"value": row.value, "source": row.source},
+    )
+    result = _review_score(
+        payload.criterion,
+        _CurrentScore(current=row, ai=previous.ai),
+        {user.id: user.display_name},
+    )
+    session.commit()
+    return result
 
 
 # The decision (M16) ---------------------------------------------------------------------------
@@ -537,12 +854,19 @@ def save_decision(
 # Transcripts ----------------------------------------------------------------------------------
 
 
+def _require_not_reset(viva: VivaSession) -> None:
+    """A reset attempt stays read-only (design section 10)."""
+    if viva.state == "reset":
+        raise AppError("conflict", "This attempt was reset, so it can't be changed.")
+
+
 def change_turn(session: Session, user: User, turn_id: uuid.UUID, payload: TurnChange) -> TurnOut:
     """PATCH /turns/{id}: mark an answer's transcript "not accurate", or clear the mark (L11)."""
     turn = session.get(Turn, turn_id, with_for_update=True)
     if turn is None:
         raise _not_found()
-    _, _, course = _viva_scope(session, user, turn.session_id)
+    viva, _, course = _viva_scope(session, user, turn.session_id)
+    _require_not_reset(viva)
     if turn.kind != "answer":
         raise AppError("conflict", "Only an answer's transcript can be marked.")
     if turn.transcript_marked_inaccurate != payload.not_accurate:
@@ -558,6 +882,34 @@ def change_turn(session: Session, user: User, turn_id: uuid.UUID, payload: TurnC
             after={"not_accurate": payload.not_accurate},
         )
     result = TurnOut(id=turn.id, not_accurate=turn.transcript_marked_inaccurate)
+    session.commit()
+    return result
+
+
+# Flags ----------------------------------------------------------------------------------------
+
+
+def change_flag(session: Session, user: User, flag_id: uuid.UUID, payload: FlagChange) -> FlagOut:
+    """PATCH /flags/{id}: mark a viva flag "not useful", or clear the mark (L11).
+    The flag stays listed and counted; the mark is used in the evaluation."""
+    flag = session.get(Flag, flag_id, with_for_update=True)
+    if flag is None:
+        raise _not_found()
+    viva, _, course = _viva_scope(session, user, flag.session_id)
+    _require_not_reset(viva)
+    if flag.marked_not_useful != payload.not_useful:
+        flag.marked_not_useful = payload.not_useful
+        write_audit(
+            session,
+            course_id=course.id,
+            actor_id=user.id,
+            entity="Flag",
+            entity_id=flag.id,
+            action="mark_not_useful" if payload.not_useful else "clear_not_useful",
+            before={"not_useful": not payload.not_useful},
+            after={"not_useful": payload.not_useful},
+        )
+    result = FlagOut(id=flag.id, not_useful=flag.marked_not_useful)
     session.commit()
     return result
 

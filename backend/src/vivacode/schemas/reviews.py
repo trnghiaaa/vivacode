@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
 VivaRowStatus = Literal[
     "not_started",
@@ -21,6 +21,20 @@ VivaRowStatus = Literal[
 DecisionOutcome = Literal["accept", "needs_follow_up", "concern"]
 Criterion = Literal["understanding", "reasoning", "ownership"]
 PausedReason = Literal["interruptions", "technical_problem"]
+
+
+def _no_nul(value: str) -> str:
+    """PostgreSQL text can't hold a NUL character."""
+    if "\x00" in value:
+        raise ValueError("Text can't contain a NUL character.")
+    return value
+
+
+# A reviewer's note: optional on a decision, required on a score override.
+Note = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(_no_nul)
+]
+RequiredNote = Annotated[Note, StringConstraints(min_length=1)]
 
 
 class StudentRef(BaseModel):
@@ -91,12 +105,16 @@ class Override(BaseModel):
 class ReviewScore(BaseModel):
     """One criterion's score for one question (M15), with the AI's evidence and any override."""
 
+    # The score row that counts. Send it back as `based_on_id` with an override.
+    id: uuid.UUID
     criterion: Criterion
     # The score that counts, 0 to 3: the override if there is one, else the AI's.
     score: int
     ai_score: int
+    # The rubric's wording for `score`, or that the AI returned none.
     level_text: str
-    confidence: Literal["low", "medium", "high"]
+    # The AI's confidence; null when it returned no score for the question.
+    confidence: Literal["low", "medium", "high"] | None
     # The quoted transcript words; null when the AI gave none (needs a human check).
     quote: str | None
     overridden: Override | None
@@ -146,6 +164,9 @@ class ReviewFlag(BaseModel):
     description: str
     question: int | None
     at_seconds: float | None
+    # Whether staff marked it "not useful" (PATCH /flags/{id}). Null for an
+    # analysis flag, which can't be marked.
+    not_useful: bool | None
 
 
 class AssignmentRef(BaseModel):
@@ -221,8 +242,22 @@ class DecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: DecisionOutcome
-    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)] = ""
+    note: Note = ""
     version: Annotated[int, Field(ge=0)]
+
+
+class ScoreOverrideRequest(BaseModel):
+    """POST /vivas/{id}/scores: a human score for one criterion of one question,
+    with a required note. `question` is the question's `index` on the review, and
+    `based_on_id` the `id` of the score the reviewer saw; an outdated one gets conflict."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    question: Annotated[int, Field(ge=1)]
+    criterion: Criterion
+    score: Annotated[int, Field(ge=0, le=3)]
+    note: RequiredNote
+    based_on_id: uuid.UUID
 
 
 class DecisionSaved(BaseModel):
@@ -242,3 +277,16 @@ class TurnChange(BaseModel):
 class TurnOut(BaseModel):
     id: uuid.UUID
     not_accurate: bool
+
+
+class FlagChange(BaseModel):
+    """PATCH /flags/{id}: mark a flag "not useful", or clear the mark."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    not_useful: bool
+
+
+class FlagOut(BaseModel):
+    id: uuid.UUID
+    not_useful: bool

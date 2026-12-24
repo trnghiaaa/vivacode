@@ -25,7 +25,8 @@ export function ScoreCard({
   score: number;
   /** The rubric wording for this level: "Gives a reason." */
   levelText: string;
-  confidence: Confidence;
+  /** Null when the AI returned no score for the question, so it has none. */
+  confidence: Confidence | null;
   quote?: string;
   onOverride?: () => void;
   className?: string;
@@ -46,9 +47,9 @@ export function ScoreCard({
         {levelText}{" "}
         {confidence === "low" ? (
           <strong className="font-semibold">{t("lowConfidence")}</strong>
-        ) : (
+        ) : confidence ? (
           <span className="text-ink-muted">{confidence === "high" ? t("highConfidence") : t("mediumConfidence")}</span>
-        )}
+        ) : null}
       </span>
       {quote ? <span className="text-ink-soft">&ldquo;{quote}&rdquo;</span> : null}
     </div>
