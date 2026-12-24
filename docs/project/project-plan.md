@@ -601,9 +601,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Restore drill** (PBI-42 Production, backups and scheduled tasks). Read: §18 Backups; §14 Recoverability.
   - [ ] Restore last night's backup into a scratch database
   - [ ] Check the data is all there, then delete the scratch database
-- [ ] **End-to-end test: CSV course setup** (PBI-85 CSV imports). Read: §16 End to end; §5 CSV files.
-  - [ ] Course setup from CSV, timed: 3 teams of 4 in under 5 minutes
-  - [ ] Bad rows, duplicate emails and skip_invalid
+- [x] **End-to-end test: CSV course setup** (PBI-85 CSV imports). Read: §16 End to end; §5 CSV files.
+  - [x] Course setup from CSV, timed: 3 teams of 4 in under 5 minutes
+  - [x] Bad rows, duplicate emails and skip_invalid
 
 **Week 8 is done when:**
 
