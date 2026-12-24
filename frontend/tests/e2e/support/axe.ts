@@ -16,10 +16,11 @@ const WCAG_21_AA = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
  * entry in the pull request that fixes it.
  */
 const KNOWN_ISSUES: { rule: string; target: string; bug: string }[] = [
+  { rule: "definition-list", target: "dl", bug: "The viva summary's list has score bars inside it" },
   ...[
-    'section[aria-label="Transcript"] > .pb-1\\.5.border-b.items-baseline > .ml-auto.gap-3.text-13 > .link-button.disabled\\:no-underline.h-auto:nth-child(2)',
+    'section[aria-label="Transcript"] > .pb-1\\.5.border-b.items-baseline > .gap-3.ml-auto.text-13 > .disabled\\:no-underline.h-auto.px-0:nth-child(2)',
     'button[aria-label="Put Code back on the shelf"]',
-    'section[aria-label="AI scores"] > .pb-1\\.5.border-b.items-baseline > .ml-auto.gap-3.text-13 > .link-button.disabled\\:no-underline.h-auto:nth-child(2)',
+    'section[aria-label="AI scores"] > .pb-1\\.5.border-b.items-baseline > .gap-3.ml-auto.text-13 > .disabled\\:no-underline.h-auto.px-0:nth-child(2)',
   ].map((target) => ({ rule: "label-content-name-mismatch", target, bug: "Remove on the review desk has a different spoken name" })),
 ];
 

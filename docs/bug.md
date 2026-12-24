@@ -25,6 +25,13 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Fix:** start the accessible name with the visible word, for example "Remove Transcript from the desk".
 - **Where:** `frontend/messages/en.json` (`vivaReview.remove`). Then remove its entries from `KNOWN_ISSUES` in `frontend/tests/e2e/support/axe.ts`.
 
+### The viva summary's list has score bars inside it
+
+- **Found:** axe (`definition-list`, serious) in the core gate end-to-end test, PBI-26, week 8. It only shows once a viva has scores.
+- **What happens:** on Viva review (L11), the summary row is a `<dl>`, but each group also holds the score bar, and the flags group can hold "On Questions …", next to its `<dt>` and `<dd>`. A screen reader can read the terms and values wrongly.
+- **Fix:** move the score bar and the "On Questions …" text inside the group's `<dd>`.
+- **Where:** `frontend/src/features/review/viva-review.tsx` (the `<dl>` with `summary` as its name). Then remove its entry from `KNOWN_ISSUES` in `frontend/tests/e2e/support/axe.ts`.
+
 ### A decision during scoring blames another reviewer
 
 - **Found:** the core gate end-to-end test, PBI-26, week 7.

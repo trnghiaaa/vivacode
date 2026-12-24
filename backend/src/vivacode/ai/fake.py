@@ -50,6 +50,14 @@ FIXED_ANSWERS: dict[str, str] = {
 }
 
 
+# Audio that carries this marker is "heard" as the text after it, so an end-to-end
+# test can choose what the student says (frontend/tests/e2e/support/speech.ts).
+TRANSCRIPT_MARKER = b"FAKE-TRANSCRIPT:"
+_INJECTION_RE = re.compile(
+    r"\bignore (?:all )?(?:your|the|previous) (?:rules|instructions)\b", re.I
+)
+
+
 def _hotspot_code(hotspot: Mapping[str, object]) -> str:
     """A hot spot's code: its numbered `lines` joined, or a plain `snippet`."""
     lines = hotspot.get("lines")
@@ -91,6 +99,8 @@ class FakeProvider:
             content = self._fake_question_generation(messages, schema)
         if task == "scoring" and task not in self._custom_answers:
             content = self._fake_scoring(messages)
+        if task == "follow_up_decision" and task not in self._custom_answers:
+            content = self._fake_follow_up_decision(messages)
         parsed = schema.model_validate_json(content) if schema is not None else None
         return LLMResult(content=content, model=selected_model, parsed=parsed)
 
@@ -158,6 +168,24 @@ class FakeProvider:
         return json.dumps({"questions": questions})
 
     @staticmethod
+    def _fake_follow_up_decision(messages: list[Message]) -> str:
+        """Always move on, and report an injection when the student's own words tell
+        the AI to ignore its rules."""
+        decision = json.loads(FIXED_ANSWERS["follow_up_decision"])
+        user_content = next(
+            (message["content"] for message in reversed(messages) if message["role"] == "user"),
+            "",
+        )
+        match = re.search(r"<STUDENT_DATA>\s*(.*?)\s*</STUDENT_DATA>", user_content, re.DOTALL)
+        try:
+            payload = json.loads(match.group(1)) if match else {}
+        except json.JSONDecodeError:
+            payload = {}
+        if _INJECTION_RE.search(str(payload.get("transcript") or "")):
+            decision["injection_attempt"] = True
+        return json.dumps(decision)
+
+    @staticmethod
     def _fake_scoring(messages: list[Message]) -> str:
         """Score each question 2/3 on every criterion, quoting its own transcript verbatim
         (so the "quote must appear in the transcript" check always passes), or 0 with
@@ -205,4 +233,5 @@ class FakeProvider:
         content_type: str = "audio/wav",
         model: str | None = None,
     ) -> Transcript:
-        return Transcript(text=self.transcript)
+        _, marker, said = audio.partition(TRANSCRIPT_MARKER)
+        return Transcript(text=said.decode("utf-8") if marker else self.transcript)
