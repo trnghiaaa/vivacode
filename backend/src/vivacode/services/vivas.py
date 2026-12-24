@@ -142,13 +142,15 @@ def _require_tab_token(
     tab_token: str | None,
     *,
     now: datetime,
+    log_second_tab: bool = True,
 ) -> None:
     """Verify X-Viva-Tab against `viva.active_tab_token` (design §10, §12, M14).
 
     A missing token or unattached viva gets 409 conflict without logging second_tab.
     A stale non-empty token on a started viva logs one server `second_tab` event per
     session per minute (with empty detail — never token-derived), commits it, and
-    raises 409 conflict.
+    raises 409 conflict. `log_second_tab=False` skips the event, for a check that
+    repeats one already passed in the same request.
     """
     if not tab_token or not tab_token.strip() or viva.active_tab_token is None:
         session.rollback()
@@ -158,7 +160,7 @@ def _require_tab_token(
     if secrets.compare_digest(candidate_hash, viva.active_tab_token):
         return
 
-    if viva.started_at is not None:
+    if log_second_tab and viva.started_at is not None:
         cutoff = now - SECOND_TAB_DEDUP_WINDOW
         recent_second_tab = bool(
             session.scalar(
@@ -1296,7 +1298,10 @@ def get_next_turn(
 
     # Lock VivaSession only now, re-read state and turns, and apply the transition.
     viva, assignment, _ = _own_viva(session, user, viva_id, populate_existing=True)
-    _require_tab_token(session, viva, tab_token, now=current_time)
+    # The token was valid when this request started, so a new one now usually means the
+    # page was refreshed during the AI call. A real second tab is logged on the older
+    # tab's next request.
+    _require_tab_token(session, viva, tab_token, now=current_time, log_second_tab=False)
     locked_early = _non_active_next_out(viva)
     if locked_early is not None:
         session.rollback()

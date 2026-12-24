@@ -130,7 +130,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/reset` | Reset a viva with a type (technical, second_chance) and a note; creates a new attempt (M20) |
 | PATCH | `/turns/{id}` | Mark a transcript "not accurate" |
 | PATCH | `/flags/{id}` | Mark a flag "not useful" (used in the evaluation) |
-| POST | `/vivas/{id}/continue` | Lecturer or tutor continues a paused viva (`204 No Content`): moves `paused` to `interrupted` (open turn; shifts its deadline on return) or `deciding` (all served prompts answered), clears the active tab token, and writes an audit row ([section 10](06-viva-state-machine.md), M14, S18) |
+| POST | `/vivas/{id}/continue` | Lecturer or tutor continues a paused viva (`204 No Content`): moves `paused` to `interrupted` (open turn; shifts its deadline by the paused time, up to the grace deadline) or `deciding` (all served prompts answered), resets `interruptions` to 0, keeps the active tab token, and writes an audit row ([section 10](06-viva-state-machine.md), M14, S18) |
 | POST | `/appeals/{id}/reply` | Reply to a student's appeal (S19) |
 | GET | `/assignments/{id}/contribution` | Each member's share of code across the project (C6) |
 
@@ -144,4 +144,4 @@ The Safe Exam Browser header check (S12) is not a route: it runs on every viva r
 
 Every route checks the user's role and course membership. A student can only reach their own session; trying another session's ID returns 404, not 403, so IDs cannot be probed.
 
-Live viva routes (`/vivas/{id}/start`, `/next`, `/answers`, `/events`, `/finish`, and `/queue` in M19) require the tab token from `POST /vivas/{id}/attach` in an `X-Viva-Tab` header. A missing or stale token returns `409 conflict` (after the 404 ownership check); a stale token on a started viva also logs a server `second_tab` event (at most one per session per minute), so only one tab can run the viva.
+Live viva routes (`/vivas/{id}/start`, `/next`, `/answers`, `/events`, `/finish`, and `/queue` in M19) require the tab token from `POST /vivas/{id}/attach` in an `X-Viva-Tab` header. A missing or stale token returns `409 conflict` (after the 404 ownership check); a stale token on a started viva also logs a server `second_tab` event (at most one per session per minute), except when the token was replaced while `/next` waited for the follow-up AI (usually a refresh), so only one tab can run the viva.

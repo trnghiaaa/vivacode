@@ -412,6 +412,60 @@ def test_second_tab_rejects_older_tab_and_deduplicates_event_per_minute(
     assert ok_next.json()["turn"]["id"] == q1
 
 
+def test_refresh_during_follow_up_call_is_not_logged_as_second_tab(
+    db_session: Session,
+) -> None:
+    """A refresh while /next waits for the follow-up AI refuses the old request and
+    counts one reload, but logs no second_tab. The older tab's next request does."""
+    now = datetime.now(UTC)
+    _, _, student, _, viva, questions = _setup_viva(db_session, state="deciding")
+    prompt = create_turn(
+        db_session, viva_session=viva, seq=1, kind="question", text=questions[0].text
+    )
+    prompt.question_id = questions[0].id
+    prompt.shown_at = now - timedelta(minutes=1)
+    prompt.answer_deadline = now + timedelta(minutes=1)
+    answer = create_turn(db_session, viva_session=viva, seq=2, kind="answer", text="Answer 1")
+    answer.question_id = questions[0].id
+    answer.reply_to_turn_id = prompt.id
+    viva.current_question = 1
+    db_session.commit()
+    old_tab = viva_service.attach_tab(db_session, student, viva.id, now=now).tab_token
+
+    def refresh_meanwhile(**_: object) -> None:
+        viva_service.attach_tab(db_session, student, viva.id, now=now + timedelta(seconds=3))
+
+    def event_types() -> list[str]:
+        return list(
+            db_session.scalars(
+                select(IntegrityEvent.type)
+                .where(IntegrityEvent.session_id == viva.id)
+                .order_by(IntegrityEvent.at.asc())
+            ).all()
+        )
+
+    with pytest.raises(AppError) as refused:
+        viva_service.get_next_turn(
+            db_session,
+            student,
+            viva.id,
+            tab_token=old_tab,
+            now=now,
+            follow_up_decider=refresh_meanwhile,
+        )
+    assert refused.value.code == "conflict"
+    assert event_types() == ["reload"]
+    db_session.refresh(viva)
+    assert viva.interruptions == 1
+
+    with pytest.raises(AppError) as still_open:
+        viva_service.get_next_turn(
+            db_session, student, viva.id, tab_token=old_tab, now=now + timedelta(seconds=5)
+        )
+    assert still_open.value.code == "conflict"
+    assert event_types() == ["reload", "second_tab"]
+
+
 def test_events_accepts_and_ignores_reload_while_attach_is_sole_counter(
     client: TestClient, db_session: Session
 ) -> None:

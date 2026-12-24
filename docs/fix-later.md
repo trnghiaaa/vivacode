@@ -428,6 +428,13 @@ Added with the student viva routes (PBI-20, week 7).
 - **Change:** add a lightweight client-side signal (such as `BroadcastChannel` or a tab heartbeat) so `attach_tab()` can tell a live second tab apart from a page refresh, logging `second_tab` without incrementing `interruptions`.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `attach_tab()` and `_require_tab_token()`; `frontend/src/features/viva/use-viva-run.ts`.
 
+### A retried first `/attach` after Continue counts as an interruption
+
+- **Fix when:** before the pilot (week 8 or 9), or sooner if `VivaSession` gets a migration for another reason.
+- **Now:** `attach_tab()` recognises a retry by the last server `reload` event, within `ATTACH_RETRY_DEDUP_WINDOW` (5 seconds). The first `/attach` after a Continue is not a reload, so it logs no event. If its response is lost and the browser tries again, the retry counts as an interruption, and the student loses one of the three reloads they got back.
+- **Change:** store when the tab last attached (for example `VivaSession.tab_attached_at`, with a migration) and measure the 5 seconds from that, so any retried `/attach` is recognised.
+- **Where:** `backend/src/vivacode/services/vivas.py`, `attach_tab()`; `backend/src/vivacode/models/vivas.py`, `VivaSession`.
+
 ### Dropped connections without a page reload are not counted as interruptions
 
 - **Fix when:** after Sprint 2 (week 9 or 10) if pilot telemetry shows network drops need to be tracked as interruptions separately from page reloads.

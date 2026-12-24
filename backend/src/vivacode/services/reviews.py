@@ -1,11 +1,10 @@
 """Viva review for staff: the Vivas list (L10), the review page (L11), the
-decision (M16) and marking a transcript "not accurate".
+decision (M16), marking a transcript "not accurate" and continuing a paused viva.
 
 Lecturers and tutors of the course may use all of it (M1); anyone else gets
-not_found. Scores (M15), viva flags (M14), reset (M20) and continue (S18) wait
-for their tables and routes: until then scores and averages are empty, only
-analysis flags (M4) are listed, and nothing can be reset or continued
-(docs/fix-later.md).
+not_found. Scores (M15), viva flags (M14) and reset (M20) wait for their tables
+and routes: until then scores and averages are empty, only analysis flags (M4)
+are listed, and nothing can be reset (docs/fix-later.md).
 """
 
 from __future__ import annotations
