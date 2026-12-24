@@ -1285,11 +1285,32 @@ export interface paths {
         /**
          * Get Review
          * @description Everything the review page shows (L11): transcript with audio links,
-         *     code, flags, attempts, the decision and its `version`.
+         *     code, scores, flags, attempts, the decision and its `version`.
          */
         get: operations["get_review_api_v1_vivas__viva_id__review_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Override Score
+         * @description Override one score of a submitted viva with a required note (M15, M16).
+         *     The AI's score is kept; returns the score that now counts.
+         */
+        post: operations["override_score_api_v1_vivas__viva_id__scores_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1377,6 +1398,26 @@ export interface paths {
          * @description Mark an answer's transcript "not accurate", or clear the mark (L11).
          */
         patch: operations["change_turn_api_v1_turns__turn_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/flags/{flag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Flag
+         * @description Mark a viva flag "not useful", or clear the mark (L11).
+         */
+        patch: operations["change_flag_api_v1_flags__flag_id__patch"];
         trace?: never;
     };
 }
@@ -2244,12 +2285,30 @@ export interface components {
             /** Shares */
             shares: components["schemas"]["OwnershipPart"][];
         };
+        /**
+         * FlagChange
+         * @description PATCH /flags/{id}: mark a flag "not useful", or clear the mark.
+         */
+        FlagChange: {
+            /** Not Useful */
+            not_useful: boolean;
+        };
         /** FlagCounts */
         FlagCounts: {
             /** Review */
             review: number;
             /** Info */
             info: number;
+        };
+        /** FlagOut */
+        FlagOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Not Useful */
+            not_useful: boolean;
         };
         /**
          * GitAuthor
@@ -3038,6 +3097,8 @@ export interface components {
             question: number | null;
             /** At Seconds */
             at_seconds: number | null;
+            /** Not Useful */
+            not_useful: boolean | null;
         };
         /** ReviewQuestion */
         ReviewQuestion: {
@@ -3068,6 +3129,11 @@ export interface components {
          */
         ReviewScore: {
             /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
              * Criterion
              * @enum {string}
              */
@@ -3078,11 +3144,8 @@ export interface components {
             ai_score: number;
             /** Level Text */
             level_text: string;
-            /**
-             * Confidence
-             * @enum {string}
-             */
-            confidence: "low" | "medium" | "high";
+            /** Confidence */
+            confidence: ("low" | "medium" | "high") | null;
             /** Quote */
             quote: string | null;
             overridden: components["schemas"]["Override"] | null;
@@ -3172,6 +3235,30 @@ export interface components {
             template_commit?: string | null;
             /** Exclude Patterns */
             exclude_patterns?: string[];
+        };
+        /**
+         * ScoreOverrideRequest
+         * @description POST /vivas/{id}/scores: a human score for one criterion of one question,
+         *     with a required note. `question` is the question's `index` on the review, and
+         *     `based_on_id` the `id` of the score the reviewer saw; an outdated one gets conflict.
+         */
+        ScoreOverrideRequest: {
+            /** Question */
+            question: number;
+            /**
+             * Criterion
+             * @enum {string}
+             */
+            criterion: "understanding" | "reasoning" | "ownership";
+            /** Score */
+            score: number;
+            /** Note */
+            note: string;
+            /**
+             * Based On Id
+             * Format: uuid
+             */
+            based_on_id: string;
         };
         /** SebSettingsPatch */
         SebSettingsPatch: {
@@ -8149,6 +8236,77 @@ export interface operations {
             };
         };
     };
+    override_score_api_v1_vivas__viva_id__scores_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScoreOverrideRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewScore"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     save_decision_api_v1_vivas__viva_id__decision_post: {
         parameters: {
             query?: never;
@@ -8364,6 +8522,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TurnOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    change_flag_api_v1_flags__flag_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flag_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FlagChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlagOut"];
                 };
             };
             /** @description Unauthorized */

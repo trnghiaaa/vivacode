@@ -16,7 +16,13 @@ from vivacode.api.deps import (
 )
 from vivacode.config import Settings
 from vivacode.errors import ErrorResponse
-from vivacode.schemas.reviews import DecisionRequest, DecisionSaved, VivaReview
+from vivacode.schemas.reviews import (
+    DecisionRequest,
+    DecisionSaved,
+    ReviewScore,
+    ScoreOverrideRequest,
+    VivaReview,
+)
 from vivacode.schemas.vivas import (
     ConsentRequest,
     MicCheckConfirmOut,
@@ -254,8 +260,20 @@ def get_review(
     session: DbSession,
 ) -> VivaReview:
     """Everything the review page shows (L11): transcript with audio links,
-    code, flags, attempts, the decision and its `version`."""
+    code, scores, flags, attempts, the decision and its `version`."""
     return review_service.get_review(session, user, viva_id)
+
+
+@router.post("/{viva_id}/scores", response_model=ReviewScore, responses=WRITE_ERRORS)
+def override_score(
+    viva_id: uuid.UUID,
+    payload: ScoreOverrideRequest,
+    user: StaffUser,
+    session: DbSession,
+) -> ReviewScore:
+    """Override one score of a submitted viva with a required note (M15, M16).
+    The AI's score is kept; returns the score that now counts."""
+    return review_service.override_score(session, user, viva_id, payload)
 
 
 @router.post("/{viva_id}/decision", response_model=DecisionSaved, responses=WRITE_ERRORS)

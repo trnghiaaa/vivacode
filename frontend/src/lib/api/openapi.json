@@ -5515,7 +5515,7 @@
           "vivas"
         ],
         "summary": "Get Review",
-        "description": "Everything the review page shows (L11): transcript with audio links,\ncode, flags, attempts, the decision and its `version`.",
+        "description": "Everything the review page shows (L11): transcript with audio links,\ncode, scores, flags, attempts, the decision and its `version`.",
         "operationId": "get_review_api_v1_vivas__viva_id__review_get",
         "parameters": [
           {
@@ -5559,6 +5559,100 @@
               }
             },
             "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/scores": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Override Score",
+        "description": "Override one score of a submitted viva with a required note (M15, M16).\nThe AI's score is kept; returns the score that now counts.",
+        "operationId": "override_score_api_v1_vivas__viva_id__scores_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScoreOverrideRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewScore"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "description": "Validation Error",
@@ -5845,6 +5939,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TurnOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/flags/{flag_id}": {
+      "patch": {
+        "tags": [
+          "review"
+        ],
+        "summary": "Change Flag",
+        "description": "Mark a viva flag \"not useful\", or clear the mark (L11).",
+        "operationId": "change_flag_api_v1_flags__flag_id__patch",
+        "parameters": [
+          {
+            "name": "flag_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Flag Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagOut"
                 }
               }
             }
@@ -7938,6 +8126,21 @@
         "title": "FileFunctionAuthorship",
         "description": "One function, notebook cell, or 30-line fallback block within a file (L8)."
       },
+      "FlagChange": {
+        "properties": {
+          "not_useful": {
+            "type": "boolean",
+            "title": "Not Useful"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "not_useful"
+        ],
+        "title": "FlagChange",
+        "description": "PATCH /flags/{id}: mark a flag \"not useful\", or clear the mark."
+      },
       "FlagCounts": {
         "properties": {
           "review": {
@@ -7955,6 +8158,25 @@
           "info"
         ],
         "title": "FlagCounts"
+      },
+      "FlagOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "not_useful": {
+            "type": "boolean",
+            "title": "Not Useful"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "not_useful"
+        ],
+        "title": "FlagOut"
       },
       "GitAuthor": {
         "properties": {
@@ -9757,6 +9979,17 @@
               }
             ],
             "title": "At Seconds"
+          },
+          "not_useful": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Useful"
           }
         },
         "type": "object",
@@ -9766,7 +9999,8 @@
           "title",
           "description",
           "question",
-          "at_seconds"
+          "at_seconds",
+          "not_useful"
         ],
         "title": "ReviewFlag",
         "description": "A viva flag (M14) or an analysis flag (M4), linked to its moment when it has one."
@@ -9837,6 +10071,11 @@
       },
       "ReviewScore": {
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
           "criterion": {
             "type": "string",
             "enum": [
@@ -9859,11 +10098,18 @@
             "title": "Level Text"
           },
           "confidence": {
-            "type": "string",
-            "enum": [
-              "low",
-              "medium",
-              "high"
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ]
+              },
+              {
+                "type": "null"
+              }
             ],
             "title": "Confidence"
           },
@@ -9891,6 +10137,7 @@
         },
         "type": "object",
         "required": [
+          "id",
           "criterion",
           "score",
           "ai_score",
@@ -10113,6 +10360,52 @@
         ],
         "title": "SaveRepositoryRequest",
         "description": "POST /teams/{id}/repository: save repository details and start an import job.\n\nOmit `token` (None) to keep any saved token, send `\"\"` to clear it, or pass a\nnon-empty read-only GitHub token to encrypt and store it."
+      },
+      "ScoreOverrideRequest": {
+        "properties": {
+          "question": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Question"
+          },
+          "criterion": {
+            "type": "string",
+            "enum": [
+              "understanding",
+              "reasoning",
+              "ownership"
+            ],
+            "title": "Criterion"
+          },
+          "score": {
+            "type": "integer",
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Score"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Note"
+          },
+          "based_on_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Based On Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "question",
+          "criterion",
+          "score",
+          "note",
+          "based_on_id"
+        ],
+        "title": "ScoreOverrideRequest",
+        "description": "POST /vivas/{id}/scores: a human score for one criterion of one question,\nwith a required note. `question` is the question's `index` on the review, and\n`based_on_id` the `id` of the score the reviewer saw; an outdated one gets conflict."
       },
       "SebSettingsPatch": {
         "properties": {

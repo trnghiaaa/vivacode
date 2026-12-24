@@ -77,12 +77,23 @@ function useRefreshReview(vivaId: string, assignmentId: string) {
     ]);
 }
 
-/** POST /vivas/{id}/scores: override one score with a required note; the AI's score stays in the audit log. */
+/**
+ * POST /vivas/{id}/scores: override one score with a required note, sending the
+ * score it was based on; the AI's score stays in the audit log. When someone
+ * else changed it first (conflict), the review reloads to show their score.
+ */
 export function useOverrideScore(vivaId: string, assignmentId: string) {
   const refresh = useRefreshReview(vivaId, assignmentId);
-  return useMutation<void, ApiError, { question: number; criterion: Criterion; score: number; note: string }>({
+  return useMutation<
+    void,
+    ApiError,
+    { question: number; criterion: Criterion; score: number; note: string; based_on_id: string }
+  >({
     mutationFn: (body) => apiRequest<void>(`/vivas/${encodeURIComponent(vivaId)}/scores`, { method: "POST", body }),
     onSuccess: refresh,
+    onError: async (error) => {
+      if (error.code === "conflict") await refresh();
+    },
   });
 }
 
