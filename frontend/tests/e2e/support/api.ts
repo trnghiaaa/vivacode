@@ -84,6 +84,45 @@ export class AppApi {
     await this.post(`/api/v1/invites/${token}/accept`, { display_name: name, password });
   }
 
+  /** Creates a course owned by whoever is signed in, and returns its id. */
+  async createCourse(name: string): Promise<string> {
+    const response = await this.post("/api/v1/courses", { name, code: "E2E101", term: "Test term", data_mode: "demo" });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Creates an assignment (L2) and returns its id. */
+  async createAssignment(
+    courseId: string,
+    { title, deadline, vivaOpensAt, vivaClosesAt }: { title: string; deadline: Date; vivaOpensAt: Date; vivaClosesAt: Date },
+  ): Promise<string> {
+    const response = await this.post(`/api/v1/courses/${courseId}/assignments`, {
+      title,
+      deadline: deadline.toISOString(),
+      viva_opens_at: vivaOpensAt.toISOString(),
+      viva_closes_at: vivaClosesAt.toISOString(),
+    });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Adds a team to the assignment (L5) and returns its id. */
+  async addTeam(assignmentId: string, name: string): Promise<string> {
+    const response = await this.post(`/api/v1/assignments/${assignmentId}/teams`, { name });
+    return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Puts a student of the course in the team (L7). */
+  async addTeamMember(teamId: string, userId: string): Promise<void> {
+    await this.post(`/api/v1/teams/${teamId}/members`, { user_id: userId });
+  }
+
+  /** Maps every Git author of an imported repo to one student (L8). */
+  async mapAllAuthors(repositoryId: string, userId: string): Promise<void> {
+    const url = `/api/v1/repositories/${repositoryId}/authors`;
+    const authors = (await (await this.ok(await this.api.get(url))).json()) as { id: string }[];
+    const data = { authors: authors.map(({ id }) => ({ id, user_id: userId, ignored: false })) };
+    await this.ok(await this.api.put(url, { data, headers: await this.csrf() }));
+  }
+
   async dispose(): Promise<void> {
     await this.api.dispose();
   }
