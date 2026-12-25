@@ -221,7 +221,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Left column, transcript:** per question: the question, the student's transcript with a play button for its audio, and follow-ups beneath.
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
-- **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
+- **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
 - **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.

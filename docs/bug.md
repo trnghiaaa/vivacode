@@ -17,3 +17,11 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** `POST /invites/{id}/resend` and `POST /courses/{id}/staff-invites` answer 204 whatever `_deliver_emails()` returned, so the page cannot tell.
 - **Fix:** return the delivered count (or a `sent` flag) from both routes, as `POST /courses/{id}/invites` does, update the API section and the generated types, and show the "could not be sent" message on L3 when it is 0.
 - **Where:** `backend/src/vivacode/services/invites.py` (`resend_invite`, `create_staff_invite`), `backend/src/vivacode/api/` invite and course routes; `frontend/src/features/courses/people-view.tsx` (`resend`) and `staff-invite-form.tsx`.
+
+### A quote that runs from an answer into its follow-up is not underlined on L11
+
+- **Found:** reading the scoring code while checking the L11 highlights (PBI-24), week 7. Not seen in a real viva yet.
+- **What happens:** when the AI quotes the end of an answer and the start of the follow-up's answer as one phrase, the quote shows on the score card but nothing is underlined in the transcript.
+- **Why:** scoring joins a question's answers into one text before it checks the quotes (`_scoring_questions()`), while the review page looks for each quote in one answer at a time.
+- **Fix:** look for the quotes in the question's joined answers, then split each range back over the answers it covers.
+- **Where:** `frontend/src/lib/evidence.ts` (`evidenceRanges()`), `frontend/src/features/review/review-columns.tsx` (`TranscriptColumn`), `frontend/src/components/transcript-block.tsx`.

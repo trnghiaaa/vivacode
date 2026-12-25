@@ -239,21 +239,35 @@ function OverrideForm({
   );
 }
 
-/* The open question's flags; the rest behind "Show all flags", each with a way to its question. */
+/*
+ * The open question's flags; the rest behind "Show all flags", each with a way
+ * to its question. A viva flag can be marked "not useful": it stays listed but
+ * no longer counts.
+ */
 export function FlagsColumn({
   flags,
   current,
+  readOnly = false,
   onGo,
+  onNotUseful,
 }: {
   flags: ReviewFlag[];
   current: number;
+  /** A reset attempt: its marks show but can't change. */
+  readOnly?: boolean;
   onGo: (question: number) => void;
+  onNotUseful: (flagId: string, value: boolean) => void;
 }) {
   const t = useTranslations("vivaReview");
   const [all, setAll] = useState(false);
   const here = flags.filter((f) => f.question === current);
   const elsewhere = flags.filter((f) => f.question !== current);
   const when = (f: ReviewFlag) => (f.at_seconds !== null ? t("flagAt", { at: formatOffset(f.at_seconds) }) : undefined);
+  // An analysis flag (`not_useful` null) can't be marked.
+  const mark = (f: ReviewFlag) => ({
+    notUseful: f.not_useful === true,
+    onNotUsefulChange: readOnly || f.not_useful === null ? undefined : (value: boolean) => onNotUseful(f.id, value),
+  });
 
   return (
     <div className="flex flex-col">
@@ -261,7 +275,7 @@ export function FlagsColumn({
         {here.length > 0 ? t("flagsOn", { index: current, count: here.length }) : t("flagsNone", { index: current })}
       </span>
       {here.map((f) => (
-        <FlagItem key={f.id} kind={f.kind} title={f.title} description={f.description} when={when(f)} />
+        <FlagItem key={f.id} kind={f.kind} title={f.title} description={f.description} when={when(f)} {...mark(f)} />
       ))}
       {elsewhere.length > 0 ? (
         <>
@@ -277,6 +291,7 @@ export function FlagsColumn({
                   title={f.title}
                   description={f.description}
                   when={f.question !== null ? t("onQuestion", { index: f.question }) : t("wholeViva")}
+                  {...mark(f)}
                   action={
                     f.question !== null ? (
                       <Button variant="link" onClick={() => onGo(f.question!)}>

@@ -129,7 +129,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/admin/llm-usage` | S9 usage per provider per day |
 | POST | `/vivas/{id}/reset` | Reset a viva with a type (technical, second_chance) and a note; creates a new attempt (M20) |
 | PATCH | `/turns/{id}` | Mark a transcript "not accurate" |
-| PATCH | `/flags/{id}` | Mark a flag "not useful" (used in the evaluation) |
+| PATCH | `/flags/{id}` | Mark a flag "not useful", or clear the mark. A marked flag stays listed on L11 but is left out of the flag counts on L10 and L11 (the mark is also used in the evaluation) |
 | POST | `/vivas/{id}/continue` | Lecturer or tutor continues a paused viva (`204 No Content`): moves `paused` to `interrupted` (open turn; shifts its deadline by the paused time, up to the grace deadline) or `deciding` (all served prompts answered), resets `interruptions` to 0, keeps the active tab token, and writes an audit row ([section 10](06-viva-state-machine.md), M14, S18) |
 | POST | `/appeals/{id}/reply` | Reply to a student's appeal (S19) |
 | GET | `/assignments/{id}/contribution` | Each member's share of code across the project (C6) |
