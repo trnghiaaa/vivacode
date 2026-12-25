@@ -8,16 +8,14 @@ from datetime import datetime, timedelta
 
 from vivacode.viva.timing import Timings, standard_viva_minutes
 
-# States that always occupy a concurrency slot while a viva is actively running.
+# States that occupy a concurrency slot while a viva is actively running.
 SLOT_HOLDING_ACTIVE_STATES: frozenset[str] = frozenset(
     {"question_shown", "thinking", "recording", "transcribing", "deciding"}
 )
-# States that only occur once a turn has been served (always occupy a slot).
-SLOT_HOLDING_POST_TURN_STATES: frozenset[str] = frozenset(
-    {"thinking", "recording", "transcribing", "deciding"}
-)
 
 # An interrupted viva keeps its place for 10 minutes before releasing it (M19, §18).
+# The same 10-minute grace applies after an open turn's answer_deadline (or after
+# last activity when no turn is open) if a student closes their tab without returning.
 INTERRUPTED_SLOT_HOLD = timedelta(minutes=10)
 # A promoted (or newly started) `question_shown` viva with no turn yet only holds
 # its slot for 2 minutes so an abandoned waiting-room tab cannot block the queue.
@@ -53,6 +51,38 @@ def unclaimed_holds_slot(
     if started_at is None:
         return False
     return (now - started_at) < PROMOTED_CLAIM_WINDOW
+
+
+def session_holds_slot(
+    *,
+    state: str,
+    started_at: datetime | None,
+    interrupted_at: datetime | None,
+    has_turns: bool,
+    open_prompt_deadline: datetime | None,
+    last_activity_at: datetime | None,
+    now: datetime,
+) -> bool:
+    """True when a viva session currently occupies a concurrency slot at `now`.
+
+    Handles all abandonment paths so a closed laptop never blocks the queue until
+    the assignment closes:
+    - `interrupted`: 10 minutes from `interrupted_at`.
+    - Active state with no turns yet (newly started/promoted): 2 minutes from `started_at`.
+    - Active state with an open unanswered prompt: until 10 minutes after `open_prompt_deadline`.
+    - Active state with all prompts answered (e.g. `deciding`): 10 minutes from `last_activity_at`.
+    """
+    if state == "interrupted":
+        return interrupted_holds_slot(interrupted_at, now)
+    if state not in SLOT_HOLDING_ACTIVE_STATES:
+        return False
+    if not has_turns:
+        return unclaimed_holds_slot(started_at, has_turns=False, now=now)
+    if open_prompt_deadline is not None:
+        return (now - open_prompt_deadline) < INTERRUPTED_SLOT_HOLD
+    if last_activity_at is None:
+        return False
+    return (now - last_activity_at) < INTERRUPTED_SLOT_HOLD
 
 
 def available_slots(cap: int, active_count: int) -> int:

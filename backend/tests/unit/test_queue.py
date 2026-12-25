@@ -12,6 +12,7 @@ from vivacode.viva.queue import (
     interrupted_hold_cutoff,
     interrupted_holds_slot,
     promoted_claim_cutoff,
+    session_holds_slot,
     unclaimed_holds_slot,
 )
 from vivacode.viva.timing import Timings
@@ -42,6 +43,142 @@ def test_unclaimed_promoted_slot_boundary_at_two_minutes() -> None:
     assert unclaimed_holds_slot(None, has_turns=False, now=t0) is False
     # Once Question 1 has been served, the turn keeps holding the slot past 2 minutes.
     assert unclaimed_holds_slot(t0, has_turns=True, now=t0 + timedelta(minutes=10)) is True
+
+
+def test_session_holds_slot_covers_open_prompt_deciding_unclaimed_and_interrupted() -> None:
+    t0 = datetime(2026, 12, 20, 10, 0, 0, tzinfo=UTC)
+    deadline = t0 + timedelta(seconds=104)
+
+    # Non-active states never hold a slot.
+    for state in ("waiting", "paused", "scoring", "submitted", "expired", "cancelled"):
+        assert (
+            session_holds_slot(
+                state=state,
+                started_at=t0,
+                interrupted_at=t0,
+                has_turns=True,
+                open_prompt_deadline=deadline,
+                last_activity_at=t0,
+                now=t0,
+            )
+            is False
+        )
+
+    # Interrupted: 10-minute window from interrupted_at.
+    assert (
+        session_holds_slot(
+            state="interrupted",
+            started_at=t0,
+            interrupted_at=t0,
+            has_turns=True,
+            open_prompt_deadline=deadline,
+            last_activity_at=t0,
+            now=t0 + timedelta(minutes=9, seconds=59),
+        )
+        is True
+    )
+    assert (
+        session_holds_slot(
+            state="interrupted",
+            started_at=t0,
+            interrupted_at=t0,
+            has_turns=True,
+            open_prompt_deadline=deadline,
+            last_activity_at=t0,
+            now=t0 + timedelta(minutes=10),
+        )
+        is False
+    )
+
+    # Active with no turns yet: 2-minute claim window from started_at.
+    assert (
+        session_holds_slot(
+            state="question_shown",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=False,
+            open_prompt_deadline=None,
+            last_activity_at=None,
+            now=t0 + timedelta(minutes=1, seconds=59),
+        )
+        is True
+    )
+    assert (
+        session_holds_slot(
+            state="question_shown",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=False,
+            open_prompt_deadline=None,
+            last_activity_at=None,
+            now=t0 + timedelta(minutes=2),
+        )
+        is False
+    )
+
+    # Active with an open prompt: holds slot until 10 minutes after answer_deadline.
+    assert (
+        session_holds_slot(
+            state="question_shown",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=True,
+            open_prompt_deadline=deadline,
+            last_activity_at=None,
+            now=deadline + timedelta(minutes=9, seconds=59),
+        )
+        is True
+    )
+    assert (
+        session_holds_slot(
+            state="question_shown",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=True,
+            open_prompt_deadline=deadline,
+            last_activity_at=None,
+            now=deadline + timedelta(minutes=10),
+        )
+        is False
+    )
+
+    # Active with all turns answered (e.g. deciding): holds slot 10 minutes from last_activity_at.
+    assert (
+        session_holds_slot(
+            state="deciding",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=True,
+            open_prompt_deadline=None,
+            last_activity_at=t0,
+            now=t0 + timedelta(minutes=9, seconds=59),
+        )
+        is True
+    )
+    assert (
+        session_holds_slot(
+            state="deciding",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=True,
+            open_prompt_deadline=None,
+            last_activity_at=t0,
+            now=t0 + timedelta(minutes=10),
+        )
+        is False
+    )
+    assert (
+        session_holds_slot(
+            state="deciding",
+            started_at=t0,
+            interrupted_at=None,
+            has_turns=True,
+            open_prompt_deadline=None,
+            last_activity_at=None,
+            now=t0,
+        )
+        is False
+    )
 
 
 @pytest.mark.parametrize(

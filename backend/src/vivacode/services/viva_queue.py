@@ -9,7 +9,7 @@ before locking any `VivaSession` rows (canonical lock order: Assignment -> VivaS
 import uuid
 from datetime import datetime
 
-from sqlalchemy import and_, exists, func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from vivacode.models import Accommodation, Assignment, Turn, VivaSession
@@ -29,41 +29,102 @@ def assignment_cap(assignment: Assignment) -> int:
 def count_active_slots(session: Session, assignment_id: uuid.UUID, now: datetime) -> int:
     """Count non-practice vivas currently holding a concurrency slot for `assignment_id`.
 
-    A `question_shown` viva with no Turn yet (for example, just promoted from `waiting`)
-    holds a slot only during `PROMOTED_CLAIM_WINDOW` (2 minutes since `started_at`) so an
-    abandoned waiting-room tab cannot block the assignment until grace expiry.
+    Rules (design §10, M19):
+    - `interrupted`: holds a slot for 10 minutes after `interrupted_at`.
+    - Active state with no Turn yet (newly started or promoted): holds a slot for
+      `PROMOTED_CLAIM_WINDOW` (2 minutes since `started_at`).
+    - Active state with an open unanswered prompt: holds a slot until 10 minutes
+      after that prompt's `answer_deadline` (falling back to `shown_at` / `created_at`).
+    - Active state with all prompts answered (e.g. `deciding`): holds a slot for
+      10 minutes after the latest activity (`max(turn timestamps, viva.updated_at)`).
     """
     session.flush()
-    interrupted_cutoff = viva_queue.interrupted_hold_cutoff(now)
-    claim_cutoff = viva_queue.promoted_claim_cutoff(now)
-    has_any_turn = exists().where(Turn.session_id == VivaSession.id)
-    return int(
-        session.scalar(
-            select(func.count(VivaSession.id)).where(
-                VivaSession.assignment_id == assignment_id,
-                VivaSession.is_practice.is_(False),
-                or_(
-                    VivaSession.state.in_(viva_queue.SLOT_HOLDING_POST_TURN_STATES),
-                    and_(
-                        VivaSession.state == "question_shown",
-                        or_(
-                            has_any_turn,
-                            and_(
-                                VivaSession.started_at.is_not(None),
-                                VivaSession.started_at > claim_cutoff,
-                            ),
-                        ),
-                    ),
-                    and_(
-                        VivaSession.state == "interrupted",
-                        VivaSession.interrupted_at.is_not(None),
-                        VivaSession.interrupted_at > interrupted_cutoff,
-                    ),
-                ),
-            )
+    active_states = (*viva_queue.SLOT_HOLDING_ACTIVE_STATES, "interrupted")
+    viva_rows = session.execute(
+        select(
+            VivaSession.id,
+            VivaSession.state,
+            VivaSession.started_at,
+            VivaSession.interrupted_at,
+            VivaSession.updated_at,
+        ).where(
+            VivaSession.assignment_id == assignment_id,
+            VivaSession.is_practice.is_(False),
+            VivaSession.state.in_(active_states),
         )
-        or 0
-    )
+    ).all()
+    if not viva_rows:
+        return 0
+
+    non_interrupted_ids = [row.id for row in viva_rows if row.state != "interrupted"]
+    turns_by_session: dict[uuid.UUID, list[object]] = {sid: [] for sid in non_interrupted_ids}
+    if non_interrupted_ids:
+        turn_rows = session.execute(
+            select(
+                Turn.session_id,
+                Turn.id,
+                Turn.kind,
+                Turn.reply_to_turn_id,
+                Turn.answer_deadline,
+                Turn.shown_at,
+                Turn.created_at,
+                Turn.updated_at,
+            )
+            .where(Turn.session_id.in_(non_interrupted_ids))
+            .order_by(Turn.session_id.asc(), Turn.seq.asc())
+        ).all()
+        for t in turn_rows:
+            turns_by_session[t.session_id].append(t)
+
+    count = 0
+    for row in viva_rows:
+        session_turns = turns_by_session.get(row.id, [])
+        has_turns = bool(session_turns)
+        open_prompt_deadline: datetime | None = None
+        last_activity_at: datetime | None = None
+        if has_turns:
+            answered_ids = {
+                t.reply_to_turn_id
+                for t in session_turns
+                if t.kind == "answer" and t.reply_to_turn_id is not None
+            }
+            open_prompt = next(
+                (
+                    t
+                    for t in reversed(session_turns)
+                    if t.kind in ("question", "follow_up") and t.id not in answered_ids
+                ),
+                None,
+            )
+            if open_prompt is not None:
+                open_prompt_deadline = (
+                    open_prompt.answer_deadline or open_prompt.shown_at or open_prompt.created_at
+                )
+            else:
+                activity_times = [
+                    ts
+                    for ts in (
+                        *(t.updated_at for t in session_turns),
+                        *(t.created_at for t in session_turns),
+                        row.updated_at,
+                        row.started_at,
+                    )
+                    if ts is not None
+                ]
+                if activity_times:
+                    last_activity_at = max(activity_times)
+
+        if viva_queue.session_holds_slot(
+            state=row.state,
+            started_at=row.started_at,
+            interrupted_at=row.interrupted_at,
+            has_turns=has_turns,
+            open_prompt_deadline=open_prompt_deadline,
+            last_activity_at=last_activity_at,
+            now=now,
+        ):
+            count += 1
+    return count
 
 
 def count_waiting(session: Session, assignment_id: uuid.UUID) -> int:

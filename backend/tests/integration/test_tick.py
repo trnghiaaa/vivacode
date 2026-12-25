@@ -251,13 +251,15 @@ def test_tick_expire_unstarted_vivas_boundaries_and_vn_midnight(db_session: Sess
         started_at=closes_utc - timedelta(minutes=10),
     )
     db_session.flush()
-    create_turn(
+    holding_turn = create_turn(
         db_session,
         viva_session=holding_viva,
         seq=1,
         kind="question",
         text="Explain how you implemented this feature.",
     )
+    holding_turn.shown_at = closes_utc - timedelta(minutes=10)
+    holding_turn.answer_deadline = closes_utc + timedelta(hours=2)
     scaled_grace = grace_minutes(Timings.from_settings(assignment.settings), max_extra_time_pct=50)
     assert scaled_grace > 45
 

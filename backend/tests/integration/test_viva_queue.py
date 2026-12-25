@@ -549,7 +549,9 @@ def test_overdue_waiting_student_is_expired_so_next_student_promotes(
 def test_tick_releases_interrupted_slot_after_10_minutes_and_returning_student_resumes(
     client: TestClient, db_session: Session
 ) -> None:
-    t0 = datetime.now(UTC)
+    # Anchor Part A 30 minutes in the past so DB-generated wall-clock `updated_at` /
+    # `created_at` timestamps in Part B stay strictly monotonic after `viva2.started_at`.
+    t0 = datetime.now(UTC) - timedelta(minutes=30)
     lecturer, _, assignment, pairs = _setup_assignment_and_students(
         db_session, cap=1, num_students=3, now=t0
     )
@@ -861,7 +863,9 @@ def test_promoted_student_who_never_calls_next_releases_slot_after_claim_window(
     """A promoted student who leaves before ever calling /next holds a place only for
     the 2-minute claim window; after that the next waiting student is promoted, and
     the abandoned student can still return and resume."""
-    t0 = datetime.now(UTC)
+    # Anchor Part A 30 minutes in the past so DB-generated wall-clock `updated_at` /
+    # `created_at` timestamps in Part B stay strictly monotonic after `viva2.started_at`.
+    t0 = datetime.now(UTC) - timedelta(minutes=30)
     _, _, _, pairs = _setup_assignment_and_students(db_session, cap=1, num_students=3, now=t0)
     student1, viva1 = pairs[0]
     student2, viva2 = pairs[1]
@@ -995,3 +999,129 @@ def test_tick_release_queue_places_does_not_lock_busy_assignment(db_engine: Engi
         with session_factory() as cleanup_session:
             cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
             cleanup_session.commit()
+
+
+def test_mid_viva_abandoned_question_and_deciding_release_slot_after_10_minutes(
+    db_session: Session,
+) -> None:
+    """A student who closes the laptop mid-viva without calling /attach stops holding a
+    concurrency slot 10 minutes after their open question's answer_deadline (or 10 minutes
+    after last activity in deciding), letting the next waiting student start while still
+    allowing the abandoned student to resume if they return."""
+    # Anchor Part A 30 minutes in the past so DB-generated wall-clock `updated_at` /
+    # `created_at` timestamps in Part B stay strictly monotonic after `viva2.started_at`.
+    t0 = datetime.now(UTC) - timedelta(minutes=30)
+    _, _, _, pairs = _setup_assignment_and_students(db_session, cap=1, num_students=3, now=t0)
+    student1, viva1 = pairs[0]
+    student2, viva2 = pairs[1]
+    student3, viva3 = pairs[2]
+
+    tab1 = viva_service.attach_tab(db_session, student1, viva1.id, now=t0).tab_token
+    tab2 = viva_service.attach_tab(db_session, student2, viva2.id, now=t0).tab_token
+    tab3 = viva_service.attach_tab(db_session, student3, viva3.id, now=t0).tab_token
+
+    # Part A: student 1 loads Q1 and walks away without ever calling /attach or /answers.
+    viva_service.start_viva(db_session, student1, viva1.id, tab_token=tab1, now=t0)
+    first = viva_service.get_next_turn(db_session, student1, viva1.id, tab_token=tab1, now=t0)
+    assert first.turn is not None and first.timing is not None
+    q1_deadline = first.timing.answer_deadline
+
+    viva_service.start_viva(db_session, student2, viva2.id, tab_token=tab2, now=t0)
+    db_session.refresh(viva2)
+    assert viva2.state == "waiting" and viva2.queue_position == 1
+
+    # At answer_deadline + 9m 59s: student 1 still holds the slot; tick changes nothing.
+    before_release = q1_deadline + timedelta(minutes=9, seconds=59)
+    assert viva_expiry.release_interrupted_queue_places(db_session, before_release) == 0
+    db_session.refresh(viva2)
+    assert viva2.state == "waiting" and viva2.queue_position == 1
+
+    # At answer_deadline + 10m 00s: tick releases the slot and promotes student 2.
+    at_release = q1_deadline + timedelta(minutes=10)
+    assert viva_expiry.release_interrupted_queue_places(db_session, at_release) == 1
+    db_session.commit()
+    db_session.refresh(viva1)
+    db_session.refresh(viva2)
+    assert viva1.state == "question_shown"
+    assert viva2.state == "question_shown"
+    assert viva2.queue_position is None
+
+    # Student 1 returns later: Q1 closes as no_answer and Q2 is served directly.
+    resumed1 = viva_service.get_next_turn(
+        db_session, student1, viva1.id, tab_token=tab1, now=at_release + timedelta(seconds=30)
+    )
+    assert resumed1.state == "question_shown"
+    assert resumed1.turn is not None and resumed1.turn.index == 2
+
+    # Move student 1 out of the way (scoring) so we can test Part B (`deciding` walk-away).
+    viva1.state = "scoring"
+    db_session.commit()
+
+    # Part B: student 2 loads Q1, answers it (`deciding` with no open prompt), and leaves.
+    t_s2 = at_release + timedelta(minutes=1)
+    s2_first = viva_service.get_next_turn(db_session, student2, viva2.id, tab_token=tab2, now=t_s2)
+    assert s2_first.turn is not None
+    s2_q1 = db_session.get(Turn, s2_first.turn.id)
+    assert s2_q1 is not None
+    s2_ans = Turn(
+        session_id=viva2.id,
+        question_id=s2_q1.question_id,
+        reply_to_turn_id=s2_q1.id,
+        seq=2,
+        kind="answer",
+        text="It returns the cached entry.",
+    )
+    db_session.add(s2_ans)
+    viva2.state = "deciding"
+    db_session.commit()
+    db_session.refresh(viva2)
+    db_session.refresh(s2_q1)
+    db_session.refresh(s2_ans)
+    last_activity = max(
+        viva2.updated_at,
+        s2_q1.updated_at,
+        s2_q1.created_at,
+        s2_ans.updated_at,
+        s2_ans.created_at,
+    )
+    assert viva2.started_at is not None and last_activity >= viva2.started_at
+
+    # Student 3 joins the queue while student 2 is in deciding.
+    viva_service.start_viva(
+        db_session, student3, viva3.id, tab_token=tab3, now=last_activity + timedelta(seconds=5)
+    )
+    db_session.refresh(viva3)
+    assert viva3.state == "waiting" and viva3.queue_position == 1
+
+    # At last_activity + 9m 59s: student 2 still holds the slot.
+    q3_before = viva_service.get_queue_status(
+        db_session,
+        student3,
+        viva3.id,
+        tab_token=tab3,
+        now=last_activity + timedelta(minutes=9, seconds=59),
+    )
+    assert q3_before.position == 1
+
+    # At last_activity + 10m 00s: student 2 stops holding the slot and student 3 promotes.
+    q3_after = viva_service.get_queue_status(
+        db_session,
+        student3,
+        viva3.id,
+        tab_token=tab3,
+        now=last_activity + timedelta(minutes=10),
+    )
+    assert q3_after.position == 0
+    db_session.refresh(viva3)
+    assert viva3.state == "question_shown" and viva3.queue_position is None
+
+    # Student 2 can still come back and get Q2.
+    resumed2 = viva_service.get_next_turn(
+        db_session,
+        student2,
+        viva2.id,
+        tab_token=tab2,
+        now=last_activity + timedelta(minutes=11),
+    )
+    assert resumed2.state == "question_shown"
+    assert resumed2.turn is not None and resumed2.turn.index == 2
