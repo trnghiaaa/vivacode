@@ -1,10 +1,12 @@
+import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, select, text
+from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
     add_team_member,
@@ -40,6 +42,8 @@ from vivacode.models import (
     User,
     VivaSession,
 )
+from vivacode.services import courses as course_service
+from vivacode.services import teams as team_service
 from vivacode.services.crypto import encrypt_token
 
 
@@ -862,3 +866,132 @@ def test_move_member_recomputes_both_repos_and_never_overwrites_target_manual_ch
         a.after == {"user_id": None, "ignored": False, "reason": "team member moved"}
         for a in unmap_audits
     )
+
+
+def test_team_and_course_remove_member_do_not_deadlock_with_assignment_first_locks(
+    db_engine: Engine, test_settings: Settings
+) -> None:
+    """Prove teams.remove_member() and courses.remove_member() lock Assignment BEFORE
+    Repository / TeamMember so overlapping csv_import.import_teams() never deadlocks."""
+    assert (db_engine.url.database or "").endswith("_test")
+    session_factory = sessionmaker(
+        bind=db_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+
+    try:
+        with session_factory() as setup_session:
+            s = _Setup(setup_session)
+            repo = create_repository(setup_session, team=s.team)
+            s1 = s.student("Student 1", "s1")
+            s2 = s.student("Student 2", "s2")
+            add_team_member(setup_session, team=s.team, user=s1)
+            add_team_member(setup_session, team=s.team, user=s2)
+            v1 = _start_viva(setup_session, s.assignment, s1)
+            v2 = _start_viva(setup_session, s.assignment, s2)
+            lecturer_id = s.owner.id
+            course_id = s.course.id
+            assignment_id = s.assignment.id
+            team_id = s.team.id
+            repo_id = repo.id
+            s1_id = s1.id
+            s2_id = s2.id
+            v1_id = v1.id
+            v2_id = v2.id
+
+        # 1. teams.remove_member() overlapping Assignment -> Repository lock (import_teams order).
+        assignment_locked = threading.Event()
+        errors: list[BaseException] = []
+
+        def _hold_assignment_then_repo() -> None:
+            with session_factory() as sess:
+                try:
+                    sess.execute(
+                        select(Assignment.id)
+                        .where(Assignment.id == assignment_id)
+                        .with_for_update()
+                    )
+                    assignment_locked.set()
+                    time.sleep(0.15)
+                    sess.execute(
+                        select(Repository.id).where(Repository.id == repo_id).with_for_update()
+                    )
+                    sess.commit()
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        def _run_team_remove() -> None:
+            assignment_locked.wait(timeout=10.0)
+            with session_factory() as sess:
+                try:
+                    lec = sess.get(User, lecturer_id)
+                    assert lec is not None
+                    team_service.remove_member(sess, lec, team_id, s1_id, test_settings)
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        t1 = threading.Thread(target=_hold_assignment_then_repo)
+        t2 = threading.Thread(target=_run_team_remove)
+        t1.start()
+        t2.start()
+        t1.join(timeout=15.0)
+        t2.join(timeout=15.0)
+        assert not t1.is_alive() and not t2.is_alive()
+        assert errors == []
+
+        # 2. courses.remove_member() overlapping Assignment -> TeamMember lock (import_teams order).
+        assignment_locked2 = threading.Event()
+
+        def _hold_assignment_then_team_member() -> None:
+            with session_factory() as sess:
+                try:
+                    sess.execute(
+                        select(Assignment.id)
+                        .where(Assignment.id == assignment_id)
+                        .with_for_update()
+                    )
+                    assignment_locked2.set()
+                    time.sleep(0.15)
+                    sess.execute(
+                        select(TeamMember.id)
+                        .where(
+                            TeamMember.user_id == s2_id,
+                            TeamMember.assignment_id == assignment_id,
+                        )
+                        .with_for_update()
+                    )
+                    sess.commit()
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        def _run_course_remove() -> None:
+            assignment_locked2.wait(timeout=10.0)
+            with session_factory() as sess:
+                try:
+                    lec = sess.get(User, lecturer_id)
+                    assert lec is not None
+                    course_service.remove_member(sess, lec, course_id, s2_id)
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        t3 = threading.Thread(target=_hold_assignment_then_team_member)
+        t4 = threading.Thread(target=_run_course_remove)
+        t3.start()
+        t4.start()
+        t3.join(timeout=15.0)
+        t4.join(timeout=15.0)
+        assert not t3.is_alive() and not t4.is_alive()
+        assert errors == []
+
+        with session_factory() as verify_session:
+            v1_row = verify_session.get(VivaSession, v1_id)
+            v2_row = verify_session.get(VivaSession, v2_id)
+            assert v1_row is not None and v1_row.state == "cancelled"
+            assert v2_row is not None and v2_row.state == "cancelled"
+    finally:
+        assert (db_engine.url.database or "").endswith("_test")
+        with session_factory() as cleanup_session:
+            cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
+            cleanup_session.commit()

@@ -663,6 +663,17 @@ def remove_member(
         assignment_ids = list(
             session.scalars(select(Assignment.id).where(Assignment.course_id == course.id))
         )
+        # Lock Assignments and cancel open vivas BEFORE deleting TeamMember rows so
+        # lock order matches csv_import.import_teams() and teams.remove_member()
+        # (Assignment -> VivaSession / TeamMember).
+        cancel_open_vivas(
+            session,
+            course_id=course.id,
+            actor_id=user.id,
+            user_id=member_user_id,
+            assignment_ids=assignment_ids,
+            reason="removed_from_course",
+        )
         if assignment_ids:
             session.execute(
                 delete(TeamMember).where(
@@ -672,14 +683,6 @@ def remove_member(
                     )
                 )
             )
-        cancel_open_vivas(
-            session,
-            course_id=course.id,
-            actor_id=user.id,
-            user_id=member_user_id,
-            assignment_ids=assignment_ids,
-            reason="removed_from_course",
-        )
 
     member_user = session.get(User, member_user_id)
     if member_user is not None:
