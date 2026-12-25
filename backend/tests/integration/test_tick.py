@@ -243,7 +243,7 @@ def test_tick_expire_unstarted_vivas_boundaries_and_vn_midnight(db_session: Sess
             extended_until=closes_utc + timedelta(hours=4),
         )
     )
-    create_viva_session(
+    holding_viva = create_viva_session(
         db_session,
         assignment=assignment,
         user=extra_student,
@@ -251,6 +251,13 @@ def test_tick_expire_unstarted_vivas_boundaries_and_vn_midnight(db_session: Sess
         started_at=closes_utc - timedelta(minutes=10),
     )
     db_session.flush()
+    create_turn(
+        db_session,
+        viva_session=holding_viva,
+        seq=1,
+        kind="question",
+        text="Explain how you implemented this feature.",
+    )
     scaled_grace = grace_minutes(Timings.from_settings(assignment.settings), max_extra_time_pct=50)
     assert scaled_grace > 45
 

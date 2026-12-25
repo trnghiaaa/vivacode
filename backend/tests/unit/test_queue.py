@@ -6,10 +6,13 @@ import pytest
 
 from vivacode.viva.queue import (
     INTERRUPTED_SLOT_HOLD,
+    PROMOTED_CLAIM_WINDOW,
     available_slots,
     estimate_wait_seconds,
     interrupted_hold_cutoff,
     interrupted_holds_slot,
+    promoted_claim_cutoff,
+    unclaimed_holds_slot,
 )
 from vivacode.viva.timing import Timings
 
@@ -24,6 +27,21 @@ def test_interrupted_hold_boundary_at_ten_minutes() -> None:
     assert interrupted_holds_slot(t0, t0 + timedelta(minutes=10)) is False
     assert interrupted_holds_slot(t0, t0 + timedelta(minutes=15)) is False
     assert interrupted_holds_slot(None, t0) is False
+
+
+def test_unclaimed_promoted_slot_boundary_at_two_minutes() -> None:
+    t0 = datetime(2026, 12, 20, 10, 0, 0, tzinfo=UTC)
+    assert timedelta(minutes=2) == PROMOTED_CLAIM_WINDOW
+    assert promoted_claim_cutoff(t0 + timedelta(minutes=2)) == t0
+
+    assert unclaimed_holds_slot(t0, has_turns=False, now=t0) is True
+    assert (
+        unclaimed_holds_slot(t0, has_turns=False, now=t0 + timedelta(minutes=1, seconds=59)) is True
+    )
+    assert unclaimed_holds_slot(t0, has_turns=False, now=t0 + timedelta(minutes=2)) is False
+    assert unclaimed_holds_slot(None, has_turns=False, now=t0) is False
+    # Once Question 1 has been served, the turn keeps holding the slot past 2 minutes.
+    assert unclaimed_holds_slot(t0, has_turns=True, now=t0 + timedelta(minutes=10)) is True
 
 
 @pytest.mark.parametrize(

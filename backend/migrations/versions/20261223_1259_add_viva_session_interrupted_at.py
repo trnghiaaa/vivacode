@@ -1,7 +1,7 @@
 """add viva session interrupted_at
 
 Revision ID: 590e253fec8a
-Revises: c13ec9fa73b2
+Revises: 9f1d3a7c5e62
 Create Date: 2026-12-23 12:59:38.976833+00:00
 """
 
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "590e253fec8a"
-down_revision: str | Sequence[str] | None = "c13ec9fa73b2"
+down_revision: str | Sequence[str] | None = "9f1d3a7c5e62"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

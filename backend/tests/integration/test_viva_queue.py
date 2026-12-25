@@ -37,6 +37,7 @@ from vivacode.schemas.assignments import default_assignment_settings
 from vivacode.services import reviews as review_service
 from vivacode.services import viva_expiry
 from vivacode.services import vivas as viva_service
+from vivacode.tasks import tick as tick_module
 from vivacode.tasks.tick import run_tick
 from vivacode.viva.consent import CONSENT_VERSION
 from vivacode.viva.queue import estimate_wait_seconds
@@ -381,9 +382,18 @@ def test_fourth_interruption_pause_promotes_waiting_student_immediately(
     _attach_and_start(client, student2, viva2)
     assert viva2.state == "waiting"
 
-    # 3 reloads keep student1 in interrupted (with interrupted_at set); 4th pauses and promotes 2.
+    # 3 reloads (spaced past the 5s retry dedup window) keep student1 in interrupted;
+    # 4th pauses and promotes student2 immediately.
     sign_in(client, student1)
     for expected_interruptions in (1, 2, 3):
+        for ev in db_session.scalars(
+            select(IntegrityEvent).where(
+                IntegrityEvent.session_id == viva1.id,
+                IntegrityEvent.type == "reload",
+            )
+        ).all():
+            ev.at = ev.at - timedelta(seconds=10)
+        db_session.commit()
         resp = client.post(f"/api/v1/vivas/{viva1.id}/attach", headers=csrf_headers(client))
         assert resp.status_code == 200
         db_session.refresh(viva1)
@@ -391,6 +401,14 @@ def test_fourth_interruption_pause_promotes_waiting_student_immediately(
         assert viva1.interruptions == expected_interruptions
         assert viva1.interrupted_at is not None
 
+    for ev in db_session.scalars(
+        select(IntegrityEvent).where(
+            IntegrityEvent.session_id == viva1.id,
+            IntegrityEvent.type == "reload",
+        )
+    ).all():
+        ev.at = ev.at - timedelta(seconds=10)
+    db_session.commit()
     fourth = client.post(f"/api/v1/vivas/{viva1.id}/attach", headers=csrf_headers(client))
     assert fourth.status_code == 409
     db_session.refresh(viva1)
@@ -743,6 +761,235 @@ def test_concurrent_start_on_two_connections_respects_cap_of_one(
             assert len(waiting_rows) == 1
             assert waiting_rows[0].queue_position == 1
         assert db_engine.pool.checkedout() == 0
+    finally:
+        assert (db_engine.url.database or "").endswith("_test")
+        with session_factory() as cleanup_session:
+            cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
+            cleanup_session.commit()
+
+
+def test_next_on_running_viva_does_not_lock_assignment_during_ai(db_engine: Engine) -> None:
+    """Real two-connection check: GET /next on an active viva must NOT lock Assignment
+    (or VivaSession) while the follow-up AI decider is running."""
+    assert (db_engine.url.database or "").endswith("_test")
+    session_factory = sessionmaker(
+        bind=db_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+    now = datetime.now(UTC)
+
+    try:
+        with session_factory() as setup_session:
+            _, _, assignment, pairs = _setup_assignment_and_students(
+                setup_session, cap=2, num_students=1, now=now
+            )
+            student, viva = pairs[0]
+            tab = viva_service.attach_tab(setup_session, student, viva.id, now=now).tab_token
+            viva_service.start_viva(setup_session, student, viva.id, tab_token=tab, now=now)
+            first = viva_service.get_next_turn(
+                setup_session, student, viva.id, tab_token=tab, now=now
+            )
+            assert first.turn is not None
+            q_turn = setup_session.get(Turn, first.turn.id)
+            assert q_turn is not None
+            setup_session.add(
+                Turn(
+                    session_id=viva.id,
+                    question_id=q_turn.question_id,
+                    reply_to_turn_id=q_turn.id,
+                    seq=2,
+                    kind="answer",
+                    text="It validates inputs before saving.",
+                )
+            )
+            viva.state = "deciding"
+            setup_session.commit()
+            assignment_id = assignment.id
+            student_id = student.id
+            viva_id = viva.id
+
+        assignment_unlocked = False
+        viva_unlocked = False
+
+        def _decider_checks_no_locks(**_kwargs: object) -> str:
+            nonlocal assignment_unlocked, viva_unlocked
+            with session_factory() as second_session:
+                locked_assignment = second_session.scalar(
+                    select(Assignment)
+                    .where(Assignment.id == assignment_id)
+                    .with_for_update(nowait=True)
+                )
+                locked_viva = second_session.scalar(
+                    select(VivaSession)
+                    .where(VivaSession.id == viva_id)
+                    .with_for_update(nowait=True)
+                )
+                assert locked_assignment is not None
+                assert locked_viva is not None
+                assignment_unlocked = True
+                viva_unlocked = True
+                second_session.rollback()
+            return "What happens if the input is empty?"
+
+        with session_factory() as req_session:
+            student_row = req_session.get(User, student_id)
+            assert student_row is not None
+            res = viva_service.get_next_turn(
+                req_session,
+                student_row,
+                viva_id,
+                tab_token=tab,
+                now=now + timedelta(seconds=10),
+                follow_up_decider=_decider_checks_no_locks,
+            )
+            assert assignment_unlocked is True
+            assert viva_unlocked is True
+            assert res.turn is not None
+            assert res.turn.kind == "follow_up"
+    finally:
+        assert (db_engine.url.database or "").endswith("_test")
+        with session_factory() as cleanup_session:
+            cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
+            cleanup_session.commit()
+
+
+def test_promoted_student_who_never_calls_next_releases_slot_after_claim_window(
+    db_session: Session,
+) -> None:
+    """A promoted student who leaves before ever calling /next holds a place only for
+    the 2-minute claim window; after that the next waiting student is promoted, and
+    the abandoned student can still return and resume."""
+    t0 = datetime.now(UTC)
+    _, _, _, pairs = _setup_assignment_and_students(db_session, cap=1, num_students=3, now=t0)
+    student1, viva1 = pairs[0]
+    student2, viva2 = pairs[1]
+    student3, viva3 = pairs[2]
+
+    tab1 = viva_service.attach_tab(db_session, student1, viva1.id, now=t0).tab_token
+    tab2 = viva_service.attach_tab(db_session, student2, viva2.id, now=t0).tab_token
+    tab3 = viva_service.attach_tab(db_session, student3, viva3.id, now=t0).tab_token
+
+    viva_service.start_viva(db_session, student1, viva1.id, tab_token=tab1, now=t0)
+    viva_service.get_next_turn(db_session, student1, viva1.id, tab_token=tab1, now=t0)
+    viva_service.start_viva(db_session, student2, viva2.id, tab_token=tab2, now=t0)
+    viva_service.start_viva(db_session, student3, viva3.id, tab_token=tab3, now=t0)
+
+    # Promote student 2 at t_promote (for example when student 1 pauses on 4th interruption).
+    t_promote = t0 + timedelta(minutes=1)
+    viva1.state = "paused"
+    viva1.paused_reason = "interruptions"
+    viva1.paused_at = t_promote
+    viva1.active_tab_token = None
+    db_session.commit()
+
+    # Student 2 is promoted by polling /queue (never calls /next to load Question 1).
+    q2 = viva_service.get_queue_status(
+        db_session, student2, viva2.id, tab_token=tab2, now=t_promote
+    )
+    assert q2.position == 0
+    db_session.refresh(viva2)
+    db_session.refresh(viva3)
+    assert viva2.state == "question_shown"
+    assert viva2.started_at == t_promote
+    assert viva3.state == "waiting" and viva3.queue_position == 1
+
+    # At t_promote + 1m 59s: student 2 still holds the slot during the 2-minute claim window.
+    q3_before = viva_service.get_queue_status(
+        db_session,
+        student3,
+        viva3.id,
+        tab_token=tab3,
+        now=t_promote + timedelta(minutes=1, seconds=59),
+    )
+    assert q3_before.position == 1
+    db_session.refresh(viva3)
+    assert viva3.state == "waiting"
+
+    # At t_promote + 2m 00s: student 2 never loaded Q1, so student 3 is promoted.
+    t_expired = t_promote + timedelta(minutes=2)
+    q3_after = viva_service.get_queue_status(
+        db_session, student3, viva3.id, tab_token=tab3, now=t_expired
+    )
+    assert q3_after.position == 0
+    db_session.refresh(viva3)
+    assert viva3.state == "question_shown"
+    assert viva3.queue_position is None
+
+    # Student 2 can still come back later and resume directly on /next (serving Q1).
+    late_return = viva_service.get_next_turn(
+        db_session, student2, viva2.id, tab_token=tab2, now=t_expired + timedelta(seconds=30)
+    )
+    assert late_return.state == "question_shown"
+    assert late_return.turn is not None
+    assert late_return.turn.index == 1
+
+
+def test_tick_release_queue_places_does_not_lock_busy_assignment(db_engine: Engine) -> None:
+    """Prove release_interrupted_queue_places does not lock an Assignment (or its waiting
+    vivas) when the cap is full and there are no expired 10-minute holds to release."""
+    assert (db_engine.url.database or "").endswith("_test")
+    session_factory = sessionmaker(
+        bind=db_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+    now = datetime.now(UTC)
+
+    try:
+        with session_factory() as setup_session:
+            _, _, assignment, pairs = _setup_assignment_and_students(
+                setup_session, cap=1, num_students=2, now=now
+            )
+            student1, viva1 = pairs[0]
+            student2, viva2 = pairs[1]
+            tab1 = viva_service.attach_tab(setup_session, student1, viva1.id, now=now).tab_token
+            tab2 = viva_service.attach_tab(setup_session, student2, viva2.id, now=now).tab_token
+            viva_service.start_viva(setup_session, student1, viva1.id, tab_token=tab1, now=now)
+            viva_service.get_next_turn(setup_session, student1, viva1.id, tab_token=tab1, now=now)
+            viva_service.start_viva(setup_session, student2, viva2.id, tab_token=tab2, now=now)
+            assignment_id = assignment.id
+            waiting_viva_id = viva2.id
+
+        probe_ran = False
+
+        def _probe_locks(_session: Session, _now: datetime) -> int:
+            nonlocal probe_ran
+            # Runs inside the same tick transaction after release_interrupted_queue_places,
+            # before commit. NOWAIT would fail if the busy assignment or waiting viva were locked.
+            with session_factory() as second_session:
+                locked_assignment = second_session.scalar(
+                    select(Assignment)
+                    .where(Assignment.id == assignment_id)
+                    .with_for_update(nowait=True)
+                )
+                locked_waiting = second_session.scalar(
+                    select(VivaSession)
+                    .where(VivaSession.id == waiting_viva_id)
+                    .with_for_update(nowait=True)
+                )
+                assert locked_assignment is not None
+                assert locked_waiting is not None
+                second_session.rollback()
+            probe_ran = True
+            return 0
+
+        release_task = tick_module.release_interrupted_queue_places
+        with session_factory() as tick_session:
+            results = run_tick(
+                tick_session,
+                now + timedelta(seconds=30),
+                tasks={
+                    "release_interrupted_queue_places": release_task,
+                    "probe_locks": _probe_locks,
+                },
+            )
+
+        assert probe_ran is True
+        assert all(r.ok for r in results)
+        assert next(r.changed for r in results if r.task == "release_interrupted_queue_places") == 0
     finally:
         assert (db_engine.url.database or "").endswith("_test")
         with session_factory() as cleanup_session:
