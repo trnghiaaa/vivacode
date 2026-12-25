@@ -401,9 +401,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] PATCH /turns/{id} (not accurate)
   - [x] PATCH /flags/{id} (not useful)
   - [x] write_audit() for overrides and decisions
-- [ ] **Connect L10 and L11** (PBI-24 Lecturer review page). Read: guide 6.4.
+- [x] **Connect L10 and L11** (PBI-24 Lecturer review page). Read: guide 6.4.
   - [x] Generated types for review data
-  - [ ] Check playback at 1× and 1.5×, evidence highlights, override, decision conflict
+  - [x] Check playback at 1× and 1.5×, evidence highlights, override, decision conflict
 
 #### Backend core
 
