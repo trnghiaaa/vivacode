@@ -281,6 +281,53 @@ describe("VivaReviewView", () => {
     expect(body("PATCH /turns/turn-2")).toEqual({ not_accurate: true });
   });
 
+  describe("when a colleague decides while the page is open", () => {
+    const THEIRS: VivaReview = {
+      ...REVIEW,
+      status: "reviewed",
+      decision: { value: "accept", note: "Clear answers.", by: "Tutor Lan", at: "2026-11-15T02:00:00Z" },
+      version: 8,
+    };
+
+    /** Marking a transcript refreshes the review, which by then has the colleague's decision. */
+    function decidedMeanwhile() {
+      let decided = false;
+      backend({
+        "GET /vivas/v-a/review": () => jsonResponse(decided ? THEIRS : REVIEW),
+        "PATCH /turns/turn-1": () => {
+          decided = true;
+          return OK();
+        },
+        "POST /vivas/v-a/decision": () => jsonResponse({ error: { code: "conflict", message: "Outdated." } }, { status: 409 }),
+        "GET /assignments/a2": () => jsonResponse({}),
+      });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      return screen.findByRole("form", { name: "Decision" });
+    }
+
+    it("still sends the version a started decision was based on", async () => {
+      const user = userEvent.setup();
+      const form = await decidedMeanwhile();
+      await user.click(within(form).getByRole("radio", { name: "Concern" }));
+      await user.click(screen.getAllByRole("checkbox", { name: "Mark transcript not accurate" })[0]!);
+      expect(await screen.findByText(/^Decided: Accept/)).toBeInTheDocument();
+      expect(within(form).getByRole("radio", { name: "Concern" })).toBeChecked();
+      await user.click(within(form).getByRole("button", { name: "Save decision" }));
+      expect(await within(form).findByText(/Someone else saved a decision/)).toBeInTheDocument();
+      expect(body("POST /vivas/v-a/decision")).toEqual({ decision: "concern", note: "", version: 7 });
+    });
+
+    it("shows the colleague's decision when nothing was started", async () => {
+      const user = userEvent.setup();
+      const form = await decidedMeanwhile();
+      await user.click(screen.getAllByRole("checkbox", { name: "Mark transcript not accurate" })[0]!);
+      expect(await within(form).findByText(/^Saved by Tutor Lan/)).toBeInTheDocument();
+      expect(within(form).getByRole("radio", { name: "Accept" })).toBeChecked();
+      expect(within(form).getByRole("textbox", { name: "Note, optional" })).toHaveValue("Clear answers.");
+      expect(within(form).getByRole("button", { name: "Save decision" })).toBeDisabled();
+    });
+  });
+
   it("saves the decision with the version it was based on, and explains a conflict", async () => {
     const user = userEvent.setup();
     let conflict = false;

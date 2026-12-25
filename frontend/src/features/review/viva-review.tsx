@@ -504,14 +504,25 @@ function DecisionBar({ data }: { data: VivaReview }) {
   const [value, setValue] = useState<VivaDecision | null>(data.decision?.value ?? null);
   const [note, setNote] = useState(data.decision?.note ?? "");
   const [error, setError] = useState<string | null>(null);
-  const changed = value !== (data.decision?.value ?? null) || note.trim() !== (data.decision?.note ?? "");
+  // The decision this form started from. Other actions on the page refresh the
+  // review, and a colleague's newer decision must not replace the version sent
+  // with a choice made before it: that save has to get conflict.
+  const [base, setBase] = useState({ decision: data.decision, version: data.version });
+  const differs = (from: VivaReview["decision"]) => value !== (from?.value ?? null) || note.trim() !== (from?.note ?? "");
+  const changed = differs(base.decision);
+  if (data.version !== base.version && (!changed || !differs(data.decision))) {
+    // Nothing typed here, or this form's own save came back: follow the server.
+    setBase({ decision: data.decision, version: data.version });
+    setValue(data.decision?.value ?? null);
+    setNote(data.decision?.note ?? "");
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!value) return;
     setError(null);
     save.mutate(
-      { decision: value, note: note.trim(), version: data.version },
+      { decision: value, note: note.trim(), version: base.version },
       {
         onError: (caught) => {
           if (caught instanceof ApiError && caught.code === "unauthenticated") {
@@ -561,8 +572,8 @@ function DecisionBar({ data }: { data: VivaReview }) {
             ? t("saving")
             : changed
               ? t("notSaved")
-              : data.decision
-                ? t("saved", { by: data.decision.by, date: formatDateTime(data.decision.at) })
+              : base.decision
+                ? t("saved", { by: base.decision.by, date: formatDateTime(base.decision.at) })
                 : t("none"))}
       </span>
       <Button type="submit" disabled={!value || !changed || save.isPending}>
