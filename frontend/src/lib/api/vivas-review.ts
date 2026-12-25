@@ -107,6 +107,16 @@ export function useMarkTranscript(vivaId: string, assignmentId: string) {
   });
 }
 
+/** PATCH /flags/{id}: mark a viva flag "not useful", or clear the mark. A marked flag no longer counts. */
+export function useMarkFlag(vivaId: string, assignmentId: string) {
+  const refresh = useRefreshReview(vivaId, assignmentId);
+  return useMutation<void, ApiError, { flagId: string; notUseful: boolean }>({
+    mutationFn: ({ flagId, notUseful }) =>
+      apiRequest<void>(`/flags/${encodeURIComponent(flagId)}`, { method: "PATCH", body: { not_useful: notUseful } }),
+    onSuccess: refresh,
+  });
+}
+
 /** POST /vivas/{id}/decision: record or change the decision, sending the version it was based on. */
 export function useSaveDecision(vivaId: string, assignmentId: string) {
   const refresh = useRefreshReview(vivaId, assignmentId);

@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VivaReviewView } from "@/features/review/viva-review";
-import type { ReviewQuestion, ReviewScore, VivaReview } from "@/lib/api/types";
+import type { ReviewFlag, ReviewQuestion, ReviewScore, VivaReview } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 vi.mock("@/lib/code/highlight-action", () => ({ highlightCode: () => new Promise(() => {}) }));
@@ -281,6 +281,105 @@ describe("VivaReviewView", () => {
     await user.click(within(transcript).getAllByRole("checkbox", { name: "Mark transcript not accurate" })[1]!);
     await waitFor(() => expect(calls("PATCH /turns/turn-2")).toHaveLength(1));
     expect(body("PATCH /turns/turn-2")).toEqual({ not_accurate: true });
+  });
+
+  describe("flags marked not useful", () => {
+    const ANALYSIS: ReviewFlag = {
+      id: "f3", kind: "info", title: "Pushed after the deadline", description: "2 hours late.", question: null, at_seconds: null, not_useful: null,
+    };
+    const withFlags = (flags: ReviewFlag[]): VivaReview => ({ ...REVIEW, flags });
+    const [fullscreen, pause] = REVIEW.flags as [ReviewFlag, ReviewFlag];
+
+    /** Opens the review with only the Flags column on the desk. */
+    async function openFlags(vivaId = "v-a") {
+      window.localStorage.setItem("vivacode:review-desk", JSON.stringify(["flags"]));
+      renderWithProviders(<VivaReviewView vivaId={vivaId} />);
+      return screen.findByRole("region", { name: "Flags" });
+    }
+
+    it("marks a flag with the keyboard, stops counting it, and clears the mark again", async () => {
+      const user = userEvent.setup();
+      let marked = false;
+      backend({
+        "GET /vivas/v-a/review": () => jsonResponse(withFlags([{ ...fullscreen, not_useful: marked }, pause, ANALYSIS])),
+        "PATCH /flags/f1": (init) => {
+          marked = (JSON.parse(String(init?.body)) as { not_useful: boolean }).not_useful;
+          return jsonResponse({ id: "f1", not_useful: marked });
+        },
+        "GET /assignments/a2": () => jsonResponse({}),
+      });
+      const flags = await openFlags();
+      const summary = screen.getByLabelText("Viva summary");
+      expect(summary).toHaveTextContent("Flags in this viva3◆ 1 review · ○ 2 infoOn Questions 1 and 2");
+      expect(screen.getByRole("button", { name: "Question 1, open now, has an info flag" })).toBeInTheDocument();
+
+      const button = within(flags).getByRole("button", { name: "Mark not useful: Left fullscreen" });
+      button.focus();
+      await user.keyboard("{Enter}");
+
+      expect(await within(flags).findByText("Marked not useful, so it no longer counts.")).toBeInTheDocument();
+      expect(within(flags).getByText("Left fullscreen")).toBeInTheDocument();
+      expect(summary).toHaveTextContent("Flags in this viva2◆ 1 review · ○ 1 infoOn Question 2");
+      expect(screen.getByRole("button", { name: "Question 1, open now" })).toBeInTheDocument();
+      // The same button now clears the mark, and keeps the focus.
+      const clear = within(flags).getByRole("button", { name: "Clear the not useful mark: Left fullscreen" });
+      expect(clear).toHaveFocus();
+
+      await user.keyboard("{Enter}");
+      await waitFor(() => expect(summary).toHaveTextContent("Flags in this viva3◆ 1 review · ○ 2 infoOn Questions 1 and 2"));
+      expect(within(flags).queryByText("Marked not useful, so it no longer counts.")).not.toBeInTheDocument();
+      expect(calls("PATCH /flags/f1").map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ not_useful: true }, { not_useful: false }]);
+    });
+
+    it("leaves a marked flag out of the line above the transcript", async () => {
+      backend({
+        "GET /vivas/v-a/review": () =>
+          jsonResponse(withFlags([{ ...fullscreen, not_useful: true }, { ...fullscreen, id: "f4", title: "Slow start" }])),
+      });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const transcript = await screen.findByRole("region", { name: "Transcript" });
+      expect(transcript).toHaveTextContent("○ Info flag here: Slow start at 04:12.");
+      expect(transcript).not.toHaveTextContent("Left fullscreen");
+    });
+
+    it("shows no flags in the summary when every flag is marked", async () => {
+      backend({ "GET /vivas/v-a/review": () => jsonResponse(withFlags([{ ...pause, not_useful: true }])) });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const summary = await screen.findByLabelText("Viva summary");
+      expect(summary).toHaveTextContent(/Flags in this viva0$/);
+      expect(screen.getByRole("button", { name: "Question 2, not opened yet" })).toBeInTheDocument();
+    });
+
+    it("offers no button on an analysis flag, which always counts", async () => {
+      backend({ "GET /vivas/v-a/review": () => jsonResponse(withFlags([ANALYSIS])) });
+      const flags = await openFlags();
+      await userEvent.click(within(flags).getByRole("button", { name: "Show all flags (1 more)" }));
+      expect(flags).toHaveTextContent("Pushed after the deadline");
+      expect(within(flags).queryByRole("button", { name: /not useful/ })).not.toBeInTheDocument();
+      expect(screen.getByLabelText("Viva summary")).toHaveTextContent("Flags in this viva1");
+    });
+
+    it("shows a reset attempt's mark without a button", async () => {
+      const old: VivaReview = { ...withFlags([{ ...fullscreen, not_useful: true }]), id: "v-a-1", status: "cancelled" };
+      backend({ "GET /vivas/v-a-1/review": () => jsonResponse(old) });
+      const flags = await openFlags("v-a-1");
+      expect(flags).toHaveTextContent("Marked not useful, so it no longer counts.");
+      expect(within(flags).queryByRole("button", { name: /not useful/ })).not.toBeInTheDocument();
+    });
+
+    it("says why when the mark can't be saved, and leaves the flag as it was", async () => {
+      const user = userEvent.setup();
+      backend({
+        "GET /vivas/v-a/review": () => jsonResponse(REVIEW),
+        "PATCH /flags/f1": () =>
+          jsonResponse({ error: { code: "conflict", message: "This attempt was reset, so it can't be changed." } }, { status: 409 }),
+      });
+      const flags = await openFlags();
+      await user.click(within(flags).getByRole("button", { name: "Mark not useful: Left fullscreen" }));
+      expect(await screen.findByText("This attempt was reset, so it can't be changed.")).toBeInTheDocument();
+      expect(within(flags).getByRole("button", { name: "Mark not useful: Left fullscreen" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Viva summary")).toHaveTextContent("Flags in this viva2");
+    });
   });
 
   describe("when a colleague decides while the page is open", () => {

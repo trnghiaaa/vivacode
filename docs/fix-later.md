@@ -314,13 +314,6 @@ Added with the review routes (PBI-24, week 7).
 - **Change:** set `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
 
-### Flags marked "not useful" are still listed and counted
-
-- **Fix when:** "Connect L10 and L11" (PBI-24), when L11 gets the button, or once the evaluation has used the marks.
-- **Now:** `PATCH /flags/{id}` only stores `marked_not_useful`, and design section 12 says the mark is used in the evaluation. The flag still shows on L11 (with `not_useful: true`) and counts on L10, so a viva whose only "review" flag was judged not useful still looks as if it needs attention. Analysis flags (M4) can't be marked at all: they come with `not_useful: null` and their IDs answer `not_found`.
-- **Option:** keep it, or leave marked flags out of the L10 counts and the class overview's "flagged first" sort (S3) while L11 still lists them.
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_flag_counts()`.
-
 ### Analysis flags with no student and no file show on no viva
 
 - **Fix when:** "Commit and comment checks" (PBI-30, week 9), which creates the commit mismatch and late push flags.
