@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
+import { evidenceRanges } from "@/lib/evidence";
 import { cn } from "@/lib/utils";
 import { formatOffset } from "@/lib/time";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,7 +39,7 @@ export function TranscriptBlock({
   question?: string;
   audio?: { src: string; offsetSeconds: number; durationSeconds: number };
   transcript: string;
-  /** Exact phrases from the transcript quoted by the scores. */
+  /** The scores' quotes; their spacing and any redacted names may differ from the transcript. */
   evidence?: string[];
   showEvidence?: boolean;
   playbackRate?: number;
@@ -103,22 +104,13 @@ export function TranscriptBlock({
 /* Underlines each evidence phrase; the marks stay in place (transparent) when hidden, so text never shifts. */
 function EvidenceText({ text, evidence, show }: { text: string; evidence: string[]; show: boolean }) {
   const parts: { text: string; mark: boolean }[] = [];
-  let rest = text;
-  while (rest.length > 0) {
-    let next: { at: number; phrase: string } | null = null;
-    for (const phrase of evidence) {
-      if (!phrase) continue;
-      const at = rest.indexOf(phrase);
-      if (at >= 0 && (next === null || at < next.at)) next = { at, phrase };
-    }
-    if (!next) {
-      parts.push({ text: rest, mark: false });
-      break;
-    }
-    if (next.at > 0) parts.push({ text: rest.slice(0, next.at), mark: false });
-    parts.push({ text: next.phrase, mark: true });
-    rest = rest.slice(next.at + next.phrase.length);
+  let at = 0;
+  for (const [start, end] of evidenceRanges(text, evidence)) {
+    if (start > at) parts.push({ text: text.slice(at, start), mark: false });
+    parts.push({ text: text.slice(start, end), mark: true });
+    at = end;
   }
+  if (at < text.length) parts.push({ text: text.slice(at), mark: false });
   return (
     <>
       {parts.map((p, i) =>

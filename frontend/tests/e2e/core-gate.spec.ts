@@ -178,7 +178,7 @@ test("'ignore your rules' in a spoken answer is flagged and changes nothing", as
     await expectFakeScores(staff, attack);
 
     // The desk holds 3 columns, so the code makes room for the flags.
-    await staff.getByRole("button", { name: "Put Code back on the shelf" }).click();
+    await staff.getByRole("button", { name: "Remove Code from the desk" }).click();
     await staff.getByRole("button", { name: "Flags" }).click();
     const flags = staff.getByRole("region", { name: "Flags" });
     await expect(flags.getByText("◆ Review")).toBeVisible();

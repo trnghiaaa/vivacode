@@ -957,14 +957,44 @@ def test_marking_a_flag_not_useful(client: TestClient, db_session: Session) -> N
     [row] = _audit(db_session, "mark_not_useful")  # repeating changes nothing
     assert (row.entity, row.entity_id, row.actor_id) == ("Flag", flag.id, c.tutor.id)
     assert (row.before, row.after) == ({"not_useful": False}, {"not_useful": True})
-    # A marked flag is still listed and counted.
+    # A marked flag is still listed.
     [listed] = client.get(f"/api/v1/vivas/{viva.id}/review").json()["flags"]
     assert listed["not_useful"] is True
-    assert _list_rows(client, c)["An Nguyen"]["flags"] == {"review": 1, "info": 0}
 
     cleared = _send(client, "PATCH", path, {"not_useful": False})
     assert cleared.json()["not_useful"] is False
     assert len(_audit(db_session, "clear_not_useful")) == 1
+
+
+def test_a_flag_marked_not_useful_leaves_the_list_counts_until_cleared(
+    client: TestClient, db_session: Session
+) -> None:
+    c = Course(db_session)
+    student = c.student("An Nguyen")
+    viva = c.viva(student)
+    other = c.viva(c.student("Binh Tran"))
+    flag = create_flag(db_session, viva_session=viva, severity="review", type="injection")
+    create_flag(db_session, viva_session=viva, type="low_confidence")
+    create_flag(db_session, viva_session=other, severity="review", type="injection")
+    # An analysis flag can't be marked, so it always counts.
+    db_session.add(
+        AnalysisFlag(repository_id=c.repo.id, user_id=student.id, type="late_push", detail="Late.")
+    )
+    db_session.commit()
+    sign_in(client, c.tutor)
+    path = f"/api/v1/flags/{flag.id}"
+    assert _list_rows(client, c)["An Nguyen"]["flags"] == {"review": 1, "info": 2}
+
+    assert _send(client, "PATCH", path, {"not_useful": True}).status_code == 200
+
+    rows = _list_rows(client, c)
+    assert rows["An Nguyen"]["flags"] == {"review": 0, "info": 2}
+    assert rows["Binh Tran"]["flags"] == {"review": 1, "info": 0}
+    # The review page still lists all three.
+    assert len(client.get(f"/api/v1/vivas/{viva.id}/review").json()["flags"]) == 3
+
+    assert _send(client, "PATCH", path, {"not_useful": False}).status_code == 200
+    assert _list_rows(client, c)["An Nguyen"]["flags"] == {"review": 1, "info": 2}
 
 
 def test_marking_a_flag_is_for_the_courses_staff_only(

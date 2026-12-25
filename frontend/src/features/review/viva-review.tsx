@@ -23,6 +23,7 @@ import type { Criterion, VivaDecision, VivaReview } from "@/lib/api/types";
 import {
   reviewQueryKey,
   useContinueViva,
+  useMarkFlag,
   useMarkTranscript,
   useOverrideScore,
   useSaveDecision,
@@ -42,7 +43,7 @@ import { cn } from "@/lib/utils";
  * - The timeline: a segment per question and follow-up; one question open.
  * - The desk: up to 3 columns from the shelf (Transcript, Code, AI scores,
  *   Flags), in the order chosen, kept for every viva if asked. Scores can be
- *   overridden with a note; transcripts marked not accurate.
+ *   overridden with a note; transcripts marked not accurate, flags not useful.
  * - The decision: Accept, Needs follow-up or Concern, with a note.
  * - A paused viva can be continued or reset from here.
  *
@@ -131,6 +132,7 @@ function Review({ data }: { data: VivaReview }) {
   const assignmentId = data.assignment.id;
   const override = useOverrideScore(data.id, assignmentId);
   const mark = useMarkTranscript(data.id, assignmentId);
+  const markFlag = useMarkFlag(data.id, assignmentId);
   const continueViva = useContinueViva(assignmentId);
 
   const firstQuestion = data.questions[0]?.index ?? 1;
@@ -170,8 +172,11 @@ function Review({ data }: { data: VivaReview }) {
   }
 
   const question = data.questions.find((q) => q.index === current) ?? data.questions[0];
+  // Flags marked "not useful" stay in the Flags column but stop counting, here as on L10,
+  // and are no longer pointed out on the timeline or above the transcript.
+  const counted = data.flags.filter((f) => f.not_useful !== true);
   const segments: TimelineSegment[] = data.questions.flatMap((q) => {
-    const flagged = data.flags.filter((f) => f.question === q.index);
+    const flagged = counted.filter((f) => f.question === q.index);
     const flag = flagged.some((f) => f.kind === "review") ? "review" : flagged.length > 0 ? "info" : undefined;
     const turns = q.turns.length > 0 ? q.turns : [{ kind: "answer" as const, audio_seconds: 1 }];
     return turns.map((turn, i) => ({
@@ -181,9 +186,9 @@ function Review({ data }: { data: VivaReview }) {
       flag: i === 0 ? flag : undefined,
     }));
   });
-  const flagged = [...new Set(data.flags.map((f) => f.question).filter((q): q is number => q !== null))].sort((a, b) => a - b);
-  const review = data.flags.filter((f) => f.kind === "review").length;
-  const info = data.flags.length - review;
+  const flagged = [...new Set(counted.map((f) => f.question).filter((q): q is number => q !== null))].sort((a, b) => a - b);
+  const review = counted.filter((f) => f.kind === "review").length;
+  const info = counted.length - review;
   const list = new Intl.ListFormat("en", { type: "conjunction" });
 
   // A score can change once the viva is submitted, as a decision can.
@@ -294,19 +299,21 @@ function Review({ data }: { data: VivaReview }) {
           return (
             <div key={criterion} className="flex flex-col gap-1.5 border-line py-3 pr-4.5 md:border-r md:pl-4.5 md:first:pl-0">
               <dt className="text-ink-muted">{t(`criteria.${criterion}`)}</dt>
-              <dd className="m-0 flex items-baseline gap-1.5">
-                <span className="type-stat">{value !== undefined ? value.toFixed(1) : "–"}</span>
-                <span className="text-ink-muted">{t("outOf")}</span>
+              <dd className="m-0 flex flex-col gap-1.5">
+                <span className="flex items-baseline gap-1.5">
+                  <span className="type-stat">{value !== undefined ? value.toFixed(1) : "–"}</span>
+                  <span className="text-ink-muted">{t("outOf")}</span>
+                </span>
+                {value !== undefined ? <ScoreSegments value={value} /> : null}
               </dd>
-              {value !== undefined ? <ScoreSegments value={value} /> : null}
             </div>
           );
         })}
         <div className="flex flex-col gap-1.5 py-3 md:pl-4.5">
           <dt className="text-ink-muted">{t("flagsTitle")}</dt>
           <dd className="m-0 flex flex-wrap items-baseline gap-1.5">
-            <span className="type-stat">{data.flags.length}</span>
-            {data.flags.length > 0 ? (
+            <span className="type-stat">{counted.length}</span>
+            {counted.length > 0 ? (
               <span className="text-ink-muted">
                 <strong className="font-semibold text-ink">{t("reviewCount", { count: review })}</strong> ·{" "}
                 {t("infoCount", { count: info })}
@@ -314,7 +321,7 @@ function Review({ data }: { data: VivaReview }) {
             ) : null}
           </dd>
           {flagged.length > 0 ? (
-            <span className="text-13 text-ink-muted">{t("onQuestions", { count: flagged.length, list: list.format(flagged.map(String)) })}</span>
+            <dd className="m-0 text-13 text-ink-muted">{t("onQuestions", { count: flagged.length, list: list.format(flagged.map(String)) })}</dd>
           ) : null}
         </div>
       </dl>
@@ -439,7 +446,7 @@ function Review({ data }: { data: VivaReview }) {
                   {column === "transcript" ? (
                     <TranscriptColumn
                       question={question}
-                      flags={data.flags}
+                      flags={counted}
                       showEvidence={desk.includes("scores")}
                       readOnly={wasReset}
                       onNotAccurate={(turnId, value) => {
@@ -474,7 +481,16 @@ function Review({ data }: { data: VivaReview }) {
                       }}
                     />
                   ) : (
-                    <FlagsColumn flags={data.flags} current={question.index} onGo={go} />
+                    <FlagsColumn
+                      flags={data.flags}
+                      current={question.index}
+                      readOnly={wasReset}
+                      onGo={go}
+                      onNotUseful={(flagId, value) => {
+                        setOutcome(null);
+                        markFlag.mutate({ flagId, notUseful: value }, { onError: failed });
+                      }}
+                    />
                   )}
                 </section>
               ))}
@@ -504,14 +520,25 @@ function DecisionBar({ data }: { data: VivaReview }) {
   const [value, setValue] = useState<VivaDecision | null>(data.decision?.value ?? null);
   const [note, setNote] = useState(data.decision?.note ?? "");
   const [error, setError] = useState<string | null>(null);
-  const changed = value !== (data.decision?.value ?? null) || note.trim() !== (data.decision?.note ?? "");
+  // The decision this form started from. Other actions on the page refresh the
+  // review, and a colleague's newer decision must not replace the version sent
+  // with a choice made before it: that save has to get conflict.
+  const [base, setBase] = useState({ decision: data.decision, version: data.version });
+  const differs = (from: VivaReview["decision"]) => value !== (from?.value ?? null) || note.trim() !== (from?.note ?? "");
+  const changed = differs(base.decision);
+  if (data.version !== base.version && (!changed || !differs(data.decision))) {
+    // Nothing typed here, or this form's own save came back: follow the server.
+    setBase({ decision: data.decision, version: data.version });
+    setValue(data.decision?.value ?? null);
+    setNote(data.decision?.note ?? "");
+  }
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!value) return;
     setError(null);
     save.mutate(
-      { decision: value, note: note.trim(), version: data.version },
+      { decision: value, note: note.trim(), version: base.version },
       {
         onError: (caught) => {
           if (caught instanceof ApiError && caught.code === "unauthenticated") {
@@ -561,8 +588,8 @@ function DecisionBar({ data }: { data: VivaReview }) {
             ? t("saving")
             : changed
               ? t("notSaved")
-              : data.decision
-                ? t("saved", { by: data.decision.by, date: formatDateTime(data.decision.at) })
+              : base.decision
+                ? t("saved", { by: base.decision.by, date: formatDateTime(base.decision.at) })
                 : t("none"))}
       </span>
       <Button type="submit" disabled={!value || !changed || save.isPending}>
