@@ -123,6 +123,8 @@ describe("VivaReviewView", () => {
     const summary = screen.getByLabelText("Viva summary");
     expect(summary).toHaveTextContent("Understanding2.4/ 3");
     expect(summary).toHaveTextContent("Flags in this viva2◆ 1 review · ○ 1 infoOn Questions 1 and 2");
+    // A description list's groups may hold only dt and dd (axe: definition-list).
+    expect(summary.querySelectorAll(":scope > div > :not(dt):not(dd)")).toHaveLength(0);
 
     const attempts = screen.getByRole("navigation", { name: "Attempts" });
     expect(within(attempts).getByRole("link", { name: "Attempt 2 · 14 Nov 2026" })).toHaveAttribute("aria-current", "page");
@@ -154,7 +156,7 @@ describe("VivaReviewView", () => {
 
     const shelf = screen.getByRole("group", { name: "Shelf" });
     expect(within(shelf).getByRole("button", { name: /Flags/ })).toBeDisabled();
-    await user.click(screen.getByRole("button", { name: "Put Code back on the shelf" }));
+    await user.click(screen.getByRole("button", { name: "Remove Code from the desk" }));
     await user.click(within(shelf).getByRole("button", { name: /Flags/ }));
     const flags = screen.getByRole("region", { name: "Flags" });
     expect(flags).toHaveTextContent("1 flag on Question 2");

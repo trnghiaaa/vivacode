@@ -294,11 +294,13 @@ function Review({ data }: { data: VivaReview }) {
           return (
             <div key={criterion} className="flex flex-col gap-1.5 border-line py-3 pr-4.5 md:border-r md:pl-4.5 md:first:pl-0">
               <dt className="text-ink-muted">{t(`criteria.${criterion}`)}</dt>
-              <dd className="m-0 flex items-baseline gap-1.5">
-                <span className="type-stat">{value !== undefined ? value.toFixed(1) : "–"}</span>
-                <span className="text-ink-muted">{t("outOf")}</span>
+              <dd className="m-0 flex flex-col gap-1.5">
+                <span className="flex items-baseline gap-1.5">
+                  <span className="type-stat">{value !== undefined ? value.toFixed(1) : "–"}</span>
+                  <span className="text-ink-muted">{t("outOf")}</span>
+                </span>
+                {value !== undefined ? <ScoreSegments value={value} /> : null}
               </dd>
-              {value !== undefined ? <ScoreSegments value={value} /> : null}
             </div>
           );
         })}
@@ -314,7 +316,7 @@ function Review({ data }: { data: VivaReview }) {
             ) : null}
           </dd>
           {flagged.length > 0 ? (
-            <span className="text-13 text-ink-muted">{t("onQuestions", { count: flagged.length, list: list.format(flagged.map(String)) })}</span>
+            <dd className="m-0 text-13 text-ink-muted">{t("onQuestions", { count: flagged.length, list: list.format(flagged.map(String)) })}</dd>
           ) : null}
         </div>
       </dl>

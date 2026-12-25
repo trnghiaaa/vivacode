@@ -1611,7 +1611,7 @@
     "removeShort": "Remove",
     "moveLeft": "Move {column} left",
     "moveRight": "Move {column} right",
-    "remove": "Put {column} back on the shelf",
+    "remove": "Remove {column} from the desk",
     "speed": "Audio speed",
     "noAnswer": "No answer was recorded for this question.",
     "nothingSaid": "(Nothing was said.)",
