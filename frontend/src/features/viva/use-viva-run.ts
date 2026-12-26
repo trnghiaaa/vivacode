@@ -139,7 +139,19 @@ export function useVivaRun(viva: StudentViva) {
   }, [queryClient, vivaId]);
 
   /**
-   * What a failed call means for the viva: sign in again, moved on elsewhere,
+   * The viva is gone: the lecturer deleted its data (L4). The page's frame
+   * reloads it and says it was removed, and drops the answer kept here.
+   */
+  const showItIsGone = useCallback(async () => {
+    // Leaving fullscreen logs an event; that it is refused too is not news.
+    turnOnScreen.current = false;
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    void queryClient.invalidateQueries({ queryKey: myVivasQueryKey });
+    await queryClient.invalidateQueries({ queryKey: vivaQueryKey(vivaId) });
+  }, [queryClient, vivaId]);
+
+  /**
+   * What a failed call means for the viva: sign in again, gone, moved on elsewhere,
    * or a problem to show. `answerRefused`: the call was an answer, so a
    * conflict in a tab that still runs the viva means it will never be taken.
    */
@@ -151,6 +163,10 @@ export function useVivaRun(viva: StudentViva) {
       if (error instanceof ApiError && error.code === "unauthenticated") {
         window.location.assign(signInPathFor(window.location.pathname));
         return;
+      }
+      if (error instanceof ApiError && error.code === "not_found") {
+        await showItIsGone();
+        // Seen only if that reload failed too; Try again then asks the server once more.
       }
       if (error instanceof ApiError && (error.code === "conflict" || error.code === "viva_window_closed")) {
         try {
@@ -184,7 +200,7 @@ export function useVivaRun(viva: StudentViva) {
         retry,
       });
     },
-    [showWhereItStands, vivaId],
+    [showItIsGone, showWhereItStands, vivaId],
   );
 
   // ---- Attach: this tab becomes the one running the viva.
@@ -422,8 +438,8 @@ export function useVivaRun(viva: StudentViva) {
       if (!(error instanceof ApiError)) return;
       // Kept for the next send only when the connection dropped; a refused batch would be refused again.
       if (error.code === "network_error") events.current.unshift(...batch);
-      // Refused during a question: another tab has taken the viva over, or it was closed.
-      else if (error.code === "conflict" && turnOnScreen.current) void failed(error, "next");
+      // Refused during a question: another tab has taken the viva over, or it was closed or deleted.
+      else if ((error.code === "conflict" || error.code === "not_found") && turnOnScreen.current) void failed(error, "next");
     }
   }, [failed, vivaId]);
 

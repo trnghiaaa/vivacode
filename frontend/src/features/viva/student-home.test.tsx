@@ -2,6 +2,7 @@ import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { Providers } from "@/app/providers";
 import { StudentHome } from "@/features/viva/student-home";
 import type { Me, MyViva } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
@@ -46,6 +47,27 @@ function load(vivas: MyViva[]) {
 }
 
 describe("StudentHome", () => {
+  it("loads the vivas again when the student comes back to the tab", async () => {
+    const answers = [
+      [viva({ title: "Assignment 2", status: "submitted", submitted_at: "2026-11-14T03:22:00Z" })],
+      // The lecturer deleted this student's data meanwhile (L4).
+      [viva({ title: "Assignment 2", status: "not_open", id: null })],
+    ];
+    fetchMock.mockImplementation(async () => jsonResponse(answers.shift()));
+    // The app's own query settings: other pages are not loaded again on focus.
+    renderWithProviders(
+      <Providers>
+        <StudentHome user={ME} />
+      </Providers>,
+    );
+    expect(await screen.findByText("Submitted")).toBeInTheDocument();
+
+    window.dispatchEvent(new Event("visibilitychange"));
+
+    expect(await screen.findByText("Not open yet")).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("shows a card per viva, the ones to take first, with the window, countdown and timings", async () => {
     load([
       viva({ title: "Assignment 1", status: "submitted", submitted_at: "2026-10-14T03:22:00Z" }),

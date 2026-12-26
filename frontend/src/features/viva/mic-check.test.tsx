@@ -257,12 +257,12 @@ describe("MicCheck", () => {
     expect(await screen.findByRole("heading", { name: "The viva window has closed" })).toBeInTheDocument();
   });
 
-  it("shows not found when the viva is gone during a try", async () => {
+  it("says the viva has been removed when it is gone during a try", async () => {
     const user = userEvent.setup();
     serve([VIVA], refused("not_found", "Not found.", 404), refused("not_found", "Not found.", 404));
     renderWithProviders(<MicCheck vivaId="v2" />);
     await user.click(await screen.findByRole("button", { name: "Start recording" }));
-    expect(await screen.findByRole("heading", { name: "This viva was not found" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "This viva has been removed" })).toBeInTheDocument();
   });
 
   it("keeps Try again off until the microphone is ready, so a try never clears the transcript for nothing", async () => {
