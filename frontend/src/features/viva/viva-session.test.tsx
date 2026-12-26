@@ -253,28 +253,151 @@ describe("VivaSession", () => {
     expect(stored.has("v2")).toBe(false);
   });
 
-  it("waits for a place when the cap is full, then starts by itself", async () => {
-    const user = userEvent.setup();
-    const queue = [
-      { started: false, position: 3, estimated_minutes: 6, cap: 4 },
-      { started: true, position: 0, estimated_minutes: 0, cap: 4 },
-    ];
+  const queued = (position: number, estimated_wait_seconds: number) => () => jsonResponse({ position, estimated_wait_seconds });
+
+  /**
+   * In the waiting room, on fake timers. The place is asked for every 5 seconds: `queue`
+   * answers in order, and its last answer again after that.
+   */
+  async function waitingRoom(queue: (() => Response | Promise<Response>)[], routes: Record<string, Route> = {}) {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     backend({
       "GET /vivas/v2": () => jsonResponse(VIVA),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-4" }),
       "POST /vivas/v2/start": () => jsonResponse({ ...started, state: "waiting" }),
-      "GET /vivas/v2/queue": () => jsonResponse(queue.shift()),
+      "GET /vivas/v2/queue": () => (queue.length > 1 ? queue.shift()! : queue[0]!)(),
       "GET /vivas/v2/next": () => jsonResponse(next()),
-      "POST /vivas/v2/events": () => jsonResponse({}),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+      ...routes,
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
     await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await screen.findByRole("heading", { level: 1, name: "Waiting for a place" });
+    return { user, nextCheck: () => act(() => vi.advanceTimersByTimeAsync(5_100)) };
+  }
+  const stat = (label: string) => screen.getByText(label).closest("div");
 
-    expect(await screen.findByRole("heading", { level: 1, name: "Waiting for a place" })).toBeInTheDocument();
-    expect(await screen.findByText(/Only 4 vivas run at the same time/)).toBeInTheDocument();
-    expect(screen.getByText("Your place").closest("div")).toHaveTextContent("3in the queue");
-    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ }, { timeout: 7000 })).toBeInTheDocument();
-  }, 10_000);
+  it("waits for a place when the cap is full, moves up, then starts by itself", async () => {
+    const { nextCheck } = await waitingRoom([queued(2, 610), queued(1, 300), queued(0, 0)]);
+
+    await waitFor(() => expect(stat("Your place")).toHaveTextContent("2in the queue"));
+    // 10 minutes and 10 seconds: rounded up.
+    expect(stat("Estimated wait")).toHaveTextContent("11minutes");
+    expect(screen.getByText(/Only a limited number of vivas run at the same time.*question 1 starts straight away/)).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("You are number 2 in the queue. Estimated wait: about 11 minutes.");
+
+    await nextCheck();
+    expect(stat("Your place")).toHaveTextContent("1in the queue");
+    expect(screen.getByRole("status")).toHaveTextContent("You are next in the queue. Estimated wait: about 5 minutes.");
+
+    await nextCheck();
+    expect(screen.getByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+    expect(screen.getByText("A place opened. Your viva has started: question 1 of 8.")).toBeInTheDocument();
+    expect(calls("GET /vivas/v2/queue")[0]![1]?.headers).toMatchObject({ "X-Viva-Tab": "tab-4" });
+    expect(calls("GET /vivas/v2/queue")).toHaveLength(3);
+  });
+
+  it("says about 1 minute for a wait of a minute or less", async () => {
+    await waitingRoom([queued(1, 51)]);
+    await waitFor(() => expect(stat("Estimated wait")).toHaveTextContent("About 1minute"));
+    expect(stat("Estimated wait")).not.toHaveTextContent("minutes");
+  });
+
+  it("keeps the place and keeps checking when the connection drops or the server has an error", async () => {
+    const down = () => jsonResponse({ error: { code: "internal_error", message: "Something went wrong." } }, { status: 500 });
+    const nexts = [down, () => jsonResponse(next())];
+    const { nextCheck } = await waitingRoom(
+      [queued(1, 300), () => Promise.reject(new TypeError("Failed to fetch")), down, queued(1, 300), queued(0, 0)],
+      { "GET /vivas/v2/next": () => nexts.shift()!() },
+    );
+    await waitFor(() => expect(stat("Your place")).toHaveTextContent("1in the queue"));
+
+    for (const problem of ["the connection dropped", "an error on the server"]) {
+      await nextCheck();
+      expect(screen.getByRole("status"), problem).toHaveTextContent("VivaCode cannot be reached right now. You keep your place");
+      expect(stat("Your place"), problem).toHaveTextContent("1in the queue");
+    }
+    await nextCheck();
+    expect(screen.queryByText(/cannot be reached/)).not.toBeInTheDocument();
+    // A place opens, but question 1 can't be fetched: still not an end, the next check gets it.
+    await nextCheck();
+    expect(screen.getByRole("heading", { level: 1, name: "Waiting for a place" })).toBeInTheDocument();
+    await nextCheck();
+    expect(screen.getByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+  });
+
+  it("says the window has closed, and stops checking, when the grace period ends in the waiting room", async () => {
+    let over = false;
+    const { nextCheck } = await waitingRoom([
+      queued(1, 300),
+      () => {
+        over = true;
+        return jsonResponse({ error: { code: "viva_window_closed", message: "This viva's grace period has ended." } }, { status: 409 });
+      },
+    ], {
+      // The scheduled task has not saved it as expired yet.
+      "GET /vivas/v2": () => jsonResponse(over ? { ...VIVA, state: "waiting" } : VIVA),
+      "GET /me/vivas": () => jsonResponse([]),
+    });
+    await waitFor(() => expect(stat("Your place")).toHaveTextContent("1in the queue"));
+    await nextCheck();
+    expect(screen.getByRole("heading", { name: "The viva window has closed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    const checks = calls("GET /vivas/v2/queue").length;
+    await nextCheck();
+    expect(calls("GET /vivas/v2/queue")).toHaveLength(checks);
+  });
+
+  it("shows a stopped microphone in the waiting room, before question 1's clock starts", async () => {
+    const { user } = await waitingRoom([queued(1, 300)]);
+    act(() => setMicrophone("missing"));
+    expect(screen.getByRole("heading", { level: 1, name: "Waiting for a place" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(/microphone/i);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("after a reload in the waiting room, says the place is kept and goes back to it", async () => {
+    const user = userEvent.setup();
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "waiting" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "GET /vivas/v2/queue": queued(1, 300),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+
+    expect(await screen.findByRole("heading", { level: 1, name: "You are still in the queue" })).toBeInTheDocument();
+    expect(screen.getByText("Before question 1")).toBeInTheDocument();
+    expect(screen.queryByText(/clock kept running/)).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Go to the waiting room" }));
+    await waitFor(() => expect(stat("Your place")).toHaveTextContent("1in the queue"));
+    expect(calls("POST /vivas/v2/start")).toHaveLength(0);
+  });
+
+  it("starts again with Try again when Start viva did not reach the server", async () => {
+    const user = userEvent.setup();
+    const starts = [() => Promise.reject(new TypeError("Failed to fetch")), () => jsonResponse(started)];
+    let begun = false;
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => {
+        begun = starts.length === 1;
+        return starts.shift()!();
+      },
+      "GET /vivas/v2/next": () => (begun ? jsonResponse(next()) : conflict("This viva is not currently running.")),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await user.click(await screen.findByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+    expect(screen.queryByText("This viva is open elsewhere")).not.toBeInTheDocument();
+    expect(calls("POST /vivas/v2/start")).toHaveLength(2);
+  });
 
   it("keeps the answer and retries when the connection drops", async () => {
     const user = userEvent.setup();

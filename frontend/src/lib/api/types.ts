@@ -441,26 +441,17 @@ export type MicCheckConfirmOut = Schemas["MicCheckConfirmOut"];
 export type VivaTab = Schemas["VivaTabOut"];
 
 /**
- * POST /vivas/{id}/start: the viva has begun. `state` is `waiting` once the
- * concurrency cap queues it (M19, PBI-34); until then always `question_shown`.
+ * POST /vivas/{id}/start: the viva has begun. `state` is `question_shown`, or
+ * `waiting` while the concurrency cap is full (M19).
  */
 export type VivaStart = Schemas["VivaStartOut"];
 
 /**
- * GET /vivas/{id}/queue: the student's place while the concurrency cap is full
- * (M19). Hand-written until "Queue and cap" (PBI-34) adds the route. Guide 6.3
- * says the route returns the same object as `queue` in GET /next
- * (`VivaQueueOut`: position and estimated_wait_seconds), which has no
- * `started` or `cap`: see docs/fix-later.md.
+ * GET /vivas/{id}/queue, and `queue` in GET /next: the student's place while
+ * the concurrency cap is full (M19). `position` is 0 once a place has opened
+ * and the first question can be fetched.
  */
-export type VivaQueue = {
-  /** True once a place has opened and the first question can be fetched. */
-  started: boolean;
-  position: number;
-  estimated_minutes: number;
-  /** How many vivas run at once. */
-  cap: number;
-};
+export type VivaQueueOut = Schemas["VivaQueueOut"];
 
 /**
  * GET /vivas/{id}/next (engineering guide 6.3): the question or follow-up to

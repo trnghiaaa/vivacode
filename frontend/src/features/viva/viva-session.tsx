@@ -25,7 +25,8 @@ import { formatClock, formatDateTime, formatTime } from "@/lib/time";
  *
  * - Start: what to expect, then Start viva (fullscreen, and the first
  *   question read aloud). After a reload: Continue viva, with the time left.
- * - Waiting room while the concurrency cap is full (M19).
+ * - Waiting room while the concurrency cap is full (M19): the place, the
+ *   estimated wait, and question 1 by itself when a place opens.
  * - Each question: the text, Replay question (once, until speaking starts),
  *   the cited code (cannot be selected or copied), and the answer bar:
  *   reading aloud → thinking (Start answering now) → recording (Done, or
@@ -76,8 +77,45 @@ function PhoneBlock({ viva }: { viva: StudentViva }) {
 }
 
 function Run({ viva }: { viva: StudentViva }) {
-  const t = useTranslations("vivaSession");
   const run = useVivaRun(viva);
+  return (
+    <>
+      <WaitingAnnouncer run={run} />
+      <RunScreen viva={viva} run={run} />
+    </>
+  );
+}
+
+/** Whole minutes, rounded up so the wait is never said to be shorter than the server thinks. */
+const waitMinutes = (seconds: number) => Math.max(1, Math.ceil(seconds / 60));
+
+/*
+ * For screen readers: the place in the queue when it changes, a lost
+ * connection, and that the viva has started by itself. Always on the page, so
+ * a change is read out while the screens around it come and go.
+ */
+function WaitingAnnouncer({ run }: { run: RunState }) {
+  const t = useTranslations("vivaSession");
+  const { screen } = run;
+  let message = "";
+  if (screen.kind === "waiting") {
+    if (screen.unreachable) message = t("waiting.unreachable");
+    else if (screen.queue) {
+      const { position, estimated_wait_seconds: wait } = screen.queue;
+      message = t("waiting.announce", { position, minutes: waitMinutes(wait) });
+    }
+  } else if (run.waited && screen.kind === "turn" && screen.turn.index === 1 && screen.turn.kind === "question") {
+    message = t("waiting.started", { total: screen.turn.total });
+  }
+  return (
+    <p role="status" className="sr-only">
+      {message}
+    </p>
+  );
+}
+
+function RunScreen({ viva, run }: { viva: StudentViva; run: RunState }) {
+  const t = useTranslations("vivaSession");
   const { screen } = run;
 
   if (screen.kind === "turn") {
@@ -129,8 +167,8 @@ function Run({ viva }: { viva: StudentViva }) {
   // can show at any question.
   const first =
     screen.kind === "waiting" ||
-    (screen.kind === "ready" && !screen.resume) ||
-    (screen.kind === "attaching" && viva.state === "mic_check");
+    (screen.kind === "ready" && (!screen.resume || viva.state === "waiting")) ||
+    (screen.kind === "attaching" && (viva.state === "mic_check" || viva.state === "waiting"));
   const before = (
     <VivaShell
       status={first ? t("statusBefore") : t("statusOther")}
@@ -198,8 +236,21 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
     );
   }
 
+  const micProblem = run.mic.status !== "ready" && run.mic.status !== "asking";
+  const micNotice = micProblem ? (
+    <Notice tone="error" className="mt-6">
+      {run.mic.status === "missing" ? tMic("missing") : run.mic.status === "unsupported" ? tMic("unsupported") : tMic("blocked")}
+    </Notice>
+  ) : null;
+  const micRetry = micProblem ? (
+    <Button variant="secondary" onClick={run.mic.retry}>
+      {tMic("retry")}
+    </Button>
+  ) : null;
+
   if (screen.kind === "waiting") {
-    const queue = screen.queue;
+    const { queue, checkedAt, unreachable } = screen;
+    const minutes = waitMinutes(queue?.estimated_wait_seconds ?? 0);
     return (
       <>
         <span className="text-ink-muted">{t("eyebrow", { title: viva.assignment.title })}</span>
@@ -210,14 +261,25 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
               className="mt-6"
               stats={[
                 { label: t("waiting.place"), value: queue.position, unit: t("waiting.inQueue") },
-                { label: t("waiting.wait"), value: queue.estimated_minutes, unit: t("waiting.minutes") },
+                {
+                  label: t("waiting.wait"),
+                  value: minutes > 1 ? minutes : t("waiting.short"),
+                  unit: t("waiting.minutes", { minutes }),
+                },
               ]}
             />
-            <p className="m-0 mt-4.5 max-w-prose text-ink-soft">{t("waiting.body", { cap: queue.cap })}</p>
+            <p className="m-0 mt-4.5 max-w-prose text-ink-soft">{t("waiting.body")}</p>
           </>
         ) : null}
-        <p role="status" className="m-0 mt-6 text-ink-muted">
-          {screen.checkedAt ? t("waiting.checked", { time: formatTime(new Date(screen.checkedAt)) }) : t("waiting.checking")}
+        {/* Question 1's clock starts by itself, so the microphone has to work before that. */}
+        {micNotice}
+        {micRetry ? <div className="mt-4">{micRetry}</div> : null}
+        <p className="m-0 mt-6 text-ink-muted">
+          {unreachable
+            ? t("waiting.unreachable")
+            : checkedAt
+              ? t("waiting.checked", { time: formatTime(new Date(checkedAt)) })
+              : t("waiting.checking")}
         </p>
       </>
     );
@@ -225,15 +287,15 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
 
   // Start (first time) or Continue (after a reload).
   const { timings } = viva;
-  const micProblem = run.mic.status !== "ready" && run.mic.status !== "asking";
+  const waiting = screen.resume && viva.state === "waiting";
   return (
     <>
       <span className="text-ink-muted">{t("eyebrow", { title: viva.assignment.title })}</span>
       <h1 className="mt-1.5 type-state-title">
-        {screen.resume ? t("start.resumeTitle") : t("start.title")}
+        {waiting ? t("start.waitingTitle") : screen.resume ? t("start.resumeTitle") : t("start.title")}
       </h1>
       {screen.resume ? (
-        <p className="m-0 mt-4 max-w-prose text-ink-soft">{t("start.resumeBody")}</p>
+        <p className="m-0 mt-4 max-w-prose text-ink-soft">{waiting ? t("start.waitingBody") : t("start.resumeBody")}</p>
       ) : (
         <>
           <StatRow
@@ -264,20 +326,12 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
           </ul>
         </>
       )}
-      {micProblem ? (
-        <Notice tone="error" className="mt-6">
-          {run.mic.status === "missing" ? tMic("missing") : run.mic.status === "unsupported" ? tMic("unsupported") : tMic("blocked")}
-        </Notice>
-      ) : null}
+      {micNotice}
       <div className="mt-7 flex flex-wrap items-center gap-4">
         <Button size="lg" disabled={run.mic.status !== "ready"} onClick={() => void run.begin()}>
-          {screen.resume ? t("start.resume") : t("start.start")}
+          {waiting ? t("start.backToWaiting") : screen.resume ? t("start.resume") : t("start.start")}
         </Button>
-        {micProblem ? (
-          <Button variant="secondary" onClick={run.mic.retry}>
-            {tMic("retry")}
-          </Button>
-        ) : null}
+        {micRetry}
       </div>
     </>
   );

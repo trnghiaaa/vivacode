@@ -1238,7 +1238,9 @@
     "start": {
       "title": "Ready when you are",
       "resumeTitle": "Continue your viva",
-      "resumeBody": "Your viva was interrupted, and its clock kept running. You get the same question back with only the time that is left. Any answer saved in this browser is sent first.",
+      "resumeBody": "If a question was on screen, its clock kept running: you get the same question back with only the time that is left. Any answer saved in this browser is sent first.",
+      "waitingTitle": "You are still in the queue",
+      "waitingBody": "You kept your place, and none of your time has been used. Go back to the waiting room now: your viva then starts by itself when a place opens.",
       "questions": "Questions",
       "followUps": "{count, plural, =0 {and no follow-ups} one {and up to # follow-up} other {and up to # follow-ups}}",
       "perAnswer": "Per answer",
@@ -1253,17 +1255,22 @@
         "stay": "Stay in this tab. Leaving fullscreen or the tab is noted for your lecturer."
       },
       "start": "Start viva",
-      "resume": "Continue viva"
+      "resume": "Continue viva",
+      "backToWaiting": "Go to the waiting room"
     },
     "waiting": {
       "title": "Waiting for a place",
       "place": "Your place",
       "inQueue": "in the queue",
       "wait": "Estimated wait",
-      "minutes": "minutes",
-      "body": "Only {cap} vivas run at the same time, so every answer is saved and transcribed quickly. Your viva starts by itself when a place opens. Keep this tab open. Waiting does not use any of your answer time.",
+      "minutes": "{minutes, plural, one {minute} other {minutes}}",
+      "short": "About 1",
+      "body": "Only a limited number of vivas run at the same time, so every answer is saved and transcribed quickly. Your viva starts by itself when a place opens. Keep this tab open and in front of you: question 1 starts straight away, even if you are in another tab. Waiting does not use any of your answer time.",
       "checking": "Checking your place…",
-      "checked": "Checked {time} · updates every few seconds"
+      "checked": "Checked {time} · updates every few seconds",
+      "unreachable": "VivaCode cannot be reached right now. You keep your place, and this page tries again every few seconds.",
+      "announce": "{position, plural, =1 {You are next in the queue.} other {You are number # in the queue.}} Estimated wait: about {minutes, plural, one {# minute} other {# minutes}}.",
+      "started": "A place opened. Your viva has started: question 1 of {total}."
     },
     "fullscreen": {
       "title": "You left fullscreen.",
