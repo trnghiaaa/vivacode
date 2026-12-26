@@ -519,10 +519,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [x] **UI: L4 Course settings and danger zone, P4 Privacy notice** (PBI-37 Course settings, data deletion and retention).
   - [x] L4 Course settings (commit 91b9b33)
   - [x] P4 Privacy notice (commit 086ba80)
-- [ ] **Connect reload and reconnect in ST4** (PBI-31 Interruptions and session expiry). Read: guide 6.4.
+- [x] **Connect reload and reconnect in ST4** (PBI-31 Interruptions and session expiry). Read: guide 6.4.
   - [x] Check a reload, a lost connection and a passed deadline against the real backend
   - [x] The saved recording uploads first after a reconnect
-  - [ ] Check the AI-down message and retry, and the message when the microphone stops mid-viva
+  - [x] Check the AI-down message and retry, and the message when the microphone stops mid-viva
 - [x] **Connect VivaGuard, the paused screen and Continue** (PBI-33 One tab, pause and continue). Read: guide 6.4.
   - [x] Check fullscreen exits, the 'open elsewhere' tab, the paused screen and Continue on L10 and L11 against the real backend
 - [x] **Connect the waiting room and the live counter** (PBI-34 Concurrency cap and waiting room). Read: guide 6.4.

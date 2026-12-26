@@ -10,11 +10,11 @@ The viva is **turn by turn**: the system asks, the student speaks, the system tr
 
 1. **Show and speak.** The question appears with its highlighted code, and the browser reads it aloud. A "replay question" button allows 1 replay.
 2. **Think: 10 seconds.** Once the question has been read aloud (or as soon as it is shown, if the device has no voice), a thinking countdown runs. Recording starts when it ends, or earlier if the student presses **Start answering now**; unused thinking time is not added to the answer time. The server's deadline for the turn includes a read-aloud allowance of 0.4 seconds per word of the question (at least 3, at most 30 seconds), so reading time never comes out of the thinking or answer time. The lecturer can set 0–30 seconds of thinking time (below); with 0, recording starts as soon as the question has been read aloud. The replay button works until the student starts speaking, and the clock keeps running.
-3. **Answer: up to 90 seconds.** A live level meter shows the mic is working. The student presses "Done" or recording stops at 90 seconds. If no speech is heard in the first 30 seconds, the turn ends as "no answer". There is no text box and no re-recording.
+3. **Answer: up to 90 seconds.** A live level meter shows the mic is working. The student presses "Done" or recording stops at 90 seconds. If no speech has been heard after 10 seconds, the page says so and asks the student to check that the microphone isn't muted; the recording goes on, so time to think is never cut short. There is no text box and no re-recording.
 4. **Upload and transcribe.** The audio is uploaded and sent to Groq's Whisper speech-to-text model. The transcript appears to the student, so they can see what was captured.
 5. **Follow-up or next.** The AI checks the transcript against the expected answer points. If the answer is vague, off-topic or missing a key point, it asks a follow-up (up to 2 per question, up to 6 per viva). Otherwise it moves to the next question.
 
-**Behind one answer.** The diagram shows the calls in order. The browser asks for the next turn while the transcript is still on screen, so the follow-up decision runs during those 3 seconds. Failures (upload, transcription, AI provider) follow the rules in [section 10](06-viva-state-machine.md).
+**Behind one answer.** The diagram shows the calls in order. The browser asks for the next turn once the transcript has been on screen for 3 seconds, because the next turn's clock starts when the server gives it; the follow-up decision runs during that call. Failures (upload, transcription, AI provider) follow the rules in [section 10](06-viva-state-machine.md).
 
 ```mermaid
 sequenceDiagram
@@ -36,7 +36,7 @@ sequenceDiagram
     end
     API->>DB: save turn
     API-->>B: transcript
-    Note over B: Delete the saved copy, show the transcript for 3 s<br/>and ask for the next turn at the same time
+    Note over B: Delete the saved copy, show the transcript for 3 s,<br/>then ask for the next turn
     B->>API: GET /vivas/{id}/next
     rect rgba(80, 140, 220, 0.12)
     API->>AI: follow-up?
@@ -100,7 +100,7 @@ These become **flags for the lecturer, never automatic penalties**. Each flag sh
 | Left the page | Tab hidden or window lost focus during a question | The student may have checked another app, or a notification took focus |
 | Slow start | Response delay over 10 seconds and over twice the student's median (trace questions +5 s) | Could mean looking things up, or simply a hard question |
 | Long pause | Silence over 8 seconds inside an answer | Could mean reading from somewhere, or losing the thread |
-| No answer | No speech within 30 seconds of the question | Could mean no knowledge, or a microphone problem |
+| No answer | No speech in the whole answer, or nothing uploaded by the deadline | Could mean no knowledge, or a microphone problem |
 | Pattern of delays | 3 or more slow starts or long pauses in one viva | One slow start means little; a pattern is worth listening to |
 | Left fullscreen | The viva left fullscreen mode | Could mean switching apps, or an accidental key press |
 | Second tab or device | The viva was opened somewhere else, which closed the first tab | Could mean someone helping, or a student who lost the first tab |
