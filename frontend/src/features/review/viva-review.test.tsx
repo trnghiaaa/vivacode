@@ -241,6 +241,81 @@ describe("VivaReviewView", () => {
     expect(sent).toEqual(["s2", "s2-tutor"]);
   });
 
+  describe("a question the AI didn't score", () => {
+    const LISTEN = "Not scored: the answer could not be turned into text. Listen to the recording.";
+    const unscored = Q3.scores.map((s): ReviewScore => ({ ...s, score: 0, ai_score: 0, level_text: LISTEN, confidence: null, quote: null }));
+    const WAITING: VivaReview = { ...REVIEW, questions: [{ ...Q3, scores: unscored }, Q2] };
+
+    it("shows no score and no quote warning, and leaves the question out of the averages note", async () => {
+      backend({ "GET /vivas/v-a/review": () => jsonResponse(WAITING) });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const scores = await screen.findByRole("region", { name: "AI scores" });
+      expect(scores).toHaveTextContent(`Understanding– / 3Give a score${LISTEN}`);
+      expect(scores).not.toHaveTextContent("0 / 3");
+      expect(scores).not.toHaveTextContent("No quote from the transcript");
+      expect(within(scores).queryByRole("button", { name: "Override" })).not.toBeInTheDocument();
+      expect(
+        screen.getByText(/^Averages of 1 question, each scored 0 to 3\. Scores still missing on 1 question are left out\./),
+      ).toBeInTheDocument();
+    });
+
+    it("says so when no question has a score", async () => {
+      backend({ "GET /vivas/v-a/review": () => jsonResponse({ ...WAITING, averages: null, questions: [{ ...Q3, scores: unscored }] }) });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      expect(await screen.findByText(/^No averages yet\. Scores still missing on 1 question are left out\./)).toBeInTheDocument();
+    });
+
+    it("asks for a score instead of starting at 0, then shows who gave it", async () => {
+      const user = userEvent.setup();
+      const [understanding, reasoning, ownership] = unscored as [ReviewScore, ReviewScore, ReviewScore];
+      const given: ReviewScore = {
+        ...reasoning,
+        id: "s2-human",
+        score: 2,
+        level_text: "Gives a reason.",
+        overridden: { by: "Lecturer 1", note: "Heard it in the recording.", at: "2026-11-15T02:00:00Z" },
+      };
+      let saved = false;
+      backend({
+        "GET /vivas/v-a/review": () =>
+          jsonResponse(saved ? { ...WAITING, questions: [{ ...Q3, scores: [understanding, given, ownership] }, Q2] } : WAITING),
+        "POST /vivas/v-a/scores": () => {
+          saved = true;
+          return OK();
+        },
+        "GET /assignments/a2": () => jsonResponse({}),
+      });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const scores = await screen.findByRole("region", { name: "AI scores" });
+      await user.click(within(scores).getAllByRole("button", { name: "Give a score" })[1]!);
+
+      const form = within(scores).getByRole("form", { name: "Score Reasoning" });
+      expect(form).toHaveTextContent("Reasoning: the AI gave no score");
+      const select = within(form).getByRole("combobox", { name: "Score" });
+      expect(select).toHaveDisplayValue("Choose a score");
+      await user.type(within(form).getByRole("textbox", { name: /Why/ }), "Heard it in the recording.");
+      await user.click(within(form).getByRole("button", { name: "Save score" }));
+      expect(select).toHaveAccessibleDescription("Choose a score.");
+      expect(select).toBeInvalid();
+      expect(select).toHaveFocus();
+      expect(calls("POST /vivas/v-a/scores")).toHaveLength(0);
+
+      await user.selectOptions(select, "2 of 3");
+      await user.click(within(form).getByRole("button", { name: "Save score" }));
+      await waitFor(() => expect(calls("POST /vivas/v-a/scores")).toHaveLength(1));
+      expect(body("POST /vivas/v-a/scores")).toEqual({
+        question: 1,
+        criterion: "reasoning",
+        score: 2,
+        note: "Heard it in the recording.",
+        based_on_id: "s2",
+      });
+      expect(await screen.findByText("The Reasoning score is saved.")).toBeInTheDocument();
+      expect(await within(scores).findByText('Scored by Lecturer 1: "Heard it in the recording."')).toBeInTheDocument();
+      expect(scores).toHaveTextContent("Reasoning2 / 3OverrideGives a reason.");
+    });
+  });
+
   it("closes the override form when another question is opened", async () => {
     const user = userEvent.setup();
     backend({ "GET /vivas/v-a/review": () => jsonResponse(REVIEW) });

@@ -6,7 +6,7 @@
 
 | Quality | Requirement | How we check it |
 | --- | --- | --- |
-| Performance | Next question shown within 3 s of an answer; transcript within 5 s; page loads under 2 s on a normal connection | Timing logs; Lighthouse |
+| Performance | Next question shown within 3 s after the transcript; transcript within 5 s; page loads under 2 s on a normal connection | Timing logs; Lighthouse |
 | Analysis speed | 50,000-line repo analysed in under 5 minutes | Timed import job on a test repo |
 | Reliability | A viva survives a page refresh, closed tab or lost connection, and resumes at the same question with only the time left on the server's deadline | E2E test that reloads mid-viva |
 | Audio safety | An answer's audio is kept in the browser until the server confirms the upload; failed uploads retry 3 times | E2E test with the network cut |

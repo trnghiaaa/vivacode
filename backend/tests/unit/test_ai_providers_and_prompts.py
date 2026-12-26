@@ -87,6 +87,30 @@ def test_groq_limits_apply_only_to_question_generation(test_settings) -> None:
     assert "reasoning_effort" not in scoring
 
 
+def test_only_the_follow_up_decision_has_a_short_time_limit(test_settings) -> None:
+    """A student waits for it, and its four tries have to end within 30 seconds."""
+    limits: dict[str, dict[str, float]] = {}
+    task = ""
+
+    def handle(request: httpx.Request) -> httpx.Response:
+        limits[task] = request.extensions["timeout"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+    settings = test_settings.model_copy(update={"groq_api_key": SecretStr("groq-test-key")})
+    with httpx.Client(
+        base_url="https://api.groq.com/openai/v1/",
+        timeout=30.0,
+        transport=httpx.MockTransport(handle),
+    ) as client:
+        provider = OpenAICompatibleProvider.groq(settings, client=client)
+        for task in ("follow_up_decision", "scoring", "question_generation"):
+            provider.complete(task, [], Answer)
+
+    assert set(limits["follow_up_decision"].values()) == {6.0}
+    assert set(limits["scoring"].values()) == {30.0}
+    assert set(limits["question_generation"].values()) == {30.0}
+
+
 def test_gemini_provider_uses_configured_model(test_settings) -> None:
     captured: dict[str, object] = {}
 
@@ -277,3 +301,8 @@ def test_vertex_provider_uses_vertex_model_and_json_response(test_settings) -> N
     assert config.response_mime_type == "application/json"
     assert result.content == '{"answer": "vertex"}'
     assert (result.tokens_in, result.tokens_out) == (8, 4)
+    assert config.http_options is None
+
+    provider.complete("follow_up_decision", [{"role": "user", "content": "Data"}], Answer)
+    # In milliseconds.
+    assert captured["config"].http_options.timeout == 10_000

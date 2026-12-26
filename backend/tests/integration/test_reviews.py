@@ -585,8 +585,48 @@ def test_review_shows_each_questions_scores_with_the_rubric_wording(
     assert [
         (s["score"], s["level_text"], s["confidence"], s["quote"]) for s in unscored["scores"]
     ] == [(0, "The AI returned no score", None, None)] * 3
-    assert body["averages"] == {"understanding": 1.5, "reasoning": 1.0, "ownership": 0.0}
+    # A 0 that is no judgement of the answer doesn't lower the averages.
+    assert body["averages"] == {"understanding": 3.0, "reasoning": 2.0, "ownership": 0.0}
     assert _list_rows(client, c)["An Nguyen"]["averages"] == body["averages"]
+
+
+def test_an_answer_that_could_not_be_transcribed_counts_once_a_person_scores_it(
+    client: TestClient, db_session: Session
+) -> None:
+    c = Course(db_session)
+    viva, question, _ = _played_viva(c, c.student("An Nguyen"))
+    _score(c, viva, question, 3, 2, 3)
+    unheard = c.question(db_session.get(User, viva.user_id), start=12, end=13)
+    asked = _ask(c, viva, unheard, 5)
+    answer = create_turn(
+        db_session, viva_session=viva, seq=6, kind="answer", text=None, reply_to=asked
+    )
+    answer.question_id = unheard.id
+    answer.needs_audio_review = True
+    for criterion in ("understanding", "reasoning", "ownership"):
+        create_score(
+            db_session,
+            viva_session=viva,
+            question_id=unheard.id,
+            criterion=criterion,
+            value=0,
+            confidence=None,
+        )
+    db_session.commit()
+    sign_in(client, c.owner)
+
+    body = client.get(f"/api/v1/vivas/{viva.id}/review").json()
+    assert {s["level_text"] for s in body["questions"][1]["scores"]} == {
+        "Not scored: the answer could not be turned into text. Listen to the recording."
+    }
+    assert body["averages"] == {"understanding": 3.0, "reasoning": 2.0, "ownership": 3.0}
+
+    saved = _override(client, viva, question=2, criterion="reasoning", score=0, note="Listened.")
+    assert saved.status_code == 200, saved.text
+    assert (saved.json()["score"], saved.json()["level_text"]) == (0, "None")
+    body = client.get(f"/api/v1/vivas/{viva.id}/review").json()
+    # A person's 0 is a judgement; the two criteria nobody scored are still left out.
+    assert body["averages"] == {"understanding": 3.0, "reasoning": 1.0, "ownership": 3.0}
 
 
 def test_override_adds_a_row_keeps_the_old_one_and_the_newest_counts(

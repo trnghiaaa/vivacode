@@ -1203,9 +1203,10 @@ def test_reload_and_removal_during_slow_transcription_do_not_deadlock_or_block_s
     """Real multi-connection test covering:
     1. Student A reloads (1st reload) during a slow transcription: upload succeeds,
        reload succeeds, and Student B's /start completes without waiting on A.
-    2. Student A reloads a 4th time during a slow transcription: Assignment lock uses
-       FOR NO KEY UPDATE so upload commits cleanly (no FK deadlock), then reload pauses
-       A and promotes waiting Student C.
+    2. Student A, with 3 interruptions, reloads during a slow transcription: Assignment
+       lock uses FOR NO KEY UPDATE so upload commits cleanly (no FK deadlock). The answer
+       is in by then, so the reload doesn't count. A reload on the next question does: it
+       pauses A and promotes waiting Student C.
     3. Lecturer removes Student B from the course during a slow transcription:
        cancel_open_vivas() uses FOR NO KEY UPDATE on Assignment so upload commits
        cleanly before B's viva is cancelled.
@@ -1332,8 +1333,8 @@ def test_reload_and_removal_during_slow_transcription_do_not_deadlock_or_block_s
             va_row = check_session.get(VivaSession, va_id)
             vb_row = check_session.get(VivaSession, vb_id)
             assert va_row is not None
-            assert va_row.state == "interrupted"
-            assert va_row.interruptions == 1
+            assert va_row.state == "deciding"
+            assert va_row.interruptions == 0
             assert vb_row is not None and vb_row.state == "question_shown"
             ans_turn = check_session.scalar(
                 select(Turn).where(
@@ -1368,7 +1369,7 @@ def test_reload_and_removal_during_slow_transcription_do_not_deadlock_or_block_s
 
         transcribe_started.clear()
         release_transcribe.clear()
-        pause_errors: list[AppError] = []
+        attach_result.clear()
 
         def _upload_a_q2() -> None:
             with session_factory() as sess:
@@ -1395,9 +1396,8 @@ def test_reload_and_removal_during_slow_transcription_do_not_deadlock_or_block_s
                 try:
                     u = sess.get(User, sa_id)
                     assert u is not None
-                    viva_service.attach_tab(sess, u, va_id, now=t_p2 + timedelta(seconds=12))
-                except AppError as exc:
-                    pause_errors.append(exc)
+                    out = viva_service.attach_tab(sess, u, va_id, now=t_p2 + timedelta(seconds=12))
+                    attach_result.append(out.tab_token)
                 except BaseException as exc:  # pragma: no cover
                     errors.append(exc)
 
@@ -1413,7 +1413,28 @@ def test_reload_and_removal_during_slow_transcription_do_not_deadlock_or_block_s
         t_reload4.join(timeout=10.0)
         assert not t_upload2.is_alive() and not t_reload4.is_alive()
         assert errors == []
-        assert len(pause_errors) == 1 and pause_errors[0].code == "conflict"
+        assert len(attach_result) == 1
+
+        # The uncounted reload left A active; the same reload with Question 3 open pauses A.
+        with session_factory() as pause_session:
+            sa_u = pause_session.get(User, sa_id)
+            assert sa_u is not None
+            va_row = pause_session.get(VivaSession, va_id)
+            assert va_row is not None
+            assert va_row.state == "deciding" and va_row.interruptions == 3
+            q3_a = viva_service.get_next_turn(
+                pause_session,
+                sa_u,
+                va_id,
+                tab_token=attach_result[0],
+                now=t_p2 + timedelta(seconds=20),
+            )
+            assert q3_a.turn is not None
+            with pytest.raises(AppError) as paused:
+                viva_service.attach_tab(
+                    pause_session, sa_u, va_id, now=t_p2 + timedelta(seconds=30)
+                )
+            assert paused.value.code == "conflict"
 
         with session_factory() as check_session:
             va_row = check_session.get(VivaSession, va_id)

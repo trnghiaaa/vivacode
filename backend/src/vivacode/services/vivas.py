@@ -211,10 +211,13 @@ def attach_tab(
 
     Re-attaching during an active turn state (when a tab token was already set and
     question 1 has been served) is the single authoritative reload/interruption
-    counter: logs a server `reload` event, increments `interruptions`, moves to
-    `interrupted` (setting `interrupted_at` for the 10-minute M19 slot hold), and
-    pauses the viva on the 4th interruption (releasing its slot and reconciling the
-    queue in the same transaction before returning 409 conflict). A second attach within
+    counter. With no question open (during an AI outage, or while the next question is
+    on its way) it only logs a `reload` event with `counted: false`: no clock is running,
+    so nothing was interrupted. Otherwise it logs a server `reload` event, increments
+    `interruptions`, moves to `interrupted` (setting `interrupted_at` for the 10-minute
+    M19 slot hold), and pauses the viva on the 4th interruption (releasing its slot and
+    reconciling the queue in the same transaction before returning 409 conflict). A
+    second attach within
     `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload event is treated as a
     network retry (issues a fresh token without counting twice). Attaching while
     `paused` issues a token without counting an interruption so `GET /next` can
@@ -288,7 +291,18 @@ def attach_tab(
                     )
                 )
             )
-            if not recent_reload:
+            open_prompt = open_prompt_turn(session, viva.id)
+            if not recent_reload and open_prompt is None:
+                session.add(
+                    IntegrityEvent(
+                        session_id=viva.id,
+                        type="reload",
+                        source="server",
+                        at=current_time,
+                        detail={"counted": False},
+                    )
+                )
+            elif not recent_reload:
                 if (
                     viva.interruptions >= MAX_INTERRUPTIONS_BEFORE_PAUSE
                     and not holding_assignment_lock
@@ -300,12 +314,11 @@ def attach_tab(
                     holding_assignment_lock = True
                     continue
 
-                open_prompt = open_prompt_turn(session, viva.id)
                 viva.interruptions += 1
                 session.add(
                     IntegrityEvent(
                         session_id=viva.id,
-                        turn_id=open_prompt.id if open_prompt is not None else None,
+                        turn_id=open_prompt.id,
                         type="reload",
                         source="server",
                         at=current_time,
@@ -1541,6 +1554,9 @@ def get_next_turn(
 
     # Lock VivaSession only now, re-read state and turns, and apply the transition.
     viva, assignment, _ = _own_viva(session, user, viva_id, populate_existing=True)
+    # The AI decision takes seconds, and the student sees the turn only after it: a new
+    # turn's time starts now, not when the request came in.
+    current_time = now or datetime.now(UTC)
     # The token was valid when this request started, so a new one now usually means the
     # page was refreshed during the AI call. A real second tab is logged on the older
     # tab's next request.

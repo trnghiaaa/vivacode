@@ -16,7 +16,7 @@ import { EmptyState, ErrorState, LoadingState, SkeletonLines } from "@/component
 import { ScoreSegments } from "@/components/score-card";
 import { VivaTimeline, type TimelineSegment } from "@/components/timeline";
 import { ViewToggleGroup } from "@/components/toggles";
-import { CodeColumn, FlagsColumn, ScoresColumn, TranscriptColumn } from "@/features/review/review-columns";
+import { CodeColumn, FlagsColumn, isUnscored, ScoresColumn, TranscriptColumn } from "@/features/review/review-columns";
 import { ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
 import type { Criterion, VivaDecision, VivaReview } from "@/lib/api/types";
@@ -175,6 +175,7 @@ function Review({ data }: { data: VivaReview }) {
   // Flags marked "not useful" stay in the Flags column but stop counting, here as on L10,
   // and are no longer pointed out on the timeline or above the transcript.
   const counted = data.flags.filter((f) => f.not_useful !== true);
+  const unscored = data.questions.filter((q) => q.scores.some(isUnscored)).length;
   const segments: TimelineSegment[] = data.questions.flatMap((q) => {
     const flagged = counted.filter((f) => f.question === q.index);
     const flag = flagged.some((f) => f.kind === "review") ? "review" : flagged.length > 0 ? "info" : undefined;
@@ -325,7 +326,15 @@ function Review({ data }: { data: VivaReview }) {
           ) : null}
         </div>
       </dl>
-      <span className="mt-2 block type-meta">{t("summaryNote", { count: data.questions.length })}</span>
+      <span className="mt-2 block type-meta">
+        {[
+          t("summaryNote", { count: data.questions.length - unscored }),
+          unscored > 0 ? t("summaryUnscored", { count: unscored }) : null,
+          t("summaryFlags"),
+        ]
+          .filter(Boolean)
+          .join(" ")}
+      </span>
 
       {data.attempts.length > 1 ? (
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line">
@@ -473,7 +482,11 @@ function Review({ data }: { data: VivaReview }) {
                             note,
                             based_on_id: basedOnId,
                           });
-                          setOutcome({ tone: "info", message: t("overrideSaved", { criterion: t(`criteria.${criterion}`) }) });
+                          const aiScored = question.scores.some((s) => s.criterion === criterion && s.confidence !== null);
+                          setOutcome({
+                            tone: "info",
+                            message: t(aiScored ? "overrideSaved" : "scoreSaved", { criterion: t(`criteria.${criterion}`) }),
+                          });
                         } catch (error) {
                           failed(error);
                           throw error;

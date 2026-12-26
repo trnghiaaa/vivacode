@@ -23,14 +23,17 @@ const stopClip = () => {
   finishClip(new Blob(["voice"], { type: "audio/webm" }));
 };
 const release = vi.fn();
-let setMicrophone: (status: "ready" | "missing") => void = () => {};
+type Mic = "ready" | "missing" | "blocked";
+let setMicrophone: (status: Mic) => void = () => {};
+/** What asking for the microphone again gives. */
+let micCheckGives: Mic = "ready";
 vi.mock("@/lib/audio/microphone", async () => {
   const { useState } = await import("react");
   return {
     useMicrophone: () => {
       const [status, setStatus] = useState("ready");
       setMicrophone = setStatus;
-      return { status, stream: STREAM, devices: [], deviceId: null, choose: vi.fn(), retry: () => setStatus("ready"), release };
+      return { status, stream: STREAM, devices: [], deviceId: null, choose: vi.fn(), retry: () => setStatus(micCheckGives), release };
     },
     useClipRecorder: (_stream: unknown, _max: number, onDone: (clip: Blob) => void) => {
       finishClip = onDone;
@@ -38,10 +41,19 @@ vi.mock("@/lib/audio/microphone", async () => {
     },
   };
 });
-vi.mock("@/lib/audio/level-meter", async (original) => ({
-  ...(await original<typeof import("@/lib/audio/level-meter")>()),
-  useAudioLevel: () => 0,
-}));
+let micLevel = 0;
+let setLevel: (level: number) => void = () => {};
+vi.mock("@/lib/audio/level-meter", async (original) => {
+  const { useState } = await import("react");
+  return {
+    ...(await original<typeof import("@/lib/audio/level-meter")>()),
+    useAudioLevel: () => {
+      const [level, set] = useState(micLevel);
+      setLevel = set;
+      return level;
+    },
+  };
+});
 const speak = vi.fn(() => Promise.resolve());
 vi.mock("@/lib/viva/speech", () => ({ speak: () => speak(), unlockSpeech: vi.fn(), stopSpeaking: vi.fn() }));
 const playPlaceOpened = vi.fn(() => Promise.resolve());
@@ -67,6 +79,8 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   clipRuns = false;
+  micCheckGives = "ready";
+  micLevel = 0;
   release.mockReset();
   fetchMock.mockReset();
   router.replace.mockReset();
@@ -612,6 +626,29 @@ describe("VivaSession", () => {
     expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
   });
 
+  it("warns after 10 seconds without speech, keeps recording, and stops warning once it hears the student", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await recordingTab();
+    const bar = screen.getByRole("contentinfo", { name: "Your answer" });
+    const warning = "We can't hear you. Check that your microphone isn't muted.";
+    await act(() => vi.advanceTimersByTimeAsync(8_000));
+    expect(within(bar).queryByText(warning)).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(within(bar).getByRole("status")).toHaveTextContent(warning);
+
+    // Past 30 seconds the answer still runs, on the same clock.
+    await act(() => vi.advanceTimersByTimeAsync(21_000));
+    expect(within(bar).getByText("Recording")).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+
+    act(() => setLevel(0.5));
+    expect(within(bar).queryByText(warning)).not.toBeInTheDocument();
+    // A silence later in the answer is thinking, not a muted microphone.
+    act(() => setLevel(0));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(within(bar).queryByText(warning)).not.toBeInTheDocument();
+  });
+
   it("says at once when the microphone stops before the answer, and carries on when it is back", async () => {
     const user = userEvent.setup();
     backend({
@@ -847,11 +884,110 @@ describe("VivaSession", () => {
     expect(
       await screen.findByText(/paused for a moment while the AI reconnects/i),
     ).toBeInTheDocument();
+    // A short pause, not the end of the viva; and the keyboard is on Try again.
+    expect(screen.getByRole("heading", { name: /A short pause/ })).toBeInTheDocument();
+    expect(screen.queryByText("Your viva could not go on")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Your answers so far are saved");
+    expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
 
     available = true;
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
     expect(calls("GET /vivas/v2/next")).toHaveLength(2);
+  });
+
+  const aiDown = () =>
+    jsonResponse(
+      { error: { code: "ai_unavailable", message: "The viva is paused for a moment while the AI reconnects." } },
+      { status: 503 },
+    );
+
+  /** Answers question 1 of 8 in a tab whose later GET /next calls get `nexts`, in order (then the last one again). */
+  async function answered(nexts: Route[], transcript = "my answer") {
+    const { user } = await recordingTab();
+    const before = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/answers")) return heard(transcript);
+      if (url.endsWith("/next")) return (nexts.length > 1 ? nexts.shift()! : nexts[0]!)(init);
+      return before(input, init);
+    });
+    await user.click(screen.getByRole("button", { name: "Done" }));
+    return user;
+  }
+
+  it("says the next question is on its way when the server takes longer than the 3 seconds", async () => {
+    await answered([() => new Promise<Response>(() => {})]);
+    expect(await screen.findByText(/^Next question in/)).toBeInTheDocument();
+    expect(await screen.findByText("Getting the next question…", {}, { timeout: 6000 })).toBeInTheDocument();
+    expect(screen.queryByText(/^Next question in/)).not.toBeInTheDocument();
+    // The student can still read what was heard.
+    expect(screen.getByText("my answer")).toBeInTheDocument();
+  }, 10_000);
+
+  it("does not blame the student's connection when the server answers with an error of its own", async () => {
+    // What a proxy gives when the server takes too long: a 500 with no JSON.
+    await answered([() => new Response("Internal Server Error", { status: 500 })]);
+    expect(await screen.findByText(/Something went wrong on our side/, {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText(/Check your connection/)).not.toBeInTheDocument();
+  }, 10_000);
+
+  it("after an AI outage, does not start the next question's clock while the microphone is gone", async () => {
+    const user = await answered([aiDown, () => jsonResponse(next(turn({ id: "turn-2", index: 2, text: "The next question?" })))]);
+    await screen.findByRole("heading", { name: /A short pause/ }, { timeout: 5000 });
+    const asked = calls("GET /vivas/v2/next").length;
+    act(() => setMicrophone("missing"));
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Your microphone stopped" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("its clock has not started");
+    expect(calls("GET /vivas/v2/next")).toHaveLength(asked);
+    await user.click(screen.getByRole("button", { name: "Check the microphone" }));
+    await user.click(screen.getByRole("button", { name: "Carry on" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "The next question?" })).toBeInTheDocument();
+  }, 10_000);
+
+  it("says the time is over and the saved answers are submitted when the grace period ends mid-viva", async () => {
+    await answered([
+      () => jsonResponse({ error: { code: "viva_window_closed", message: "This viva's grace period has ended." } }, { status: 409 }),
+    ]);
+    expect(await screen.findByRole("heading", { name: /The time for this viva is over/ }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("submitted for you");
+  }, 10_000);
+
+  it("says whether the microphone is back after each check, and keeps the keyboard on the next step", async () => {
+    const { user } = await recordingTab();
+    const events = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (String(input).endsWith("/answers") ? heard("half an ans") : events(input, init)));
+    act(() => setMicrophone("missing"));
+    const check = await screen.findByRole("button", { name: "Check the microphone" }, { timeout: 5000 });
+    expect(check).toHaveFocus();
+
+    const said = () => screen.getAllByRole("status").map((el) => el.textContent).join(" ");
+    micCheckGives = "missing";
+    await user.click(check);
+    expect(said()).toContain("No microphone was found");
+    micCheckGives = "blocked";
+    await user.click(check);
+    expect(said()).toContain("still blocked");
+    expect(screen.getByRole("button", { name: "Carry on" })).toBeDisabled();
+
+    micCheckGives = "ready";
+    await user.click(check);
+    expect(said()).toContain("Your microphone works again");
+    expect(screen.getByRole("button", { name: "Carry on" })).toHaveFocus();
+  }, 10_000);
+
+  it("says a spoken answer is saved, not that nothing was heard, when it could not be turned into text", async () => {
+    micLevel = 1;
+    await answered([() => new Promise<Response>(() => {})], "");
+    expect(await screen.findByText(/Your answer is saved, but it could not be turned into text/)).toBeInTheDocument();
+    expect(screen.queryByText("Nothing was heard.")).not.toBeInTheDocument();
+  });
+
+  it("says nothing was heard for a silent answer", async () => {
+    await answered([() => new Promise<Response>(() => {})], "");
+    expect(await screen.findByText("Nothing was heard.")).toBeInTheDocument();
   });
 
   it("blocks phones and tablets", async () => {

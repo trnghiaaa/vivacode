@@ -457,7 +457,7 @@ Added with the student viva routes (PBI-20, week 7).
 
 - **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
 - **Now:** `continue_viva()` resets `VivaSession.interruptions` to `0` on Continue so the student gets three reloads again before pausing, which means `interruptions` counts only reloads since the last Continue.
-- **Change:** raise "repeated reloads" from the count of `reload` `IntegrityEvent` rows for the session, not from `VivaSession.interruptions`.
+- **Change:** raise "repeated reloads" from the count of `reload` `IntegrityEvent` rows for the session, not from `VivaSession.interruptions`. Leave out rows whose `detail` has `counted: false`: a reload while no question was open (an AI outage, or the next question on its way), which is not an interruption.
 - **Where:** the PBI-32 flag code (`backend/src/vivacode/viva/integrity.py`), and `continue_viva()` in `backend/src/vivacode/services/reviews.py`.
 
 ### Opening a second tab counts as a reload interruption
@@ -506,12 +506,12 @@ Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, w
 - **Change:** decide whether Continue emails the student, or whether the clock starts only when the student is back.
 - **Where:** `backend/src/vivacode/services/reviews.py`, `continue_viva()`; `frontend/messages/en.json` (`vivas.done.continued`, `vivaStep.closed.paused`, `studentHome.lines.paused`).
 
-### The microphone stopping in the last question's answer is not held
+### Two microphone stops where the next question's clock still runs
 
 - **Fix when:** before the pilot, if the device checks (PBI-44) show microphones dropping out.
-- **Now:** when the microphone stops, the next question waits until the student carries on, except after the last question: there may be nothing left to answer, and a student with a broken microphone must still be able to submit. If that answer gets a follow-up, its clock runs while the "Your microphone stopped" message shows.
-- **Change:** have the server say whether a follow-up is coming before its clock starts, or accept it.
-- **Where:** `frontend/src/features/viva/use-viva-run.ts`, the timer after "What we heard".
+- **Now:** when the microphone stops, the next question waits until the student carries on, except after the last question: there may be nothing left to answer, and a student with a broken microphone must still be able to submit. If that answer gets a follow-up, its clock runs while the "Your microphone stopped" message shows. The same happens at any question when the microphone stops while `GET /next` is already on its way ("Getting the next question…"), and when Try again is pressed without a microphone after an AI outage that began right after a reload, as the page doesn't know yet which question comes next.
+- **Change:** have the server start a turn's clock only when the page says it is ready for it, or accept it.
+- **Where:** `frontend/src/features/viva/use-viva-run.ts`, the timer after "What we heard" and `retry()`; `backend/src/vivacode/services/vivas.py`, `get_next_turn()`.
 
 ### ST4 shows only the cited lines
 

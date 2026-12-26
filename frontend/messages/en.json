@@ -234,6 +234,7 @@
     "pauseAudio": "Pause answer audio",
     "markNotAccurate": "Mark transcript not accurate",
     "override": "Override",
+    "giveScore": "Give a score",
     "scoreOf": "{score} / 3",
     "scoreLabel": "{score} of 3",
     "lowConfidence": "Low confidence, check first.",
@@ -1239,6 +1240,14 @@
     "loading": "Getting your viva ready…",
     "savingLast": "Saving your last answer…",
     "failedTitle": "Your viva could not go on",
+    "aiPause": {
+      "title": "A short pause",
+      "hint": "Keep this page open. Your answers so far are saved."
+    },
+    "windowOver": {
+      "title": "The time for this viva is over",
+      "body": "Its grace period has ended, so there are no more questions. The answers saved so far are submitted for you automatically, so you can close this page."
+    },
     "start": {
       "title": "Ready when you are",
       "resumeTitle": "Continue your viva",
@@ -1307,6 +1316,7 @@
       "readingThinking": "The question is being read aloud. Then you have {seconds} seconds to think.",
       "readingNoThinking": "The question is being read aloud. Recording starts when it ends.",
       "thinking": "Thinking time",
+      "unheard": "We can't hear you. Check that your microphone isn't muted.",
       "thinkingNote": "Recording starts by itself when thinking time ends. Then you have {seconds} seconds.",
       "answerNow": "Start answering now",
       "done": "Done",
@@ -1322,13 +1332,19 @@
       "tryingAgain": "Trying again…",
       "heard": "What we heard",
       "heardNothing": "Nothing was heard.",
-      "next": "Next question in {seconds} s"
+      "noTranscript": "Your answer is saved, but it could not be turned into text. Your lecturer can listen to the recording.",
+      "next": "Next question in {seconds} s",
+      "gettingNext": "Getting the next question…"
     },
     "micLost": {
       "title": "Your microphone stopped",
       "question": "Plug it back in or allow it again, then carry on. The clock is running, so only the time that is left counts.",
       "between": "Your last answer is saved, up to where the microphone stopped. Plug it back in or allow it again, then carry on. The next question waits for you, and its clock has not started.",
       "check": "Check the microphone",
+      "checking": "Checking the microphone…",
+      "missing": "No microphone was found. Connect one, or check it is switched on, then check again.",
+      "blocked": "The microphone is still blocked for this site. Allow it, then check again.",
+      "back": "Your microphone works again. Press Carry on.",
       "continue": "Carry on"
     }
   },
@@ -1604,7 +1620,9 @@
     "reviewCount": "◆ {count} review",
     "infoCount": "○ {count} info",
     "onQuestions": "{count, plural, one {On Question {list}} other {On Questions {list}}}",
-    "summaryNote": "Averages of {count, plural, one {# question} other {# questions}}, each scored 0 to 3. Flags are reasons to look, never penalties.",
+    "summaryNote": "{count, plural, =0 {No averages yet.} one {Averages of # question, each scored 0 to 3.} other {Averages of # questions, each scored 0 to 3.}}",
+    "summaryUnscored": "Scores still missing on {count, plural, one {# question} other {# questions}} are left out.",
+    "summaryFlags": "Flags are reasons to look, never penalties.",
     "attempts": "Attempts",
     "attempt": "Attempt {number}",
     "resetType": "reset: {type}",
@@ -1638,7 +1656,7 @@
     "remove": "Remove {column} from the desk",
     "speed": "Audio speed",
     "noAnswer": "No answer was recorded for this question.",
-    "nothingSaid": "(Nothing was said.)",
+    "nothingSaid": "(No transcript for this answer.)",
     "flagHere": "{kind} flag here: {title} at {at}.",
     "kinds": {
       "review": "◆ Review",
@@ -1648,16 +1666,24 @@
     "scoresIntro": "For Question {index}. The quoted words are underlined in the transcript while scores are shown.",
     "noQuote": "No quote from the transcript: needs a human check.",
     "overridden": "Changed by {by} from the AI's {ai}: \"{note}\"",
+    "scoredBy": "Scored by {by}: \"{note}\"",
+    "scoreSaved": "The {criterion} score is saved.",
     "overrideSaved": "The {criterion} score is changed. The AI's score stays in the audit log.",
     "override": {
       "label": "Override the {criterion} score",
+      "labelNoAi": "Score {criterion}",
       "title": "{criterion}: the AI gave {ai} of 3",
+      "titleNoAi": "{criterion}: the AI gave no score",
       "current": "Now {score} of 3, changed by {by}: \"{note}\"",
       "score": "Score",
       "scoreOption": "{score} of 3",
+      "chooseScore": "Choose a score",
+      "scoreRequired": "Choose a score.",
       "note": "Why (required)",
       "noteHelp": "Kept in the audit log with the AI's score.",
+      "noteHelpNoAi": "Kept in the audit log.",
       "noteRequired": "Write why you are changing the score.",
+      "noteRequiredNoAi": "Write why you are giving this score.",
       "save": "Save score",
       "saving": "Saving…",
       "cancel": "Cancel"

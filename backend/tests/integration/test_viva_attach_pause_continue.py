@@ -417,8 +417,9 @@ def test_second_tab_rejects_older_tab_and_deduplicates_event_per_minute(
 def test_refresh_during_follow_up_call_is_not_logged_as_second_tab(
     db_session: Session,
 ) -> None:
-    """A refresh while /next waits for the follow-up AI refuses the old request and
-    counts one reload, but logs no second_tab. The older tab's next request does."""
+    """A refresh while /next waits for the follow-up AI refuses the old request and logs
+    one reload (not an interruption: no question is open), but no second_tab. The older
+    tab's next request does."""
     now = datetime.now(UTC)
     _, _, student, _, viva, questions = _setup_viva(db_session, state="deciding")
     prompt = create_turn(
@@ -458,7 +459,7 @@ def test_refresh_during_follow_up_call_is_not_logged_as_second_tab(
     assert refused.value.code == "conflict"
     assert event_types() == ["reload"]
     db_session.refresh(viva)
-    assert viva.interruptions == 1
+    assert viva.interruptions == 0
 
     with pytest.raises(AppError) as still_open:
         viva_service.get_next_turn(
@@ -703,7 +704,16 @@ def test_continue_shifts_open_turn_deadline_immediately_resets_interruptions_and
     db_session.refresh(viva)
     assert viva.state == "deciding"
 
-    # After Continue reset interruptions to 0, reloads 1..3 succeed; the 4th pauses again.
+    # After Continue reset interruptions to 0, reloads 1..3 of the next question succeed;
+    # the 4th pauses again.
+    second = viva_service.get_next_turn(
+        db_session,
+        student,
+        viva.id,
+        tab_token=tab_after,
+        now=expected_shifted + timedelta(seconds=25),
+    )
+    assert second.turn is not None and second.turn.id != prompt.id
     for idx in (1, 2, 3):
         viva_service.attach_tab(
             db_session,

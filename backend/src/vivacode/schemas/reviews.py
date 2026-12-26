@@ -74,7 +74,7 @@ class VivaRow(BaseModel):
     attempt: int
     started_at: datetime | None
     duration_seconds: int | None
-    # Null until the viva is scored (M15).
+    # Null until the viva is scored (M15). Leaves out questions with no score yet.
     averages: Averages | None
     flags: FlagCounts
     decision: DecisionOutcome | None
@@ -111,9 +111,10 @@ class ReviewScore(BaseModel):
     # The score that counts, 0 to 3: the override if there is one, else the AI's.
     score: int
     ai_score: int
-    # The rubric's wording for `score`, or that the AI returned none.
+    # The rubric's wording for `score`, or why the AI gave none.
     level_text: str
-    # The AI's confidence; null when it returned no score for the question.
+    # The AI's confidence; null when it gave no score for the question (`ai_score` is
+    # then a 0 that means nothing, and counts in no average until a person scores it).
     confidence: Literal["low", "medium", "high"] | None
     # The quoted transcript words; null when the AI gave none (needs a human check).
     quote: str | None

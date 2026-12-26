@@ -15,7 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -68,7 +68,7 @@ from vivacode.schemas.reviews import (
     VivaRow,
     VivaRowStatus,
 )
-from vivacode.scoring.scorer import CRITERIA, LEVEL_TEXT, UNSCORED_TEXT
+from vivacode.scoring.scorer import AUDIO_REVIEW_TEXT, CRITERIA, LEVEL_TEXT, UNSCORED_TEXT
 from vivacode.services.assignments import get_assignment
 from vivacode.services.courses import require_course_access
 from vivacode.services.turns import audio_url
@@ -198,13 +198,14 @@ def _current_scores(session: Session, viva_id: uuid.UUID) -> _Scores:
 
 
 def _averages(session: Session, viva_ids: list[uuid.UUID]) -> dict[uuid.UUID, Averages]:
-    """Each scored viva's current scores averaged per criterion (M15). Worked out
+    """Each scored viva's current scores averaged per criterion (M15), without the
+    questions the AI didn't score (a 0 with no confidence) and nobody has yet. Worked out
     in the database: L10 asks for a whole class every few seconds."""
     if not viva_ids:
         return {}
     # The newest row per question and criterion, as in _current_scores().
     current = (
-        select(Score.session_id, Score.criterion, Score.value)
+        select(Score.session_id, Score.criterion, Score.value, Score.source, Score.confidence)
         .distinct(Score.session_id, Score.question_id, Score.criterion)
         .where(
             Score.session_id.in_(viva_ids),
@@ -216,9 +217,9 @@ def _averages(session: Session, viva_ids: list[uuid.UUID]) -> dict[uuid.UUID, Av
     )
     values: defaultdict[uuid.UUID, dict[str, float]] = defaultdict(dict)
     for viva_id, criterion, average in session.execute(
-        select(current.c.session_id, current.c.criterion, func.avg(current.c.value)).group_by(
-            current.c.session_id, current.c.criterion
-        )
+        select(current.c.session_id, current.c.criterion, func.avg(current.c.value))
+        .where(or_(current.c.source == "human", current.c.confidence.is_not(None)))
+        .group_by(current.c.session_id, current.c.criterion)
     ):
         values[viva_id][criterion] = float(average)
     return {
@@ -228,7 +229,13 @@ def _averages(session: Session, viva_ids: list[uuid.UUID]) -> dict[uuid.UUID, Av
     }
 
 
-def _review_score(criterion: str, score: _CurrentScore, names: dict[uuid.UUID, str]) -> ReviewScore:
+def _review_score(
+    criterion: str,
+    score: _CurrentScore,
+    names: dict[uuid.UUID, str],
+    *,
+    needs_audio_review: bool = False,
+) -> ReviewScore:
     current, ai = score.current, score.ai
     overridden = None
     if current.source == "human":
@@ -236,7 +243,7 @@ def _review_score(criterion: str, score: _CurrentScore, names: dict[uuid.UUID, s
         overridden = Override(by=by or FORMER_STAFF, note=current.note or "", at=current.created_at)
     level_text = LEVEL_TEXT[criterion][current.value]
     if current.source == "ai" and current.confidence is None:
-        level_text = UNSCORED_TEXT
+        level_text = AUDIO_REVIEW_TEXT if needs_audio_review else UNSCORED_TEXT
     return ReviewScore(
         id=current.id,
         criterion=criterion,  # type: ignore[arg-type]
@@ -451,6 +458,7 @@ def _questions(
         {q.file_path for q in questions.values()},
     )
     by_id = {turn.id: turn for turn in turns}
+    unheard = {turn.question_id for turn in turns if turn.needs_audio_review}
 
     result: list[ReviewQuestion] = []
     for turn in turns:
@@ -467,7 +475,12 @@ def _questions(
                     code=_code(question, contents),
                     turns=[],
                     scores=[
-                        _review_score(criterion, scores[(turn.question_id, criterion)], names)
+                        _review_score(
+                            criterion,
+                            scores[(turn.question_id, criterion)],
+                            names,
+                            needs_audio_review=turn.question_id in unheard,
+                        )
                         for criterion in CRITERIA
                         if turn.question_id is not None and (turn.question_id, criterion) in scores
                     ],

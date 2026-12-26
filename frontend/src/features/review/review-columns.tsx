@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -108,6 +108,9 @@ export function CodeColumn({ question }: { question: ReviewQuestion }) {
   );
 }
 
+/** The AI gave no score (its 0 means nothing), and no person has scored it yet. */
+export const isUnscored = (score: ReviewScore) => score.confidence === null && !score.overridden;
+
 const CRITERIA: readonly Criterion[] = ["understanding", "reasoning", "ownership"];
 
 /* The three scores for the open question, each with its evidence and Override (a note is required). */
@@ -153,17 +156,19 @@ export function ScoresColumn({
             <div key={criterion}>
               <ScoreCard
                 criterion={t(`criteria.${criterion}`)}
-                score={score.score}
+                score={isUnscored(score) ? null : score.score}
                 levelText={score.level_text}
                 confidence={score.confidence}
                 quote={score.quote ?? undefined}
                 onOverride={readOnly ? undefined : () => setEditing(criterion)}
                 className={score.overridden ? "border-b-0 pb-1" : undefined}
               />
-              {!score.quote ? <span className="block pb-2 text-13 font-semibold">{t("noQuote")}</span> : null}
+              {!score.quote && score.confidence !== null ? <span className="block pb-2 text-13 font-semibold">{t("noQuote")}</span> : null}
               {score.overridden ? (
                 <span className="block border-b border-line pb-3 text-13 text-ink-muted">
-                  {t("overridden", { by: score.overridden.by, ai: score.ai_score, note: score.overridden.note })}
+                  {score.confidence === null
+                    ? t("scoredBy", { by: score.overridden.by, note: score.overridden.note })
+                    : t("overridden", { by: score.overridden.by, ai: score.ai_score, note: score.overridden.note })}
                 </span>
               ) : null}
             </div>
@@ -187,14 +192,20 @@ function OverrideForm({
 }) {
   const t = useTranslations("vivaReview.override");
   const tCriteria = useTranslations("vivaReview.criteria");
-  const [value, setValue] = useState(String(score.score));
+  const noAiScore = score.confidence === null;
+  // Nothing is chosen for an unscored answer, so a 0 is never saved by accident.
+  const [value, setValue] = useState(isUnscored(score) ? "" : String(score.score));
   const [note, setNote] = useState("");
+  const [scoreError, setScoreError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const selectRef = useRef<HTMLSelectElement>(null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    if (!note.trim()) return setError(t("noteRequired"));
-    setError(null);
+    setScoreError(value ? null : t("scoreRequired"));
+    setError(note.trim() ? null : t(noAiScore ? "noteRequiredNoAi" : "noteRequired"));
+    if (!value) return selectRef.current?.focus();
+    if (!note.trim()) return;
     try {
       await onSave(Number(value), note.trim());
     } catch {
@@ -206,17 +217,27 @@ function OverrideForm({
     <form
       noValidate
       onSubmit={(event) => void submit(event)}
-      aria-label={t("label", { criterion: tCriteria(score.criterion) })}
+      aria-label={t(noAiScore ? "labelNoAi" : "label", { criterion: tCriteria(score.criterion) })}
       className="flex flex-col gap-3 border-b border-line py-3"
     >
-      <span className="font-semibold">{t("title", { criterion: tCriteria(score.criterion), ai: score.ai_score })}</span>
+      <span className="font-semibold">
+        {noAiScore
+          ? t("titleNoAi", { criterion: tCriteria(score.criterion) })
+          : t("title", { criterion: tCriteria(score.criterion), ai: score.ai_score })}
+      </span>
       {score.overridden ? (
         <span className="text-13 text-ink-muted">
           {t("current", { score: score.score, by: score.overridden.by, note: score.overridden.note })}
         </span>
       ) : null}
-      <Field id={`override-${score.criterion}`} label={t("score")} className="w-[160px]">
-        <NativeSelect value={value} onChange={(event) => setValue(event.target.value)}>
+      <Field id={`override-${score.criterion}`} label={t("score")} error={scoreError ?? undefined} className="w-[160px]">
+        <NativeSelect
+          ref={selectRef}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          autoFocus={isUnscored(score)}
+        >
+          {value === "" ? <NativeSelectOption value="">{t("chooseScore")}</NativeSelectOption> : null}
           {[0, 1, 2, 3].map((n) => (
             <NativeSelectOption key={n} value={String(n)}>
               {t("scoreOption", { score: n })}
@@ -224,8 +245,8 @@ function OverrideForm({
           ))}
         </NativeSelect>
       </Field>
-      <Field id={`override-note-${score.criterion}`} label={t("note")} help={t("noteHelp")} error={error ?? undefined}>
-        <Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} autoFocus />
+      <Field id={`override-note-${score.criterion}`} label={t("note")} help={t(noAiScore ? "noteHelpNoAi" : "noteHelp")} error={error ?? undefined}>
+        <Textarea rows={2} value={note} onChange={(event) => setNote(event.target.value)} autoFocus={!isUnscored(score)} />
       </Field>
       <div className="flex gap-3">
         <Button type="submit" size="md" disabled={saving}>

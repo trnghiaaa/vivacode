@@ -19,6 +19,9 @@ TEMPERATURE = 0.2
 GROQ_MAX_COMPLETION_TOKENS: Mapping[str, int] = {"question_generation": 8192}
 GROQ_LOW_REASONING_TASKS = frozenset({"question_generation"})
 GROQ_REASONING_MODEL_PREFIX = "openai/gpt-oss"
+# A student waits for the follow-up decision between two questions. Two tries on each
+# of two models have to end within 30 seconds, when the page's own request gives up.
+TASK_TIMEOUT_SECONDS: Mapping[str, float] = {"follow_up_decision": 6.0}
 
 
 class OpenAICompatibleProvider:
@@ -113,7 +116,11 @@ class OpenAICompatibleProvider:
             ):
                 payload["reasoning_effort"] = "low"
 
-        response = self._post("chat/completions", json=payload)
+        response = self._post(
+            "chat/completions",
+            json=payload,
+            timeout=TASK_TIMEOUT_SECONDS.get(task, httpx.USE_CLIENT_DEFAULT),
+        )
         try:
             body = response.json()
             choice = body["choices"][0]

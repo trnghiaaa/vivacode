@@ -117,6 +117,7 @@ export function ServerErrorState(props: Omit<React.ComponentProps<typeof ErrorSt
 export function ErrorState({
   title,
   onRetry,
+  retryRef,
   hint,
   requestId,
   className,
@@ -124,6 +125,8 @@ export function ErrorState({
 }: {
   title?: React.ReactNode;
   onRetry?: () => void;
+  /** The Try again button, for a page that moves the keyboard focus to it. */
+  retryRef?: React.Ref<HTMLButtonElement>;
   /** Grey text beside Try again: "If it keeps happening, …". */
   hint?: React.ReactNode;
   /** The X-Request-ID of the failed call, for bug reports. */
@@ -145,7 +148,11 @@ export function ErrorState({
       {requestId ? <p className="m-0 mt-1 type-meta">{t("states.requestId", { id: requestId })}</p> : null}
       {onRetry || hint ? (
         <div className="mt-4 flex flex-wrap items-center gap-4">
-          {onRetry ? <Button onClick={onRetry}>{t("common.tryAgain")}</Button> : null}
+          {onRetry ? (
+            <Button ref={retryRef} onClick={onRetry}>
+              {t("common.tryAgain")}
+            </Button>
+          ) : null}
           {hint ? <span className="text-ink-muted">{hint}</span> : null}
         </div>
       ) : null}
