@@ -100,7 +100,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/answers` | Upload an answer's audio (multipart) with speech start, pauses (`pauses_ms` JSON number list), the clicked line (S17), and optional `recorded_at`; accepted until the turn's server deadline, or later for `saved_before_reload` clips with `recorded_at` before the deadline. Refused with `viva_window_closed` after the grace period |
 | POST | `/vivas/{id}/events` | Batch of browser integrity events (`tab_hidden`, `tab_visible`, `blur`, `focus`, `fullscreen_exit`); `reload` is accepted and ignored because `/attach` counts reloads |
 | POST | `/vivas/{id}/finish` | Submit; starts scoring. Refused with conflict until every approved question has been served and answered (or closed as no answer), and with `viva_window_closed` after the grace period |
-| GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (M19) |
+| GET | `/vivas/{id}/queue` | Place in the waiting queue and estimated wait (`{position, estimated_wait_seconds}`; `position` is `0` once promoted to `question_shown`) (M19) |
 | GET | `/assignments/{id}/slots` | Available viva slots (S13) |
 | POST | `/slots/{id}/book` | Book or change a slot (S13) |
 | GET | `/me/data-export` | Download own recordings and transcripts as a zip (S15) |
@@ -108,7 +108,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/practice` | Start a practice viva on the sample repo (S1) |
 | POST | `/vivas/{id}/survey` | Submit the pilot fairness survey |
 | GET | `/me/vivas` | Student home: each assignment's viva, window, status, slot and timings (ST1) |
-| POST | `/vivas/{id}/start` | The Start viva click: records `mode` (`voice`/`text`) and `started_at`, locks assignment timings on the first start, and returns `{id, state, mode, started_at}` (queueing when the concurrency cap is full arrives in M19) |
+| POST | `/vivas/{id}/start` | The Start viva click: records `mode` (`voice`/`text`) and `started_at`, locks assignment timings on the first start, starts immediately (`question_shown`) or joins the FIFO waiting queue (`waiting`) when the concurrency cap is full, and returns `{id, state, mode, started_at}`; repeating it while `waiting` keeps the same position (M19) |
 | POST | `/vivas/{id}/decline-consent` | Student does not consent; emails the course lecturers. Repeating it is safe, and the student can still consent later while the window is open |
 | POST | `/vivas/{id}/attach` | Make this tab the active one; returns `{tab_token}` (stored hashed) and closes any older tab (M14). Re-attaching during an active turn counts an interruption (deduplicated within 5 seconds for network retries) and pauses the viva on the 4th; attaching while `paused` issues a token without counting an interruption so `/next` can return `state: "paused"` |
 | POST | `/vivas/{id}/technical-problem` | Report a technical problem; pauses the viva and notifies the lecturer (S18) |
@@ -144,4 +144,4 @@ The Safe Exam Browser header check (S12) is not a route: it runs on every viva r
 
 Every route checks the user's role and course membership. A student can only reach their own session; trying another session's ID returns 404, not 403, so IDs cannot be probed.
 
-Live viva routes (`/vivas/{id}/start`, `/next`, `/answers`, `/events`, `/finish`, and `/queue` in M19) require the tab token from `POST /vivas/{id}/attach` in an `X-Viva-Tab` header. A missing or stale token returns `409 conflict` (after the 404 ownership check); a stale token on a started viva also logs a server `second_tab` event (at most one per session per minute), except when the token was replaced while `/next` waited for the follow-up AI (usually a refresh), so only one tab can run the viva.
+Live viva routes (`/vivas/{id}/start`, `/queue`, `/next`, `/answers`, `/events`, `/finish`) require the tab token from `POST /vivas/{id}/attach` in an `X-Viva-Tab` header. A missing or stale token returns `409 conflict` (after the 404 ownership check); a stale token on a started viva also logs a server `second_tab` event (at most one per session per minute), except when the token was replaced while `/next` waited for the follow-up AI (usually a refresh), so only one tab can run the viva.

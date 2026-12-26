@@ -7,6 +7,7 @@ gets not_found, never a "forbidden", so IDs cannot be probed (design section 12)
 
 import uuid
 from collections.abc import Iterable
+from datetime import UTC, datetime
 from typing import Literal
 
 from sqlalchemy import ColumnElement, Select, and_, delete, distinct, exists, func, or_, select
@@ -40,6 +41,7 @@ from vivacode.schemas.courses import (
     InviteStatus,
     UpdateCourseRequest,
 )
+from vivacode.services.viva_queue import reconcile_queue
 from vivacode.viva import state_machine
 
 Access = Literal["read", "write"]
@@ -590,16 +592,35 @@ def cancel_open_vivas(
     (design section 10, "Student removed"). Does not commit."""
     if not assignment_ids:
         return 0
+    unique_ids = sorted(set(assignment_ids))
+    # Canonical lock order: Assignment (FOR NO KEY UPDATE) -> VivaSession
+    # (matches start_viva / reconcile_queue and avoids blocking FK FOR KEY SHARE
+    # checks when another transaction updates VivaSession during submit_answer).
+    assignments = {
+        a.id: a
+        for a in session.scalars(
+            select(Assignment)
+            .where(Assignment.id.in_(unique_ids))
+            .order_by(Assignment.id.asc())
+            .with_for_update(key_share=True)
+        ).all()
+    }
     vivas = session.scalars(
         select(VivaSession)
-        .where(VivaSession.user_id == user_id, VivaSession.assignment_id.in_(assignment_ids))
+        .where(VivaSession.user_id == user_id, VivaSession.assignment_id.in_(unique_ids))
+        .order_by(VivaSession.id.asc())
         .with_for_update()
     ).all()
     cancelled = 0
+    affected_assignment_ids: set[uuid.UUID] = set()
     for viva in vivas:
         previous = state_machine.cancel(viva)
         if previous is None:
             continue
+        viva.queue_position = None
+        viva.interrupted_at = None
+        if viva.assignment_id is not None:
+            affected_assignment_ids.add(viva.assignment_id)
         cancelled += 1
         write_audit(
             session,
@@ -611,6 +632,12 @@ def cancel_open_vivas(
             before={"state": previous},
             after={"state": state_machine.CANCELLED, "reason": reason},
         )
+    if affected_assignment_ids:
+        now = datetime.now(UTC)
+        for assignment_id in sorted(affected_assignment_ids):
+            assignment = assignments.get(assignment_id)
+            if assignment is not None:
+                reconcile_queue(session, assignment, now=now)
     return cancelled
 
 
@@ -638,6 +665,17 @@ def remove_member(
         assignment_ids = list(
             session.scalars(select(Assignment.id).where(Assignment.course_id == course.id))
         )
+        # Lock Assignments and cancel open vivas BEFORE deleting TeamMember rows so
+        # lock order matches csv_import.import_teams() and teams.remove_member()
+        # (Assignment -> VivaSession / TeamMember).
+        cancel_open_vivas(
+            session,
+            course_id=course.id,
+            actor_id=user.id,
+            user_id=member_user_id,
+            assignment_ids=assignment_ids,
+            reason="removed_from_course",
+        )
         if assignment_ids:
             session.execute(
                 delete(TeamMember).where(
@@ -647,14 +685,6 @@ def remove_member(
                     )
                 )
             )
-        cancel_open_vivas(
-            session,
-            course_id=course.id,
-            actor_id=user.id,
-            user_id=member_user_id,
-            assignment_ids=assignment_ids,
-            reason="removed_from_course",
-        )
 
     member_user = session.get(User, member_user_id)
     if member_user is not None:

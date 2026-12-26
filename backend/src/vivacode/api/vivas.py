@@ -33,6 +33,7 @@ from vivacode.schemas.vivas import (
     VivaConsentOut,
     VivaEventsRequest,
     VivaNextOut,
+    VivaQueueOut,
     VivaStartOut,
     VivaTabOut,
 )
@@ -153,6 +154,21 @@ def start_viva(
 ) -> VivaStartOut:
     """Start the viva after consent and mic check; locks assignment settings on first start."""
     return viva_service.start_viva(session, user, viva_id, tab_token=x_viva_tab)
+
+
+@router.get(
+    "/{viva_id}/queue",
+    response_model=VivaQueueOut,
+    responses=READ_ERRORS | {409: {"model": ErrorResponse}},
+)
+def get_queue(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
+) -> VivaQueueOut:
+    """Place in the waiting queue and estimated wait (M19, guide §6.3)."""
+    return viva_service.get_queue_status(session, user, viva_id, tab_token=x_viva_tab)
 
 
 @router.get(

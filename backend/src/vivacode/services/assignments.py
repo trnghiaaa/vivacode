@@ -60,6 +60,7 @@ from vivacode.services.question_approval import (
     active_generation_job,
     student_question_states,
 )
+from vivacode.services.viva_queue import assignment_cap, reconcile_queue
 from vivacode.viva import timing
 
 # Settings objects whose keys are merged one level deep on PATCH. Everything else,
@@ -80,7 +81,15 @@ def get_assignment(
     With `for_update`, its row stays locked until the commit, so a settings
     change and the first viva start cannot interleave.
     """
-    assignment = session.get(Assignment, assignment_id, with_for_update=for_update)
+    if for_update:
+        assignment = session.scalar(
+            select(Assignment)
+            .where(Assignment.id == assignment_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    else:
+        assignment = session.get(Assignment, assignment_id)
     if assignment is None:
         raise AppError("not_found", "Not found.")
     course, role = require_course_access(
@@ -491,10 +500,13 @@ def update_assignment(
                 "A student has started a viva, so the timings and question mix are locked.",
             )
 
+    old_cap = assignment_cap(assignment)
     for field, value in changes.items():
         setattr(assignment, field, value)
     if new_settings is not None:
         assignment.settings = new_settings
+        if assignment_cap(assignment) > old_cap:
+            reconcile_queue(session, assignment, now=datetime.now(UTC))
     session.commit()
     return assignment_detail(session, assignment, course, role)
 

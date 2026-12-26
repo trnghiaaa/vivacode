@@ -147,6 +147,7 @@ class VivaSession(Base):
     seb_used: Mapped[bool] = _false()
     queue_position: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     interruptions: Mapped[int] = _zero()
+    interrupted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     active_tab_token: Mapped[str | None] = mapped_column(Text, nullable=True)
     paused_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     paused_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

@@ -32,6 +32,7 @@ from vivacode.models import (
     User,
     VivaSession,
 )
+from vivacode.schemas.assignments import default_assignment_settings
 from vivacode.tasks import tick as tick_module
 from vivacode.tasks.tick import run_tick, tick_task
 from vivacode.viva.timing import Timings, grace_minutes
@@ -229,17 +230,36 @@ def test_tick_expire_unstarted_vivas_boundaries_and_vn_midnight(db_session: Sess
         deadline=closes_utc - timedelta(days=5),
         viva_opens_at=closes_utc - timedelta(days=2),
         viva_closes_at=closes_utc,
+        settings={**default_assignment_settings(), "concurrency_cap": 1},
     )
-    # Give one student an extra-time accommodation so the assignment's grace period stretches.
+    # Give one student an extra-time accommodation so the assignment's grace period stretches,
+    # and hold the single concurrency slot with an extended running viva so `waiting` stays queued.
     extra_student = create_user(db_session, role="student")
     db_session.add(
         Accommodation(
             user_id=extra_student.id,
             assignment_id=assignment.id,
             extra_time_pct=50,
+            extended_until=closes_utc + timedelta(hours=4),
         )
     )
+    holding_viva = create_viva_session(
+        db_session,
+        assignment=assignment,
+        user=extra_student,
+        state="question_shown",
+        started_at=closes_utc - timedelta(minutes=10),
+    )
     db_session.flush()
+    holding_turn = create_turn(
+        db_session,
+        viva_session=holding_viva,
+        seq=1,
+        kind="question",
+        text="Explain how you implemented this feature.",
+    )
+    holding_turn.shown_at = closes_utc - timedelta(minutes=10)
+    holding_turn.answer_deadline = closes_utc + timedelta(hours=2)
     scaled_grace = grace_minutes(Timings.from_settings(assignment.settings), max_extra_time_pct=50)
     assert scaled_grace > 45
 
