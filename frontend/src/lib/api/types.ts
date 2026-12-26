@@ -240,18 +240,6 @@ export type StaffInviteRequest = Schemas["StaffInviteRequest"];
 // Written by hand until their routes are on dev.
 
 /**
- * Every list endpoint answers in this shape (engineering guide 6.2). Lists
- * whose routes are on dev use their generated type instead, for example
- * `CourseList`; the audit log still uses this one.
- */
-export type Page<T> = {
-  items: T[];
-  total: number;
-  page: number;
-  page_size: number;
-};
-
-/**
  * One row of a students CSV as the server read it (design section 5, CSV
  * files). `update`: the email is already in the course, so the student's ID
  * changes, and their name until they have joined; `kept_name` is the name a
@@ -268,21 +256,21 @@ export type StudentImportResult = Schemas["StudentImportResult"];
 /** POST /courses/{id}/transfer-ownership: the new owner must be a co-owner. The old owner stays a co-owner. */
 export type TransferOwnershipRequest = Schemas["TransferOwnershipRequest"];
 
-/** The kinds of change the audit log records (M18). */
-export type AuditType = "question_edit" | "score_override" | "decision" | "author_mapping" | "viva_reset";
-
 /**
- * One row of GET /courses/{id}/audit-log, newest first (M18). `summary` is
- * written by the server from the old and new values, and holds only short
- * labels, never transcripts or code (design section 11).
+ * One row of GET /courses/{id}/audit-log (M18). `summary` is written by the
+ * server and holds only names and short labels, never transcripts or code
+ * (design section 11). `actor` is null for a scheduled task (`automatic`) and
+ * for someone whose account is gone.
  */
-export type AuditEntry = {
-  id: string;
-  at: string;
-  actor: { id: string; display_name: string };
-  type: AuditType;
-  summary: string;
-};
+export type AuditEntry = Schemas["AuditEntry"];
+
+/** The kinds of change the audit log shows; `other` is one the server has no type for yet. */
+export type AuditType = AuditEntry["type"];
+
+export type AuditPerson = Schemas["AuditPerson"];
+
+/** GET /courses/{id}/audit-log, newest first. `people` is everyone with an entry, whatever the filters. */
+export type AuditLogPage = Schemas["AuditLogPage"];
 
 /**
  * GET /assignments/{id}/timing-estimate for given timings: what they lead to

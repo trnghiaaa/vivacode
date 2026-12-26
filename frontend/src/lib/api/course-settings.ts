@@ -5,10 +5,9 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { courseQueryKey, coursesQueryKey } from "@/lib/api/courses";
 import type {
-  AuditEntry,
+  AuditLogPage,
   AuditType,
   CourseDetail,
-  Page,
   TransferOwnershipRequest,
   UpdateCourseRequest,
 } from "@/lib/api/types";
@@ -112,14 +111,14 @@ export const AUDIT_PAGE_SIZE = 25;
  * change made on this page refreshes it.
  */
 export function useAuditLog(courseId: string, filters: AuditFilters) {
-  return useInfiniteQuery<Page<AuditEntry>, ApiError>({
+  return useInfiniteQuery<AuditLogPage, ApiError>({
     queryKey: [...courseQueryKey(courseId), "audit-log", filters],
     initialPageParam: 1,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ page: String(pageParam), page_size: String(AUDIT_PAGE_SIZE) });
       if (filters.actor) params.set("actor", filters.actor);
       if (filters.type) params.set("type", filters.type);
-      return apiRequest<Page<AuditEntry>>(`${coursePath(courseId)}/audit-log?${params}`, { signal });
+      return apiRequest<AuditLogPage>(`${coursePath(courseId)}/audit-log?${params}`, { signal });
     },
     getNextPageParam: (last) => (last.page * last.page_size < last.total ? last.page + 1 : undefined),
   });
