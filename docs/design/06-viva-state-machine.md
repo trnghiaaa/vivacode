@@ -80,7 +80,7 @@ Dashed boxes happen only sometimes: **Waiting**, when the concurrency cap is ful
 | Viva opened on a phone | Viva pages need a desktop browser; a phone or small touch screen sees a message asking the student to use a computer. |
 | Sign-in close to expiring during a viva | A sign-in always lasts longer than the longest viva plus the grace period, and every viva request renews it, so it never ends mid-viva. |
 | Repo re-imported after vivas started | Refused with a conflict error once any student in that team has started a viva, the same way timings lock, so nobody is questioned on code that changed under them. |
-| Student removed from the course or team | Any open viva is cancelled and written to the audit log, and nothing new is generated for them. Their data follows the normal deletion rules (L4). |
+| Student removed from the course or team | Any open viva is cancelled and written to the audit log, and nothing new is generated for them. Their data stays until the course's data is deleted, or until a lecturer deletes it on Course settings (L4), which still lists a student removed from the course. |
 | Two staff decide the same viva at once | A decision is saved with the version it was based on; a save from an outdated page gets a conflict error and reloads. Changing a decision later (for example after an appeal) adds a new Decision row, and the student sees the latest one. |
 | Lecturer cancels or moves a booked slot | The booked students are emailed and can rebook before the slot list opens to others again. |
 | Microphone stops mid-viva | The browser notices the audio track ended, ends the turn with what it recorded, and shows a message with the Report a technical problem button (S18). |
