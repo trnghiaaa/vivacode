@@ -807,6 +807,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_viva,
     ),
     RoutePermission(
+        method="GET",
+        path="/api/v1/vivas/{viva_id}/queue",
+        allowed_roles=_STUDENT,
+        setup=_student_viva_setup,
+        member_setup=join_viva,
+    ),
+    RoutePermission(
         method="POST",
         path="/api/v1/vivas/{viva_id}/events",
         allowed_roles=_STUDENT,

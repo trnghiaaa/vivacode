@@ -228,6 +228,11 @@ def remove_member(
     """Take a student out of the team, unmap/audit their aliases, cancel open vivas, and
     recompute any analysed repository."""
     team, assignment, course, _ = get_team(session, user, team_id, "write")
+    # Lock Assignment (FOR NO KEY UPDATE) before Repository to match
+    # csv_import.import_teams() and cancel_open_vivas() without blocking FK checks.
+    session.execute(
+        select(Assignment.id).where(Assignment.id == assignment.id).with_for_update(key_share=True)
+    )
     repo = session.scalar(select(Repository).where(Repository.team_id == team.id).with_for_update())
     if repo is not None and has_active_import_job(session, repo.id):
         raise AppError(

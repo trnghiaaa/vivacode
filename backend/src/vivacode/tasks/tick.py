@@ -101,8 +101,8 @@ def _run_tasks(session: Session, now: datetime, tasks: dict[str, TickTask]) -> l
 
 
 # Tasks --------------------------------------------------------------------------------
-# Still to add by their owners (design section 18): reminder and slot emails, releasing
-# held queue places (PBI-34), and practice audio (S1).
+# Still to add by their owners (design section 18): reminder and slot emails, and
+# practice audio (S1).
 
 
 @tick_task("expired_password_reset_tokens")
@@ -133,6 +133,12 @@ def expire_unstarted_vivas(session: Session, now: datetime) -> int:
 def submit_overdue_vivas(session: Session, now: datetime) -> int:
     """Submit started unfinished vivas after the grace period with an 'incomplete' flag."""
     return viva_expiry.submit_overdue_vivas(session, now)
+
+
+@tick_task("release_interrupted_queue_places")
+def release_interrupted_queue_places(session: Session, now: datetime) -> int:
+    """Release places held by interrupted vivas for 10+ minutes and promote waiting vivas."""
+    return viva_expiry.release_interrupted_queue_places(session, now)
 
 
 @tick_task("course_retention")

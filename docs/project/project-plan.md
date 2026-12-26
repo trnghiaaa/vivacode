@@ -555,10 +555,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /vivas/{id}/attach issues the tab token; check X-Viva-Tab on every viva request; older tab gets conflict
   - [x] The 4th interruption pauses the viva
   - [x] POST /vivas/{id}/continue resumes with the remaining time
-- [ ] **Queue and cap** (PBI-34 Concurrency cap and waiting room). Read: §5 M19; §10 Concurrency cap is full.
-  - [ ] Concurrency cap per assignment
-  - [ ] Queue with positions and estimated wait; POST /vivas/{id}/start joins it; GET /vivas/{id}/queue
-  - [ ] Tick task: release places held by interrupted sessions after 10 minutes
+- [x] **Queue and cap** (PBI-34 Concurrency cap and waiting room). Read: §5 M19; §10 Concurrency cap is full.
+  - [x] Concurrency cap per assignment
+  - [x] Queue with positions and estimated wait; POST /vivas/{id}/start joins it; GET /vivas/{id}/queue
+  - [x] Tick task: release places held by interrupted sessions after 10 minutes
 - [ ] **First live version** (PBI-58 Sprint 2 release (v0.2.0, first live version)). Read: guide 5.4 Releases.
   - [ ] Merge dev into main (merge commit, not squash)
   - [ ] Check the live site: sign in, import, a short viva
