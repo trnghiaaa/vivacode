@@ -41,11 +41,19 @@ vi.mock("@/lib/audio/microphone", async () => {
     },
   };
 });
-vi.mock("@/lib/audio/level-meter", async (original) => ({
-  ...(await original<typeof import("@/lib/audio/level-meter")>()),
-  useAudioLevel: () => micLevel,
-}));
 let micLevel = 0;
+let setLevel: (level: number) => void = () => {};
+vi.mock("@/lib/audio/level-meter", async (original) => {
+  const { useState } = await import("react");
+  return {
+    ...(await original<typeof import("@/lib/audio/level-meter")>()),
+    useAudioLevel: () => {
+      const [level, set] = useState(micLevel);
+      setLevel = set;
+      return level;
+    },
+  };
+});
 const speak = vi.fn(() => Promise.resolve());
 vi.mock("@/lib/viva/speech", () => ({ speak: () => speak(), unlockSpeech: vi.fn(), stopSpeaking: vi.fn() }));
 const playPlaceOpened = vi.fn(() => Promise.resolve());
@@ -616,6 +624,29 @@ describe("VivaSession", () => {
     await user.keyboard(" ");
     expect(screen.getByText("Recording")).toBeInTheDocument();
     expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+  });
+
+  it("warns after 10 seconds without speech, keeps recording, and stops warning once it hears the student", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await recordingTab();
+    const bar = screen.getByRole("contentinfo", { name: "Your answer" });
+    const warning = "We can't hear you. Check that your microphone isn't muted.";
+    await act(() => vi.advanceTimersByTimeAsync(8_000));
+    expect(within(bar).queryByText(warning)).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(within(bar).getByRole("status")).toHaveTextContent(warning);
+
+    // Past 30 seconds the answer still runs, on the same clock.
+    await act(() => vi.advanceTimersByTimeAsync(21_000));
+    expect(within(bar).getByText("Recording")).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+
+    act(() => setLevel(0.5));
+    expect(within(bar).queryByText(warning)).not.toBeInTheDocument();
+    // A silence later in the answer is thinking, not a muted microphone.
+    act(() => setLevel(0));
+    await act(() => vi.advanceTimersByTimeAsync(5_000));
+    expect(within(bar).queryByText(warning)).not.toBeInTheDocument();
   });
 
   it("says at once when the microphone stops before the answer, and carries on when it is back", async () => {

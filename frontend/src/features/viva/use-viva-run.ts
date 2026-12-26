@@ -55,6 +55,9 @@ export type RunTurn = VivaTurn & {
 /** A turn whose clock has run longer than this was shown before: it is not read aloud again. */
 const RESUMED_AFTER_S = 5;
 
+/** Recording this long without any speech: the page says it can't hear the student. */
+export const UNHEARD_MS = 10_000;
+
 export type Phase =
   | { kind: "reading" }
   | { kind: "thinking"; startedAt: number; endsAt: number }
@@ -731,6 +734,7 @@ export function useVivaRun(viva: StudentViva) {
     placeOpened,
     leftFullscreen,
     canReplay,
+    speechHeard,
     begin,
     answerNow,
     done,

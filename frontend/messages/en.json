@@ -1316,6 +1316,7 @@
       "readingThinking": "The question is being read aloud. Then you have {seconds} seconds to think.",
       "readingNoThinking": "The question is being read aloud. Recording starts when it ends.",
       "thinking": "Thinking time",
+      "unheard": "We can't hear you. Check that your microphone isn't muted.",
       "thinkingNote": "Recording starts by itself when thinking time ends. Then you have {seconds} seconds.",
       "answerNow": "Start answering now",
       "done": "Done",

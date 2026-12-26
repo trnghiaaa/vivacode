@@ -14,7 +14,7 @@ import { ErrorState, LoadingState, SkeletonLines } from "@/components/page-state
 import { StatRow } from "@/components/stat-row";
 import { StepContent, VivaShell } from "@/components/student-shell";
 import { useAwayTitle } from "@/features/viva/place-opened";
-import { HEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type RunTurn, type Screen } from "@/features/viva/use-viva-run";
+import { HEARD_MS, UNHEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type RunTurn, type Screen } from "@/features/viva/use-viva-run";
 import { VivaStepFrame } from "@/features/viva/viva-step-frame";
 import type { StudentViva } from "@/lib/api/types";
 import { useHighlightedCode } from "@/lib/code/use-highlighted-code";
@@ -457,6 +457,9 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: RunTurn; run: R
   const counted = useCountdown(deadline ?? heardUntil);
   // The next question is usually there at once; past a second more, say it is on its way.
   const overdue = useCountdown(phase.kind === "heard" ? new Date(phase.until + 1000).toISOString() : null) === 0;
+  // No speech so far in this answer: a muted microphone, most likely. Only a warning; the answer goes on.
+  const unheardAt = phase.kind === "recording" ? new Date(phase.startedAt + UNHEARD_MS).toISOString() : null;
+  const unheard = useCountdown(unheardAt) === 0 && !run.speechHeard;
   const full = phase.kind === "thinking" ? thinking_seconds : phase.kind === "recording" ? answer_seconds : HEARD_MS / 1000;
   // Before the first tick: the time this phase had when it began.
   const initial = phase.kind === "thinking" || phase.kind === "recording" ? (phase.endsAt - phase.startedAt) / 1000 : full;
@@ -497,6 +500,9 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: RunTurn; run: R
               <div className="h-1 bg-ink" style={{ width: `${fraction * 100}%` }} />
             </div>
             <LevelMeter level={run.level} />
+            <span role="status" className={unheard ? "font-semibold" : "sr-only"}>
+              {unheard ? t("unheard") : null}
+            </span>
           </div>
           <Button size="xl" onClick={run.done} aria-keyshortcuts="Space">
             {t("done")}
