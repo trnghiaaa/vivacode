@@ -1,13 +1,16 @@
 # End-to-end tests (engineering guide 7.2; design section 16). Playwright runs
 # against the whole stack from docker-compose.yml, which migrates the database
 # and seeds the demo accounts when the backend starts. Every AI call uses the
-# fake provider. Runs on every push to dev and main, and on pull requests into
-# main, so a release never reaches main without passing.
+# fake provider. Runs on every push to main, and on pull requests into main, so a
+# release never reaches main without passing.
+#
+# Pushes to dev are left out for now to save Actions minutes, so run it on dev by hand
+# (docs/fix-later.md, "CI and End-to-end don't run after a merge to dev").
 name: End-to-end
 
 on:
   push:
-    branches: [dev, main]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:

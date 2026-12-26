@@ -17,6 +17,13 @@ Added with the course, assignment and team routes (PBI-07, week 5). Each spot ha
 
 Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
+### CI and End-to-end don't run after a merge to dev
+
+- **Fix when:** one week before the hand-in deadline (the start of week 11).
+- **Now:** the repo is private and ran out of its monthly Actions minutes in December, and running everything again after each merge to `dev` used about half of them. So `ci.yml` runs only on pull requests and pushes to `main`, and `e2e.yml` only on pull requests into `main` and pushes to `main`. A direct push to `dev`, or two pull requests that only break together, is not tested until someone runs both by hand on `dev`: do that about twice a week and after a big merge or a direct push (Actions, pick the workflow, Run workflow, branch `dev`).
+- **Change:** put `dev` back in `on.push.branches` and remove the note at the top of both files, restore their two rows in guide 10.1, then check that both pass on `dev`.
+- **Where:** `.github/workflows/ci.yml` and `.github/workflows/e2e.yml` (`on.push.branches`), `docs/engineering-guide.md` (10.1).
+
 ### Prettier is not a pre-commit hook yet
 
 - **Fix when:** any time; one formatting-only pull request by the Frontend owner, best before more frontend work piles up in week 6.

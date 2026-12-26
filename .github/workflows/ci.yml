@@ -1,12 +1,15 @@
 # CI (engineering guide 10.1; design section 16). Runs on every pull request and
-# on every push to dev and main. Branch protection requires the final "ci" job,
-# which passes only when every other job passed (guide 5.3).
+# on every push to main. Branch protection requires the final "ci" job, which passes
+# only when every other job passed (guide 5.3).
+#
+# Pushes to dev are left out for now to save Actions minutes, so run it on dev by hand
+# (docs/fix-later.md, "CI and End-to-end don't run after a merge to dev").
 name: CI
 
 on:
   pull_request:
   push:
-    branches: [dev, main]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
