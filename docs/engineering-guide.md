@@ -551,8 +551,8 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
 | `pauses_ms` | JSON string (number list) | JSON-encoded array of non-negative integers (each silence over 2 seconds inside the answer, in ms) |
 | `clicked_line` | number | S17 only: the line the student clicked |
 | `click_ms` | number | S17 only: ms from the question to the click |
-| `saved_before_reload` | boolean | True when the audio is sent again from the browser's copy: after a reload, or on a retry after a failed upload |
-| `recorded_at` | ISO 8601 UTC string (optional) | When recording started (stored on `Turn.started_at`); required when uploading a `saved_before_reload` clip after `answer_deadline` |
+| `saved_before_reload` | boolean | True when the audio is sent again from the browser's copy: after a reload, or on a retry after a failed upload or one refused as late |
+| `recorded_at` | ISO 8601 UTC string (optional) | When recording started, by the server's clock (stored on `Turn.started_at`); required when uploading a `saved_before_reload` clip after `answer_deadline` |
 
 Response: `{ "turn_id": "…", "transcript": "…" }`. The client shows the transcript for 3 seconds and calls `/next` at the same time; the follow-up decision runs during that call. The full order of calls is the diagram in [design section 6](design/03-voice-and-integrity.md). Uploading the same `turn_id` twice returns the first result (safe to retry).
 

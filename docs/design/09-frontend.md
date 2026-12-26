@@ -281,7 +281,7 @@ The most important page. It is one screen that changes with the viva state ([sec
   - *Transcript shown:* the student's transcript for 3 seconds (read-only), then the next question appears.
 - **Keyboard:** Space ends the answer (the same as Done); every control is reachable by Tab.
 - **Not on this page:** no text box, no back button, no links away, no right-click menu on the code.
-- **Events sent to the backend:** tab hidden or shown, window blur or focus, fullscreen exits, reloads, speech start and pauses.
+- **Events sent to the backend:** tab hidden or shown, window blur or focus, fullscreen exits, speech start and pauses.
 - **Text accommodation mode (S5):** the answer panel is a text box with paste blocked, the same timers, and a visible "text mode" label.
 - **Start viva button:** the first question waits for one click, which also lets the browser speak later questions.
 - **Waiting room (M19):** if the concurrency cap is full, the page shows the student's place in the queue and an estimated wait, and starts by itself when a place opens.
