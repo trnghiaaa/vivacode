@@ -73,8 +73,11 @@ export type Screen =
       message: string | null;
       requestId: string | null;
       retry: "attach" | "next";
-      /** The microphone stopped (unplugged, or the permission was taken back). */
-      microphone?: boolean;
+      /**
+       * The microphone stopped (unplugged, or the permission was taken back):
+       * during a question, whose clock keeps running, or between questions.
+       */
+      microphone?: "question" | "between";
     };
 
 /** Upload tries, 10 seconds apart, before the page says the answer is not saved yet (it keeps trying). */
@@ -277,6 +280,12 @@ export function useVivaRun(viva: StudentViva) {
 
   const loadNextRef = useRef<() => Promise<void>>(async () => {});
 
+  const microphoneLost = useCallback((when: "question" | "between") => {
+    generation.current += 1;
+    stopSpeaking();
+    setScreen({ kind: "failed", message: null, requestId: null, retry: "next", microphone: when });
+  }, []);
+
   const startRecording = useCallback(
     (gen: number, turn: RunTurn) => {
       if (gen !== generation.current) return;
@@ -294,8 +303,7 @@ export function useVivaRun(viva: StudentViva) {
         return;
       }
       if (!mic.stream || mic.status !== "ready") {
-        generation.current += 1;
-        setScreen({ kind: "failed", message: null, requestId: null, retry: "next", microphone: true });
+        microphoneLost("question");
         return;
       }
       timing.current = new SpeechTiming(now);
@@ -304,7 +312,7 @@ export function useVivaRun(viva: StudentViva) {
       startClip();
       setPhase(gen, turn, { kind: "recording", startedAt: now, endsAt });
     },
-    [mic.status, mic.stream, setPhase, startClip],
+    [mic.status, mic.stream, microphoneLost, setPhase, startClip],
   );
 
   const beginTurn = useCallback(
@@ -487,13 +495,28 @@ export function useVivaRun(viva: StudentViva) {
     } else if (phase.kind === "heard") {
       at = phase.until;
       act = () => {
-        if (gen === generation.current) void loadNext();
+        if (gen !== generation.current) return;
+        // Without a microphone the next question's clock would run for nothing: wait for it.
+        // After the last question there may be nothing left to answer, so go on.
+        if (mic.status !== "ready" && turn.index < turn.total) microphoneLost("between");
+        else void loadNext();
       };
     }
     if (at === null) return;
     const id = window.setTimeout(act, Math.max(0, at - Date.now()));
     return () => window.clearTimeout(id);
-  }, [loadNext, screen, startRecording, stopClip]);
+  }, [loadNext, mic.status, microphoneLost, screen, startRecording, stopClip]);
+
+  // ---- The microphone stopped during a question: say so at once. While recording, the
+  // answer ends with what was recorded, and the message follows once it is saved.
+  const phaseKind = screen.kind === "turn" ? screen.phase.kind : null;
+  useEffect(() => {
+    if (mic.status === "ready") return;
+    if (phaseKind === "recording") stopClip();
+    if (phaseKind !== "reading" && phaseKind !== "thinking") return;
+    const id = window.setTimeout(() => microphoneLost("question"), 0);
+    return () => window.clearTimeout(id);
+  }, [mic.status, microphoneLost, phaseKind, stopClip]);
 
   // ---- Speech start and pauses, from the level while recording.
   const recording = screen.kind === "turn" && screen.phase.kind === "recording";

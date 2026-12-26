@@ -11,13 +11,32 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // The browser's microphone, speech and storage are faked.
 let finishClip: (clip: Blob) => void = () => {};
-vi.mock("@/lib/audio/microphone", () => ({
-  useMicrophone: () => ({ status: "ready", stream: {}, devices: [], deviceId: null, choose: vi.fn(), retry: vi.fn() }),
-  useClipRecorder: (_stream: unknown, _max: number, onDone: (clip: Blob) => void) => {
-    finishClip = onDone;
-    return { recording: false, start: () => {}, stop: () => finishClip(new Blob(["voice"], { type: "audio/webm" })) };
-  },
-}));
+const STREAM = {};
+let clipRuns = false;
+const startClip = () => {
+  clipRuns = true;
+};
+/** Like the real recorder: a clip that is not running gives nothing. */
+const stopClip = () => {
+  if (!clipRuns) return;
+  clipRuns = false;
+  finishClip(new Blob(["voice"], { type: "audio/webm" }));
+};
+let setMicrophone: (status: "ready" | "missing") => void = () => {};
+vi.mock("@/lib/audio/microphone", async () => {
+  const { useState } = await import("react");
+  return {
+    useMicrophone: () => {
+      const [status, setStatus] = useState("ready");
+      setMicrophone = setStatus;
+      return { status, stream: STREAM, devices: [], deviceId: null, choose: vi.fn(), retry: () => setStatus("ready") };
+    },
+    useClipRecorder: (_stream: unknown, _max: number, onDone: (clip: Blob) => void) => {
+      finishClip = onDone;
+      return { recording: false, start: startClip, stop: stopClip };
+    },
+  };
+});
 vi.mock("@/lib/audio/level-meter", async (original) => ({
   ...(await original<typeof import("@/lib/audio/level-meter")>()),
   useAudioLevel: () => 0,
@@ -41,6 +60,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  clipRuns = false;
   fetchMock.mockReset();
   router.replace.mockReset();
   speak.mockClear();
@@ -384,6 +404,60 @@ describe("VivaSession", () => {
     expect(calls("GET /vivas/v2/next")).toHaveLength(1);
     expect(await screen.findByRole("heading", { level: 1, name: "The next question?" }, { timeout: 4000 })).toBeInTheDocument();
   });
+
+  /** A viva on its question, recording. */
+  async function recordingTab() {
+    const user = userEvent.setup();
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "old-tab" }),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ seconds_left: 40 }))),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await screen.findByText("Recording");
+    return { user };
+  }
+
+  it("says at once when the microphone stops before the answer, and carries on when it is back", async () => {
+    const user = userEvent.setup();
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next()),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await screen.findByText("Thinking time");
+    act(() => setMicrophone("missing"));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Your microphone stopped" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The clock is running");
+    expect(screen.getByRole("button", { name: "Carry on" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Check the microphone" }));
+    await user.click(screen.getByRole("button", { name: "Carry on" }));
+    expect(await screen.findByText("Thinking time")).toBeInTheDocument();
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the answer up to where the microphone stopped, then holds the next question", async () => {
+    const { user } = await recordingTab();
+    const events = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (String(input).endsWith("/answers") ? heard("half an ans") : events(input, init)));
+    act(() => setMicrophone("missing"));
+
+    expect(await screen.findByText("half an ans")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Your microphone stopped" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("its clock has not started");
+    // The next question, and its clock, wait until the student carries on.
+    expect(calls("GET /vivas/v2/next")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Check the microphone" }));
+    await user.click(screen.getByRole("button", { name: "Carry on" }));
+    await waitFor(() => expect(calls("GET /vivas/v2/next")).toHaveLength(2));
+  }, 10_000);
 
   it("stops this tab when the viva is opened in another one", async () => {
     const user = userEvent.setup();

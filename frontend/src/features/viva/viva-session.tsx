@@ -30,6 +30,7 @@ import { formatClock, formatDateTime, formatTime } from "@/lib/time";
  *   the cited code (cannot be selected or copied), and the answer bar:
  *   reading aloud → thinking (Start answering now) → recording (Done, or
  *   Space) → saving / retrying → what we heard, 3 seconds.
+ * - The microphone stopped: a message, and Carry on once it works again.
  * - Leaving fullscreen shows a banner to go back; leaving the tab or window
  *   is logged (M14). Opened in another tab: this one stops.
  * - Phones and tablets are blocked (M10).
@@ -161,7 +162,9 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
     return (
       <>
         <h1 className="type-state-title">{t("micLost.title")}</h1>
-        <p className="m-0 mt-3 max-w-prose text-ink-soft">{t("micLost.body")}</p>
+        <p role="alert" className="m-0 mt-3 max-w-prose text-ink-soft">
+          {t(`micLost.${screen.microphone}`)}
+        </p>
         <div className="mt-6 flex flex-wrap items-center gap-4">
           <Button disabled={!ready} onClick={run.retry}>
             {t("micLost.continue")}
