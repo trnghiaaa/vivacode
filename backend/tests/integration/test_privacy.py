@@ -4,8 +4,10 @@ DELETE /courses/{id}/students/{studentId}/data, DELETE /courses/{id}/data,
 POST /courses/{id}/transfer-ownership, and the course_retention tick task.
 """
 
+import threading
+import time
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
@@ -13,18 +15,20 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, func, select, text
+from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     TEST_AUDIO_DIR,
     add_course_member,
     add_team_member,
+    cleanup_committed_records,
     create_answer_with_audio,
     create_assignment,
     create_authorship,
     create_course,
     create_function_unit,
     create_git_alias,
+    create_job,
     create_question,
     create_repository,
     create_repository_file,
@@ -32,11 +36,16 @@ from tests.factories import (
     create_user,
     create_viva_session,
     csrf_headers,
+    setup_committed_repo,
     sign_in,
 )
+from tests.fixtures.build_repos import BuiltRepo
 
+from vivacode.config import Settings
+from vivacode.jobs.worker import JobWorker
 from vivacode.models import (
     AnalysisFlag,
+    Assignment,
     AuditLog,
     Authorship,
     Course,
@@ -47,6 +56,8 @@ from vivacode.models import (
     GitAlias,
     HotSpot,
     IntegrityEvent,
+    Job,
+    LLMCall,
     Question,
     Repository,
     RepositoryFile,
@@ -59,7 +70,11 @@ from vivacode.models import (
     VivaSession,
 )
 from vivacode.services import privacy
-from vivacode.storage import LocalAudioStorage, StorageError
+from vivacode.services import questions as questions_service
+from vivacode.services import repositories as repositories_service
+from vivacode.services.questions import make_question_generation_job_handler
+from vivacode.services.repositories import make_import_job_handler
+from vivacode.storage import LocalAudioStorage, StorageError, answer_audio_key
 from vivacode.tasks import tick as tick_module
 from vivacode.tasks.tick import run_tick
 
@@ -705,3 +720,305 @@ def test_retention_keeps_a_course_whole_when_its_audio_cannot_be_deleted(
     assert privacy.delete_expired_course_data(db_session, NOW, storage) > 0
     db_session.commit()
     _assert_course_data_gone(db_session, world)
+
+
+# Work under way during a delete ------------------------------------------------------------
+
+DELETES = ["student", "course", "retention"]
+
+
+def _run_delete(
+    session: Session, kind: str, course_id: uuid.UUID, owner_id: uuid.UUID, student_id: uuid.UUID
+) -> None:
+    """One of the three deletes, called the way its route or the tick calls it."""
+    storage = LocalAudioStorage(TEST_AUDIO_DIR)
+    if kind == "retention":
+        course = session.get(Course, course_id)
+        assert course is not None
+        course.retention_until = NOW.date()
+        session.commit()
+        privacy.delete_expired_course_data(session, NOW, storage)
+        session.commit()
+        return
+    owner = session.get(User, owner_id)
+    assert owner is not None
+    if kind == "student":
+        privacy.delete_student_data(session, storage, owner, course_id, student_id)
+    else:
+        privacy.delete_course_data(session, storage, owner, course_id)
+
+
+def _delete_during(
+    factory: sessionmaker[Session],
+    kind: str,
+    world: CourseWorld,
+    under_way: Callable[[Session], None],
+) -> None:
+    """Start the delete while `under_way` holds its rows and hasn't committed, then log an
+    AI call on a third connection, as the AI router does, and commit."""
+    errors: list[BaseException] = []
+
+    def delete_now() -> None:
+        try:
+            with factory() as session:
+                _run_delete(
+                    session, kind, world.course.id, world.owner.id, world.students[0].user.id
+                )
+        except BaseException as exc:  # shown by the assertion below
+            errors.append(exc)
+
+    with factory() as working, factory() as log:
+        pid = working.scalar(text("SELECT pg_backend_pid()"))
+        under_way(working)
+        thread = threading.Thread(target=delete_now, daemon=True)
+        thread.start()
+        waiting = text(
+            "SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))"
+        )
+        give_up = time.monotonic() + 10
+        while not log.scalar(waiting, {"pid": pid}):
+            assert time.monotonic() < give_up, "the delete never waited for the work under way"
+            log.rollback()
+            time.sleep(0.05)
+        # Fails here instead of hanging for ever when the delete keeps this insert out.
+        log.execute(text("SET LOCAL lock_timeout = '3s'"))
+        log.add(
+            LLMCall(
+                task="transcription",
+                provider="fake",
+                model="x",
+                course_id=world.course.id,
+                latency_ms=1,
+                ok=True,
+            )
+        )
+        log.commit()
+        working.commit()
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    assert errors == []
+
+
+@pytest.mark.parametrize("kind", DELETES)
+def test_delete_waits_for_an_answer_being_uploaded_and_takes_its_audio(
+    db_engine: Engine, kind: str
+) -> None:
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        with factory() as session:
+            world = _committed_world(session, tracker)
+        viva = world.students[0].viva
+        late_key = answer_audio_key(viva.id, uuid.uuid4(), "audio/webm")
+
+        def upload(session: Session) -> None:
+            # submit_answer(): the viva stays locked while the audio is saved and transcribed.
+            session.scalars(
+                select(VivaSession).where(VivaSession.id == viva.id).with_for_update()
+            ).one()
+            LocalAudioStorage(TEST_AUDIO_DIR).save(late_key, b"late answer")
+            session.add(Turn(session_id=viva.id, seq=9, kind="answer", audio_key=late_key))
+            session.flush()
+
+        _delete_during(factory, kind, world, upload)
+
+        with factory() as check:
+            assert _count(check, VivaSession, VivaSession.id == viva.id) == 0
+            assert _count(check, Turn, Turn.session_id == viva.id) == 0
+        assert not (TEST_AUDIO_DIR / late_key).exists()
+
+
+@pytest.mark.parametrize("kind", DELETES)
+def test_delete_takes_the_replacement_of_a_question_being_regenerated(
+    db_engine: Engine, kind: str
+) -> None:
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        with factory() as session:
+            world = _committed_world(session, tracker)
+        old = world.students[0].question
+
+        def replace(session: Session) -> None:
+            # regenerate_question(): the old question stays locked during the AI call.
+            locked = session.scalars(
+                select(Question).where(Question.id == old.id).with_for_update()
+            ).one()
+            locked.status = "dropped"
+            values = {
+                column.key: getattr(locked, column.key)
+                for column in Question.__table__.columns
+                if column.key not in ("id", "created_at", "updated_at")
+            }
+            session.add(Question(**{**values, "status": "pool"}))
+            session.flush()
+
+        _delete_during(factory, kind, world, replace)
+
+        with factory() as check:
+            assert _count(check, Question, Question.user_id == old.user_id) == 0
+
+
+def _committed_world(session: Session, tracker: dict[str, list[uuid.UUID]]) -> CourseWorld:
+    world = _world(session)
+    tracker["courses"].append(world.course.id)
+    people = [world.owner, world.co_owner, world.tutor, *(s.user for s in world.students)]
+    tracker["users"].extend(person.id for person in people)
+    session.commit()
+    return world
+
+
+@pytest.mark.parametrize("queued", [False, True])
+@pytest.mark.parametrize("kind", DELETES)
+def test_an_import_does_not_bring_deleted_data_back(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+    queued: bool,
+) -> None:
+    """The student's Git email is their account email, so an import maps it by itself."""
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", "binh.tran@example.test"), ("Chi Le", "chi.le@example.test")],
+        )
+        binh_id = setup.student_ids["binh.tran@example.test"]
+        with factory() as session:  # left by an earlier import, so the tick has work to do
+            session.add(
+                GitAlias(
+                    team_id=setup.team_id,
+                    git_email="old@example.test",
+                    git_name="Old",
+                    user_id=binh_id,
+                )
+            )
+            session.commit()
+
+        def delete_now() -> None:
+            with factory() as session:
+                _run_delete(session, kind, setup.course_id, setup.lecturer_id, binh_id)
+
+        if queued:
+            delete_now()
+        else:
+            analyze = repositories_service.analyze_checkout
+
+            def delete_then_analyze(*args: Any, **kwargs: Any) -> Any:
+                delete_now()
+                return analyze(*args, **kwargs)
+
+            monkeypatch.setattr(repositories_service, "analyze_checkout", delete_then_analyze)
+        handler = make_import_job_handler(
+            test_settings, _clone_source_resolver=lambda _repo: fixture_repos["even_split"].path
+        )
+        JobWorker(session_factory=factory, handlers={"import": handler}).run_once()
+
+        with factory() as check:
+            assert _count(check, GitAlias, GitAlias.team_id == setup.team_id) == 0
+            assert _count(check, Authorship, Authorship.user_id == binh_id) == 0
+            assert _count(check, RepositoryFile, RepositoryFile.repository_id == setup.repo_id) == 0
+            job = check.get(Job, setup.import_job_id)
+            assert job is not None
+            assert (job.status, job.error) == ("failed", privacy.JOB_STOPPED_ERROR)
+            assert job.finished_at is not None
+            repo = check.get(Repository, setup.repo_id)
+            assert repo is not None
+            # After a student delete L7 offers Retry; after a course delete it starts over.
+            assert repo.status == ("failed" if kind == "student" else "pending")
+
+
+def test_a_student_delete_leaves_other_teams_jobs_running(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    assignment = db_session.get(Assignment, world.team.assignment_id)
+    assert assignment is not None
+    other_team = create_team(db_session, assignment=assignment)
+    other_repo = create_repository(db_session, team=other_team)
+    members = {
+        m.user_id: m.id
+        for m in db_session.scalars(select(TeamMember).where(TeamMember.team_id == world.team.id))
+    }
+    gone, kept = (s.user.id for s in world.students)
+    jobs = {
+        "their team's import": ("import", world.repo.id, "failed"),
+        "their own pool": ("generate", members[gone], "failed"),
+        "another team's import": ("import", other_repo.id, "running"),
+        "a teammate's pool": ("generate", members[kept], "running"),
+        "the assignment's pools": ("generate", assignment.id, "running"),
+    }
+    ids = {
+        name: create_job(
+            db_session, course=world.course, job_type=job_type, target_id=target, status="running"
+        ).id
+        for name, (job_type, target, _) in jobs.items()
+    }
+    sign_in(client, world.owner)
+
+    assert _delete_student(client, world.course, gone).status_code == 204
+
+    db_session.expire_all()
+    assert {name: db_session.get(Job, job_id).status for name, job_id in ids.items()} == {  # type: ignore[union-attr]
+        name: expected for name, (_, _, expected) in jobs.items()
+    }
+
+
+@pytest.mark.parametrize("kind", DELETES)
+def test_question_generation_does_not_bring_deleted_data_back(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    monkeypatch: pytest.MonkeyPatch,
+    kind: str,
+) -> None:
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", "binh.tran@example.test"), ("Chi Le", "chi.le@example.test")],
+        )
+        handlers = {
+            "import": make_import_job_handler(
+                test_settings, _clone_source_resolver=lambda _repo: fixture_repos["even_split"].path
+            ),
+            "generate": make_question_generation_job_handler(test_settings),
+        }
+        worker = JobWorker(session_factory=factory, handlers=handlers)
+        assert worker.run_once()
+        with factory() as session:
+            course = session.get(Course, setup.course_id)
+            job_id = create_job(
+                session, course=course, job_type="generate", target_id=setup.assignment_id
+            ).id
+        # The job takes the students in id order: delete while the first one's are written.
+        gone, kept = sorted(setup.student_ids.values())
+        generate = questions_service.generate_question_pool
+        calls = 0
+
+        def generate_then_delete(*args: Any, **kwargs: Any) -> Any:
+            nonlocal calls
+            calls += 1
+            result = generate(*args, **kwargs)
+            if calls == 1:
+                with factory() as session:
+                    _run_delete(session, kind, setup.course_id, setup.lecturer_id, gone)
+            return result
+
+        monkeypatch.setattr(questions_service, "generate_question_pool", generate_then_delete)
+        assert worker.run_once()
+
+        with factory() as check:
+            assert _count(check, Question, Question.user_id == gone) == 0
+            assert _count(check, AnalysisFlag, AnalysisFlag.user_id == gone) == 0
+            job = check.get(Job, job_id)
+            assert job is not None
+            if kind == "student":
+                # The teammate still gets their questions.
+                assert (job.status, job.error) == ("done", None)
+                assert _count(check, Question, Question.user_id == kept) == 12
+            else:
+                assert (job.status, job.error) == ("failed", privacy.JOB_STOPPED_ERROR)
+                assert _count(check, Question, Question.user_id == kept) == 0
