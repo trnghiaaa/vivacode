@@ -49,3 +49,11 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** `StatRow` puts the note, and anything in `extra`, in the group next to the `<dd>`, and a group in a `<dl>` may hold only `<dt>` and `<dd>`.
 - **Fix:** move the note and `extra` inside the `<dd>`, or give each its own `<dd>`, and check a ready viva on ST1 with axe in the end-to-end test.
 - **Where:** `frontend/src/components/stat-row.tsx`, `frontend/tests/e2e/student-home.spec.ts`.
+
+### Two links inside a sentence are not underlined
+
+- **Found:** running axe on L4 for a course with no co-owner, PBI-36, week 9.
+- **What happens:** axe reports `link-in-text-block` (serious) on "People" in "To hand the course over, first invite another lecturer as a co-owner on People." The link looks almost the same as the text around it. L5 has the same kind of link in the line that says how many students still need a pool; that one was found by reading the code, not with axe.
+- **Why:** links have no underline by default. `Notice` adds one to the links inside it, but these two sentences are not in a `Notice`.
+- **Fix:** add `[&_a]:underline` to both sentences, as `Notice` does, and check both pages with axe.
+- **Where:** `frontend/src/features/courses/settings-view.tsx` (`noCoOwners`), `frontend/src/features/assignments/assignment-overview.tsx` (`needPools`).
