@@ -27,7 +27,7 @@ By the end of the course, VivaCode must meet these targets, measured in our own 
 | O2 | Question quality | At least 80% of questions rated "relevant and fair" | 2–3 tutors or senior students rate a sample |
 | O3 | Voice reliability | At least 95% of spoken answers transcribed without a retry | Transcription logs |
 | O4 | Transcript accuracy | Lecturers rate at least 90% of transcripts "accurate enough to judge" | Reviewer checkbox on the review page |
-| O5 | Speed | Next question starts within 3 s of an answer; transcript ready within 5 s; with default timings, a standard viva in about 17 minutes, never more than about 27 minutes (all 6 follow-ups asked) | Timing logs |
+| O5 | Speed | Next question starts within 3 s after the transcript; transcript ready within 5 s; with default timings, a standard viva in about 17 minutes, never more than about 27 minutes (all 6 follow-ups asked) | Timing logs |
 | O6 | Review effort | Lecturer reviews one viva in 3 minutes or less | Timed review sessions |
 | O7 | Fairness | At least 70% of pilot students rate the viva fair | Post-viva survey |
 | O8 | Cost | US$0 for development, pilot and demo (the email domain is the free one from the GitHub Student Developer Pack; the Google Cloud credit is free but needs a card) | Provider dashboards |

@@ -781,7 +781,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Timing and cost (O5, O8)** (PBI-70 Measure the objectives). Read: §2; §17.
   - [ ] Next-question and transcript times from the logs
   - [ ] Cost from the provider dashboards
-  - [ ] Page loads under 2 s (Lighthouse on the main pages); next question within 3 s and transcript within 5 s
+  - [ ] Page loads under 2 s (Lighthouse on the main pages); next question within 3 s after the transcript, and transcript within 5 s
 - [ ] **Final transcription check** (PBI-70 Measure the objectives). Read: §17 What we measure.
   - [ ] Run the 20 recordings again
   - [ ] Compare with week 9
