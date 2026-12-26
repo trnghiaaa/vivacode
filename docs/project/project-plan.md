@@ -479,15 +479,15 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check grounding, valid JSON, no answer leaks, and 'ignore your instructions' in a transcript
   - [x] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
-  - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
-  - [ ] Render deploys the backend from main
+  - [x] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
+  - [x] Render deploys the backend from main
   - [x] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention). The first task deletes expired password reset links
   - [x] tick.yml: every 15 minutes with the X-Cron-Secret header (does nothing until the PRODUCTION_API_URL and CRON_SECRET Actions secrets are set)
   - [x] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept (artifacts deleted after 7 days; dump, decrypt and restore rehearsed on the local database)
   - [ ] Sentry (backend) and UptimeRobot connected
   - [x] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code (sentry-sdk 3: `data_collection` replaces send_default_pii; on once SENTRY_DSN is set in Render)
   - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; vivacode.me is verified in Resend, so the email sender only needs RESEND_API_KEY and EMAIL_FROM on Render once Render deploys the backend)
-  - [ ] Render health check on /api/v1/health; migrations run on start
+  - [x] Render health check on /api/v1/health; migrations run on start
 
 **Week 7 is done when:**
 
