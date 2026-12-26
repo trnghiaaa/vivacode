@@ -45,6 +45,7 @@ from vivacode.audit import write_audit
 from vivacode.errors import AppError
 from vivacode.models import (
     AnalysisFlag,
+    Assignment,
     Authorship,
     Course,
     CourseMember,
@@ -253,6 +254,12 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
     """Delete all course data and return the counts and the audio keys to delete.
     Does not touch storage and does not commit."""
     rows = DeletedRows()
+    # Assignments before vivas, like the waiting queue (services/viva_queue.py). A student
+    # who finishes locks their own viva and then the waiting ones, so without this the
+    # two could wait for each other.
+    session.execute(
+        assignment_ids(course_id).order_by(Assignment.id).with_for_update(key_share=True)
+    )
     _stop_jobs(session, Job.course_id == course_id)
     rows.vivas, keys = _delete_vivas(
         session, VivaSession.assignment_id.in_(assignment_ids(course_id))

@@ -75,6 +75,7 @@ from vivacode.services import repositories as repositories_service
 from vivacode.services.courses import remove_member
 from vivacode.services.questions import make_question_generation_job_handler
 from vivacode.services.repositories import make_import_job_handler
+from vivacode.services.viva_queue import reconcile_queue
 from vivacode.storage import LocalAudioStorage, StorageError, answer_audio_key
 from vivacode.tasks import tick as tick_module
 from vivacode.tasks.tick import run_tick
@@ -852,9 +853,11 @@ def _delete_during(
     kind: str,
     world: CourseWorld,
     under_way: Callable[[Session], None],
+    then: Callable[[Session], None] | None = None,
 ) -> None:
     """Start the delete while `under_way` holds its rows and hasn't committed, then log an
-    AI call on a third connection, as the AI router does, and commit."""
+    AI call on a third connection, as the AI router does, do what is left of the work
+    (`then`), and commit."""
     errors: list[BaseException] = []
 
     def delete_now() -> None:
@@ -892,6 +895,8 @@ def _delete_during(
             )
         )
         log.commit()
+        if then is not None:
+            then(working)
         working.commit()
     thread.join(timeout=10)
     assert not thread.is_alive()
@@ -954,6 +959,39 @@ def test_delete_takes_the_replacement_of_a_question_being_regenerated(
 
         with factory() as check:
             assert _count(check, Question, Question.user_id == old.user_id) == 0
+
+
+@pytest.mark.parametrize("kind", ["course", "retention"])
+def test_a_course_delete_does_not_deadlock_with_a_viva_giving_up_its_place(
+    db_engine: Engine, kind: str
+) -> None:
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        with factory() as session:
+            world = _committed_world(session, tracker)
+            leaving, waiting = (session.get(VivaSession, s.viva.id) for s in world.students)
+            assert leaving is not None and waiting is not None
+            waiting.state, waiting.queue_position = "waiting", 1
+            session.commit()
+            # Saved last, as a running viva is, so the delete comes to the waiting one first.
+            leaving.state = "deciding"
+            session.commit()
+        assignment_id = world.team.assignment_id
+
+        def finish(session: Session) -> None:
+            # finish_viva() and the 4th reload lock the assignment, then the student's viva.
+            session.get(Assignment, assignment_id, with_for_update={"key_share": True})
+            session.get(VivaSession, leaving.id, with_for_update=True)
+
+        def let_the_next_student_in(session: Session) -> None:
+            assignment = session.get(Assignment, assignment_id)
+            assert assignment is not None
+            reconcile_queue(session, assignment, now=datetime.now(UTC))
+
+        _delete_during(factory, kind, world, finish, let_the_next_student_in)
+
+        with factory() as check:
+            assert _count(check, VivaSession, VivaSession.assignment_id == assignment_id) == 0
 
 
 def _committed_world(session: Session, tracker: dict[str, list[uuid.UUID]]) -> CourseWorld:
