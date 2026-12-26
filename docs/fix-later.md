@@ -123,9 +123,9 @@ Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
 
 ### tick.yml is off until production is live
 
-- **Fix when:** production is live on Render (week 8, PBI-42), together with the next entry.
+- **Fix when:** before the first live version (week 8, PBI-42), together with the next entry. The backend is on Render, but we only test locally for now.
 - **Now:** `tick.yml` runs only when the repository variable `TICK_ENABLED` is `true`, and it isn't set, so no scheduled task runs anywhere. The repo is private, so every run costs at least one Actions minute even when it does nothing; a job skipped by its `if` costs nothing.
-- **Change:** once the backend is on Render, set the Actions secrets `PRODUCTION_API_URL` and `CRON_SECRET` and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`.
+- **Change:** set the Actions secrets `PRODUCTION_API_URL` and `CRON_SECRET` and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`.
 - **Where:** GitHub repository settings; `.github/workflows/tick.yml`, the `tick` job's `if`.
 
 ### How often the tick runs
@@ -146,6 +146,24 @@ Added with the nightly backup (PBI-42, week 7).
 - **Change:** create the Supabase project on Postgres 17, or check its version in the dashboard (Settings, Infrastructure). If it is on another major version, change the image tag in `backup.yml` to match, and restore into that version.
 - **Where:** `.github/workflows/backup.yml` (the `docker run postgres:17-alpine` line), `docs/engineering-guide.md` (10.3).
 
+### Nightly backups are off until their secrets are set
+
+- **Fix when:** before any real student data is on the live site.
+- **Now:** `backup.yml` runs every night but does nothing, because the Actions secrets `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` aren't set. Production has no backup.
+- **Change:** check the Postgres version first (previous entry). Then set both secrets, keep a copy of the key in the team vault, run the workflow once by hand, and check that the artifact decrypts and restores (guide 10.3).
+- **Where:** GitHub repository settings; `.github/workflows/backup.yml`.
+
+## Live site
+
+Added after the backend went live on Render (PBI-42, week 8).
+
+### The live site is slow or fails on the first visit
+
+- **Fix when:** before anyone uses the live site: the first live version, a demo or the pilot. Until then we test locally.
+- **Now:** Render's free server sleeps after about 15 minutes without traffic. On 26 Dec the first requests to a sleeping server got a 502, and the next one took 48 seconds. The UptimeRobot account exists, but no monitor is set up.
+- **Change:** add an UptimeRobot monitor that calls `/api/v1/health` every 5 minutes and emails the team when it fails. Keep it on for demo and pilot days only: a server that is always awake uses about 720 to 744 of Render's 750 free hours a month.
+- **Where:** the UptimeRobot dashboard; design section 18.
+
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
@@ -164,11 +182,11 @@ Added with password reset and email sending (PBI-06, week 5).
 - **Change:** count recent requests in the database instead, for example `EmailLog` rows with template `password_reset` for that address in the last hour.
 - **Where:** `backend/src/vivacode/services/rate_limit.py` and `backend/src/vivacode/services/password_reset.py`, `new_reset_limiter()` and `request_password_reset()`.
 
-### Production email settings are not on Render yet
+### Production email has not been tested yet
 
-- **Fix when:** when Render deploys the backend (week 7, "Production setup", PBI-42), before the first live version, since invites and password reset must reach real students.
-- **Now:** the domain is done: `vivacode.me`, the free GitHub Student Developer Pack domain, is verified in Resend (Tokyo region) and a test email went through on 16 Dec. The backend sends production email only through `ResendBackend`, which needs `RESEND_API_KEY` and `EMAIL_FROM`; Render isn't deployed yet, so neither is set there. The key, the Resend login and the Namecheap login (where the DNS records live) are in the team vault.
-- **Change:** on Render, set `RESEND_API_KEY` from the vault and `EMAIL_FROM=VivaCode <noreply@vivacode.me>`, then send one password reset to a teammate's real address and check Resend's logs. Nothing to buy, and no code change. The domain expires on 15 Dec 2027 with auto-renew off, after the course ends.
+- **Fix when:** before the first live version ("Production setup", PBI-42), since invites and password reset must reach real students.
+- **Now:** the domain is done: `vivacode.me`, the free GitHub Student Developer Pack domain, is verified in Resend (Tokyo region) and a test email went through on 16 Dec. The backend sends production email only through `ResendBackend`, which needs `RESEND_API_KEY` and `EMAIL_FROM`; both are set on Render, but no email has been sent from production yet. The key, the Resend login and the Namecheap login (where the DNS records live) are in the team vault.
+- **Change:** send one password reset from the live site to a teammate's real address and check Resend's logs. Nothing to buy, and no code change. The domain expires on 15 Dec 2027 with auto-renew off, after the course ends.
 - **Where:** the Resend dashboard and Render's environment variables; `backend/src/vivacode/config.py` (`email_from`, `resend_api_key`) and `backend/src/vivacode/email/backends.py` (`ResendBackend`) only if the sender changes.
 
 ### RMIT's mail filter removes our email after delivery
