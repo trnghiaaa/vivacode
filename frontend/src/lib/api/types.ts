@@ -512,7 +512,8 @@ export type VivaDecision = Schemas["DecisionRequest"]["decision"];
 /**
  * One student's viva on the Vivas list (GET /assignments/{id}/vivas): their
  * latest attempt; `id` is null while their viva has not been opened.
- * `averages` is null until the viva is scored (M15).
+ * `averages` is null until the viva is scored (M15), and leaves out questions
+ * the AI gave no score until a person scores them.
  */
 export type VivaRow = Schemas["VivaRow"];
 

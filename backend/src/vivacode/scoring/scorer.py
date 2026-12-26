@@ -47,6 +47,9 @@ LEVEL_TEXT: dict[str, tuple[str, str, str, str]] = {
 # Shown instead for a question the AI returned no score for: `_unscored()` saves
 # a 0 with no confidence, which is no judgement of the answer.
 UNSCORED_TEXT = "The AI returned no score"
+# The same for a question with an answer that needs an audio review (design section 10):
+# the AI is never asked about it, and it counts once a person has scored it.
+AUDIO_REVIEW_TEXT = "Not scored: the answer could not be turned into text. Listen to the recording."
 # A "big gap": with at least this many scored questions, the viva's highest
 # and lowest question totals (each out of 3 criteria x 3 points) differ by
 # at least this many points - strong on some answers, near zero on others.
@@ -66,6 +69,8 @@ class ScoringQuestion:
     turn_id: uuid.UUID | None = None
     file_path: str = ""
     hotspot_id: uuid.UUID | None = None
+    # One of its answers could not be transcribed, so its transcript is missing words.
+    needs_audio_review: bool = False
 
 
 @dataclass(frozen=True)
@@ -107,8 +112,15 @@ def score_viva(
     author_names: Iterable[str] = (),
 ) -> ScoredViva:
     """Score every question of one viva, checked against its own transcript."""
+    unheard = {
+        str(question.question_id): _unscored(question)
+        for question in questions
+        if question.needs_audio_review
+    }
+    asked = questions
+    questions = [question for question in asked if not question.needs_audio_review]
     if not questions:
-        return ScoredViva(questions=(), session_flags=())
+        return ScoredViva(questions=tuple(unheard.values()), session_flags=())
 
     names = list(author_names)
     redacted_transcripts = {
@@ -137,7 +149,7 @@ def score_viva(
     )
     parsed = result.parsed
 
-    scored_by_id: dict[str, ScoredQuestion] = {}
+    scored_by_id: dict[str, ScoredQuestion] = dict(unheard)
     if isinstance(parsed, ScoringResult):
         for item in parsed.questions:
             question = next((q for q in questions if str(q.question_id) == item.question_id), None)
@@ -151,9 +163,11 @@ def score_viva(
     for question in questions:
         key = str(question.question_id)
         if key not in scored_by_id:
-            scored_by_id[key] = _unscored(question, "No score was returned for this question.")
+            scored_by_id[key] = _unscored(
+                question, ("no_evidence", "No score was returned for this question.")
+            )
 
-    ordered = tuple(scored_by_id[str(question.question_id)] for question in questions)
+    ordered = tuple(scored_by_id[str(question.question_id)] for question in asked)
     return ScoredViva(questions=ordered, session_flags=_big_gap_flags(ordered))
 
 
@@ -212,7 +226,7 @@ def _score_question(
     )
 
 
-def _unscored(question: ScoringQuestion, reason: str) -> ScoredQuestion:
+def _unscored(question: ScoringQuestion, *flags: tuple[str, str]) -> ScoredQuestion:
     scores = tuple(
         ScoredCriterion(criterion=criterion, value=0, evidence_quote="", confidence=None)
         for criterion in CRITERIA
@@ -220,7 +234,7 @@ def _unscored(question: ScoringQuestion, reason: str) -> ScoredQuestion:
     return ScoredQuestion(
         question_id=question.question_id,
         scores=scores,
-        flags=(("no_evidence", reason),),
+        flags=flags,
         turn_id=question.turn_id,
         file_path=question.file_path,
         hotspot_id=question.hotspot_id,
@@ -232,6 +246,8 @@ def _big_gap_flags(scored: tuple[ScoredQuestion, ...]) -> tuple[tuple[str, str],
     or hot spot span at least BIG_GAP_THRESHOLD points out of 9 (M15, §6)."""
     groups: dict[tuple[str, str], list[ScoredQuestion]] = defaultdict(list)
     for question in scored:
+        if all(score.confidence is None for score in question.scores):
+            continue  # Unscored: its 0 is no judgement to compare.
         file_path = question.file_path.strip()
         if file_path:
             groups[("file", file_path)].append(question)

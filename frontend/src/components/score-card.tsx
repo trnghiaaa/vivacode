@@ -22,7 +22,8 @@ export function ScoreCard({
   className,
 }: {
   criterion: string;
-  score: number;
+  /** Null when nobody has scored it yet: the AI gave no score. */
+  score: number | null;
   /** The rubric wording for this level: "Gives a reason." */
   levelText: string;
   /** Null when the AI returned no score for the question, so it has none. */
@@ -36,10 +37,10 @@ export function ScoreCard({
     <div className={cn("flex flex-col gap-1 border-b border-line py-3", className)}>
       <div className="flex items-baseline gap-2.5">
         <span className="font-semibold">{criterion}</span>
-        <span className="text-16 font-semibold tabular-nums">{t("scoreOf", { score })}</span>
+        <span className="text-16 font-semibold tabular-nums">{t("scoreOf", { score: score ?? "–" })}</span>
         {onOverride ? (
           <button type="button" onClick={onOverride} className="ml-auto link-button">
-            {t("override")}
+            {score === null ? t("giveScore") : t("override")}
           </button>
         ) : null}
       </div>

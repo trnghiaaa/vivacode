@@ -168,6 +168,23 @@ def test_run_scoring_job_persists_single_big_gap_info_flag_and_turn_linked_flags
     assert q2_turn.id is not None
 
 
+def test_run_scoring_job_leaves_an_answer_that_needs_an_audio_review_unscored(
+    db_session: Session, test_settings: Settings
+) -> None:
+    viva, question, answer = _setup(db_session)
+    answer.text = None
+    answer.needs_audio_review = True
+    db_session.commit()
+
+    run_scoring_job(db_session, test_settings, viva.id)
+
+    db_session.refresh(viva)
+    assert viva.state == "submitted"
+    scores = list(db_session.scalars(select(Score).where(Score.session_id == viva.id)))
+    assert [(s.question_id, s.value, s.confidence) for s in scores] == [(question.id, 0, None)] * 3
+    assert not list(db_session.scalars(select(Flag).where(Flag.session_id == viva.id)))
+
+
 def test_run_scoring_job_refuses_a_viva_not_in_scoring_state(
     db_session: Session, test_settings: Settings
 ) -> None:

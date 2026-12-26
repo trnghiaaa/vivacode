@@ -28,6 +28,7 @@ def _question(
     turn_id=None,
     file_path: str = "src/orders.py",
     hotspot_id=None,
+    needs_audio_review: bool = False,
 ) -> ScoringQuestion:
     return ScoringQuestion(
         question_id=question_id,
@@ -38,6 +39,7 @@ def _question(
         turn_id=turn_id,
         file_path=file_path,
         hotspot_id=hotspot_id,
+        needs_audio_review=needs_audio_review,
     )
 
 
@@ -254,3 +256,39 @@ def test_score_viva_returns_nothing_for_an_empty_question_list() -> None:
     result = score_viva(router, PROMPT, [], course_id=uuid4())
     assert result.questions == ()
     assert result.session_flags == ()
+
+
+def test_a_question_that_could_not_be_transcribed_is_not_scored_by_the_ai() -> None:
+    strong_id, unheard_id = uuid4(), uuid4()
+    router = StubRouter(
+        ScoringResult(questions=[_scoring(strong_id, evidence="It retries", value=3)])
+    )
+    questions = [
+        _question(strong_id),
+        _question(unheard_id, transcript="", needs_audio_review=True),
+    ]
+
+    result = score_viva(router, PROMPT, questions, course_id=uuid4())
+
+    assert str(unheard_id) not in str(router.calls[0]["messages"])
+    unheard = result.questions[1]
+    assert unheard.question_id == unheard_id
+    assert [(s.value, s.confidence) for s in unheard.scores] == [(0, None)] * 3
+    # The turn already has its "Transcription failed" flag, and a 0 that is no
+    # judgement is no gap between answers.
+    assert unheard.flags == ()
+    assert result.session_flags == ()
+
+
+def test_no_ai_call_when_no_answer_could_be_transcribed() -> None:
+    router = StubRouter(None)
+
+    result = score_viva(
+        router,
+        PROMPT,
+        [_question(uuid4(), transcript="", needs_audio_review=True)],
+        course_id=uuid4(),
+    )
+
+    assert router.calls == []
+    assert len(result.questions) == 1

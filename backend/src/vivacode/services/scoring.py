@@ -34,7 +34,8 @@ def _scoring_questions(
 
     Includes asked questions that have no answer turn (for example after grace
     expiry) with an empty transcript so they are still scored 0 rather than
-    silently omitted.
+    silently omitted. A question with an answer that could not be transcribed is
+    marked, so it stays unscored until a person has listened to it.
     """
     answers: dict[uuid.UUID, list[Turn]] = defaultdict(list)
     question_turn_id: dict[uuid.UUID, uuid.UUID] = {}
@@ -66,6 +67,7 @@ def _scoring_questions(
                 turn_id=linked_turn_id,
                 file_path=question.file_path,
                 hotspot_id=question.hotspot_id,
+                needs_audio_review=any(turn.needs_audio_review for turn in ordered),
             )
         )
     return result
