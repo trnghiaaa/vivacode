@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -190,11 +190,89 @@ function RunScreen({ viva, run }: { viva: StudentViva; run: RunState }) {
 
 type RunState = ReturnType<typeof useVivaRun>;
 
+type FailedScreen = Extract<Screen, { kind: "failed" }>;
+
+/*
+ * The viva could not go on: a short pause while the AI is down, the end of the
+ * grace period, or another problem. The screen before it is gone, so the
+ * keyboard focus moves to Try again.
+ */
+function Problem({ screen, onRetry }: { screen: FailedScreen; onRetry: () => void }) {
+  const t = useTranslations("vivaSession");
+  const tErrors = useTranslations("apiErrors");
+  const tryAgain = useRef<HTMLButtonElement>(null);
+  useEffect(() => tryAgain.current?.focus(), []);
+  const { reason } = screen;
+  return (
+    <ErrorState
+      title={reason === "ai" ? t("aiPause.title") : reason === "windowOver" ? t("windowOver.title") : t("failedTitle")}
+      hint={reason === "ai" ? t("aiPause.hint") : undefined}
+      className="mt-0"
+      onRetry={onRetry}
+      retryRef={tryAgain}
+      requestId={screen.requestId ?? undefined}
+    >
+      {reason === "windowOver"
+        ? t("windowOver.body")
+        : (screen.message ?? tErrors(reason === "server" ? "internal_error" : "network_error"))}
+    </ErrorState>
+  );
+}
+
+/*
+ * The microphone stopped mid-viva: get it back, then carry on with the time
+ * left. Each check says what it found, and the keyboard focus is on the next step.
+ */
+function MicrophoneLost({ when, mic, onContinue }: { when: "question" | "between"; mic: RunState["mic"]; onContinue: () => void }) {
+  const t = useTranslations("vivaSession.micLost");
+  const tMic = useTranslations("micCheck.allow");
+  const [checked, setChecked] = useState(false);
+  const check = useRef<HTMLButtonElement>(null);
+  const carryOn = useRef<HTMLButtonElement>(null);
+  const ready = mic.status === "ready";
+  useEffect(() => (ready ? carryOn : check).current?.focus(), [ready]);
+
+  let found = "";
+  if (ready) found = t("back");
+  else if (checked && mic.status === "asking") found = t("checking");
+  else if (checked && mic.status === "missing") found = t("missing");
+  else if (checked) found = `${t("blocked")} ${tMic("chrome")} ${tMic("firefox")}`;
+
+  return (
+    <>
+      <h1 className="type-state-title">{t("title")}</h1>
+      <p role="alert" className="m-0 mt-3 max-w-prose text-ink-soft">
+        {t(when)}
+      </p>
+      {/* Always on the page, so a change is read out. */}
+      <p role="status" className="m-0 mt-3 max-w-prose font-medium empty:hidden">
+        {found}
+      </p>
+      <div className="mt-6 flex flex-wrap items-center gap-4">
+        <Button ref={carryOn} disabled={!ready} onClick={onContinue}>
+          {t("continue")}
+        </Button>
+        {ready ? null : (
+          <Button
+            ref={check}
+            variant="secondary"
+            onClick={() => {
+              setChecked(true);
+              mic.retry();
+            }}
+          >
+            {t("check")}
+          </Button>
+        )}
+      </div>
+    </>
+  );
+}
+
 /* Attaching, Start or Continue, busy, the waiting room, or a problem. */
 function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "turn" | "elsewhere" }>; viva: StudentViva; run: RunState }) {
   const t = useTranslations("vivaSession");
   const tMic = useTranslations("micCheck.allow");
-  const tErrors = useTranslations("apiErrors");
 
   if (screen.kind === "attaching" || screen.kind === "busy") {
     return (
@@ -204,39 +282,11 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
     );
   }
 
-  if (screen.kind === "failed" && screen.microphone) {
-    // The microphone stopped mid-viva: get it back, then carry on with the time left.
-    const ready = run.mic.status === "ready";
-    return (
-      <>
-        <h1 className="type-state-title">{t("micLost.title")}</h1>
-        <p role="alert" className="m-0 mt-3 max-w-prose text-ink-soft">
-          {t(`micLost.${screen.microphone}`)}
-        </p>
-        <div className="mt-6 flex flex-wrap items-center gap-4">
-          <Button disabled={!ready} onClick={run.retry}>
-            {t("micLost.continue")}
-          </Button>
-          {ready ? null : (
-            <Button variant="secondary" onClick={run.mic.retry}>
-              {t("micLost.check")}
-            </Button>
-          )}
-        </div>
-      </>
-    );
-  }
-
   if (screen.kind === "failed") {
-    return (
-      <ErrorState
-        title={t("failedTitle")}
-        className="mt-0"
-        onRetry={run.retry}
-        requestId={screen.requestId ?? undefined}
-      >
-        {screen.message ?? tErrors("network_error")}
-      </ErrorState>
+    return screen.microphone ? (
+      <MicrophoneLost when={screen.microphone} mic={run.mic} onContinue={run.retry} />
+    ) : (
+      <Problem screen={screen} onRetry={run.retry} />
     );
   }
 
@@ -405,6 +455,8 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: RunTurn; run: R
   const heardUntil = phase.kind === "heard" ? new Date(phase.until).toISOString() : null;
   // The countdown clock can lag one tick behind a new deadline; never show more than the full time.
   const counted = useCountdown(deadline ?? heardUntil);
+  // The next question is usually there at once; past a second more, say it is on its way.
+  const overdue = useCountdown(phase.kind === "heard" ? new Date(phase.until + 1000).toISOString() : null) === 0;
   const full = phase.kind === "thinking" ? thinking_seconds : phase.kind === "recording" ? answer_seconds : HEARD_MS / 1000;
   // Before the first tick: the time this phase had when it began.
   const initial = phase.kind === "thinking" || phase.kind === "recording" ? (phase.endsAt - phase.startedAt) / 1000 : full;
@@ -485,14 +537,22 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: RunTurn; run: R
           <span className="font-semibold">{t("heard")}</span>
           <span />
           <p className="m-0 border border-line bg-surface px-3.5 py-2.5 text-17">
-            {phase.transcript.trim() ? phase.transcript : <span className="text-ink-muted">{t("heardNothing")}</span>}
+            {phase.transcript.trim() ? (
+              phase.transcript
+            ) : (
+              <span className="text-ink-muted">{phase.spoke ? t("noTranscript") : t("heardNothing")}</span>
+            )}
           </p>
-          <div className="flex flex-col gap-1.5">
-            <span className="text-ink-muted">{t("next", { seconds: Math.max(1, Math.ceil(left)) })}</span>
-            <div aria-hidden="true" className="h-1 bg-line">
-              <div className="h-1 bg-ink" style={{ width: `${(1 - fraction) * 100}%` }} />
+          {overdue ? (
+            <BusyStatus>{t("gettingNext")}</BusyStatus>
+          ) : (
+            <div className="flex flex-col gap-1.5">
+              <span className="text-ink-muted">{t("next", { seconds: Math.max(1, Math.ceil(left)) })}</span>
+              <div aria-hidden="true" className="h-1 bg-line">
+                <div className="h-1 bg-ink" style={{ width: `${(1 - fraction) * 100}%` }} />
+              </div>
             </div>
-          </div>
+          )}
         </AnswerBar>
       );
     }

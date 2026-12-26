@@ -1240,6 +1240,14 @@
     "loading": "Getting your viva ready…",
     "savingLast": "Saving your last answer…",
     "failedTitle": "Your viva could not go on",
+    "aiPause": {
+      "title": "A short pause",
+      "hint": "Keep this page open. Your answers so far are saved."
+    },
+    "windowOver": {
+      "title": "The time for this viva is over",
+      "body": "Its grace period has ended, so there are no more questions. The answers saved so far are submitted for you automatically, so you can close this page."
+    },
     "start": {
       "title": "Ready when you are",
       "resumeTitle": "Continue your viva",
@@ -1323,13 +1331,19 @@
       "tryingAgain": "Trying again…",
       "heard": "What we heard",
       "heardNothing": "Nothing was heard.",
-      "next": "Next question in {seconds} s"
+      "noTranscript": "Your answer is saved, but it could not be turned into text. Your lecturer can listen to the recording.",
+      "next": "Next question in {seconds} s",
+      "gettingNext": "Getting the next question…"
     },
     "micLost": {
       "title": "Your microphone stopped",
       "question": "Plug it back in or allow it again, then carry on. The clock is running, so only the time that is left counts.",
       "between": "Your last answer is saved, up to where the microphone stopped. Plug it back in or allow it again, then carry on. The next question waits for you, and its clock has not started.",
       "check": "Check the microphone",
+      "checking": "Checking the microphone…",
+      "missing": "No microphone was found. Connect one, or check it is switched on, then check again.",
+      "blocked": "The microphone is still blocked for this site. Allow it, then check again.",
+      "back": "Your microphone works again. Press Carry on.",
       "continue": "Carry on"
     }
   },

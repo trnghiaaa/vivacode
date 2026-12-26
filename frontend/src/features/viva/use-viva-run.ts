@@ -62,7 +62,8 @@ export type Phase =
   | { kind: "saving"; attempt: number; durationMs: number }
   /** Every early try failed; it still tries every 10 seconds. `sending`: a try is under way. */
   | { kind: "unsaved"; durationMs: number; sending: boolean }
-  | { kind: "heard"; transcript: string; until: number };
+  /** `spoke`: the browser heard speech, so an empty transcript means it could not be turned into text. */
+  | { kind: "heard"; transcript: string; spoke: boolean; until: number };
 
 /** What Try again does after a problem: the call that failed, once more. */
 type Retry = "attach" | "start" | "next";
@@ -77,6 +78,12 @@ export type Screen =
   | { kind: "elsewhere"; at: number }
   | {
       kind: "failed";
+      /**
+       * `ai`: a short pause while the AI is down, with no clock running. `windowOver`: the
+       * grace period ended during the viva. `server`: an answer came, but only a bare 5xx
+       * (the /api forward gave up waiting), so the student's connection is not the problem.
+       */
+      reason?: "ai" | "windowOver" | "server";
       message: string | null;
       requestId: string | null;
       retry: Retry;
@@ -201,8 +208,17 @@ export function useVivaRun(viva: StudentViva) {
         }
       }
       const apiError = error instanceof ApiError ? error : null;
+      const reason =
+        apiError?.code === "ai_unavailable" && apiError.hasServerMessage
+          ? "ai"
+          : apiError?.code === "viva_window_closed" && retry === "next"
+            ? "windowOver"
+            : apiError && apiError.status >= 500 && !apiError.hasServerMessage
+              ? "server"
+              : undefined;
       setScreen({
         kind: "failed",
+        reason,
         message: apiError?.code === "network_error" ? null : apiError?.hasServerMessage ? apiError.message : null,
         requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
         retry,
@@ -284,7 +300,12 @@ export function useVivaRun(viva: StudentViva) {
           throw error;
         });
         await forgetAnswer(vivaId);
-        setPhase(gen, turn, { kind: "heard", transcript: result.transcript, until: Date.now() + HEARD_MS });
+        setPhase(gen, turn, {
+          kind: "heard",
+          transcript: result.transcript,
+          spoke: meta.speech_start_ms !== null,
+          until: Date.now() + HEARD_MS,
+        });
       } catch (error) {
         if (gen !== generation.current) return;
         if (error instanceof ApiError && error.code === "network_error") {
@@ -690,13 +711,16 @@ export function useVivaRun(viva: StudentViva) {
 
   const retry = useCallback(() => {
     if (screen.kind !== "failed") return;
+    const turn = currentTurn.current;
     if (screen.retry === "attach") void attach();
     else if (screen.retry === "start") void startViva();
+    // The microphone stopped during an AI outage: as between two questions, the next one waits for it.
+    else if (screen.reason === "ai" && mic.status !== "ready" && turn && turn.index < turn.total) microphoneLost("between");
     else {
       setScreen({ kind: "busy" });
       void sendSavedThenNext();
     }
-  }, [attach, screen, sendSavedThenNext, startViva]);
+  }, [attach, mic.status, microphoneLost, screen, sendSavedThenNext, startViva]);
 
   return {
     screen,
