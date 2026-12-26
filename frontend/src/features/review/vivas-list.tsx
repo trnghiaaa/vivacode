@@ -23,7 +23,7 @@ import { AssignmentFrame } from "@/features/assignments/assignment-frame";
 import { ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
 import type { AssignmentDetail, VivaRow, VivaRowStatus } from "@/lib/api/types";
-import { useContinueViva, useVivaList } from "@/lib/api/vivas-review";
+import { isLive, useContinueViva, useVivaList } from "@/lib/api/vivas-review";
 import { signInPathFor } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/time";
 
@@ -32,7 +32,8 @@ import { formatDateTime } from "@/lib/time";
  * Lecturers and tutors.
  *
  * - A live counter: vivas in progress, students waiting for a place,
- *   vivas paused. While any run, the list is checked every 10 seconds.
+ *   vivas paused. While any can still start or change, the list is checked
+ *   every 10 seconds.
  * - Filters: status, team and flags; sort by date or student.
  * - A row per student: status, date, duration, average scores, flags,
  *   decision; Review opens the viva (L11).
@@ -353,7 +354,7 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
               strong: (chunks) => <strong>{chunks}</strong>,
             })}
           </span>
-          {live.in_progress + live.waiting > 0 ? (
+          {list.data && isLive(list.data) ? (
             <span className="text-ink-muted">{t("live.updating")}</span>
           ) : null}
         </div>

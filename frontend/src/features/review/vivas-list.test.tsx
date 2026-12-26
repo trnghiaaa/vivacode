@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,6 +13,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
 });
@@ -83,6 +84,34 @@ const calls = (key: string) =>
 const COURSES = () => jsonResponse({ items: [], total: 0, page: 1, page_size: 25 });
 
 describe("VivasList", () => {
+  it("shows a viva that starts after the list was opened, and stops checking once every viva is over", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const none = { averages: null, flags: { review: 0, info: 0 }, can_reset: false };
+    const lists: VivaList[] = [
+      { items: [row({ name: "A", ...none, status: "not_started", id: null })], live: { in_progress: 0, waiting: 0, paused: 0 } },
+      { items: [row({ name: "A", ...none, status: "waiting" })], live: { in_progress: 0, waiting: 1, paused: 0 } },
+      { items: [row({ name: "A" })], live: { in_progress: 0, waiting: 0, paused: 0 } },
+    ];
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /assignments/a2/vivas": () => jsonResponse(lists.length > 1 ? lists.shift() : lists[0]),
+    });
+    renderWithProviders(<VivasList assignmentId="a2" />);
+    const table = await screen.findByRole("table", { name: "Vivas" });
+    await waitFor(() => expect(table).toHaveTextContent("Not started"));
+    expect(screen.getByText("Live, updated every 10 seconds")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(10_100));
+    expect(table).toHaveTextContent("Waiting");
+    expect(screen.getByText(/waiting for a place$/)).toHaveTextContent("1 waiting for a place");
+
+    await act(() => vi.advanceTimersByTimeAsync(10_100));
+    expect(table).toHaveTextContent("Submitted");
+    expect(screen.queryByText("Live, updated every 10 seconds")).not.toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(30_000));
+    expect(calls("GET /assignments/a2/vivas")).toHaveLength(3);
+  });
+
   it("shows the live counts and a row per student, latest first", async () => {
     backend({ "GET /assignments/a2": () => jsonResponse(ASSIGNMENT), "GET /assignments/a2/vivas": () => jsonResponse(LIST) });
     renderWithProviders(<VivasList assignmentId="a2" />);
