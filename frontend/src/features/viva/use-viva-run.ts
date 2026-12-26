@@ -87,7 +87,8 @@ export function useVivaRun(viva: StudentViva) {
   const queryClient = useQueryClient();
   const vivaId = viva.id;
   const [screen, setScreen] = useState<Screen>({ kind: "attaching" });
-  const token = useRef<string | null>(null);
+  // This tab's token; empty until attach answers.
+  const token = useRef("");
   // Every turn (and stop) bumps this, so a late timer or answer from an old one is ignored.
   const generation = useRef(0);
   const timing = useRef<SpeechTiming | null>(null);
@@ -137,6 +138,8 @@ export function useVivaRun(viva: StudentViva) {
         try {
           // Paused, finished or closed: the page's frame shows that.
           if (await showWhereItStands()) return;
+          // Not attached yet: there is no other tab to blame, so show the server's reason.
+          if (!token.current) throw error;
           // Still running. If this tab can still ask for the next turn, the refused
           // call was only late (an answer after its turn closed): drop it and go on.
           // If that is refused too, another tab has taken the viva over.
@@ -170,16 +173,7 @@ export function useVivaRun(viva: StudentViva) {
   const attach = useCallback(async () => {
     setScreen({ kind: "attaching" });
     try {
-      try {
-        const { tab_token } = await vivaSession.attach(vivaId);
-        token.current = tab_token;
-      } catch (error) {
-        // STOPGAP until "Attach, pause and continue" (PBI-33) is on dev: there is
-        // no attach route yet, so a not_found runs the viva without a tab token
-        // (no X-Viva-Tab header, and no "open elsewhere" check). See docs/fix-later.md.
-        if (!(error instanceof ApiError && error.code === "not_found")) throw error;
-        token.current = null;
-      }
+      token.current = (await vivaSession.attach(vivaId)).tab_token;
       const saved = await savedAnswer(vivaId);
       setScreen({ kind: "ready", resume: viva.state !== "mic_check" || saved !== null });
     } catch (error) {
@@ -371,7 +365,7 @@ export function useVivaRun(viva: StudentViva) {
     }
   }, [vivaId]);
 
-  /** Sends any queued events (such as a reload) and saved answer before asking for the next turn. */
+  /** Sends any events still queued and the saved answer before asking for the next turn. */
   const sendSavedThenNext = useCallback(async () => {
     await flushEvents();
     try {
@@ -431,8 +425,6 @@ export function useVivaRun(viva: StudentViva) {
     unlockSpeech();
     void document.documentElement.requestFullscreen?.().catch(() => {});
     const resume = screen.resume;
-    // Coming back to a viva under way: the server counts reloads (M14); waiting has no active turn (§10).
-    if (resume && viva.state !== "waiting") events.current.push({ type: "reload", at: new Date().toISOString() });
     setScreen({ kind: "busy" });
     try {
       if (!resume) {

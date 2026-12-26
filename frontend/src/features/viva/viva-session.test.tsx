@@ -304,46 +304,38 @@ describe("VivaSession", () => {
     expect(screen.getByText("Stopped in this tab")).toBeInTheDocument();
   });
 
-  it("runs without a tab token while the attach route is not on the server yet", async () => {
+  it("shows a problem when this tab gets no token, and starts nothing", async () => {
     const user = userEvent.setup();
+    let attached = false;
     backend({
       "GET /vivas/v2": () => jsonResponse(VIVA),
-      "POST /vivas/v2/attach": () => jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 }),
-      "POST /vivas/v2/start": () => jsonResponse(started),
-      "GET /vivas/v2/next": () => jsonResponse(next()),
-      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+      "POST /vivas/v2/attach": () =>
+        attached
+          ? jsonResponse({ tab_token: "tab-1" })
+          : jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 }),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
-    await user.click(await screen.findByRole("button", { name: "Start viva" }));
-    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
-    expect(calls("POST /vivas/v2/start")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
-    expect(calls("GET /vivas/v2/next")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
+    expect(await screen.findByText("Your viva could not go on")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start viva" })).not.toBeInTheDocument();
+    expect(calls("GET /vivas/v2/next")).toHaveLength(0);
+
+    attached = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Start viva" })).toBeInTheDocument();
   });
 
-  it("sends POST /events with reload before GET /next on Continue", async () => {
-    const user = userEvent.setup();
-    const order: string[] = [];
+  it("shows the server's reason when attaching is refused, not that the viva is open elsewhere", async () => {
     backend({
-      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
-      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-7" }),
-      "POST /vivas/v2/events": (init) => {
-        const sent = JSON.parse(String(init?.body)) as { events: { type: string }[] };
-        order.push(`events:${sent.events.map((e) => e.type).join(",")}`);
-        return new Response(null, { status: 204 });
-      },
-      "GET /vivas/v2/next": () => {
-        order.push("next");
-        return jsonResponse(next(turn(), timing({ seconds_left: 40 })));
-      },
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () =>
+        jsonResponse({ error: { code: "conflict", message: "This viva cannot be attached in its current state." } }, { status: 409 }),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
-    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
-    await screen.findByRole("heading", { level: 1, name: /cap the discount/ });
-
-    expect(order).toEqual(["events:reload", "next"]);
+    expect(await screen.findByText("This viva cannot be attached in its current state.")).toBeInTheDocument();
+    expect(screen.queryByText("This viva is open elsewhere")).not.toBeInTheDocument();
   });
 
-  it("sends leaving the tab and the window, and a reload, with the guide's event types", async () => {
+  it("sends leaving the tab and the window with the guide's event types", async () => {
     const user = userEvent.setup();
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
@@ -360,16 +352,13 @@ describe("VivaSession", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     hidden.mockRestore();
 
-    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(2));
-    const firstBatch = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as {
+    // Only these: the server counts the reload itself, when the tab attaches.
+    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(1));
+    const batch = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as {
       events: { type: string; turn_id?: string | null }[];
     };
-    const secondBatch = JSON.parse(String(calls("POST /vivas/v2/events")[1]![1]?.body)) as {
-      events: { type: string; turn_id?: string | null }[];
-    };
-    expect(firstBatch.events.map((event) => event.type)).toEqual(["reload"]);
-    expect(secondBatch.events.map((event) => event.type)).toEqual(["blur", "tab_hidden"]);
-    expect(secondBatch.events[0]!.turn_id).toBe("turn-1");
+    expect(batch.events.map((event) => event.type)).toEqual(["blur", "tab_hidden"]);
+    expect(batch.events[0]!.turn_id).toBe("turn-1");
   });
 
   it("shows Submitted when the server has no turn because the viva was finished elsewhere", async () => {
