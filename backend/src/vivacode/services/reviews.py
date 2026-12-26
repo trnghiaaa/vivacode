@@ -111,7 +111,7 @@ _ANALYSIS_FLAGS: dict[str, tuple[str, str]] = {
 }
 # What L11 calls each viva flag (design section 6, integrity signals). The Flag
 # row holds its own severity and reason.
-_FLAG_TITLES: dict[str, str] = {
+FLAG_TITLES: dict[str, str] = {
     "left_page": "Left the page",
     "slow_start": "Slow start",
     "long_pause": "Long pause",
@@ -583,7 +583,7 @@ def _viva_flags(session: Session, viva: VivaSession, turns: list[Turn]) -> list[
             ReviewFlag(
                 id=flag.id,
                 kind=flag.severity,  # type: ignore[arg-type]
-                title=_FLAG_TITLES[flag.type],
+                title=FLAG_TITLES[flag.type],
                 description=flag.reason,
                 question=indexes.get(turn.question_id) if turn is not None else None,
                 at_seconds=_seconds_into(viva, at) if at and viva.started_at else None,
@@ -797,7 +797,13 @@ def override_score(
         entity="Score",
         entity_id=row.id,
         action="override",
-        before=target | {"value": previous.current.value, "source": previous.current.source},
+        # An AI score with no confidence was not scored, so its value 0 means nothing.
+        before=target
+        | {
+            "value": previous.current.value,
+            "source": previous.current.source,
+            "confidence": previous.current.confidence,
+        },
         after=target | {"value": row.value, "source": row.source},
     )
     result = _review_score(

@@ -461,7 +461,7 @@ def test_move_member_moves_team_and_mapped_git_emails(
         (
             "TeamMember",
             "move",
-            {"team_id": str(s.team.id)},
+            {"team_id": str(s.team.id), "user_id": str(student.id)},
             {"team_id": str(s.other.id), "git_aliases": 2},
         )
     ]

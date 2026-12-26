@@ -486,6 +486,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{course_id}/audit-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Audit Log
+         * @description What changed in the course, who did it and when, newest first. Filter by the
+         *     person (`actor`) and the type of change. Owner and co-owners. Read-only: no route
+         *     edits or deletes an entry.
+         */
+        get: operations["get_audit_log_api_v1_courses__course_id__audit_log_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assignments/{assignment_id}": {
         parameters: {
             query?: never;
@@ -1776,6 +1798,59 @@ export interface components {
             /** Started At */
             started_at: string | null;
             reset: components["schemas"]["ResetInfo"] | null;
+        };
+        /**
+         * AuditEntry
+         * @description One change. `summary` names what changed, from what to what. It never holds
+         *     transcripts, code, question text or staff notes.
+         */
+        AuditEntry: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            actor: components["schemas"]["AuditPerson"] | null;
+            /** Automatic */
+            automatic: boolean;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "question_edit" | "score_override" | "decision" | "author_mapping" | "viva_reset" | "viva_change" | "people_change" | "review_mark" | "course_data" | "other";
+            /** Summary */
+            summary: string;
+        };
+        /**
+         * AuditLogPage
+         * @description GET /courses/{id}/audit-log: a page of entries, newest first.
+         */
+        AuditLogPage: {
+            /** Items */
+            items: components["schemas"]["AuditEntry"][];
+            /** Total */
+            total: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** People */
+            people: components["schemas"]["AuditPerson"][];
+        };
+        /** AuditPerson */
+        AuditPerson: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
         };
         /**
          * AuthorshipFileSummary
@@ -5610,6 +5685,60 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_audit_log_api_v1_courses__course_id__audit_log_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+                actor?: string | null;
+                type?: ("question_edit" | "score_override" | "decision" | "author_mapping" | "viva_reset" | "viva_change" | "people_change" | "review_mark" | "course_data" | "other") | null;
+            };
+            header?: never;
+            path: {
+                course_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditLogPage"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

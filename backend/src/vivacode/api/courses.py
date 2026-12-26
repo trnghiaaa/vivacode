@@ -14,6 +14,7 @@ from vivacode.api.deps import (
 )
 from vivacode.errors import ErrorResponse
 from vivacode.schemas.assignments import AssignmentSummary, CreateAssignmentRequest
+from vivacode.schemas.audit import AuditLogPage, AuditType
 from vivacode.schemas.common import DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, Page
 from vivacode.schemas.courses import (
     AddMemberRequest,
@@ -34,6 +35,7 @@ from vivacode.schemas.invites import (
     StaffInviteRequest,
 )
 from vivacode.services import assignments as assignment_service
+from vivacode.services import audit_log as audit_log_service
 from vivacode.services import courses as course_service
 from vivacode.services import csv_import as csv_import_service
 from vivacode.services import invites as invite_service
@@ -244,3 +246,28 @@ def transfer_ownership(
     """Make a co-owner the course owner; the old owner stays a co-owner. Owner only."""
     privacy_service.transfer_ownership(session, user, course_id, payload.user_id)
     return Response(status_code=204)
+
+
+# Audit log (L4, M18) ---------------------------------------------------------------------
+
+
+@router.get(
+    "/{course_id}/audit-log",
+    response_model=AuditLogPage,
+    responses={**READ_ERRORS, 422: {"model": ErrorResponse}},
+)
+def get_audit_log(
+    course_id: uuid.UUID,
+    user: LecturerUser,
+    session: DbSession,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=MAX_PAGE_SIZE)] = DEFAULT_PAGE_SIZE,
+    actor: uuid.UUID | None = None,
+    type: AuditType | None = None,
+) -> AuditLogPage:
+    """What changed in the course, who did it and when, newest first. Filter by the
+    person (`actor`) and the type of change. Owner and co-owners. Read-only: no route
+    edits or deletes an entry."""
+    return audit_log_service.list_audit_log(
+        session, user, course_id, page=page, page_size=page_size, actor=actor, audit_type=type
+    )

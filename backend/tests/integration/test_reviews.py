@@ -697,9 +697,9 @@ def test_override_adds_a_row_keeps_the_old_one_and_the_newest_counts(
     one, two = audit[rows[1].id], audit[rows[2].id]
     assert (one.entity, one.actor_id, one.course_id) == ("Score", c.tutor.id, c.course.id)
     # The note is staff text: it stays out of the audit log.
-    assert one.before == target | {"value": 1, "source": "ai"}
+    assert one.before == target | {"value": 1, "source": "ai", "confidence": "medium"}
     assert one.after == target | {"value": 3, "source": "human"}
-    assert two.before == target | {"value": 3, "source": "human"}
+    assert two.before == target | {"value": 3, "source": "human", "confidence": None}
     assert two.after == target | {"value": 2, "source": "human"}
 
 
