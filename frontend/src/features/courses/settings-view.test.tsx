@@ -56,23 +56,28 @@ const auditPage = (items: AuditEntry[], page: number, total: number, page_size =
   page_size,
 });
 
+const notFound = () => jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+
 type Handler = (url: string, init: RequestInit | undefined) => Response | Promise<Response>;
 
 /**
- * GET /courses/c1 answers from `courses` in turn (the last one repeats);
- * people and the audit log have defaults; anything else must be in `routes`,
+ * GET /courses/c1 answers from `courses` in turn (the last one repeats; "gone"
+ * is a 404, "offline" a lost connection), and people the same; the audit log has a default; anything else must be in `routes`,
  * keyed "METHOD path" (without the query).
  */
 function backend({
   courses = [COURSE],
+  people = [PEOPLE],
   audit = () => jsonResponse(auditPage([entry(1)], 1, 1)),
   routes = {},
 }: {
-  courses?: CourseDetail[];
+  courses?: (CourseDetail | "gone" | "offline")[];
+  people?: CoursePeople[];
   audit?: Handler;
   routes?: Record<string, Handler>;
 }) {
   let courseCalls = 0;
+  let peopleCalls = 0;
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input).replace(/^\/api\/v1/, "");
     const path = url.split("?")[0]!;
@@ -80,9 +85,12 @@ function backend({
     if (method === "GET" && path === "/courses/c1") {
       const course = courses[Math.min(courseCalls, courses.length - 1)]!;
       courseCalls += 1;
-      return jsonResponse(course);
+      if (course === "offline") throw new TypeError("Failed to fetch");
+      return course === "gone" ? notFound() : jsonResponse(course);
     }
-    if (method === "GET" && path === "/courses/c1/people") return jsonResponse(PEOPLE);
+    if (method === "GET" && path === "/courses/c1/people") {
+      return jsonResponse(people[Math.min(peopleCalls++, people.length - 1)]!);
+    }
     if (method === "GET" && path === "/courses/c1/audit-log") return audit(url, init);
     if (method === "GET" && path === "/courses") return jsonResponse({ items: [], total: 0, page: 1, page_size: 100 });
     const handler = routes[`${method} ${path}`];
@@ -123,6 +131,23 @@ describe("Course and data", () => {
       data_mode: "real",
       retention_until: "2099-06-30",
     });
+  });
+
+  it("still says the changes are saved when reloading the course after it fails", async () => {
+    backend({
+      courses: [COURSE, "offline"],
+      routes: { "PATCH /courses/c1": (_, init) => jsonResponse({ ...COURSE, ...JSON.parse(init!.body as string) }) },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByLabelText("Name"), " 2");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
+    expect(calls("GET", "/courses/c1").filter(([url]) => String(url).endsWith("/courses/c1"))).toHaveLength(2);
+    expect(screen.getByLabelText("Name")).toHaveValue("Software Engineering Project 2");
+    expect(screen.queryByText("This course could not be loaded")).not.toBeInTheDocument();
   });
 
   it("asks for the fields and a retention date after today", async () => {
@@ -188,6 +213,8 @@ describe("Course and data", () => {
     );
     expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
     expect(bodyOf("PATCH", "/courses/c1")).toMatchObject({ data_mode: "demo" });
+    // Focus goes back to the button that opened the dialog, which works again by then.
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toHaveFocus());
   });
 
   it("shows the server's message when the change is refused", async () => {
@@ -227,6 +254,49 @@ describe("Transfer ownership", () => {
     expect(bodyOf("POST", "/courses/c1/transfer-ownership")).toEqual({ user_id: "u2" });
     expect(screen.queryByRole("combobox", { name: "New owner" })).not.toBeInTheDocument();
     expect(screen.getByText("Only the course's owner can delete all course data.")).toBeInTheDocument();
+    // The button that had the focus is gone; the outcome takes it.
+    expect(screen.getByRole("region", { name: "Transfer ownership" })).toHaveFocus();
+  });
+
+  it("gives focus back to Transfer when the dialog is cancelled", async () => {
+    backend({});
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const button = await screen.findByRole("button", { name: "Transfer" });
+    await user.click(button);
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(calls("POST", "/courses/c1/transfer-ownership")).toHaveLength(0);
+  });
+
+  it("offers the co-owners who are left when the chosen one was removed meanwhile", async () => {
+    const third = { id: "u4", display_name: "Lecturer 4", role: "co_owner" as const };
+    backend({
+      courses: [
+        { ...COURSE, staff: [...COURSE.staff, third] },
+        { ...COURSE, staff: [COURSE.staff[0]!, third] },
+      ],
+      routes: {
+        "POST /courses/c1/transfer-ownership": () =>
+          jsonResponse(
+            { error: { code: "validation_error", message: "Invalid request.", fields: { user_id: "Choose a co-owner of this course." } } },
+            { status: 422 },
+          ),
+      },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await user.selectOptions(await screen.findByRole("combobox", { name: "New owner" }), "Lecturer 2 (co-owner)");
+    await user.click(screen.getByRole("button", { name: "Transfer" }));
+    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Transfer ownership" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a co-owner of this course.");
+    await waitFor(() => expect(screen.queryByRole("option", { name: "Lecturer 2 (co-owner)" })).not.toBeInTheDocument());
+    expect(screen.getByRole("combobox", { name: "New owner" })).toHaveDisplayValue("Lecturer 4 (co-owner)");
+    expect(screen.getByRole("button", { name: "Transfer" })).toBeEnabled();
   });
 
   it("points the owner to People when there is no co-owner", async () => {
@@ -351,6 +421,52 @@ describe("Delete data", () => {
     expect(calls("DELETE", "/courses/c1/data")).toHaveLength(1);
   });
 
+  it.each([
+    ["one student's data", "Delete this student's data", "DELETE /courses/c1/students/s3/data", /Student C's recordings/],
+    ["all course data", "Delete all course data", "DELETE /courses/c1/data", /in ISYS2101 is deleted/],
+  ])("forgets the pages read before deleting %s", async (_, button, route, done) => {
+    backend({ routes: { [route]: () => new Response(null, { status: 204 }) } });
+    const { queryClient } = renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+    const read = [
+      ["assignments", "a1"],
+      ["assignments", "a1", "questions", "s3"],
+      ["assignments", "a1", "vivas"],
+      ["teams", "t1"],
+      ["teams", "t1", "authors", "r1"],
+      ["vivas", "v1", "review"],
+      ["jobs", "j1"],
+    ];
+    for (const key of read) queryClient.setQueryData(key, { transcript: "deleted" });
+
+    const student = await screen.findByRole("combobox", { name: "Student" });
+    await waitFor(() => expect(student).toBeEnabled());
+    await user.selectOptions(student, "Student C (s3900003)");
+    for (const box of screen.getAllByLabelText("Type ISYS2101 to confirm")) await user.type(box, "ISYS2101");
+    await user.click(screen.getByRole("button", { name: button }));
+
+    expect(await screen.findByText(done)).toBeInTheDocument();
+    for (const key of read) expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+
+  it("says when the student left with no data meanwhile, and stops listing them", async () => {
+    backend({ people: [PEOPLE, { ...PEOPLE, students: [] }], routes: { "DELETE /courses/c1/students/s3/data": notFound } });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const student = await screen.findByRole("combobox", { name: "Student" });
+    await waitFor(() => expect(student).toBeEnabled());
+    await user.selectOptions(student, "Student C (s3900003)");
+    await user.type(screen.getAllByLabelText("Type ISYS2101 to confirm")[0]!, "ISYS2101");
+    await user.click(screen.getByRole("button", { name: "Delete this student's data" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Student C has no data in this course any more. Nothing was deleted.",
+    );
+    await waitFor(() => expect(within(student).queryByRole("option", { name: /Student C/ })).not.toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Delete this student's data" })).toBeDisabled();
+  });
+
   it("keeps deleting all course data to the owner", async () => {
     backend({ courses: [{ ...COURSE, my_role: "co_owner" }] });
     renderWithProviders(<SettingsView courseId="c1" />);
@@ -379,6 +495,19 @@ describe("Delete data", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Something went wrong on our side.");
     expect(alert).toHaveTextContent("req-5");
+  });
+});
+
+describe("A lecturer removed from the course while the page is open", () => {
+  it("sees that the course is not theirs any more at the next change", async () => {
+    backend({ courses: [COURSE, "gone"], routes: { "PATCH /courses/c1": notFound } });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByRole("heading", { name: "Course not found" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Save changes" })).not.toBeInTheDocument();
   });
 });
 

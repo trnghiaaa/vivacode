@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
@@ -58,7 +58,6 @@ function TutorNotice({ course }: { course: CourseDetail }) {
 }
 
 function Settings({ course }: { course: CourseDetail }) {
-  const t = useTranslations("settings.transfer");
   // After a transfer this person is a co-owner, so the section is replaced by its outcome.
   const [transferredTo, setTransferredTo] = useState<string | null>(null);
   return (
@@ -67,18 +66,28 @@ function Settings({ course }: { course: CourseDetail }) {
       {course.my_role === "owner" ? (
         <TransferOwnership course={course} onTransferred={setTransferredTo} />
       ) : transferredTo ? (
-        <section aria-labelledby="transfer-title" className="max-w-[860px]">
-          <SectionHeading>
-            <span id="transfer-title">{t("title")}</span>
-          </SectionHeading>
-          <Notice status className="mt-4">
-            {t("done", { name: transferredTo })}
-          </Notice>
-        </section>
+        <Transferred name={transferredTo} />
       ) : null}
       <AuditLog course={course} />
       <DeleteData course={course} />
     </>
+  );
+}
+
+/* What the transfer section becomes. It takes the focus, since the button that had it is gone. */
+function Transferred({ name }: { name: string }) {
+  const t = useTranslations("settings.transfer");
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => section.current?.focus(), []);
+  return (
+    <section ref={section} tabIndex={-1} aria-labelledby="transfer-title" className="max-w-[860px]">
+      <SectionHeading>
+        <span id="transfer-title">{t("title")}</span>
+      </SectionHeading>
+      <Notice status className="mt-4">
+        {t("done", { name })}
+      </Notice>
+    </section>
   );
 }
 
@@ -94,11 +103,12 @@ function TransferOwnership({
   const tStates = useTranslations("states");
   const transfer = useTransferOwnership(course.id);
   const coOwners = course.staff.filter((s) => s.role === "co_owner");
-  const [userId, setUserId] = useState(coOwners[0]?.id ?? "");
+  const [userId, setUserId] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<{ message: string; requestId?: string | null } | null>(null);
 
-  const chosen = coOwners.find((s) => s.id === userId);
+  // The first one until another is chosen, or when the one chosen is no longer a co-owner.
+  const chosen = coOwners.find((s) => s.id === userId) ?? coOwners[0];
 
   async function confirm() {
     if (!chosen) return;
@@ -118,7 +128,7 @@ function TransferOwnership({
           apiError?.code === "network_error"
             ? tErrors("network_error")
             : apiError?.hasServerMessage
-              ? apiError.message
+              ? (apiError.fields.user_id ?? apiError.message)
               : tErrors("internal_error"),
         requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
       });
@@ -143,7 +153,7 @@ function TransferOwnership({
       ) : (
         <div className="mt-4 flex flex-wrap items-start gap-3">
           <Field id="transfer-to" label={t("newOwner")} help={t("help")} className="w-[280px]">
-            <NativeSelect value={userId} onChange={(event) => setUserId(event.target.value)}>
+            <NativeSelect value={chosen?.id ?? ""} onChange={(event) => setUserId(event.target.value)}>
               {coOwners.map((s) => (
                 <NativeSelectOption key={s.id} value={s.id}>
                   {t("coOwner", { name: s.display_name })}

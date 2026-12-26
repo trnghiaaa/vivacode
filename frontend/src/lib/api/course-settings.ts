@@ -30,40 +30,75 @@ function useRefreshCourse(courseId: string) {
     ]);
 }
 
+/**
+ * After a delete, drops every page read before it from the cache (assignments,
+ * teams, vivas and their jobs), then refreshes the course. Dropped, not only
+ * marked old: a page opened next must not show deleted answers while it
+ * reloads. The keys hold no course id, so other courses' pages load again too.
+ */
+function useForgetDeletedData(courseId: string) {
+  const queryClient = useQueryClient();
+  const refresh = useRefreshCourse(courseId);
+  return () => {
+    for (const area of ["assignments", "teams", "vivas", "jobs"]) queryClient.removeQueries({ queryKey: [area] });
+    return refresh();
+  };
+}
+
+/**
+ * Refusals that mean the course changed while this page was open: the person,
+ * the co-owner or the student chosen is no longer in it, or no longer has that
+ * role. Reloading the course shows how it stands now.
+ */
+const STALE_CODES = new Set<ApiError["code"]>(["not_found", "conflict"]);
+
+function useRefreshWhenStale(courseId: string) {
+  const refresh = useRefreshCourse(courseId);
+  return (error: ApiError) => (STALE_CODES.has(error.code) || error.fields.user_id ? refresh() : undefined);
+}
+
 /** PATCH /courses/{id}: name, code, term, data mode and retention date. */
 export function useUpdateCourse(courseId: string) {
   const refresh = useRefreshCourse(courseId);
+  const refreshWhenStale = useRefreshWhenStale(courseId);
   return useMutation<CourseDetail, ApiError, UpdateCourseRequest>({
     mutationFn: (body) => apiRequest<CourseDetail>(coursePath(courseId), { method: "PATCH", body }),
     onSuccess: refresh,
+    onError: refreshWhenStale,
   });
 }
 
 /** POST /courses/{id}/transfer-ownership: make a co-owner the owner. */
 export function useTransferOwnership(courseId: string) {
   const refresh = useRefreshCourse(courseId);
+  const refreshWhenStale = useRefreshWhenStale(courseId);
   return useMutation<void, ApiError, TransferOwnershipRequest>({
     mutationFn: (body) => apiRequest<void>(`${coursePath(courseId)}/transfer-ownership`, { method: "POST", body }),
     onSuccess: refresh,
+    onError: refreshWhenStale,
   });
 }
 
 /** DELETE /courses/{id}/students/{studentId}/data: one student's recordings, transcripts and scores. */
 export function useDeleteStudentData(courseId: string) {
-  const refresh = useRefreshCourse(courseId);
+  const forget = useForgetDeletedData(courseId);
+  const refreshWhenStale = useRefreshWhenStale(courseId);
   return useMutation<void, ApiError, string>({
     mutationFn: (studentId) =>
       apiRequest<void>(`${coursePath(courseId)}/students/${encodeURIComponent(studentId)}/data`, { method: "DELETE" }),
-    onSuccess: refresh,
+    onSuccess: forget,
+    onError: refreshWhenStale,
   });
 }
 
 /** DELETE /courses/{id}/data: every recording, transcript and repository copy, now. Owner only. */
 export function useDeleteCourseData(courseId: string) {
-  const refresh = useRefreshCourse(courseId);
+  const forget = useForgetDeletedData(courseId);
+  const refreshWhenStale = useRefreshWhenStale(courseId);
   return useMutation<void, ApiError, void>({
     mutationFn: () => apiRequest<void>(`${coursePath(courseId)}/data`, { method: "DELETE" }),
-    onSuccess: refresh,
+    onSuccess: forget,
+    onError: refreshWhenStale,
   });
 }
 

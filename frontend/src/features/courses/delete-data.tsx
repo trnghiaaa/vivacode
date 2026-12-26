@@ -94,20 +94,26 @@ function DeleteStudentData({ course }: { course: CourseDetail }) {
 
   const students = people.data?.students ?? [];
   const busy = deleteStudentData.isPending;
-  const ready = studentId !== "" && typed === course.code;
+  // Someone who left with no data while the page was open is no longer listed.
+  const chosen = students.find((s) => s.id === studentId);
+  const ready = chosen !== undefined && typed === course.code;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!ready) return;
-    const name = students.find((s) => s.id === studentId)?.name ?? "";
+    const { name } = chosen;
     setOutcome(null);
-    deleteStudentData.mutate(studentId, {
+    deleteStudentData.mutate(chosen.id, {
       onSuccess: () => {
         setStudentId("");
         setTyped("");
         setOutcome({ tone: "info", message: t("studentDone", { name }) });
       },
-      onError: failed,
+      onError: (error) => {
+        // If the lecturer lost their own place instead, the course reloads as not found.
+        if (error.code === "not_found") setOutcome({ tone: "error", message: t("studentGone", { name }) });
+        else failed(error);
+      },
     });
   }
 
@@ -116,7 +122,7 @@ function DeleteStudentData({ course }: { course: CourseDetail }) {
       <span className="font-semibold">{t("studentTitle")}</span>
       <span className="text-ink-soft">{t("studentBody")}</span>
       <Field id="delete-student" label={t("student")} help={people.isError ? t("studentsError") : undefined}>
-        <NativeSelect value={studentId} onChange={(event) => setStudentId(event.target.value)} disabled={!people.data}>
+        <NativeSelect value={chosen?.id ?? ""} onChange={(event) => setStudentId(event.target.value)} disabled={!people.data}>
           <NativeSelectOption value="">{people.isPending ? t("loadingStudents") : t("chooseStudent")}</NativeSelectOption>
           {students.map((s) => (
             <NativeSelectOption key={s.id} value={s.id}>

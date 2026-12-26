@@ -574,6 +574,7 @@
       "allOwnerOnly": "Only the course's owner can delete all course data.",
       "deleting": "Deleting…",
       "studentDone": "{name}'s recordings, transcripts and scores are deleted.",
+      "studentGone": "{name} has no data in this course any more. Nothing was deleted.",
       "allDone": "Every recording, transcript and repository copy in {code} is deleted."
     },
     "form": {

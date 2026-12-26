@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,8 @@ import {
 /*
  * ConfirmDialog: asks before a destructive or irreversible action (L4, L7,
  * resets). With `confirmText`, the confirm button stays disabled until the
- * person types it exactly ("Type ISYS2101 to confirm").
+ * person types it exactly ("Type ISYS2101 to confirm"). Closing it puts focus
+ * back where it was, on the button that opened it.
  */
 export function ConfirmDialog({
   trigger,
@@ -47,6 +48,8 @@ export function ConfirmDialog({
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [internalOpen, setInternalOpen] = useState(false);
+  // Radix only knows a `trigger`, so without one the dialog remembers what had focus itself.
+  const opener = useRef<Element | null>(null);
   const isOpen = open ?? internalOpen;
   const ready = !confirmText || typed === confirmText;
 
@@ -59,7 +62,16 @@ export function ConfirmDialog({
   return (
     <AlertDialog open={isOpen} onOpenChange={setOpen}>
       {trigger ? <AlertDialogTrigger asChild>{trigger}</AlertDialogTrigger> : null}
-      <AlertDialogContent>
+      <AlertDialogContent
+        onOpenAutoFocus={() => {
+          opener.current = document.activeElement;
+        }}
+        onCloseAutoFocus={(event) => {
+          if (trigger || !(opener.current instanceof HTMLElement) || !opener.current.isConnected) return;
+          event.preventDefault();
+          opener.current.focus();
+        }}
+      >
         <AlertDialogTitle>{title}</AlertDialogTitle>
         <AlertDialogDescription>{description}</AlertDialogDescription>
         {confirmText ? (
