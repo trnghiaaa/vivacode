@@ -1300,8 +1300,9 @@
       "savingNote": "Your answer is kept in this browser until it is saved. If the connection drops, it shows \"Retrying…\" and keeps trying.",
       "retryingNote": "The connection dropped. Your answer is saved in this browser and is still on time. Keep this tab open; it tries again every 10 seconds.",
       "unsaved": "Not saved yet",
-      "unsavedNote": "Your answer could not be saved after {total} tries. It is kept in this browser. Check your internet connection, then try again.",
+      "unsavedNote": "Your answer could not be saved after {total} tries. It is kept in this browser and is still on time. Check your internet connection and keep this tab open; it tries again every 10 seconds.",
       "tryAgain": "Try again",
+      "tryingAgain": "Trying again…",
       "heard": "What we heard",
       "heardNothing": "Nothing was heard.",
       "next": "Next question in {seconds} s"

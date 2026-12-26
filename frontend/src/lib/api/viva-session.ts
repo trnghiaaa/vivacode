@@ -22,15 +22,15 @@ export type AnswerMeta = {
   speech_start_ms: number | null;
   /** Each silence over 2 seconds inside the answer (guide 6.3). */
   pauses_ms: number[];
-  /** When recording started (ISO 8601, UTC). */
+  /** When recording started (ISO 8601, UTC), by the server's clock. */
   recorded_at: string;
 };
 
 /**
  * The multipart body of POST /vivas/{id}/answers (engineering guide 6.3).
  * `savedBeforeReload` marks audio kept in the browser that is sent again
- * (after a reload or a failed try), so the server still takes it after the
- * deadline when it was recorded before.
+ * (after a reload, or a try that failed or was refused as late), so the server
+ * still takes it after the deadline when it was recorded before.
  */
 export function answerForm(audio: Blob, meta: AnswerMeta, savedBeforeReload: boolean): FormData {
   const form = new FormData();

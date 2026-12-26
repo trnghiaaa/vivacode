@@ -407,7 +407,7 @@ function AnswerPanel({ phase, turn, run }: { phase: Phase; turn: RunTurn; run: R
           <span />
           <span className="text-ink-soft">{t("unsavedNote", { total: UPLOAD_TRIES })}</span>
           <Button size="xl" onClick={run.retryUpload}>
-            {t("tryAgain")}
+            {phase.sending ? t("tryingAgain") : t("tryAgain")}
           </Button>
         </AnswerBar>
       );

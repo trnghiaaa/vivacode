@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -39,6 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   fetchMock.mockReset();
   router.replace.mockReset();
@@ -117,6 +118,11 @@ function backend(routes: Record<string, Route>) {
 }
 const calls = (key: string) =>
   fetchMock.mock.calls.filter(([input, init]) => `${init?.method ?? "GET"} ${String(input).replace("/api/v1", "")}` === key);
+
+const conflict = (message: string) => jsonResponse({ error: { code: "conflict", message } }, { status: 409 });
+/** `saved_before_reload` of each answer upload, in order. */
+const savedFlags = () =>
+  calls("POST /vivas/v2/answers").map(([, init]) => (init?.body as FormData).get("saved_before_reload"));
 
 describe("VivaSession", () => {
   it("starts, reads, thinks, records, saves and moves on until the viva is submitted", async () => {
@@ -267,7 +273,77 @@ describe("VivaSession", () => {
     expect(stored.get("v2")).toMatchObject({ meta: { turn_id: "turn-1" } });
   });
 
-  it("drops an answer refused as late and goes on, rather than saying the viva is open elsewhere", async () => {
+  it("sends a slow first upload again as recorded in time when it is refused as late", async () => {
+    const user = userEvent.setup();
+    const answers = [() => conflict("The deadline for this answer has passed."), () => heard("in time")];
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ thinking_seconds: 0 }))),
+      "POST /vivas/v2/answers": () => answers.shift()!(),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+
+    expect(await screen.findByText("in time")).toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true"]);
+    expect(stored.has("v2")).toBe(false);
+  });
+
+  it("keeps trying every 10 seconds after 3 tries, never as a first upload again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let online = false;
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ thinking_seconds: 0 }))),
+      "POST /vivas/v2/answers": () => (online ? heard("saved in the end") : Promise.reject(new TypeError("Failed to fetch"))),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    await screen.findByText("Try 2 of 3");
+    await act(() => vi.advanceTimersByTimeAsync(20_500));
+    expect(screen.getByText("Not saved yet")).toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true", "true"]);
+
+    // By itself, then at once with Try again.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(savedFlags()).toHaveLength(4);
+    online = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("saved in the end")).toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true", "true", "true", "true"]);
+    expect(stored.has("v2")).toBe(false);
+  });
+
+  it("says when recording started by the server's clock, so a wrong computer clock does not make it late", async () => {
+    const user = userEvent.setup();
+    // The server is 3 minutes behind this computer.
+    const server = (ms: number) => new Date(Date.now() - 180_000 + ms).toISOString();
+    const t = { ...timing({ thinking_seconds: 0, seconds_left: 60 }), shown_at: server(-34_000), answer_deadline: server(60_000) };
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), t)),
+      "POST /vivas/v2/answers": () => heard("ok"),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    await screen.findByText("ok");
+    const recordedAt = Date.parse(String((calls("POST /vivas/v2/answers")[0]![1]?.body as FormData).get("recorded_at")));
+    expect(Math.abs(recordedAt - (Date.now() - 180_000))).toBeLessThan(5_000);
+  });
+
+  it("drops an answer refused as late twice and goes on, rather than saying the viva is open elsewhere", async () => {
     const user = userEvent.setup();
     const nexts: VivaNext[] = [
       next(turn(), timing({ thinking_seconds: 0, seconds_left: 60 })),
@@ -287,6 +363,7 @@ describe("VivaSession", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "What does addItem() do with a repeated product?" })).toBeInTheDocument();
     expect(screen.queryByText("This viva is open elsewhere")).not.toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true"]);
     expect(stored.has("v2")).toBe(false);
   });
 

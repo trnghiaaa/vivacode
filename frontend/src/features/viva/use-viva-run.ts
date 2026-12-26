@@ -22,7 +22,8 @@ import { stepFor } from "@/lib/viva/paths";
  *   attach (this tab is the one) → Start or Continue (a click: fullscreen
  *   and speech need one) → waiting room if the cap is full → for each turn:
  *   read aloud → thinking (if set) → recording → saving (kept in the
- *   browser, retried) → what we heard, 3 s → the next turn → finish.
+ *   browser, retried until the server has it) → what we heard, 3 s → the
+ *   next turn → finish.
  *
  * After a reload GET /next gives the same turn with less time left: it is
  * `resumed`, so no reading aloud, only the time left. A `conflict` from the
@@ -42,6 +43,8 @@ export type RunTurn = VivaTurn & {
    * `seconds_left`, so a browser clock that is off does not move it.
    */
   deadlineAt: number;
+  /** Add to a time on this computer's clock to get the server's, in ms. */
+  clockOffset: number;
   /** Served before (a reload, or this page asking again): no reading aloud, only the time left. */
   resumed: boolean;
 };
@@ -54,7 +57,8 @@ export type Phase =
   | { kind: "thinking"; startedAt: number; endsAt: number }
   | { kind: "recording"; startedAt: number; endsAt: number }
   | { kind: "saving"; attempt: number; durationMs: number }
-  | { kind: "unsaved"; durationMs: number }
+  /** Every early try failed; it still tries every 10 seconds. `sending`: a try is under way. */
+  | { kind: "unsaved"; durationMs: number; sending: boolean }
   | { kind: "heard"; transcript: string; until: number };
 
 export type Screen =
@@ -73,7 +77,7 @@ export type Screen =
       microphone?: boolean;
     };
 
-/** Upload tries before the student is asked to try again; 10 seconds apart. */
+/** Upload tries, 10 seconds apart, before the page says the answer is not saved yet (it keeps trying). */
 export const UPLOAD_TRIES = 3;
 const RETRY_MS = 10_000;
 /** How long the transcript shows before the next question. */
@@ -124,9 +128,13 @@ export function useVivaRun(viva: StudentViva) {
     return true;
   }, [queryClient, vivaId]);
 
-  /** What a failed call means for the viva: sign in again, moved on elsewhere, or a problem to show. */
+  /**
+   * What a failed call means for the viva: sign in again, moved on elsewhere,
+   * or a problem to show. `answerRefused`: the call was an answer, so a
+   * conflict in a tab that still runs the viva means it will never be taken.
+   */
   const failed = useCallback(
-    async (error: unknown, retry: "attach" | "next") => {
+    async (error: unknown, retry: "attach" | "next", answerRefused = false) => {
       generation.current += 1;
       stopSpeaking();
       stopClipRef.current();
@@ -145,7 +153,7 @@ export function useVivaRun(viva: StudentViva) {
           // If that is refused too, another tab has taken the viva over.
           try {
             const next = await vivaSession.next(vivaId, token.current);
-            await forgetAnswer(vivaId);
+            if (answerRefused) await forgetAnswer(vivaId);
             await carryOnRef.current(next);
             return;
           } catch (probe) {
@@ -206,30 +214,38 @@ export function useVivaRun(viva: StudentViva) {
   const pendingMeta = useRef<{ turn: RunTurn; gen: number } | null>(null);
   // The next try calls upload again, through this ref.
   const uploadRef = useRef<(gen: number, turn: RunTurn, audio: Blob, meta: AnswerMeta, attempt: number) => void>(() => {});
+  const retryTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
 
   const upload = useCallback(
     async (gen: number, turn: RunTurn, audio: Blob, meta: AnswerMeta, attempt: number) => {
-      setPhase(gen, turn, { kind: "saving", attempt, durationMs: meta.duration_ms });
+      window.clearTimeout(retryTimer.current);
+      const durationMs = meta.duration_ms;
+      const trying = (n: number, sending: boolean): Phase =>
+        n > UPLOAD_TRIES ? { kind: "unsaved", durationMs, sending } : { kind: "saving", attempt: n, durationMs };
+      setPhase(gen, turn, trying(attempt, true));
+      // A later try sends the audio kept in the browser: the server then takes it
+      // after the deadline too, as long as it was recorded before (guide 6.3).
+      const send = (again: boolean) => vivaSession.answer(vivaId, token.current, audio, meta, again);
       try {
-        // A later try sends the audio kept in the browser: the server then takes it
-        // after the deadline too, as long as it was recorded before (guide 6.3).
-        const result = await vivaSession.answer(vivaId, token.current, audio, meta, attempt > 1);
+        const result = await send(attempt > 1).catch((error: unknown) => {
+          // A slow first upload can arrive after the deadline; say it was recorded before.
+          if (attempt === 1 && error instanceof ApiError && error.code === "conflict") return send(true);
+          throw error;
+        });
         await forgetAnswer(vivaId);
         setPhase(gen, turn, { kind: "heard", transcript: result.transcript, until: Date.now() + HEARD_MS });
       } catch (error) {
         if (gen !== generation.current) return;
         if (error instanceof ApiError && error.code === "network_error") {
-          if (attempt < UPLOAD_TRIES) {
-            window.setTimeout(() => {
-              if (gen === generation.current) uploadRef.current(gen, turn, audio, meta, attempt + 1);
-            }, RETRY_MS);
-            setPhase(gen, turn, { kind: "saving", attempt: attempt + 1, durationMs: meta.duration_ms });
-          } else {
-            setPhase(gen, turn, { kind: "unsaved", durationMs: meta.duration_ms });
-          }
+          // Three tries, then every 10 seconds for as long as the page is open (design section 10).
+          retryTimer.current = window.setTimeout(() => {
+            if (gen === generation.current) uploadRef.current(gen, turn, audio, meta, attempt + 1);
+          }, RETRY_MS);
+          setPhase(gen, turn, trying(attempt + 1, false));
           return;
         }
-        void failed(error, "next");
+        void failed(error, "next", true);
       }
     },
     [failed, setPhase, vivaId],
@@ -244,7 +260,11 @@ export function useVivaRun(viva: StudentViva) {
   const { start: startClip, stop: stopClip } = useClipRecorder(mic.stream, RECORDER_MAX_MS, (audio) => {
     const pending = pendingMeta.current;
     if (!pending || pending.gen !== generation.current) return;
-    const meta: AnswerMeta = { turn_id: pending.turn.id, ...timing.current!.result(Date.now()) };
+    const figures = timing.current!.result(Date.now());
+    const { clockOffset, timing: turnTiming } = pending.turn;
+    // In the server's time, which decides whether a late upload was recorded before the deadline.
+    const recordedAt = Math.max(Date.parse(figures.recorded_at) + clockOffset, Date.parse(turnTiming.shown_at));
+    const meta: AnswerMeta = { turn_id: pending.turn.id, ...figures, recorded_at: new Date(recordedAt).toISOString() };
     lastAudio.current = { audio, meta };
     void keepAnswer(vivaId, { audio, meta });
     void upload(pending.gen, pending.turn, audio, meta, 1);
@@ -312,7 +332,9 @@ export function useVivaRun(viva: StudentViva) {
     const full = timing.read_aloud_seconds + timing.thinking_seconds + timing.answer_seconds;
     const resumed = seenTurns.current.has(turn.id) || full - timing.seconds_left > RESUMED_AFTER_S;
     seenTurns.current.add(turn.id);
-    return { ...turn, timing, replays_left: replaysLeft, deadlineAt: Date.now() + timing.seconds_left * 1000, resumed };
+    const deadlineAt = Date.now() + timing.seconds_left * 1000;
+    const clockOffset = Date.parse(timing.answer_deadline) - deadlineAt;
+    return { ...turn, timing, replays_left: replaysLeft, deadlineAt, clockOffset, resumed };
   }, []);
 
   /*
@@ -376,7 +398,7 @@ export function useVivaRun(viva: StudentViva) {
         await forgetAnswer(vivaId);
       }
     } catch (error) {
-      void failed(error, "next");
+      void failed(error, "next", true);
       return;
     }
     await loadNext();
@@ -482,8 +504,9 @@ export function useVivaRun(viva: StudentViva) {
   }, [recording, stopClip]);
 
   const retryUpload = useCallback(() => {
-    if (screen.kind !== "turn" || screen.phase.kind !== "unsaved" || !lastAudio.current) return;
-    void upload(generation.current, screen.turn, lastAudio.current.audio, lastAudio.current.meta, 1);
+    if (screen.kind !== "turn" || screen.phase.kind !== "unsaved" || screen.phase.sending || !lastAudio.current) return;
+    // Never as a first try: the deadline may have passed since it was recorded.
+    void upload(generation.current, screen.turn, lastAudio.current.audio, lastAudio.current.meta, UPLOAD_TRIES + 1);
   }, [screen, upload]);
 
   // Replay: once per question, until the student starts speaking.
