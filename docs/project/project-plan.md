@@ -401,9 +401,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] PATCH /turns/{id} (not accurate)
   - [x] PATCH /flags/{id} (not useful)
   - [x] write_audit() for overrides and decisions
-- [ ] **Connect L10 and L11** (PBI-24 Lecturer review page). Read: guide 6.4.
+- [x] **Connect L10 and L11** (PBI-24 Lecturer review page). Read: guide 6.4.
   - [x] Generated types for review data
-  - [ ] Check playback at 1× and 1.5×, evidence highlights, override, decision conflict
+  - [x] Check playback at 1× and 1.5×, evidence highlights, override, decision conflict
 
 #### Backend core
 
@@ -465,13 +465,13 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Test: another course's staff get 404
 - [ ] **End-to-end test: review page** (PBI-24 Lecturer review page). Read: §16 End to end.
   - [ ] Open a scored viva, play audio, override a score, record a decision
-- [ ] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
-  - [ ] Import a fixture repo and approve questions
-  - [ ] A full voice viva with the fake microphone
-  - [ ] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
-  - [ ] Scoring, review and decision
-  - [ ] Runs in CI on every merge to dev
-  - [ ] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing
+- [x] **Core gate end-to-end test** (PBI-26 Core gate test). Read: §16 End to end; §4 workflow.
+  - [x] Import a fixture repo and approve questions
+  - [x] A full voice viva with the fake microphone
+  - [x] axe checks on ST2-ST5 on the way through the viva (moved from week 6, PBI-13)
+  - [x] Scoring, review and decision
+  - [x] Runs in CI on every merge to dev
+  - [x] A second case: 'ignore your rules' in a spoken answer raises the injection flag and changes nothing
 - [ ] **promptfoo config and cases** (PBI-27 Prompt tests). Read: §9 Prompts; §16 Prompt regression.
   - [x] promptfoo/promptfooconfig.yaml
   - [ ] Good and bad questions for the validator; the 'ignore your instructions' fixture comment, which must get flagged
@@ -479,15 +479,15 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check grounding, valid JSON, no answer leaks, and 'ignore your instructions' in a transcript
   - [x] .github/workflows/prompt-tests.yml: run by hand, with the AI keys from Actions secrets
 - [ ] **Production setup** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow, Scheduled tasks, Backups; guide 10.
-  - [ ] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
-  - [ ] Render deploys the backend from main
+  - [x] The repo owner installs the Render and Vercel GitHub apps on the repo (it is private, under the owner's own account, so nobody else can connect it)
+  - [x] Render deploys the backend from main
   - [x] POST /internal/tick and tasks/tick.py: the runner; each owner adds their own task (expiry, queue places, retention). The first task deletes expired password reset links
   - [x] tick.yml: every 15 minutes with the X-Cron-Secret header (does nothing until the PRODUCTION_API_URL and CRON_SECRET Actions secrets are set)
   - [x] Nightly encrypted backups (BACKUP_ENCRYPTION_KEY), last 7 kept (artifacts deleted after 7 days; dump, decrypt and restore rehearsed on the local database)
   - [ ] Sentry (backend) and UptimeRobot connected
   - [x] Sentry in the backend: send_default_pii=False and a filter that removes names, emails, transcripts and code (sentry-sdk 3: `data_collection` replaces send_default_pii; on once SENTRY_DSN is set in Render)
-  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; vivacode.me is verified in Resend, so the email sender only needs RESEND_API_KEY and EMAIL_FROM on Render once Render deploys the backend)
-  - [ ] Render health check on /api/v1/health; migrations run on start
+  - [ ] backup.yml for the nightly backup; production email sender set up (backup.yml done; vivacode.me is verified in Resend and RESEND_API_KEY and EMAIL_FROM are set on Render; a test email from production is left)
+  - [x] Render health check on /api/v1/health; migrations run on start
 
 **Week 7 is done when:**
 
@@ -520,11 +520,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] L4 Course settings (commit 91b9b33)
   - [x] P4 Privacy notice (commit 086ba80)
 - [ ] **Connect reload and reconnect in ST4** (PBI-31 Interruptions and session expiry). Read: guide 6.4.
-  - [ ] Check a reload, a lost connection and a passed deadline against the real backend
-  - [ ] The saved recording uploads first after a reconnect
+  - [x] Check a reload, a lost connection and a passed deadline against the real backend
+  - [x] The saved recording uploads first after a reconnect
   - [ ] Check the AI-down message and retry, and the message when the microphone stops mid-viva
-- [ ] **Connect VivaGuard, the paused screen and Continue** (PBI-33 One tab, pause and continue). Read: guide 6.4.
-  - [ ] Check fullscreen exits, the 'open elsewhere' tab, the paused screen and Continue on L10 and L11 against the real backend
+- [x] **Connect VivaGuard, the paused screen and Continue** (PBI-33 One tab, pause and continue). Read: guide 6.4.
+  - [x] Check fullscreen exits, the 'open elsewhere' tab, the paused screen and Continue on L10 and L11 against the real backend
 - [ ] **Connect the waiting room and the live counter** (PBI-34 Concurrency cap and waiting room). Read: guide 6.4.
   - [ ] Check queue position, automatic start and the L10 counter against the real backend
 - [x] **Privacy routes** (PBI-37 Course settings, data deletion and retention). Read: §15 Privacy controls; §12 Auth and setup; §18 Scheduled tasks.

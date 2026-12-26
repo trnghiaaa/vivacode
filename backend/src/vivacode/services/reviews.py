@@ -597,14 +597,15 @@ def _flags(
 def _flag_counts(
     session: Session, assignment_id: uuid.UUID, vivas: list[VivaSession]
 ) -> dict[uuid.UUID, FlagCounts]:
-    """How many flags each viva's review lists (L10): its own and the analysis flags."""
+    """How many flags still count on each viva (L10): its own, without those marked
+    "not useful", and the analysis flags, which can't be marked."""
     viva_ids = [viva.id for viva in vivas]
     if not viva_ids:
         return {}
     counts = {viva_id: {"review": 0, "info": 0} for viva_id in viva_ids}
     for viva_id, severity, total in session.execute(
         select(Flag.session_id, Flag.severity, func.count())
-        .where(Flag.session_id.in_(viva_ids))
+        .where(Flag.session_id.in_(viva_ids), Flag.marked_not_useful.is_(False))
         .group_by(Flag.session_id, Flag.severity)
     ):
         counts[viva_id][severity] += total
@@ -891,7 +892,7 @@ def change_turn(session: Session, user: User, turn_id: uuid.UUID, payload: TurnC
 
 def change_flag(session: Session, user: User, flag_id: uuid.UUID, payload: FlagChange) -> FlagOut:
     """PATCH /flags/{id}: mark a viva flag "not useful", or clear the mark (L11).
-    The flag stays listed and counted; the mark is used in the evaluation."""
+    A marked flag stays listed on L11 but no longer counts on L10 or L11."""
     flag = session.get(Flag, flag_id, with_for_update=True)
     if flag is None:
         raise _not_found()

@@ -6,13 +6,9 @@ import type { VivaAnswerResult, VivaEvent, VivaNext, VivaQueue, VivaStart, VivaT
  * attach carries this tab's token in X-Viva-Tab (design section 12); a call
  * from an older tab gets `conflict`, so only one tab runs the viva (M14).
  * Plain functions, not hooks: the viva screen calls them in order.
- *
- * Until "Attach, pause and continue" (PBI-33) is on dev there is no attach
- * route and no token: the token is null and the header is left out
- * (docs/fix-later.md).
  */
 const path = (vivaId: string, rest: string) => `/vivas/${encodeURIComponent(vivaId)}/${rest}`;
-const tab = (token: string | null): Record<string, string> => (token ? { "X-Viva-Tab": token } : {});
+const tab = (token: string) => ({ "X-Viva-Tab": token });
 
 /**
  * An answer's figures besides its audio, kept with the audio in the browser
@@ -26,15 +22,15 @@ export type AnswerMeta = {
   speech_start_ms: number | null;
   /** Each silence over 2 seconds inside the answer (guide 6.3). */
   pauses_ms: number[];
-  /** When recording started (ISO 8601, UTC). */
+  /** When recording started (ISO 8601, UTC), by the server's clock. */
   recorded_at: string;
 };
 
 /**
  * The multipart body of POST /vivas/{id}/answers (engineering guide 6.3).
  * `savedBeforeReload` marks audio kept in the browser that is sent again
- * (after a reload or a failed try), so the server still takes it after the
- * deadline when it was recorded before.
+ * (after a reload, or a try that failed or was refused as late), so the server
+ * still takes it after the deadline when it was recorded before.
  */
 export function answerForm(audio: Blob, meta: AnswerMeta, savedBeforeReload: boolean): FormData {
   const form = new FormData();
@@ -52,24 +48,24 @@ export function answerForm(audio: Blob, meta: AnswerMeta, savedBeforeReload: boo
 export const vivaSession = {
   attach: (vivaId: string) => apiRequest<VivaTab>(path(vivaId, "attach"), { method: "POST" }),
 
-  start: (vivaId: string, token: string | null) =>
+  start: (vivaId: string, token: string) =>
     apiRequest<VivaStart>(path(vivaId, "start"), { method: "POST", headers: tab(token) }),
 
-  queue: (vivaId: string, token: string | null, signal?: AbortSignal) =>
+  queue: (vivaId: string, token: string, signal?: AbortSignal) =>
     apiRequest<VivaQueue>(path(vivaId, "queue"), { headers: tab(token), signal }),
 
-  next: (vivaId: string, token: string | null) => apiRequest<VivaNext>(path(vivaId, "next"), { headers: tab(token) }),
+  next: (vivaId: string, token: string) => apiRequest<VivaNext>(path(vivaId, "next"), { headers: tab(token) }),
 
-  answer: (vivaId: string, token: string | null, audio: Blob, meta: AnswerMeta, savedBeforeReload = false) =>
+  answer: (vivaId: string, token: string, audio: Blob, meta: AnswerMeta, savedBeforeReload = false) =>
     apiRequest<VivaAnswerResult>(path(vivaId, "answers"), {
       method: "POST",
       body: answerForm(audio, meta, savedBeforeReload),
       headers: tab(token),
     }),
 
-  events: (vivaId: string, token: string | null, events: VivaEvent[]) =>
+  events: (vivaId: string, token: string, events: VivaEvent[]) =>
     apiRequest<void>(path(vivaId, "events"), { method: "POST", body: { events }, headers: tab(token) }),
 
-  finish: (vivaId: string, token: string | null) =>
+  finish: (vivaId: string, token: string) =>
     apiRequest<void>(path(vivaId, "finish"), { method: "POST", headers: tab(token) }),
 };

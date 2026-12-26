@@ -221,7 +221,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Left column, transcript:** per question: the question, the student's transcript with a play button for its audio, and follow-ups beneath.
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
-- **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
+- **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
 - **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.
@@ -281,7 +281,7 @@ The most important page. It is one screen that changes with the viva state ([sec
   - *Transcript shown:* the student's transcript for 3 seconds (read-only), then the next question appears.
 - **Keyboard:** Space ends the answer (the same as Done); every control is reachable by Tab.
 - **Not on this page:** no text box, no back button, no links away, no right-click menu on the code.
-- **Events sent to the backend:** tab hidden or shown, window blur or focus, fullscreen exits, reloads, speech start and pauses.
+- **Events sent to the backend:** tab hidden or shown, window blur or focus, fullscreen exits, speech start and pauses.
 - **Text accommodation mode (S5):** the answer panel is a text box with paste blocked, the same timers, and a visible "text mode" label.
 - **Start viva button:** the first question waits for one click, which also lets the browser speak later questions.
 - **Waiting room (M19):** if the concurrency cap is full, the page shows the student's place in the queue and an estimated wait, and starts by itself when a place opens.

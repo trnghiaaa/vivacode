@@ -46,7 +46,10 @@ export function VivaStepFrame({
     if (elsewhere) router.replace(vivaStepPath(vivaId, target));
   }, [elsewhere, router, target, vivaId]);
 
-  if (viva.isPending || (viva.isError && viva.isFetching) || elsewhere) {
+  // A paused viva is checked every few seconds: one failed check keeps the paused message.
+  const failed = viva.isError && viva.data?.state !== "paused";
+
+  if (viva.isPending || (failed && viva.isFetching) || elsewhere) {
     return wrap(
       <StepContent>
         <LoadingState label={t("loading")} className="mt-0">
@@ -56,7 +59,7 @@ export function VivaStepFrame({
     );
   }
 
-  if (viva.isError) {
+  if (failed || !viva.data) {
     return wrap(
       <StepContent>
         {viva.error.code === "not_found" ? (

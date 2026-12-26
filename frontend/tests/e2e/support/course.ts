@@ -1,7 +1,8 @@
 import { AppApi } from "./api";
-import { uniqueEmail } from "./demo";
+import { freshPassword, uniqueEmail } from "./demo";
 import { importFixtureRepo } from "./fixture-repo";
 import { newLecturer } from "./lecturer";
+import { Inbox } from "./mailpit";
 
 /*
  * A course of its own for a test that generates questions or opens vivas: a new
@@ -14,7 +15,7 @@ import { newLecturer } from "./lecturer";
 export type VivaCourse = {
   assignmentId: string;
   lecturer: { email: string; password: string };
-  student: { id: string; email: string; name: string };
+  student: { id: string; email: string; name: string; password: string };
 };
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -26,6 +27,13 @@ export async function courseWithImportedRepo(): Promise<VivaCourse> {
     const courseId = await api.createCourse("End-to-end course");
     const name = "Viva Tester";
     const student = await api.addStudent(courseId, uniqueEmail("student"), name);
+    const password = freshPassword();
+    const inbox = await Inbox.open(student.email);
+    const visitor = await AppApi.open();
+    await api.sendInvite(courseId, student.id);
+    await visitor.acceptInvite((await inbox.nextLink("/invite/")).split("/invite/")[1]!, name, password);
+    await visitor.dispose();
+    await inbox.dispose();
     const assignmentId = await api.createAssignment(courseId, {
       title: "Team project",
       deadline: new Date(Date.now() - DAY),
@@ -36,7 +44,7 @@ export async function courseWithImportedRepo(): Promise<VivaCourse> {
     await api.addTeamMember(teamId, student.id);
     const repositoryId = importFixtureRepo(teamId, "single_author");
     await api.mapAllAuthors(repositoryId, student.id);
-    return { assignmentId, lecturer, student: { id: student.id, email: student.email, name } };
+    return { assignmentId, lecturer, student: { id: student.id, email: student.email, name, password } };
   } finally {
     await api.dispose();
   }

@@ -242,6 +242,11 @@
     "reviewFlag": "◆ Review",
     "infoFlag": "○ Info",
     "flagCounts": "{review} review flags, {info} info flags",
+    "markNotUseful": "Mark not useful",
+    "markNotUsefulFor": "Mark not useful: {title}",
+    "clearNotUseful": "Clear the not useful mark",
+    "clearNotUsefulFor": "Clear the not useful mark: {title}",
+    "markedNotUseful": "Marked not useful, so it no longer counts.",
     "shelf": "Shelf",
     "shelfStatus": "{count} of {max} on the desk.",
     "shelfFull": "Remove one to add another.",
@@ -1061,7 +1066,7 @@
     "lines": {
       "opensOn": "Opens {date}. You will get an email.",
       "notOpened": "Your lecturer has not opened your viva yet. You will get an email when they do.",
-      "paused": "Your viva is paused. Your lecturer will continue it or reset it, and you will get an email.",
+      "paused": "Your viva is paused. Your lecturer will continue it or reset it. Reload this page to see if you can go on.",
       "submitted": "Submitted {date}. Your lecturer will review your viva.",
       "reviewed": "Submitted {date}. Your lecturer has reviewed your viva.",
       "declinedClosed": "You chose not to consent. Your lecturer will arrange an in-person viva.",
@@ -1111,7 +1116,7 @@
       },
       "paused": {
         "title": "Your viva is paused",
-        "body": "Your lecturer will continue it or reset it, and you will get an email."
+        "body": "Your lecturer will continue it or reset it. Keep this page open: once they continue it, you can carry on here with the time that was left, and your clock runs again."
       },
       "expired": {
         "title": "The viva window has closed",
@@ -1219,6 +1224,7 @@
   "vivaSession": {
     "metaTitle": "Viva",
     "statusBefore": "Before question 1",
+    "statusOther": "Your viva",
     "status": "Question {index} of {total}",
     "statusFollowUp": "Question {index} of {total} · Follow-up",
     "eyebrow": "{title} viva",
@@ -1295,15 +1301,17 @@
       "savingNote": "Your answer is kept in this browser until it is saved. If the connection drops, it shows \"Retrying…\" and keeps trying.",
       "retryingNote": "The connection dropped. Your answer is saved in this browser and is still on time. Keep this tab open; it tries again every 10 seconds.",
       "unsaved": "Not saved yet",
-      "unsavedNote": "Your answer could not be saved after {total} tries. It is kept in this browser. Check your internet connection, then try again.",
+      "unsavedNote": "Your answer could not be saved after {total} tries. It is kept in this browser and is still on time. Check your internet connection and keep this tab open; it tries again every 10 seconds.",
       "tryAgain": "Try again",
+      "tryingAgain": "Trying again…",
       "heard": "What we heard",
       "heardNothing": "Nothing was heard.",
       "next": "Next question in {seconds} s"
     },
     "micLost": {
       "title": "Your microphone stopped",
-      "body": "Plug it back in or allow it again, then carry on. The clock kept running, so only the time that is left counts.",
+      "question": "Plug it back in or allow it again, then carry on. The clock is running, so only the time that is left counts.",
+      "between": "Your last answer is saved, up to where the microphone stopped. Plug it back in or allow it again, then carry on. The next question waits for you, and its clock has not started.",
       "check": "Check the microphone",
       "continue": "Carry on"
     }
@@ -1539,7 +1547,7 @@
       "orContinue": "Or Continue keeps the remaining time."
     },
     "done": {
-      "continued": "{name}'s viva can go on, with the time it had left. They have been emailed.",
+      "continued": "{name}'s viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.",
       "reset": "{name}'s viva is reset. They have been emailed and can take it again until {date}.",
       "resetNeedsQuestions": "{name}'s viva is reset. New questions are being generated: approve them on Questions, then the new attempt can open."
     }
@@ -1611,7 +1619,7 @@
     "removeShort": "Remove",
     "moveLeft": "Move {column} left",
     "moveRight": "Move {column} right",
-    "remove": "Put {column} back on the shelf",
+    "remove": "Remove {column} from the desk",
     "speed": "Audio speed",
     "noAnswer": "No answer was recorded for this question.",
     "nothingSaid": "(Nothing was said.)",

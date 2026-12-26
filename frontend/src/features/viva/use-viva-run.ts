@@ -22,12 +22,15 @@ import { stepFor } from "@/lib/viva/paths";
  *   attach (this tab is the one) → Start or Continue (a click: fullscreen
  *   and speech need one) → waiting room if the cap is full → for each turn:
  *   read aloud → thinking (if set) → recording → saving (kept in the
- *   browser, retried) → what we heard, 3 s → the next turn → finish.
+ *   browser, retried until the server has it) → what we heard, 3 s → the
+ *   next turn → finish.
  *
  * After a reload GET /next gives the same turn with less time left: it is
  * `resumed`, so no reading aloud, only the time left. A `conflict` from the
  * server means the viva moved on without this tab: paused or finished (the
- * page then shows that), or opened in another tab ("open elsewhere").
+ * page then shows that), or opened in another tab ("open elsewhere"). A tab
+ * of the same browser is told at once (BroadcastChannel); another device's is
+ * noticed at this page's next call.
  */
 
 /**
@@ -42,6 +45,8 @@ export type RunTurn = VivaTurn & {
    * `seconds_left`, so a browser clock that is off does not move it.
    */
   deadlineAt: number;
+  /** Add to a time on this computer's clock to get the server's, in ms. */
+  clockOffset: number;
   /** Served before (a reload, or this page asking again): no reading aloud, only the time left. */
   resumed: boolean;
 };
@@ -54,7 +59,8 @@ export type Phase =
   | { kind: "thinking"; startedAt: number; endsAt: number }
   | { kind: "recording"; startedAt: number; endsAt: number }
   | { kind: "saving"; attempt: number; durationMs: number }
-  | { kind: "unsaved"; durationMs: number }
+  /** Every early try failed; it still tries every 10 seconds. `sending`: a try is under way. */
+  | { kind: "unsaved"; durationMs: number; sending: boolean }
   | { kind: "heard"; transcript: string; until: number };
 
 export type Screen =
@@ -69,17 +75,22 @@ export type Screen =
       message: string | null;
       requestId: string | null;
       retry: "attach" | "next";
-      /** The microphone stopped (unplugged, or the permission was taken back). */
-      microphone?: boolean;
+      /**
+       * The microphone stopped (unplugged, or the permission was taken back):
+       * during a question, whose clock keeps running, or between questions.
+       */
+      microphone?: "question" | "between";
     };
 
-/** Upload tries before the student is asked to try again; 10 seconds apart. */
+/** Upload tries, 10 seconds apart, before the page says the answer is not saved yet (it keeps trying). */
 export const UPLOAD_TRIES = 3;
 const RETRY_MS = 10_000;
 /** How long the transcript shows before the next question. */
 export const HEARD_MS = 3_000;
 const QUEUE_POLL_MS = 5_000;
 const EVENTS_FLUSH_MS = 5_000;
+/** How often to ask for the next turn while the server closes one whose time is up. */
+const CLOSING_POLL_MS = 1_000;
 /** A recorder safety net beyond the longest answer; the page stops it on time. */
 const RECORDER_MAX_MS = 150_000;
 
@@ -87,7 +98,8 @@ export function useVivaRun(viva: StudentViva) {
   const queryClient = useQueryClient();
   const vivaId = viva.id;
   const [screen, setScreen] = useState<Screen>({ kind: "attaching" });
-  const token = useRef<string | null>(null);
+  // This tab's token; empty until attach answers.
+  const token = useRef("");
   // Every turn (and stop) bumps this, so a late timer or answer from an old one is ignored.
   const generation = useRef(0);
   const timing = useRef<SpeechTiming | null>(null);
@@ -95,6 +107,9 @@ export function useVivaRun(viva: StudentViva) {
   const currentTurn = useRef<RunTurn | null>(null);
   // Turns this page has already been given, so one asked for again is not read aloud twice.
   const seenTurns = useRef(new Set<string>());
+  // A turn is on screen: only then does a refused event batch mean the viva moved on.
+  const turnOnScreen = useRef(false);
+  const tabs = useRef<BroadcastChannel | null>(null);
 
   const mic = useMicrophone();
   const level = useAudioLevel(mic.stream);
@@ -123,9 +138,13 @@ export function useVivaRun(viva: StudentViva) {
     return true;
   }, [queryClient, vivaId]);
 
-  /** What a failed call means for the viva: sign in again, moved on elsewhere, or a problem to show. */
+  /**
+   * What a failed call means for the viva: sign in again, moved on elsewhere,
+   * or a problem to show. `answerRefused`: the call was an answer, so a
+   * conflict in a tab that still runs the viva means it will never be taken.
+   */
   const failed = useCallback(
-    async (error: unknown, retry: "attach" | "next") => {
+    async (error: unknown, retry: "attach" | "next", answerRefused = false) => {
       generation.current += 1;
       stopSpeaking();
       stopClipRef.current();
@@ -137,12 +156,14 @@ export function useVivaRun(viva: StudentViva) {
         try {
           // Paused, finished or closed: the page's frame shows that.
           if (await showWhereItStands()) return;
+          // Not attached yet: there is no other tab to blame, so show the server's reason.
+          if (!token.current) throw error;
           // Still running. If this tab can still ask for the next turn, the refused
           // call was only late (an answer after its turn closed): drop it and go on.
           // If that is refused too, another tab has taken the viva over.
           try {
             const next = await vivaSession.next(vivaId, token.current);
-            await forgetAnswer(vivaId);
+            if (answerRefused) await forgetAnswer(vivaId);
             await carryOnRef.current(next);
             return;
           } catch (probe) {
@@ -170,22 +191,29 @@ export function useVivaRun(viva: StudentViva) {
   const attach = useCallback(async () => {
     setScreen({ kind: "attaching" });
     try {
-      try {
-        const { tab_token } = await vivaSession.attach(vivaId);
-        token.current = tab_token;
-      } catch (error) {
-        // STOPGAP until "Attach, pause and continue" (PBI-33) is on dev: there is
-        // no attach route yet, so a not_found runs the viva without a tab token
-        // (no X-Viva-Tab header, and no "open elsewhere" check). See docs/fix-later.md.
-        if (!(error instanceof ApiError && error.code === "not_found")) throw error;
-        token.current = null;
-      }
+      token.current = (await vivaSession.attach(vivaId)).tab_token;
+      tabs.current?.postMessage("attached");
       const saved = await savedAnswer(vivaId);
       setScreen({ kind: "ready", resume: viva.state !== "mic_check" || saved !== null });
     } catch (error) {
       void failed(error, "attach");
     }
   }, [failed, viva.state, vivaId]);
+
+  // Another tab of this browser attached: check with the server, which logs the
+  // second tab (M14) and refuses this one, so it stops without waiting for its next call.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`vivacode:viva:${vivaId}`);
+    channel.onmessage = () => {
+      if (token.current) void failed(new ApiError({ code: "conflict", status: 409 }), "next");
+    };
+    tabs.current = channel;
+    return () => {
+      channel.close();
+      tabs.current = null;
+    };
+  }, [failed, vivaId]);
 
   useEffect(() => {
     // Attach once, as the page opens.
@@ -212,30 +240,38 @@ export function useVivaRun(viva: StudentViva) {
   const pendingMeta = useRef<{ turn: RunTurn; gen: number } | null>(null);
   // The next try calls upload again, through this ref.
   const uploadRef = useRef<(gen: number, turn: RunTurn, audio: Blob, meta: AnswerMeta, attempt: number) => void>(() => {});
+  const retryTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(retryTimer.current), []);
 
   const upload = useCallback(
     async (gen: number, turn: RunTurn, audio: Blob, meta: AnswerMeta, attempt: number) => {
-      setPhase(gen, turn, { kind: "saving", attempt, durationMs: meta.duration_ms });
+      window.clearTimeout(retryTimer.current);
+      const durationMs = meta.duration_ms;
+      const trying = (n: number, sending: boolean): Phase =>
+        n > UPLOAD_TRIES ? { kind: "unsaved", durationMs, sending } : { kind: "saving", attempt: n, durationMs };
+      setPhase(gen, turn, trying(attempt, true));
+      // A later try sends the audio kept in the browser: the server then takes it
+      // after the deadline too, as long as it was recorded before (guide 6.3).
+      const send = (again: boolean) => vivaSession.answer(vivaId, token.current, audio, meta, again);
       try {
-        // A later try sends the audio kept in the browser: the server then takes it
-        // after the deadline too, as long as it was recorded before (guide 6.3).
-        const result = await vivaSession.answer(vivaId, token.current, audio, meta, attempt > 1);
+        const result = await send(attempt > 1).catch((error: unknown) => {
+          // A slow first upload can arrive after the deadline; say it was recorded before.
+          if (attempt === 1 && error instanceof ApiError && error.code === "conflict") return send(true);
+          throw error;
+        });
         await forgetAnswer(vivaId);
         setPhase(gen, turn, { kind: "heard", transcript: result.transcript, until: Date.now() + HEARD_MS });
       } catch (error) {
         if (gen !== generation.current) return;
         if (error instanceof ApiError && error.code === "network_error") {
-          if (attempt < UPLOAD_TRIES) {
-            window.setTimeout(() => {
-              if (gen === generation.current) uploadRef.current(gen, turn, audio, meta, attempt + 1);
-            }, RETRY_MS);
-            setPhase(gen, turn, { kind: "saving", attempt: attempt + 1, durationMs: meta.duration_ms });
-          } else {
-            setPhase(gen, turn, { kind: "unsaved", durationMs: meta.duration_ms });
-          }
+          // Three tries, then every 10 seconds for as long as the page is open (design section 10).
+          retryTimer.current = window.setTimeout(() => {
+            if (gen === generation.current) uploadRef.current(gen, turn, audio, meta, attempt + 1);
+          }, RETRY_MS);
+          setPhase(gen, turn, trying(attempt + 1, false));
           return;
         }
-        void failed(error, "next");
+        void failed(error, "next", true);
       }
     },
     [failed, setPhase, vivaId],
@@ -250,7 +286,11 @@ export function useVivaRun(viva: StudentViva) {
   const { start: startClip, stop: stopClip } = useClipRecorder(mic.stream, RECORDER_MAX_MS, (audio) => {
     const pending = pendingMeta.current;
     if (!pending || pending.gen !== generation.current) return;
-    const meta: AnswerMeta = { turn_id: pending.turn.id, ...timing.current!.result(Date.now()) };
+    const figures = timing.current!.result(Date.now());
+    const { clockOffset, timing: turnTiming } = pending.turn;
+    // In the server's time, which decides whether a late upload was recorded before the deadline.
+    const recordedAt = Math.max(Date.parse(figures.recorded_at) + clockOffset, Date.parse(turnTiming.shown_at));
+    const meta: AnswerMeta = { turn_id: pending.turn.id, ...figures, recorded_at: new Date(recordedAt).toISOString() };
     lastAudio.current = { audio, meta };
     void keepAnswer(vivaId, { audio, meta });
     void upload(pending.gen, pending.turn, audio, meta, 1);
@@ -261,19 +301,30 @@ export function useVivaRun(viva: StudentViva) {
 
   const loadNextRef = useRef<() => Promise<void>>(async () => {});
 
+  const microphoneLost = useCallback((when: "question" | "between") => {
+    generation.current += 1;
+    stopSpeaking();
+    setScreen({ kind: "failed", message: null, requestId: null, retry: "next", microphone: when });
+  }, []);
+
   const startRecording = useCallback(
     (gen: number, turn: RunTurn) => {
       if (gen !== generation.current) return;
       const now = Date.now();
       const endsAt = Math.min(turn.deadlineAt, now + turn.timing.answer_seconds * 1000);
       if (endsAt - now < 1000) {
-        // The time ran out while away: the server closes the turn as no answer.
-        void loadNextRef.current();
+        // The time ran out while away: the server closes the turn as no answer, a few
+        // seconds after the deadline. Until then it gives the same turn, so ask again slowly.
+        generation.current += 1;
+        const closing = generation.current;
+        setScreen({ kind: "busy" });
+        window.setTimeout(() => {
+          if (closing === generation.current) void loadNextRef.current();
+        }, CLOSING_POLL_MS);
         return;
       }
       if (!mic.stream || mic.status !== "ready") {
-        generation.current += 1;
-        setScreen({ kind: "failed", message: null, requestId: null, retry: "next", microphone: true });
+        microphoneLost("question");
         return;
       }
       timing.current = new SpeechTiming(now);
@@ -282,7 +333,7 @@ export function useVivaRun(viva: StudentViva) {
       startClip();
       setPhase(gen, turn, { kind: "recording", startedAt: now, endsAt });
     },
-    [mic.status, mic.stream, setPhase, startClip],
+    [mic.status, mic.stream, microphoneLost, setPhase, startClip],
   );
 
   const beginTurn = useCallback(
@@ -318,7 +369,9 @@ export function useVivaRun(viva: StudentViva) {
     const full = timing.read_aloud_seconds + timing.thinking_seconds + timing.answer_seconds;
     const resumed = seenTurns.current.has(turn.id) || full - timing.seconds_left > RESUMED_AFTER_S;
     seenTurns.current.add(turn.id);
-    return { ...turn, timing, replays_left: replaysLeft, deadlineAt: Date.now() + timing.seconds_left * 1000, resumed };
+    const deadlineAt = Date.now() + timing.seconds_left * 1000;
+    const clockOffset = Date.parse(timing.answer_deadline) - deadlineAt;
+    return { ...turn, timing, replays_left: replaysLeft, deadlineAt, clockOffset, resumed };
   }, []);
 
   /*
@@ -366,12 +419,15 @@ export function useVivaRun(viva: StudentViva) {
     try {
       await vivaSession.events(vivaId, token.current, batch);
     } catch (error) {
+      if (!(error instanceof ApiError)) return;
       // Kept for the next send only when the connection dropped; a refused batch would be refused again.
-      if (error instanceof ApiError && error.code === "network_error") events.current.unshift(...batch);
+      if (error.code === "network_error") events.current.unshift(...batch);
+      // Refused during a question: another tab has taken the viva over, or it was closed.
+      else if (error.code === "conflict" && turnOnScreen.current) void failed(error, "next");
     }
-  }, [vivaId]);
+  }, [failed, vivaId]);
 
-  /** Sends any queued events (such as a reload) and saved answer before asking for the next turn. */
+  /** Sends any events still queued and the saved answer before asking for the next turn. */
   const sendSavedThenNext = useCallback(async () => {
     await flushEvents();
     try {
@@ -382,7 +438,7 @@ export function useVivaRun(viva: StudentViva) {
         await forgetAnswer(vivaId);
       }
     } catch (error) {
-      void failed(error, "next");
+      void failed(error, "next", true);
       return;
     }
     await loadNext();
@@ -431,8 +487,6 @@ export function useVivaRun(viva: StudentViva) {
     unlockSpeech();
     void document.documentElement.requestFullscreen?.().catch(() => {});
     const resume = screen.resume;
-    // Coming back to a viva under way: the server counts reloads (M14); waiting has no active turn (§10).
-    if (resume && viva.state !== "waiting") events.current.push({ type: "reload", at: new Date().toISOString() });
     setScreen({ kind: "busy" });
     try {
       if (!resume) {
@@ -465,13 +519,28 @@ export function useVivaRun(viva: StudentViva) {
     } else if (phase.kind === "heard") {
       at = phase.until;
       act = () => {
-        if (gen === generation.current) void loadNext();
+        if (gen !== generation.current) return;
+        // Without a microphone the next question's clock would run for nothing: wait for it.
+        // After the last question there may be nothing left to answer, so go on.
+        if (mic.status !== "ready" && turn.index < turn.total) microphoneLost("between");
+        else void loadNext();
       };
     }
     if (at === null) return;
     const id = window.setTimeout(act, Math.max(0, at - Date.now()));
     return () => window.clearTimeout(id);
-  }, [loadNext, screen, startRecording, stopClip]);
+  }, [loadNext, mic.status, microphoneLost, screen, startRecording, stopClip]);
+
+  // ---- The microphone stopped during a question: say so at once. While recording, the
+  // answer ends with what was recorded, and the message follows once it is saved.
+  const phaseKind = screen.kind === "turn" ? screen.phase.kind : null;
+  useEffect(() => {
+    if (mic.status === "ready") return;
+    if (phaseKind === "recording") stopClip();
+    if (phaseKind !== "reading" && phaseKind !== "thinking") return;
+    const id = window.setTimeout(() => microphoneLost("question"), 0);
+    return () => window.clearTimeout(id);
+  }, [mic.status, microphoneLost, phaseKind, stopClip]);
 
   // ---- Speech start and pauses, from the level while recording.
   const recording = screen.kind === "turn" && screen.phase.kind === "recording";
@@ -490,8 +559,9 @@ export function useVivaRun(viva: StudentViva) {
   }, [recording, stopClip]);
 
   const retryUpload = useCallback(() => {
-    if (screen.kind !== "turn" || screen.phase.kind !== "unsaved" || !lastAudio.current) return;
-    void upload(generation.current, screen.turn, lastAudio.current.audio, lastAudio.current.meta, 1);
+    if (screen.kind !== "turn" || screen.phase.kind !== "unsaved" || screen.phase.sending || !lastAudio.current) return;
+    // Never as a first try: the deadline may have passed since it was recorded.
+    void upload(generation.current, screen.turn, lastAudio.current.audio, lastAudio.current.meta, UPLOAD_TRIES + 1);
   }, [screen, upload]);
 
   // Replay: once per question, until the student starts speaking.
@@ -510,11 +580,12 @@ export function useVivaRun(viva: StudentViva) {
     setSpeaking(false);
   }, [canReplay, screen]);
 
-  // Space ends the answer, as Done does.
+  // Space ends the answer, as Done does, except on another control, which it presses as usual.
   useEffect(() => {
     if (!recording) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat) return;
+      if (event.target instanceof Element && event.target.closest("button:not(:disabled), a[href], input")) return;
       event.preventDefault();
       stopClip();
     };
@@ -531,7 +602,12 @@ export function useVivaRun(viva: StudentViva) {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const running = screen.kind === "turn" || screen.kind === "waiting";
+  const onTurn = screen.kind === "turn";
+  useEffect(() => {
+    turnOnScreen.current = onTurn;
+  }, [onTurn]);
+
+  const running = onTurn || screen.kind === "waiting";
   useEffect(() => {
     if (!running) return;
     const log = (type: VivaEvent["type"]) =>
@@ -541,7 +617,7 @@ export function useVivaRun(viva: StudentViva) {
     };
     const onVisibility = () => {
       log(document.hidden ? "tab_hidden" : "tab_visible");
-      if (document.hidden) flush();
+      flush();
     };
     const onBlur = () => log("blur");
     const onFocus = () => log("focus");
@@ -565,11 +641,13 @@ export function useVivaRun(viva: StudentViva) {
   }, [flushEvents, running]);
 
   // Stop everything in this tab once the viva runs elsewhere.
+  const { release } = mic;
   useEffect(() => {
     if (screen.kind !== "elsewhere") return;
     stopSpeaking();
+    release();
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  }, [screen.kind]);
+  }, [release, screen.kind]);
 
   const retry = useCallback(() => {
     if (screen.kind !== "failed") return;

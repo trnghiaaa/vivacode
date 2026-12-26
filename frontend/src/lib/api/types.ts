@@ -435,13 +435,10 @@ export type MicCheckOut = Schemas["MicCheckOut"];
 /** POST /vivas/{id}/mic-check/confirm (no body): the latest transcript is confirmed. */
 export type MicCheckConfirmOut = Schemas["MicCheckConfirmOut"];
 
-/**
- * POST /vivas/{id}/attach: this tab is now the one running the viva (M14).
- * Hand-written until "Attach, pause and continue" (PBI-33) adds the route.
- */
-export type VivaTab = { tab_token: string };
-
 // Generated: the viva session (ST4) and Submitted (ST5).
+
+/** POST /vivas/{id}/attach: this tab is now the one running the viva (M14). */
+export type VivaTab = Schemas["VivaTabOut"];
 
 /**
  * POST /vivas/{id}/start: the viva has begun. `state` is `waiting` once the

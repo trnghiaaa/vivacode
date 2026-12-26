@@ -123,6 +123,29 @@ export class AppApi {
     await this.ok(await this.api.put(url, { data, headers: await this.csrf() }));
   }
 
+  /** Generates the assignment's questions (L5) and waits for the job to finish. */
+  async generateQuestions(assignmentId: string): Promise<void> {
+    const started = await this.post(`/api/v1/assignments/${assignmentId}/questions/generate`, {});
+    const { id } = (await started.json()) as { id: string };
+    await expect
+      .poll(
+        async () => {
+          const job = await this.ok(await this.api.get(`/api/v1/jobs/${id}`));
+          return ((await job.json()) as { status: string }).status;
+        },
+        { message: "the question generation job", timeout: 45_000 },
+      )
+      .toBe("done");
+  }
+
+  /** Auto-selects a student's 8 questions, approves them (L9) and opens the viva (L5). */
+  async approveAndOpenViva(assignmentId: string, studentId: string): Promise<void> {
+    const selection = `/api/v1/students/${studentId}/questions/selection?assignment=${assignmentId}`;
+    await this.post(selection, { action: "auto" });
+    await this.post(selection, { action: "approve" });
+    await this.post(`/api/v1/assignments/${assignmentId}/vivas/open`, { student_ids: [studentId] });
+  }
+
   async dispose(): Promise<void> {
     await this.api.dispose();
   }
