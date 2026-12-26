@@ -484,6 +484,28 @@ describe("VivaSession", () => {
     await waitFor(() => expect(calls("GET /vivas/v2/next")).toHaveLength(2));
   }, 10_000);
 
+  it("leaves the paused screen by itself once the lecturer continues the viva", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answers = [
+      () => jsonResponse({ ...VIVA, state: "paused" }),
+      () => jsonResponse({ error: { code: "conflict", message: "One failed check." } }, { status: 409 }),
+      () => jsonResponse({ ...VIVA, state: "interrupted" }),
+    ];
+    backend({
+      "GET /vivas/v2": () => (answers.length > 1 ? answers.shift()! : answers[0]!)(),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    expect(await screen.findByText("Your viva is paused")).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/attach")).toHaveLength(0);
+
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    expect(calls("GET /vivas/v2")).toHaveLength(2);
+    expect(screen.getByText("Your viva is paused")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    expect(await screen.findByRole("button", { name: "Continue viva" })).toBeInTheDocument();
+  });
+
   it("stops this tab when the viva is opened in another one", async () => {
     const user = userEvent.setup();
     backend({

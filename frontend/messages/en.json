@@ -1066,7 +1066,7 @@
     "lines": {
       "opensOn": "Opens {date}. You will get an email.",
       "notOpened": "Your lecturer has not opened your viva yet. You will get an email when they do.",
-      "paused": "Your viva is paused. Your lecturer will continue it or reset it, and you will get an email.",
+      "paused": "Your viva is paused. Your lecturer will continue it or reset it. Reload this page to see if you can go on.",
       "submitted": "Submitted {date}. Your lecturer will review your viva.",
       "reviewed": "Submitted {date}. Your lecturer has reviewed your viva.",
       "declinedClosed": "You chose not to consent. Your lecturer will arrange an in-person viva.",
@@ -1116,7 +1116,7 @@
       },
       "paused": {
         "title": "Your viva is paused",
-        "body": "Your lecturer will continue it or reset it, and you will get an email."
+        "body": "Your lecturer will continue it or reset it. Keep this page open: once they continue it, you can carry on here with the time that was left, and your clock runs again."
       },
       "expired": {
         "title": "The viva window has closed",
@@ -1546,7 +1546,7 @@
       "orContinue": "Or Continue keeps the remaining time."
     },
     "done": {
-      "continued": "{name}'s viva can go on, with the time it had left. They have been emailed.",
+      "continued": "{name}'s viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.",
       "reset": "{name}'s viva is reset. They have been emailed and can take it again until {date}.",
       "resetNeedsQuestions": "{name}'s viva is reset. New questions are being generated: approve them on Questions, then the new attempt can open."
     }
