@@ -28,7 +28,9 @@ import { stepFor } from "@/lib/viva/paths";
  * After a reload GET /next gives the same turn with less time left: it is
  * `resumed`, so no reading aloud, only the time left. A `conflict` from the
  * server means the viva moved on without this tab: paused or finished (the
- * page then shows that), or opened in another tab ("open elsewhere").
+ * page then shows that), or opened in another tab ("open elsewhere"). A tab
+ * of the same browser is told at once (BroadcastChannel); another device's is
+ * noticed at this page's next call.
  */
 
 /**
@@ -105,6 +107,9 @@ export function useVivaRun(viva: StudentViva) {
   const currentTurn = useRef<RunTurn | null>(null);
   // Turns this page has already been given, so one asked for again is not read aloud twice.
   const seenTurns = useRef(new Set<string>());
+  // A turn is on screen: only then does a refused event batch mean the viva moved on.
+  const turnOnScreen = useRef(false);
+  const tabs = useRef<BroadcastChannel | null>(null);
 
   const mic = useMicrophone();
   const level = useAudioLevel(mic.stream);
@@ -187,12 +192,28 @@ export function useVivaRun(viva: StudentViva) {
     setScreen({ kind: "attaching" });
     try {
       token.current = (await vivaSession.attach(vivaId)).tab_token;
+      tabs.current?.postMessage("attached");
       const saved = await savedAnswer(vivaId);
       setScreen({ kind: "ready", resume: viva.state !== "mic_check" || saved !== null });
     } catch (error) {
       void failed(error, "attach");
     }
   }, [failed, viva.state, vivaId]);
+
+  // Another tab of this browser attached: check with the server, which logs the
+  // second tab (M14) and refuses this one, so it stops without waiting for its next call.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined") return;
+    const channel = new BroadcastChannel(`vivacode:viva:${vivaId}`);
+    channel.onmessage = () => {
+      if (token.current) void failed(new ApiError({ code: "conflict", status: 409 }), "next");
+    };
+    tabs.current = channel;
+    return () => {
+      channel.close();
+      tabs.current = null;
+    };
+  }, [failed, vivaId]);
 
   useEffect(() => {
     // Attach once, as the page opens.
@@ -398,10 +419,13 @@ export function useVivaRun(viva: StudentViva) {
     try {
       await vivaSession.events(vivaId, token.current, batch);
     } catch (error) {
+      if (!(error instanceof ApiError)) return;
       // Kept for the next send only when the connection dropped; a refused batch would be refused again.
-      if (error instanceof ApiError && error.code === "network_error") events.current.unshift(...batch);
+      if (error.code === "network_error") events.current.unshift(...batch);
+      // Refused during a question: another tab has taken the viva over, or it was closed.
+      else if (error.code === "conflict" && turnOnScreen.current) void failed(error, "next");
     }
-  }, [vivaId]);
+  }, [failed, vivaId]);
 
   /** Sends any events still queued and the saved answer before asking for the next turn. */
   const sendSavedThenNext = useCallback(async () => {
@@ -577,7 +601,12 @@ export function useVivaRun(viva: StudentViva) {
     return () => document.removeEventListener("fullscreenchange", onChange);
   }, []);
 
-  const running = screen.kind === "turn" || screen.kind === "waiting";
+  const onTurn = screen.kind === "turn";
+  useEffect(() => {
+    turnOnScreen.current = onTurn;
+  }, [onTurn]);
+
+  const running = onTurn || screen.kind === "waiting";
   useEffect(() => {
     if (!running) return;
     const log = (type: VivaEvent["type"]) =>
@@ -587,7 +616,7 @@ export function useVivaRun(viva: StudentViva) {
     };
     const onVisibility = () => {
       log(document.hidden ? "tab_hidden" : "tab_visible");
-      if (document.hidden) flush();
+      flush();
     };
     const onBlur = () => log("blur");
     const onFocus = () => log("focus");
@@ -611,11 +640,13 @@ export function useVivaRun(viva: StudentViva) {
   }, [flushEvents, running]);
 
   // Stop everything in this tab once the viva runs elsewhere.
+  const { release } = mic;
   useEffect(() => {
     if (screen.kind !== "elsewhere") return;
     stopSpeaking();
+    release();
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-  }, [screen.kind]);
+  }, [release, screen.kind]);
 
   const retry = useCallback(() => {
     if (screen.kind !== "failed") return;

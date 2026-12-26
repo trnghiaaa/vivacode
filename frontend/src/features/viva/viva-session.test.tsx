@@ -22,6 +22,7 @@ const stopClip = () => {
   clipRuns = false;
   finishClip(new Blob(["voice"], { type: "audio/webm" }));
 };
+const release = vi.fn();
 let setMicrophone: (status: "ready" | "missing") => void = () => {};
 vi.mock("@/lib/audio/microphone", async () => {
   const { useState } = await import("react");
@@ -29,7 +30,7 @@ vi.mock("@/lib/audio/microphone", async () => {
     useMicrophone: () => {
       const [status, setStatus] = useState("ready");
       setMicrophone = setStatus;
-      return { status, stream: STREAM, devices: [], deviceId: null, choose: vi.fn(), retry: () => setStatus("ready") };
+      return { status, stream: STREAM, devices: [], deviceId: null, choose: vi.fn(), retry: () => setStatus("ready"), release };
     },
     useClipRecorder: (_stream: unknown, _max: number, onDone: (clip: Blob) => void) => {
       finishClip = onDone;
@@ -61,6 +62,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   clipRuns = false;
+  release.mockReset();
   fetchMock.mockReset();
   router.replace.mockReset();
   speak.mockClear();
@@ -405,20 +407,43 @@ describe("VivaSession", () => {
     expect(await screen.findByRole("heading", { level: 1, name: "The next question?" }, { timeout: 4000 })).toBeInTheDocument();
   });
 
-  /** A viva on its question, recording. */
+  /** A viva on its question, recording, whose tab the server refuses once `taken` is set. */
   async function recordingTab() {
     const user = userEvent.setup();
+    const tab = { taken: false };
+    const refused = () => conflict("This viva is open in another tab or window.");
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
       "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "old-tab" }),
-      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ seconds_left: 40 }))),
-      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+      "GET /vivas/v2/next": () => (tab.taken ? refused() : jsonResponse(next(turn(), timing({ seconds_left: 40 })))),
+      "POST /vivas/v2/events": () => (tab.taken ? refused() : new Response(null, { status: 204 })),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
     await user.click(await screen.findByRole("button", { name: "Continue viva" }));
     await screen.findByText("Recording");
-    return { user };
+    return { user, tab };
   }
+
+  it("stops the older tab when its events are refused, without waiting for the answer", async () => {
+    const { tab } = await recordingTab();
+    tab.taken = true;
+    // Coming back to this tab.
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByRole("heading", { level: 1, name: "This viva is open elsewhere" })).toBeInTheDocument();
+    expect(release).toHaveBeenCalled();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+  });
+
+  it("stops the older tab as soon as another tab of this browser attaches", async () => {
+    const { tab } = await recordingTab();
+    tab.taken = true;
+    const other = new BroadcastChannel("vivacode:viva:v2");
+    other.postMessage("attached");
+    expect(await screen.findByRole("heading", { level: 1, name: "This viva is open elsewhere" })).toBeInTheDocument();
+    // It asked the server, which logs the second tab.
+    expect(calls("GET /vivas/v2/next")).toHaveLength(2);
+    other.close();
+  });
 
   it("says at once when the microphone stops before the answer, and carries on when it is back", async () => {
     const user = userEvent.setup();

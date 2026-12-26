@@ -86,10 +86,13 @@ export function useMicrophone() {
     setAttempt((n) => n + 1);
   }, []);
 
+  /** Lets go of the microphone while the page stays open. */
+  const release = useCallback(() => current.current?.getTracks().forEach((track) => track.stop()), []);
+
   // The microphone in use, as the stream reports it.
   const deviceId = chosen ?? stream?.getAudioTracks()[0]?.getSettings().deviceId ?? null;
 
-  return { status, stream, devices, deviceId, choose, retry };
+  return { status, stream, devices, deviceId, choose, retry, release };
 }
 
 /** The recording format: WebM with Opus, or MP4 (AAC) on Safari. */
