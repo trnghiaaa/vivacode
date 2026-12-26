@@ -181,8 +181,14 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     attach_viva(client, viva.id)
     tab = attach_viva(client, viva.id)
     db_session.refresh(viva)
-    assert viva.state == "interrupted"
-    assert viva.interruptions == 1
+    # No question is open, so the reload is logged but is no interruption.
+    assert viva.state == "deciding"
+    assert viva.interruptions == 0
+    reload_event = db_session.scalars(
+        select(IntegrityEvent).where(IntegrityEvent.session_id == viva.id)
+    ).one()
+    assert (reload_event.type, reload_event.turn_id) == ("reload", None)
+    assert reload_event.detail == {"counted": False}
 
     # Return via GET /next with a follow-up decider: must evaluate the saved answer
     # (never re-serve Q1!) and move to Q2 when no follow-up is requested.
@@ -196,7 +202,7 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
     out = viva_service.get_next_turn(
         db_session, student, viva.id, tab_token=tab, follow_up_decider=_decider
     )
-    assert decider_calls == ["interrupted"]
+    assert decider_calls == ["deciding"]
     assert out.state == "question_shown"
     assert out.turn is not None
     assert out.turn.index == 2
@@ -230,8 +236,8 @@ def test_reload_from_deciding_after_saved_answer_returns_to_deciding_not_answere
 
     tab2 = attach_viva(client, viva.id)
     db_session.refresh(viva)
-    assert viva.state == "interrupted"
-    assert viva.interruptions == 2
+    assert viva.state == "deciding"
+    assert viva.interruptions == 0
 
     done = client.get(
         f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab2, write=False)
@@ -295,7 +301,8 @@ def test_reload_and_upload_both_orders_succeed_cleanly(
     assert viva_a.state == "deciding"
     assert viva_a.interruptions == 1
 
-    # Order B: upload first (question_shown -> deciding), then reload (deciding -> interrupted).
+    # Order B: upload first (question_shown -> deciding), then reload. The answer is in and
+    # no question is open, so the reload isn't an interruption.
     _, student_b, _, viva_b, questions_b = _setup_viva(
         db_session, state="question_shown", num_questions=3
     )
@@ -317,8 +324,8 @@ def test_reload_and_upload_both_orders_succeed_cleanly(
 
     tab_b2 = attach_viva(client, viva_b.id)
     db_session.refresh(viva_b)
-    assert viva_b.state == "interrupted"
-    assert viva_b.interruptions == 1
+    assert viva_b.state == "deciding"
+    assert viva_b.interruptions == 0
 
     next_b = client.get(
         f"/api/v1/vivas/{viva_b.id}/next", headers=viva_headers(client, tab_b2, write=False)
@@ -400,6 +407,43 @@ def test_grace_deadline_uses_assignment_max_extra_time_while_turn_uses_own_accom
     with pytest.raises(AppError) as caught:
         viva_service.get_next_turn(db_session, student, viva.id, tab_token=tab, now=past_grace)
     assert caught.value.code == "viva_window_closed"
+
+
+def test_reloads_during_an_ai_outage_never_pause_the_viva(
+    client: TestClient, db_session: Session
+) -> None:
+    """The student may reload as often as they like while no question is open (section 10):
+    even with 3 interruptions already counted, the viva isn't paused."""
+    now = datetime.now(UTC)
+    _, student, _, viva, questions = _setup_viva(db_session, state="deciding", num_questions=3)
+    asked = create_turn(
+        db_session, viva_session=viva, seq=1, kind="question", text=questions[0].text
+    )
+    asked.question_id = questions[0].id
+    asked.shown_at = now - timedelta(seconds=60)
+    asked.answer_deadline = now + timedelta(seconds=50)
+    answer = create_turn(db_session, viva_session=viva, seq=2, kind="answer", text="My answer.")
+    answer.question_id = questions[0].id
+    answer.reply_to_turn_id = asked.id
+    viva.interruptions = 3
+    db_session.commit()
+
+    viva_service.attach_tab(db_session, student, viva.id, now=now)
+    for reload in range(1, 6):
+        tab = viva_service.attach_tab(
+            db_session, student, viva.id, now=now + timedelta(seconds=10 * reload)
+        ).tab_token
+
+    db_session.refresh(viva)
+    assert (viva.state, viva.interruptions) == ("deciding", 3)
+    out = viva_service.get_next_turn(db_session, student, viva.id, tab_token=tab)
+    assert out.turn is not None and out.turn.index == 2
+
+    # A question is open again, so the next reload counts: the 4th pauses.
+    with pytest.raises(AppError):
+        viva_service.attach_tab(db_session, student, viva.id, now=now + timedelta(seconds=90))
+    db_session.refresh(viva)
+    assert (viva.state, viva.interruptions) == ("paused", 4)
 
 
 def test_ai_unavailable_commits_earlier_work_preserves_llm_call_and_resumes_on_retry(

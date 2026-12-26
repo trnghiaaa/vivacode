@@ -1,6 +1,7 @@
 """Integration tests for PBI-21 (answer transcription) and PBI-22 (follow-up decision)
 wired through POST /vivas/{id}/answers and GET /vivas/{id}/next."""
 
+import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -444,6 +445,47 @@ def test_follow_up_ai_outage_keeps_viva_retryable_and_resumes_on_retry(
     assert body["turn"]["kind"] == "follow_up"
     assert body["turn"]["text"] == "You mentioned caching — what happens on a cache miss?"
     assert body["timing"]["seconds_left"] > 0
+
+
+@pytest.mark.parametrize("action", ["follow_up", "next"])
+def test_next_turn_clock_starts_after_a_slow_follow_up_decision(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch, action: str
+) -> None:
+    """The student sees the turn only when the AI has answered, so its time starts then."""
+    viva, _, student = _setup_started_viva(db_session, num_questions=3)
+    sign_in(client, student)
+    tab = attach_viva(client, viva.id)
+    q1_turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
+    answered = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": q1_turn_id, "speech_start_ms": "800", "pauses_ms": "[]"},
+        files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+        headers=viva_headers(client, tab),
+    )
+    assert answered.status_code == 200, answered.text
+
+    decided_at: list[datetime] = []
+
+    def _slow_decider(*_a: object, **_k: object) -> FollowUpDecision:
+        time.sleep(0.2)
+        decided_at.append(datetime.now(UTC))
+        return FollowUpDecision(
+            action=action,
+            reason="Need detail.",
+            follow_up_text="What happens on a cache miss?" if action == "follow_up" else "",
+            injection_attempt=False,
+        )
+
+    monkeypatch.setattr(viva_service, "decide_follow_up", _slow_decider)
+    resp = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert body["turn"]["kind"] == ("follow_up" if action == "follow_up" else "question")
+    assert datetime.fromisoformat(body["timing"]["shown_at"]) >= decided_at[0]
 
 
 def test_get_next_turn_releases_viva_row_lock_during_ai_and_prevents_double_follow_up(

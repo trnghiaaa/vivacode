@@ -9,6 +9,10 @@ from vivacode.ai.openai_compatible import TEMPERATURE
 from vivacode.ai.provider import LLMResult, Message, ProviderError, Task, Transcript
 from vivacode.config import Settings
 
+# As TASK_TIMEOUT_SECONDS for the other providers, but longer: a timeout here isn't retried,
+# so with Groq's two tries before it the decision still ends within 30 seconds.
+FOLLOW_UP_TIMEOUT_MS = 10_000
+
 
 class VertexProvider:
     """Gemini provider using Google Vertex AI and ADC credentials."""
@@ -88,6 +92,8 @@ class VertexProvider:
         }
         if schema is not None:
             config["response_mime_type"] = "application/json"
+        if task == "follow_up_decision":
+            config["http_options"] = types.HttpOptions(timeout=FOLLOW_UP_TIMEOUT_MS)
 
         try:
             response = self._client.models.generate_content(
