@@ -563,13 +563,6 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 - **Change:** keep the student's user id with the recording, and on Student home drop the signed-in student's recordings whose viva is no longer in `GET /me/vivas`.
 - **Where:** `frontend/src/lib/viva/saved-answer.ts`, `frontend/src/features/viva/viva-step-frame.tsx` (`deleted`), `frontend/src/features/viva/student-home.tsx`.
 
-### The audit log has no type for privacy actions
-
-- **Fix when:** `GET /courses/{id}/audit-log` is built (M18).
-- **Now:** the privacy routes write audit rows with entity `User` or `Course` and action `delete_data`, `transfer_ownership` or (from the tick, with no actor) `retention_delete`. The frontend's `AuditType` filter has only `question_edit`, `score_override`, `decision`, `author_mapping` and `viva_reset`, so these rows have no type to filter by.
-- **Change:** decide whether the L4 audit log shows them (likely yes, as a `course_data` type), then map the entity and action pairs in the audit-log service and add the type to the schema. Decide the same for the two review marks, which have no type either: `Turn` with `mark_not_accurate` or `clear_not_accurate`, and `Flag` with `mark_not_useful` or `clear_not_useful`. Score overrides (`Score`, `override`) and decisions (`Decision`, `decide`) map to `score_override` and `decision`.
-- **Where:** the future audit-log service; `frontend/src/lib/api/types.ts` (`AuditType`).
-
 ### The retention date is read in UTC
 
 - **Fix when:** if a lecturer reports that data went a few hours early or late; otherwise leave it.
@@ -583,6 +576,24 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 - **Now:** `import_and_inspect_repo()` deletes its `vivacode-import-*` temporary folder in a `finally`, so a clone outlives its import only if the process is killed mid-import. Render's disk is wiped on every restart, so nothing is left there, and the folder name holds no course ID, so the retention task can't tell which course a stray clone belongs to. The retention task deletes the stored copies (`RepositoryFile`) instead.
 - **Change:** if needed, have the startup recovery (which already fails jobs left `running`) also delete `vivacode-import-*` folders in the temporary directory.
 - **Where:** `backend/src/vivacode/analysis/clone.py` (`import_and_inspect_repo()`), `backend/src/vivacode/jobs/worker.py` (startup recovery).
+
+## Audit log
+
+Added with the audit log route (PBI-36, week 9).
+
+### A viva reset has no audit row or coverage test yet
+
+- **Fix when:** `POST /vivas/{id}/reset` is built (PBI-35, Backend core, week 9).
+- **Now:** nothing writes a reset row. The audit log already knows the pair `VivaSession` and `reset` (type `viva_reset`), and a test that adds such a row by hand checks how it reads, but no test makes a real reset. So the plan step "An integration test per change type" (PBI-36) and M18 stay unticked.
+- **Change:** have the reset call `write_audit()` in its own transaction with `entity="VivaSession"`, `entity_id` the old attempt, `action="reset"`, `before={"state": <the old state>}` and `after={"state": "reset", "reason": "technical"}` (or `"second_chance"`). Never the reset note, which is staff text. Then take the pair out of `NOT_WRITTEN_YET` (its test fails until you do), add a `_case` that calls the route, and tick the plan step, the task and M18.
+- **Where:** the reset service; `backend/tests/integration/test_audit_log.py`; `backend/src/vivacode/services/audit_log.py` (`_viva()`) if the row's shape changes; `docs/project/project-plan.md`.
+
+### Deleting an assignment or a team will show as "Other change"
+
+- **Fix when:** the delete course, assignment and team routes are built (PBI-07, Backend core, week 9).
+- **Now:** the audit log gives every (entity, action) pair a type and a line. A pair it doesn't know shows as "Other change (Assignment, delete)", and `test_every_pair_the_code_writes_has_a_type_and_a_case` fails until the pair is added.
+- **Change:** add the new pairs to `AUDIT_PAIRS`, likely as `course_data`, with a line that names what was deleted. Save its title in `before`, because the record is gone when the log is read. Add a `_case` for each route. Deleting a course deletes its audit rows too, so that pair can only show if the delete rules say otherwise.
+- **Where:** `backend/src/vivacode/services/audit_log.py` (`AUDIT_PAIRS`), `backend/tests/integration/test_audit_log.py`.
 
 ## Deleting courses, assignments and teams
 

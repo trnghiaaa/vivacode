@@ -6,11 +6,11 @@ import re
 from vivacode.ai.prompts import load_prompt
 from vivacode.models.reviews import FLAG_TYPES
 from vivacode.scoring.scorer import CRITERIA, LEVEL_TEXT
-from vivacode.services.reviews import _FLAG_TITLES
+from vivacode.services.reviews import FLAG_TITLES
 
 
 def test_every_flag_type_has_a_title() -> None:
-    assert set(_FLAG_TITLES) == set(FLAG_TYPES)
+    assert set(FLAG_TITLES) == set(FLAG_TYPES)
 
 
 def test_level_text_is_the_scoring_prompts_rubric() -> None:

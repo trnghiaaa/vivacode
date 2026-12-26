@@ -399,7 +399,7 @@ def transfer_member(
         entity="TeamMember",
         entity_id=member.id,
         action="move",
-        before={"team_id": str(source_id)},
+        before={"team_id": str(source_id), "user_id": str(member.user_id)},
         after={"team_id": str(target.id), "git_aliases": moved_aliases},
     )
     session.flush()

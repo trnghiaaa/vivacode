@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsView } from "@/features/courses/settings-view";
-import type { AuditEntry, CourseDetail, CoursePeople, Page } from "@/lib/api/types";
+import type { AuditEntry, AuditLogPage, AuditPerson, CourseDetail, CoursePeople } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -45,17 +45,19 @@ const entry = (n: number, extra: Partial<AuditEntry> = {}): AuditEntry => ({
   id: `e${n}`,
   at: "2026-11-16T09:20:00Z", // 16 Nov, 16:20 in Vietnam
   actor: { id: "u1", display_name: "Lecturer 1" },
+  automatic: false,
   type: "decision",
   summary: `Student B, Assignment 2: Accept (${n})`,
   ...extra,
 });
 
-const auditPage = (items: AuditEntry[], page: number, total: number, page_size = 25): Page<AuditEntry> => ({
-  items,
-  total,
-  page,
-  page_size,
-});
+const auditPage = (
+  items: AuditEntry[],
+  page: number,
+  total: number,
+  page_size = 25,
+  people: AuditPerson[] = [],
+): AuditLogPage => ({ items, total, page, page_size, people });
 
 const notFound = () => jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
 
@@ -362,6 +364,112 @@ describe("Audit log", () => {
     const last = String(calls("GET", "/courses/c1/audit-log").at(-1)![0]);
     expect(new URLSearchParams(last.split("?")[1]).get("actor")).toBe("u3");
     expect(new URLSearchParams(last.split("?")[1]).get("type")).toBe("viva_reset");
+  });
+
+  it("names every type, and says who when there is no person", async () => {
+    const types: [AuditEntry["type"], string][] = [
+      ["question_edit", "Question change"],
+      ["score_override", "Score override"],
+      ["decision", "Decision"],
+      ["author_mapping", "Author mapping"],
+      ["viva_reset", "Viva reset"],
+      ["viva_change", "Viva change"],
+      ["people_change", "People change"],
+      ["review_mark", "Review mark"],
+      ["course_data", "Course data or owner"],
+      ["other", "Other change"],
+    ];
+    const items = types.map(([type], n) => entry(n, { type }));
+    items.push(entry(20, { type: "course_data", actor: null, automatic: true }), entry(21, { actor: null }));
+    backend({ audit: () => jsonResponse(auditPage(items, 1, items.length)) });
+    renderWithProviders(<SettingsView courseId="c1" />);
+
+    const rows = within(await screen.findByRole("table", { name: "Audit log" })).getAllByRole("row").slice(1);
+    const cells = rows.map((row) => within(row).getAllByRole("cell").map((cell) => cell.textContent));
+    expect(cells.slice(0, 10).map((row) => row[2])).toEqual(types.map(([, name]) => name));
+    expect(cells[10]![1]).toBe("Automatic");
+    expect(cells[11]![1]).toBe("Deleted account");
+    const filter = screen.getByRole("combobox", { name: "Filter by type of change" });
+    expect(within(filter).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "All changes",
+      ...types.map(([, name]) => name),
+    ]);
+  });
+
+  it("offers people who left and students with an entry, and keeps the chosen one while it loads", async () => {
+    const people = [
+      { id: "u1", display_name: "Lecturer 1" },
+      { id: "s3", display_name: "Student C" },
+      { id: "u9", display_name: "Tutor 9" },
+    ];
+    let answer: (response: Response) => void = () => {};
+    backend({
+      audit: (url) =>
+        new URLSearchParams(url.split("?")[1]).get("actor") === "u9"
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : jsonResponse(auditPage([entry(1)], 1, 1, 25, people)),
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await screen.findByRole("table", { name: "Audit log" });
+    const filter = screen.getByRole("combobox", { name: "Filter by person" });
+    // The course's staff first, each person once.
+    expect(within(filter).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Everyone",
+      "Lecturer 1",
+      "Lecturer 2",
+      "Tutor 1",
+      "Student C",
+      "Tutor 9",
+    ]);
+
+    await user.selectOptions(filter, "Tutor 9");
+    expect(await screen.findByText("Loading the audit log…")).toBeInTheDocument();
+    expect(filter).toHaveDisplayValue("Tutor 9");
+    answer(jsonResponse(auditPage([entry(2, { summary: "By Tutor 9" })], 1, 1, 25, people)));
+    expect(await screen.findByText("By Tutor 9")).toBeInTheDocument();
+    expect(filter).toHaveDisplayValue("Tutor 9");
+  });
+
+  it("keeps the keyboard focus on Show more while a page loads, and asks for it once", async () => {
+    let answer: (response: Response) => void = () => {};
+    let asked = 0;
+    backend({
+      audit: (url) => {
+        const page = Number(new URLSearchParams(url.split("?")[1]).get("page"));
+        if (page === 1) return jsonResponse(auditPage([entry(1)], 1, 3, 1));
+        asked += 1;
+        return new Promise<Response>((resolve) => (answer = resolve));
+      },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    (await screen.findByRole("button", { name: "Show more" })).focus();
+    await user.keyboard("{Enter}");
+    expect(await screen.findByRole("button", { name: "Loading…" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Loading…" })).toBeEnabled();
+    await user.keyboard("{Enter}");
+    answer(jsonResponse(auditPage([entry(2)], 2, 3, 1)));
+    expect(await screen.findByText("Showing 2 of 3")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show more" })).toHaveFocus();
+    expect(asked).toBe(1);
+  });
+
+  it("shows an entry once when a new change moved it to the next page", async () => {
+    backend({
+      audit: (url) =>
+        new URLSearchParams(url.split("?")[1]).get("page") === "1"
+          ? jsonResponse(auditPage([entry(1), entry(2)], 1, 3, 2))
+          : jsonResponse(auditPage([entry(2), entry(3)], 2, 4, 2)),
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await user.click(await screen.findByRole("button", { name: "Show more" }));
+    expect(await screen.findByText("Student B, Assignment 2: Accept (3)")).toBeInTheDocument();
+    expect(screen.getAllByText("Student B, Assignment 2: Accept (2)")).toHaveLength(1);
   });
 
   it("shows an error with Try again", async () => {

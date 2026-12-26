@@ -539,11 +539,16 @@
       "type": "Filter by type of change",
       "allTypes": "All changes",
       "types": {
-        "question_edit": "Question edit",
+        "question_edit": "Question change",
         "score_override": "Score override",
         "decision": "Decision",
         "author_mapping": "Author mapping",
-        "viva_reset": "Viva reset"
+        "viva_reset": "Viva reset",
+        "viva_change": "Viva change",
+        "people_change": "People change",
+        "review_mark": "Review mark",
+        "course_data": "Course data or owner",
+        "other": "Other change"
       },
       "columns": {
         "when": "When",
@@ -551,8 +556,10 @@
         "what": "What",
         "change": "Change"
       },
+      "automatic": "Automatic",
+      "deletedAccount": "Deleted account",
       "emptyTitle": "No changes yet",
-      "emptyBody": "Edits to questions, score overrides, decisions, author mappings and viva resets show here once someone makes them.",
+      "emptyBody": "Changes to questions, scores, decisions, author mappings, vivas, people and course data show here once someone makes them.",
       "emptyFilteredTitle": "No changes match these filters",
       "emptyFilteredBody": "Choose Everyone and All changes to see the whole log.",
       "showing": "Showing {shown} of {total}",

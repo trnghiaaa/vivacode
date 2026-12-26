@@ -650,10 +650,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
   - [ ] Unit tests for the dialogs; check all three deletes against the real backend
 - [ ] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
-  - [ ] GET /courses/{id}/audit-log with actor and type filters
-  - [ ] An integration test per change type proving a row is written in the same transaction
-  - [ ] No route edits or deletes audit rows
-  - [ ] Check the L4 audit log view and its filters against real entries
+  - [x] GET /courses/{id}/audit-log with actor and type filters
+  - [ ] An integration test per change type proving a row is written in the same transaction (every type is done except the viva reset, which waits for Backend core's reset route)
+  - [x] No route edits or deletes audit rows
+  - [x] Check the L4 audit log view and its filters against real entries
 - [ ] **Demo repos and seed** (PBI-43 Seed command and demo data). Read: §18 Demo data.
   - [ ] One Java repo and one JavaScript repo with HTML and CSS, with scripted commits from 4 fake students
   - [x] python -m vivacode.seed (seed.py) creates the demo lecturer and course (done in week 6 with the shared local database: demo lecturer, tutor, 4 students, course DEMO101, assignment and 2 teams; add the repos to Team 1 and Team 2)

@@ -539,6 +539,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_as_owner(),
     ),
     RoutePermission(
+        method="GET",
+        path="/api/v1/courses/{course_id}/audit-log",
+        allowed_roles=_LECTURER,
+        setup=_course,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
         method="POST",
         path="/api/v1/courses/{course_id}/transfer-ownership",
         allowed_roles=_LECTURER,
