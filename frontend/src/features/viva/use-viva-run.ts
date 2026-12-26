@@ -580,11 +580,12 @@ export function useVivaRun(viva: StudentViva) {
     setSpeaking(false);
   }, [canReplay, screen]);
 
-  // Space ends the answer, as Done does.
+  // Space ends the answer, as Done does, except on another control, which it presses as usual.
   useEffect(() => {
     if (!recording) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat) return;
+      if (event.target instanceof Element && event.target.closest("button:not(:disabled), a[href], input")) return;
       event.preventDefault();
       stopClip();
     };

@@ -44,7 +44,7 @@ export function VivaSession({ vivaId }: { vivaId: string }) {
     <VivaStepFrame
       vivaId={vivaId}
       step="viva"
-      wrap={(node) => <VivaShell status={t("statusBefore")}>{node}</VivaShell>}
+      wrap={(node) => <VivaShell status={t("statusOther")}>{node}</VivaShell>}
     >
       {(viva) => (onPhoneOrTablet() ? <PhoneBlock viva={viva} /> : <Run key={viva.id} viva={viva} />)}
     </VivaStepFrame>
@@ -125,10 +125,16 @@ function Run({ viva }: { viva: StudentViva }) {
     );
   }
 
+  // Question 1 is still to come: at the first start, or waiting for a place. After that these screens
+  // can show at any question.
+  const first =
+    screen.kind === "waiting" ||
+    (screen.kind === "ready" && !screen.resume) ||
+    (screen.kind === "attaching" && viva.state === "mic_check");
   const before = (
     <VivaShell
-      status={t("statusBefore")}
-      progress={{ current: 0, total: viva.timings.questions }}
+      status={first ? t("statusBefore") : t("statusOther")}
+      progress={first ? { current: 0, total: viva.timings.questions } : undefined}
       // Before Start viva nothing is under way; leaving is fine.
       warnOnLeave={screen.kind !== "ready" && screen.kind !== "attaching"}
     >

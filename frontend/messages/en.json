@@ -1224,6 +1224,7 @@
   "vivaSession": {
     "metaTitle": "Viva",
     "statusBefore": "Before question 1",
+    "statusOther": "Your viva",
     "status": "Question {index} of {total}",
     "statusFollowUp": "Question {index} of {total} · Follow-up",
     "eyebrow": "{title} viva",

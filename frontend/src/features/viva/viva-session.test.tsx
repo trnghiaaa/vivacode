@@ -445,6 +445,17 @@ describe("VivaSession", () => {
     other.close();
   });
 
+  it("does not end the answer when Space presses another control", async () => {
+    const { user } = await recordingTab();
+    Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+    act(() => void document.dispatchEvent(new Event("fullscreenchange")));
+    Reflect.deleteProperty(document, "fullscreenElement");
+    screen.getByRole("button", { name: "Go back to fullscreen" }).focus();
+    await user.keyboard(" ");
+    expect(screen.getByText("Recording")).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+  });
+
   it("says at once when the microphone stops before the answer, and carries on when it is back", async () => {
     const user = userEvent.setup();
     backend({
