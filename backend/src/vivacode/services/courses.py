@@ -593,14 +593,16 @@ def cancel_open_vivas(
     if not assignment_ids:
         return 0
     unique_ids = sorted(set(assignment_ids))
-    # Canonical lock order: Assignment -> VivaSession (matches start_viva / reconcile_queue).
+    # Canonical lock order: Assignment (FOR NO KEY UPDATE) -> VivaSession
+    # (matches start_viva / reconcile_queue and avoids blocking FK FOR KEY SHARE
+    # checks when another transaction updates VivaSession during submit_answer).
     assignments = {
         a.id: a
         for a in session.scalars(
             select(Assignment)
             .where(Assignment.id.in_(unique_ids))
             .order_by(Assignment.id.asc())
-            .with_for_update()
+            .with_for_update(key_share=True)
         ).all()
     }
     vivas = session.scalars(

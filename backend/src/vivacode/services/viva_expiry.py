@@ -416,7 +416,7 @@ def release_interrupted_queue_places(session: Session, now: datetime) -> int:
         assignment = session.scalar(
             select(Assignment)
             .where(Assignment.id == assignment_id)
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=True, key_share=True)
             .execution_options(populate_existing=True)
         )
         if assignment is None:

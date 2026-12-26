@@ -1,15 +1,19 @@
 """Integration tests for concurrency cap, FIFO waiting room, GET /queue, and
 10-minute interrupted slot release (M19, PBI-34)."""
 
+import io
 import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
+    FAKE_WEBM,
     add_course_member,
     attach_viva,
     create_assignment,
@@ -22,7 +26,10 @@ from tests.factories import (
     viva_headers,
 )
 
+from vivacode.ai.fake import FakeProvider
+from vivacode.ai.provider import Transcript
 from vivacode.config import Settings
+from vivacode.errors import AppError
 from vivacode.models import (
     Accommodation,
     Assignment,
@@ -34,9 +41,11 @@ from vivacode.models import (
     VivaSession,
 )
 from vivacode.schemas.assignments import default_assignment_settings
+from vivacode.services import courses as course_service
 from vivacode.services import reviews as review_service
 from vivacode.services import viva_expiry
 from vivacode.services import vivas as viva_service
+from vivacode.storage import LocalAudioStorage
 from vivacode.tasks import tick as tick_module
 from vivacode.tasks.tick import run_tick
 from vivacode.viva.consent import CONSENT_VERSION
@@ -1125,3 +1134,412 @@ def test_mid_viva_abandoned_question_and_deciding_release_slot_after_10_minutes(
     )
     assert resumed2.state == "question_shown"
     assert resumed2.turn is not None and resumed2.turn.index == 2
+
+
+class _FakeAudioUpload:
+    filename = "answer.webm"
+    content_type = "audio/webm"
+
+    def __init__(self, data: bytes) -> None:
+        self.file = io.BytesIO(data)
+
+
+def test_reload_and_removal_during_slow_transcription_do_not_deadlock_or_block_start(
+    db_engine: Engine,
+    test_settings: Settings,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Real multi-connection test covering:
+    1. Student A reloads (1st reload) during a slow transcription: upload succeeds,
+       reload succeeds, and Student B's /start completes without waiting on A.
+    2. Student A reloads a 4th time during a slow transcription: Assignment lock uses
+       FOR NO KEY UPDATE so upload commits cleanly (no FK deadlock), then reload pauses
+       A and promotes waiting Student C.
+    3. Lecturer removes Student B from the course during a slow transcription:
+       cancel_open_vivas() uses FOR NO KEY UPDATE on Assignment so upload commits
+       cleanly before B's viva is cancelled.
+    """
+    assert (db_engine.url.database or "").endswith("_test")
+    session_factory = sessionmaker(
+        bind=db_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+    audio_storage = LocalAudioStorage(tmp_path)  # type: ignore[arg-type]
+
+    transcribe_started = threading.Event()
+    release_transcribe = threading.Event()
+
+    def _slow_transcribe(
+        self: FakeProvider,
+        audio: bytes,
+        language: str,
+        *,
+        filename: str = "audio.wav",
+        content_type: str = "audio/wav",
+        model: str | None = None,
+    ) -> Transcript:
+        transcribe_started.set()
+        assert release_transcribe.wait(timeout=10.0)
+        return Transcript(text="It validates the cache key before querying.")
+
+    monkeypatch.setattr(FakeProvider, "transcribe", _slow_transcribe)
+
+    t0 = datetime.now(UTC)
+    try:
+        with session_factory() as setup_session:
+            lecturer, course, _, pairs = _setup_assignment_and_students(
+                setup_session, cap=2, num_students=3, now=t0
+            )
+            sa, va = pairs[0]
+            sb, vb = pairs[1]
+            sc, vc = pairs[2]
+            tab_a = viva_service.attach_tab(setup_session, sa, va.id, now=t0).tab_token
+            tab_b = viva_service.attach_tab(setup_session, sb, vb.id, now=t0).tab_token
+            tab_c = viva_service.attach_tab(setup_session, sc, vc.id, now=t0).tab_token
+
+            viva_service.start_viva(setup_session, sa, va.id, tab_token=tab_a, now=t0)
+            q1_a = viva_service.get_next_turn(setup_session, sa, va.id, tab_token=tab_a, now=t0)
+            assert q1_a.turn is not None
+            lecturer_id = lecturer.id
+            course_id = course.id
+            sa_id, va_id, q1_a_id = sa.id, va.id, q1_a.turn.id
+            sb_id, vb_id = sb.id, vb.id
+            sc_id, vc_id = sc.id, vc.id
+
+        # 1. Non-pausing reload during slow transcription must not deadlock or block B's /start.
+        errors: list[BaseException] = []
+        attach_result: list[str] = []
+
+        def _upload_a_q1() -> None:
+            with session_factory() as sess:
+                try:
+                    u = sess.get(User, sa_id)
+                    assert u is not None
+                    viva_service.submit_answer(
+                        sess,
+                        test_settings,
+                        audio_storage,
+                        u,
+                        va_id,
+                        turn_id=q1_a_id,
+                        audio_upload=_FakeAudioUpload(FAKE_WEBM),
+                        tab_token=tab_a,
+                        now=t0 + timedelta(seconds=10),
+                    )
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        def _reload_a_once() -> None:
+            assert transcribe_started.wait(timeout=10.0)
+            with session_factory() as sess:
+                try:
+                    u = sess.get(User, sa_id)
+                    assert u is not None
+                    out = viva_service.attach_tab(sess, u, va_id, now=t0 + timedelta(seconds=12))
+                    attach_result.append(out.tab_token)
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        t_upload = threading.Thread(target=_upload_a_q1)
+        t_reload = threading.Thread(target=_reload_a_once)
+        t_upload.start()
+        t_reload.start()
+        assert transcribe_started.wait(timeout=10.0)
+        # Let A's reload reach the VivaSession row lock before B calls /start.
+        time.sleep(0.15)
+
+        # Student B calls /start WHILE A's transcription is STILL blocked and A's reload is waiting.
+        def _start_b() -> None:
+            with session_factory() as sess:
+                try:
+                    u = sess.get(User, sb_id)
+                    assert u is not None
+                    viva_service.start_viva(
+                        sess, u, vb_id, tab_token=tab_b, now=t0 + timedelta(seconds=13)
+                    )
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        t_start_b = threading.Thread(target=_start_b)
+        t_start_b.start()
+        t_start_b.join(timeout=5.0)
+        assert not t_start_b.is_alive(), "Student B /start waited on Student A's reload"
+        assert errors == []
+
+        # Now let A's transcription finish; both upload and reload must succeed without deadlock.
+        release_transcribe.set()
+        t_upload.join(timeout=10.0)
+        t_reload.join(timeout=10.0)
+        assert not t_upload.is_alive() and not t_reload.is_alive()
+        assert errors == []
+        assert len(attach_result) == 1
+        tab_a = attach_result[0]
+
+        with session_factory() as check_session:
+            va_row = check_session.get(VivaSession, va_id)
+            vb_row = check_session.get(VivaSession, vb_id)
+            assert va_row is not None
+            assert va_row.state == "interrupted"
+            assert va_row.interruptions == 1
+            assert vb_row is not None and vb_row.state == "question_shown"
+            ans_turn = check_session.scalar(
+                select(Turn).where(
+                    Turn.session_id == va_id,
+                    Turn.reply_to_turn_id == q1_a_id,
+                    Turn.kind == "answer",
+                )
+            )
+            assert ans_turn is not None
+            assert ans_turn.text == "It validates the cache key before querying."
+
+        # 2. 4th reload during slow transcription (holds Assignment FOR NO KEY UPDATE).
+        t_p2 = t0 + timedelta(minutes=2)
+        with session_factory() as prep_session:
+            sa_u = prep_session.get(User, sa_id)
+            sc_u = prep_session.get(User, sc_id)
+            assert sa_u is not None and sc_u is not None
+            next_a = viva_service.get_next_turn(
+                prep_session, sa_u, va_id, tab_token=tab_a, now=t_p2
+            )
+            assert next_a.turn is not None
+            q2_a_id = next_a.turn.id
+            va_row = prep_session.get(VivaSession, va_id)
+            assert va_row is not None
+            va_row.interruptions = 3
+            prep_session.commit()
+
+            # Cap=2 is full (A + B), so C joins the waiting room.
+            viva_service.start_viva(prep_session, sc_u, vc_id, tab_token=tab_c, now=t_p2)
+            vc_row = prep_session.get(VivaSession, vc_id)
+            assert vc_row is not None and vc_row.state == "waiting"
+
+        transcribe_started.clear()
+        release_transcribe.clear()
+        pause_errors: list[AppError] = []
+
+        def _upload_a_q2() -> None:
+            with session_factory() as sess:
+                try:
+                    u = sess.get(User, sa_id)
+                    assert u is not None
+                    viva_service.submit_answer(
+                        sess,
+                        test_settings,
+                        audio_storage,
+                        u,
+                        va_id,
+                        turn_id=q2_a_id,
+                        audio_upload=_FakeAudioUpload(FAKE_WEBM),
+                        tab_token=tab_a,
+                        now=t_p2 + timedelta(seconds=10),
+                    )
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        def _reload_a_fourth() -> None:
+            assert transcribe_started.wait(timeout=10.0)
+            with session_factory() as sess:
+                try:
+                    u = sess.get(User, sa_id)
+                    assert u is not None
+                    viva_service.attach_tab(sess, u, va_id, now=t_p2 + timedelta(seconds=12))
+                except AppError as exc:
+                    pause_errors.append(exc)
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        t_upload2 = threading.Thread(target=_upload_a_q2)
+        t_reload4 = threading.Thread(target=_reload_a_fourth)
+        t_upload2.start()
+        t_reload4.start()
+        assert transcribe_started.wait(timeout=10.0)
+        # Let 4th reload take Assignment FOR NO KEY UPDATE and wait on VivaSession.
+        time.sleep(0.15)
+        release_transcribe.set()
+        t_upload2.join(timeout=10.0)
+        t_reload4.join(timeout=10.0)
+        assert not t_upload2.is_alive() and not t_reload4.is_alive()
+        assert errors == []
+        assert len(pause_errors) == 1 and pause_errors[0].code == "conflict"
+
+        with session_factory() as check_session:
+            va_row = check_session.get(VivaSession, va_id)
+            vc_row = check_session.get(VivaSession, vc_id)
+            assert va_row is not None
+            assert va_row.state == "paused" and va_row.interruptions == 4
+            assert vc_row is not None
+            assert vc_row.state == "question_shown" and vc_row.queue_position is None
+            q2_ans = check_session.scalar(
+                select(Turn).where(
+                    Turn.session_id == va_id,
+                    Turn.reply_to_turn_id == q2_a_id,
+                    Turn.kind == "answer",
+                )
+            )
+            assert q2_ans is not None
+
+        # 3. courses.remove_member() -> cancel_open_vivas() during B's slow transcription.
+        t_p3 = t0 + timedelta(minutes=3)
+        with session_factory() as prep_session:
+            sb_u = prep_session.get(User, sb_id)
+            assert sb_u is not None
+            q1_b = viva_service.get_next_turn(prep_session, sb_u, vb_id, tab_token=tab_b, now=t_p3)
+            assert q1_b.turn is not None
+            q1_b_id = q1_b.turn.id
+
+        transcribe_started.clear()
+        release_transcribe.clear()
+
+        def _upload_b_q1() -> None:
+            with session_factory() as sess:
+                try:
+                    u = sess.get(User, sb_id)
+                    assert u is not None
+                    viva_service.submit_answer(
+                        sess,
+                        test_settings,
+                        audio_storage,
+                        u,
+                        vb_id,
+                        turn_id=q1_b_id,
+                        audio_upload=_FakeAudioUpload(FAKE_WEBM),
+                        tab_token=tab_b,
+                        now=t_p3 + timedelta(seconds=10),
+                    )
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        def _remove_b_from_course() -> None:
+            assert transcribe_started.wait(timeout=10.0)
+            with session_factory() as sess:
+                try:
+                    lec = sess.get(User, lecturer_id)
+                    assert lec is not None
+                    course_service.remove_member(sess, lec, course_id, sb_id)
+                except BaseException as exc:  # pragma: no cover
+                    errors.append(exc)
+
+        t_upload_b = threading.Thread(target=_upload_b_q1)
+        t_remove_b = threading.Thread(target=_remove_b_from_course)
+        t_upload_b.start()
+        t_remove_b.start()
+        assert transcribe_started.wait(timeout=10.0)
+        time.sleep(0.15)
+        release_transcribe.set()
+        t_upload_b.join(timeout=10.0)
+        t_remove_b.join(timeout=10.0)
+        assert not t_upload_b.is_alive() and not t_remove_b.is_alive()
+        assert errors == []
+
+        with session_factory() as check_session:
+            vb_row = check_session.get(VivaSession, vb_id)
+            assert vb_row is not None and vb_row.state == "cancelled"
+    finally:
+        assert (db_engine.url.database or "").endswith("_test")
+        with session_factory() as cleanup_session:
+            cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
+            cleanup_session.commit()
+
+
+def test_attach_tab_rechecks_interruptions_and_escalates_to_assignment_lock(
+    db_engine: Engine,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If another reload raises interruptions to 3 between attach_tab()'s unlocked peek
+    and acquiring the VivaSession lock, attach_tab() must roll back, re-acquire
+    Assignment -> VivaSession in canonical order, pause the viva, and promote waiting."""
+    assert (db_engine.url.database or "").endswith("_test")
+    session_factory = sessionmaker(
+        bind=db_engine,
+        autoflush=False,
+        autocommit=False,
+        expire_on_commit=False,
+    )
+    t0 = datetime.now(UTC)
+
+    try:
+        with session_factory() as setup_session:
+            _, _, _, pairs = _setup_assignment_and_students(
+                setup_session, cap=1, num_students=2, now=t0
+            )
+            sa, va = pairs[0]
+            sb, vb = pairs[1]
+            tab_a = viva_service.attach_tab(setup_session, sa, va.id, now=t0).tab_token
+            tab_b = viva_service.attach_tab(setup_session, sb, vb.id, now=t0).tab_token
+            viva_service.start_viva(setup_session, sa, va.id, tab_token=tab_a, now=t0)
+            viva_service.get_next_turn(setup_session, sa, va.id, tab_token=tab_a, now=t0)
+            viva_service.start_viva(setup_session, sb, vb.id, tab_token=tab_b, now=t0)
+            va_row = setup_session.get(VivaSession, va.id)
+            assert va_row is not None
+            va_row.interruptions = 2
+            setup_session.commit()
+            sa_id, va_id, vb_id = sa.id, va.id, vb.id
+
+        real_own_viva = viva_service._own_viva
+        real_own_viva_with_lock = viva_service._own_viva_with_assignment_lock
+        injected = False
+        escalated_calls = 0
+
+        def _inject_concurrent_reload_then_lock(
+            session: Session,
+            user: User,
+            viva_id: uuid.UUID,
+            *,
+            populate_existing: bool = False,
+        ) -> tuple[VivaSession, Assignment, Course]:
+            nonlocal injected
+            if not injected and viva_id == va_id:
+                injected = True
+                # Commit a 3rd reload on a separate connection after peek saw 2.
+                with session_factory() as other:
+                    other_viva = other.get(VivaSession, va_id)
+                    assert other_viva is not None
+                    other_viva.interruptions = 3
+                    other.add(
+                        IntegrityEvent(
+                            session_id=va_id,
+                            turn_id=None,
+                            type="reload",
+                            source="server",
+                            at=t0 + timedelta(seconds=5),
+                            detail={},
+                        )
+                    )
+                    other.commit()
+            return real_own_viva(session, user, viva_id, populate_existing=populate_existing)
+
+        def _count_escalated_lock(
+            session: Session, user: User, viva_id: uuid.UUID
+        ) -> tuple[VivaSession, Assignment, Course]:
+            nonlocal escalated_calls
+            escalated_calls += 1
+            return real_own_viva_with_lock(session, user, viva_id)
+
+        monkeypatch.setattr(viva_service, "_own_viva", _inject_concurrent_reload_then_lock)
+        monkeypatch.setattr(viva_service, "_own_viva_with_assignment_lock", _count_escalated_lock)
+
+        with session_factory() as sess:
+            sa_u = sess.get(User, sa_id)
+            assert sa_u is not None
+            with pytest.raises(AppError) as err:
+                viva_service.attach_tab(sess, sa_u, va_id, now=t0 + timedelta(seconds=30))
+            assert err.value.code == "conflict"
+
+        assert injected is True
+        assert escalated_calls == 1
+
+        with session_factory() as verify_session:
+            va_row = verify_session.get(VivaSession, va_id)
+            vb_row = verify_session.get(VivaSession, vb_id)
+            assert va_row is not None
+            assert va_row.state == "paused" and va_row.interruptions == 4
+            assert vb_row is not None
+            assert vb_row.state == "question_shown" and vb_row.queue_position is None
+    finally:
+        assert (db_engine.url.database or "").endswith("_test")
+        with session_factory() as cleanup_session:
+            cleanup_session.execute(text('TRUNCATE TABLE "user" CASCADE'))
+            cleanup_session.commit()

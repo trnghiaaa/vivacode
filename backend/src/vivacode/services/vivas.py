@@ -219,72 +219,114 @@ def attach_tab(
     network retry (issues a fresh token without counting twice). Attaching while
     `paused` issues a token without counting an interruption so `GET /next` can
     return `state: "paused"` and `paused_reason`.
+
+    Locking: only the 4th (pausing) reload frees a concurrency slot and needs
+    the `Assignment` lock (`FOR NO KEY UPDATE -> VivaSession`). Earlier reloads
+    and non-pausing attaches lock only `VivaSession` so a student reloading
+    during a slow transcription never blocks other students' `/start` requests;
+    the locked count is re-checked in case another reload ran in between.
     """
     current_time = now or datetime.now(UTC)
-    viva, assignment, _ = _own_viva_with_assignment_lock(session, user, viva_id)
 
-    if viva.state not in _ATTACHABLE_STATES:
-        session.rollback()
-        raise AppError("conflict", "This viva cannot be attached in its current state.")
+    peek = session.execute(
+        select(
+            VivaSession.user_id,
+            VivaSession.assignment_id,
+            VivaSession.state,
+            VivaSession.active_tab_token,
+            VivaSession.interruptions,
+        ).where(VivaSession.id == viva_id)
+    ).one_or_none()
+    if peek is None or peek.user_id != user.id:
+        raise _not_found()
+    if peek.assignment_id is None:
+        raise AppError("conflict", "A practice viva doesn't use this step.")
 
-    accommodation = _accommodation_for(session, user.id, assignment.id)
-    if viva.state == state_machine.MIC_CHECK:
-        _check_window(viva, assignment, current_time, accommodation)
-    else:
-        viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
-        if current_time >= viva_grace:
+    holding_assignment_lock = (
+        peek.state in _ACTIVE_TURN_STATES
+        and peek.active_tab_token is not None
+        and peek.interruptions >= MAX_INTERRUPTIONS_BEFORE_PAUSE
+    )
+
+    while True:
+        if holding_assignment_lock:
+            viva, assignment, _ = _own_viva_with_assignment_lock(session, user, viva_id)
+        else:
+            viva, assignment, _ = _own_viva(session, user, viva_id, populate_existing=True)
+
+        if viva.state not in _ATTACHABLE_STATES:
             session.rollback()
-            raise AppError("viva_window_closed", "This viva's grace period has ended.")
+            raise AppError("conflict", "This viva cannot be attached in its current state.")
 
-    is_active_reattach = viva.state in _ACTIVE_TURN_STATES and viva.active_tab_token is not None
-    if is_active_reattach:
-        cutoff = current_time - ATTACH_RETRY_DEDUP_WINDOW
-        recent_reload = bool(
-            session.scalar(
-                select(
-                    exists().where(
-                        IntegrityEvent.session_id == viva.id,
-                        IntegrityEvent.type == "reload",
-                        IntegrityEvent.source == "server",
-                        IntegrityEvent.at > cutoff,
+        accommodation = _accommodation_for(session, user.id, assignment.id)
+        if viva.state == state_machine.MIC_CHECK:
+            _check_window(viva, assignment, current_time, accommodation)
+        else:
+            viva_grace = grace_deadline_for_viva(session, viva, assignment, accommodation)
+            if current_time >= viva_grace:
+                session.rollback()
+                raise AppError("viva_window_closed", "This viva's grace period has ended.")
+
+        is_active_reattach = viva.state in _ACTIVE_TURN_STATES and viva.active_tab_token is not None
+        if is_active_reattach:
+            cutoff = current_time - ATTACH_RETRY_DEDUP_WINDOW
+            recent_reload = bool(
+                session.scalar(
+                    select(
+                        exists().where(
+                            IntegrityEvent.session_id == viva.id,
+                            IntegrityEvent.type == "reload",
+                            IntegrityEvent.source == "server",
+                            IntegrityEvent.at > cutoff,
+                        )
                     )
                 )
             )
-        )
-        if not recent_reload:
-            open_prompt = open_prompt_turn(session, viva.id)
-            viva.interruptions += 1
-            session.add(
-                IntegrityEvent(
-                    session_id=viva.id,
-                    turn_id=open_prompt.id if open_prompt is not None else None,
-                    type="reload",
-                    source="server",
-                    at=current_time,
-                    detail={},
-                )
-            )
-            if viva.interruptions > MAX_INTERRUPTIONS_BEFORE_PAUSE:
-                state_machine.transition(viva, "paused")
-                viva.paused_reason = "interruptions"
-                viva.paused_at = current_time
-                viva.interrupted_at = None
-                viva.active_tab_token = None
-                reconcile_queue(session, assignment, now=current_time)
-                session.commit()
-                raise AppError(
-                    "conflict",
-                    "This viva is paused after too many interruptions. "
-                    "Wait for your lecturer to continue or reset it.",
-                )
-            if viva.state != "interrupted":
-                state_machine.transition(viva, "interrupted")
-            viva.interrupted_at = current_time
+            if not recent_reload:
+                if (
+                    viva.interruptions >= MAX_INTERRUPTIONS_BEFORE_PAUSE
+                    and not holding_assignment_lock
+                ):
+                    # Another reload pushed interruptions to the pause threshold
+                    # before we locked VivaSession. Drop VivaSession and re-lock
+                    # Assignment -> VivaSession in canonical order.
+                    session.rollback()
+                    holding_assignment_lock = True
+                    continue
 
-    raw_token = secrets.token_urlsafe(32)
-    viva.active_tab_token = _hash_tab_token(raw_token)
-    session.commit()
-    return VivaTabOut(tab_token=raw_token)
+                open_prompt = open_prompt_turn(session, viva.id)
+                viva.interruptions += 1
+                session.add(
+                    IntegrityEvent(
+                        session_id=viva.id,
+                        turn_id=open_prompt.id if open_prompt is not None else None,
+                        type="reload",
+                        source="server",
+                        at=current_time,
+                        detail={},
+                    )
+                )
+                if viva.interruptions > MAX_INTERRUPTIONS_BEFORE_PAUSE:
+                    state_machine.transition(viva, "paused")
+                    viva.paused_reason = "interruptions"
+                    viva.paused_at = current_time
+                    viva.interrupted_at = None
+                    viva.active_tab_token = None
+                    reconcile_queue(session, assignment, now=current_time)
+                    session.commit()
+                    raise AppError(
+                        "conflict",
+                        "This viva is paused after too many interruptions. "
+                        "Wait for your lecturer to continue or reset it.",
+                    )
+                if viva.state != "interrupted":
+                    state_machine.transition(viva, "interrupted")
+                viva.interrupted_at = current_time
+
+        raw_token = secrets.token_urlsafe(32)
+        viva.active_tab_token = _hash_tab_token(raw_token)
+        session.commit()
+        return VivaTabOut(tab_token=raw_token)
 
 
 def _not_found() -> AppError:
@@ -333,7 +375,15 @@ def _own_viva_with_assignment_lock(
     if viva_meta.assignment_id is None:
         raise AppError("conflict", "A practice viva doesn't use this step.")
 
-    assignment = session.get(Assignment, viva_meta.assignment_id, with_for_update=True)
+    # Use FOR NO KEY UPDATE (`key_share=True`) so Assignment locks still serialize
+    # queue/cap operations against each other without blocking Postgres FK
+    # `FOR KEY SHARE` checks when another transaction updates a VivaSession row.
+    assignment = session.scalar(
+        select(Assignment)
+        .where(Assignment.id == viva_meta.assignment_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     viva = session.scalar(
         select(VivaSession)
         .where(VivaSession.id == viva_id)

@@ -81,7 +81,15 @@ def get_assignment(
     With `for_update`, its row stays locked until the commit, so a settings
     change and the first viva start cannot interleave.
     """
-    assignment = session.get(Assignment, assignment_id, with_for_update=for_update)
+    if for_update:
+        assignment = session.scalar(
+            select(Assignment)
+            .where(Assignment.id == assignment_id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    else:
+        assignment = session.get(Assignment, assignment_id)
     if assignment is None:
         raise AppError("not_found", "Not found.")
     course, role = require_course_access(
