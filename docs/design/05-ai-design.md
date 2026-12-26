@@ -70,7 +70,7 @@ class LLMProvider(Protocol):
 # Implementations: OpenAICompatibleProvider (Groq, Gemini), VertexProvider (optional), FakeProvider (tests)
 ```
 
-A **router** picks the provider for each task from the routing table above. On a rate-limit error (HTTP 429), a timeout or invalid JSON, it retries once with backoff, then moves to the fallback. Every call is logged in the `LLMCall` table: task, provider, model, tokens in and out, latency, success.
+A **router** picks the provider for each task from the routing table above. On a rate-limit error (HTTP 429), a timeout or invalid JSON, it retries once with backoff, then moves to the fallback. A student waits for the follow-up decision, so each of its calls stops after 6 seconds (10 on Vertex, which is not retried after a timeout): the pause message then shows within 30 seconds when every provider hangs. Every call is logged in the `LLMCall` table: task, provider, model, tokens in and out, latency, success.
 
 ### Prompts
 
@@ -115,7 +115,7 @@ To stay inside the free token limits, each turn sends only the current question,
 
 ### Scoring
 
-One scoring call per viva, after the last answer, using the rubric in M15. The output gives, per question: three scores, one evidence quote per score, and a confidence. The backend checks that every quote really appears in the transcript. Missing or invented quotes become a "score without evidence" flag.
+One scoring call per viva, after the last answer, using the rubric in M15. The output gives, per question: three scores, one evidence quote per score, and a confidence. The backend checks that every quote really appears in the transcript. Missing or invented quotes become a "score without evidence" flag. A question with an answer that could not be transcribed is not sent; it stays unscored, and out of the averages, until a person scores it.
 
 ```json
 {
