@@ -44,6 +44,11 @@ vi.mock("@/lib/audio/level-meter", async (original) => ({
 }));
 const speak = vi.fn(() => Promise.resolve());
 vi.mock("@/lib/viva/speech", () => ({ speak: () => speak(), unlockSpeech: vi.fn(), stopSpeaking: vi.fn() }));
+const playPlaceOpened = vi.fn(() => Promise.resolve());
+vi.mock("@/features/viva/place-opened", async (original) => ({
+  ...(await original<typeof import("@/features/viva/place-opened")>()),
+  playPlaceOpened: () => playPlaceOpened(),
+}));
 vi.mock("@/lib/code/highlight-action", () => ({ highlightCode: () => new Promise(() => {}) }));
 const stored = new Map<string, unknown>();
 vi.mock("@/lib/viva/saved-answer", () => ({
@@ -66,6 +71,7 @@ afterEach(() => {
   fetchMock.mockReset();
   router.replace.mockReset();
   speak.mockClear();
+  playPlaceOpened.mockClear();
   stored.clear();
 });
 
@@ -298,6 +304,31 @@ describe("VivaSession", () => {
     expect(calls("GET /vivas/v2/queue")).toHaveLength(3);
   });
 
+  it("calls a student in another tab back when a place opens: a sound before question 1, and the tab's title", async () => {
+    const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+    document.title = "Viva · VivaCode";
+    let soundOver = () => {};
+    playPlaceOpened.mockImplementationOnce(() => new Promise<void>((resolve) => (soundOver = resolve)));
+    const { nextCheck } = await waitingRoom([queued(1, 300), queued(0, 0)]);
+    await waitFor(() => expect(stat("Your place")).toHaveTextContent("1in the queue"));
+    expect(document.title).toBe("Viva · VivaCode");
+
+    await nextCheck();
+    expect(playPlaceOpened).toHaveBeenCalledTimes(1);
+    expect(document.title).toBe("Your viva has started · VivaCode");
+    // Question 1's clock starts when it is asked for: not while the sound plays.
+    expect(calls("GET /vivas/v2/next")).toHaveLength(0);
+    await act(async () => soundOver());
+    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+    expect(document.title).toBe("Your viva has started · VivaCode");
+
+    hidden.mockReturnValue(false);
+    vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(document.title).toBe("Viva · VivaCode");
+    vi.restoreAllMocks();
+  });
+
   it("says about 1 minute for a wait of a minute or less", async () => {
     await waitingRoom([queued(1, 51)]);
     await waitFor(() => expect(stat("Estimated wait")).toHaveTextContent("About 1minute"));
@@ -325,6 +356,7 @@ describe("VivaSession", () => {
     expect(screen.getByRole("heading", { level: 1, name: "Waiting for a place" })).toBeInTheDocument();
     await nextCheck();
     expect(screen.getByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
+    expect(playPlaceOpened).toHaveBeenCalledTimes(1);
   });
 
   it("says the window has closed, and stops checking, when the grace period ends in the waiting room", async () => {

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { playPlaceOpened } from "@/features/viva/place-opened";
 import { useAudioLevel } from "@/lib/audio/level-meter";
 import { useClipRecorder, useMicrophone } from "@/lib/audio/microphone";
 import { SpeechTiming } from "@/lib/audio/speech-timing";
@@ -399,6 +400,9 @@ export function useVivaRun(viva: StudentViva) {
 
   // Whether the student has been in the waiting room, so the start of the viva is announced.
   const [waited, setWaited] = useState(false);
+  // A place has opened in the waiting room; the ref stops a repeated check from playing the sound again.
+  const [placeOpened, setPlaceOpened] = useState(false);
+  const calledBack = useRef(false);
   const waitForPlace = useCallback(() => {
     setWaited(true);
     setScreen({ kind: "waiting", queue: null, checkedAt: null });
@@ -486,6 +490,13 @@ export function useVivaRun(viva: StudentViva) {
         if (queue.position > 0) {
           setScreen({ kind: "waiting", queue, checkedAt: Date.now() });
           return;
+        }
+        if (!calledBack.current) {
+          calledBack.current = true;
+          setPlaceOpened(true);
+          // Before asking for question 1, as its clock starts then; the place is held for 2 minutes.
+          await playPlaceOpened();
+          if (controller.signal.aborted) return;
         }
         const next = await vivaSession.next(vivaId, token.current);
         if (!controller.signal.aborted) await carryOn(next);
@@ -693,6 +704,7 @@ export function useVivaRun(viva: StudentViva) {
     level,
     speaking,
     waited,
+    placeOpened,
     leftFullscreen,
     canReplay,
     begin,

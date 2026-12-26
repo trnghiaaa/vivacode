@@ -1265,12 +1265,13 @@
       "wait": "Estimated wait",
       "minutes": "{minutes, plural, one {minute} other {minutes}}",
       "short": "About 1",
-      "body": "Only a limited number of vivas run at the same time, so every answer is saved and transcribed quickly. Your viva starts by itself when a place opens. Keep this tab open and in front of you: question 1 starts straight away, even if you are in another tab. Waiting does not use any of your answer time.",
+      "body": "Only a limited number of vivas run at the same time, so every answer is saved and transcribed quickly. When a place opens, a short sound plays and your viva starts by itself. Keep this tab open and in front of you: question 1 starts straight away, even if you are in another tab. Waiting does not use any of your answer time.",
       "checking": "Checking your place…",
       "checked": "Checked {time} · updates every few seconds",
       "unreachable": "VivaCode cannot be reached right now. You keep your place, and this page tries again every few seconds.",
       "announce": "{position, plural, =1 {You are next in the queue.} other {You are number # in the queue.}} Estimated wait: about {minutes, plural, one {# minute} other {# minutes}}.",
-      "started": "A place opened. Your viva has started: question 1 of {total}."
+      "started": "A place opened. Your viva has started: question 1 of {total}.",
+      "openedTitle": "Your viva has started"
     },
     "fullscreen": {
       "title": "You left fullscreen.",

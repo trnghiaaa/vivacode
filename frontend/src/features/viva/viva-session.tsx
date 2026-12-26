@@ -13,6 +13,7 @@ import { Banner, Notice } from "@/components/notice";
 import { ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
 import { StatRow } from "@/components/stat-row";
 import { StepContent, VivaShell } from "@/components/student-shell";
+import { useAwayTitle } from "@/features/viva/place-opened";
 import { HEARD_MS, UPLOAD_TRIES, useVivaRun, type Phase, type RunTurn, type Screen } from "@/features/viva/use-viva-run";
 import { VivaStepFrame } from "@/features/viva/viva-step-frame";
 import type { StudentViva } from "@/lib/api/types";
@@ -26,7 +27,8 @@ import { formatClock, formatDateTime, formatTime } from "@/lib/time";
  * - Start: what to expect, then Start viva (fullscreen, and the first
  *   question read aloud). After a reload: Continue viva, with the time left.
  * - Waiting room while the concurrency cap is full (M19): the place, the
- *   estimated wait, and question 1 by itself when a place opens.
+ *   estimated wait, and question 1 by itself when a place opens, with a
+ *   sound and a new tab title for a student who is elsewhere.
  * - Each question: the text, Replay question (once, until speaking starts),
  *   the cited code (cannot be selected or copied), and the answer bar:
  *   reading aloud → thinking (Start answering now) → recording (Done, or
@@ -77,7 +79,9 @@ function PhoneBlock({ viva }: { viva: StudentViva }) {
 }
 
 function Run({ viva }: { viva: StudentViva }) {
+  const t = useTranslations("vivaSession.waiting");
   const run = useVivaRun(viva);
+  useAwayTitle(run.placeOpened, `${t("openedTitle")} · VivaCode`);
   return (
     <>
       <WaitingAnnouncer run={run} />
