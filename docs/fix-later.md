@@ -471,12 +471,33 @@ Added with the student viva routes (PBI-20, week 7).
 
 Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, week 7).
 
-### ST4 runs without a tab token, and its waiting room expects an old queue shape
+### ST4's waiting room expects an old queue shape
 
-- **Fix when:** "Attach, pause and continue" (PBI-33) and "Queue and cap" (PBI-34) are merged into `dev`.
-- **Now:** `POST /vivas/{id}/attach` does not exist, so it answers `not_found`; the viva page then runs with no tab token, sends no `X-Viva-Tab` header, and cannot tell that the viva was opened in another tab (marked STOPGAP in the code). The waiting room polls `GET /vivas/{id}/queue` and reads the hand-written `VivaQueue` (`started`, `position`, `estimated_minutes`, `cap`), but guide 6.3 says that route returns the same object as `queue` in `GET /next` (`VivaQueueOut`: `position`, `estimated_wait_seconds`). It is never reached today, because `POST /start` never answers `waiting` yet.
-- **Change:** once attach is on `dev`, remove the `not_found` fallback so a missing token is an error again, and make `X-Viva-Tab` required in `tab()`. Once the queue route is on `dev`, replace `VivaTab` and `VivaQueue` with the generated schemas, show `estimated_wait_seconds` in minutes, drop `started` (poll until `GET /next` stops answering `state: "waiting"`) and drop or source the cap shown in the waiting room text (`vivaSession.waiting.body`). Update the "runs without a tab token" and waiting-room tests to match.
-- **Where:** `frontend/src/features/viva/use-viva-run.ts`, `attach()` and the waiting-room effect; `frontend/src/lib/api/viva-session.ts`, `tab()`; `frontend/src/lib/api/types.ts`, `VivaTab` and `VivaQueue`; `frontend/src/features/viva/viva-session.tsx`, the `waiting` screen.
+- **Fix when:** "Queue and cap" (PBI-34) is merged into `dev`.
+- **Now:** the waiting room polls `GET /vivas/{id}/queue` and reads the hand-written `VivaQueue` (`started`, `position`, `estimated_minutes`, `cap`), but guide 6.3 says that route returns the same object as `queue` in `GET /next` (`VivaQueueOut`: `position`, `estimated_wait_seconds`). It is never reached today, because `POST /start` never answers `waiting` yet.
+- **Change:** once the queue route is on `dev`, replace `VivaQueue` with the generated schema, show `estimated_wait_seconds` in minutes, drop `started` (poll until `GET /next` stops answering `state: "waiting"`) and drop or source the cap shown in the waiting room text (`vivaSession.waiting.body`). Update the waiting-room test to match.
+- **Where:** `frontend/src/features/viva/use-viva-run.ts`, the waiting-room effect; `frontend/src/lib/api/types.ts`, `VivaQueue`; `frontend/src/features/viva/viva-session.tsx`, the `waiting` screen.
+
+### A viva opened on another device stops the older one only at its next call
+
+- **Fix when:** before the pilot (week 9 or 10), with the browser-side signal of "Opening a second tab counts as a reload interruption".
+- **Now:** a second tab in the same browser stops the older one at once (`BroadcastChannel`). A second device can't reach it that way, so the older page finds out from its next request: an event (leaving or coming back to the tab or window, sent within 5 seconds), its answer, or the next question. Until then it can keep recording an answer that the server will refuse. `POST /vivas/{id}/events` needs at least one event, so the page can't send an empty batch to check.
+- **Change:** allow an empty batch on `/events` (or add a small check route) and have the page send one every few seconds while a question is on screen.
+- **Where:** `backend/src/vivacode/schemas/vivas.py`, `VivaEventsRequest`; `frontend/src/features/viva/use-viva-run.ts`, `flushEvents()`.
+
+### Nobody tells the student that a paused viva was continued
+
+- **Fix when:** decide before the pilot (week 9 or 10).
+- **Now:** Continue starts the open question's clock again at once, and no email goes out (design section 5 lists none for it). The viva page checks every 5 seconds while paused, so a student who keeps it open can carry on. One who closed it loses the time that was left. L10 and L11 tell the lecturer to let the student know.
+- **Change:** decide whether Continue emails the student, or whether the clock starts only when the student is back.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `continue_viva()`; `frontend/messages/en.json` (`vivas.done.continued`, `vivaStep.closed.paused`, `studentHome.lines.paused`).
+
+### The microphone stopping in the last question's answer is not held
+
+- **Fix when:** before the pilot, if the device checks (PBI-44) show microphones dropping out.
+- **Now:** when the microphone stops, the next question waits until the student carries on, except after the last question: there may be nothing left to answer, and a student with a broken microphone must still be able to submit. If that answer gets a follow-up, its clock runs while the "Your microphone stopped" message shows.
+- **Change:** have the server say whether a follow-up is coming before its clock starts, or accept it.
+- **Where:** `frontend/src/features/viva/use-viva-run.ts`, the timer after "What we heard".
 
 ### ST4 shows only the cited lines
 

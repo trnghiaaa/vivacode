@@ -27,11 +27,19 @@ export function useMyVivas() {
   });
 }
 
-/** GET /vivas/{id}: the student's own viva and its state (ST2 to ST5). */
+/** While a viva is paused, how often the page checks whether the lecturer has continued it. */
+export const PAUSED_POLL_MS = 5_000;
+
+/**
+ * GET /vivas/{id}: the student's own viva and its state (ST2 to ST5). A paused
+ * viva is checked again by itself: once it is continued its clock runs, so the
+ * student should not have to reload to find out.
+ */
 export function useStudentViva(vivaId: string) {
   return useQuery<StudentViva, ApiError>({
     queryKey: vivaQueryKey(vivaId),
     queryFn: ({ signal }) => apiRequest<StudentViva>(vivaPath(vivaId), { signal }),
+    refetchInterval: (query) => (query.state.data?.state === "paused" ? PAUSED_POLL_MS : false),
   });
 }
 

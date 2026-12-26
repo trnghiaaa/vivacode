@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,13 +11,33 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // The browser's microphone, speech and storage are faked.
 let finishClip: (clip: Blob) => void = () => {};
-vi.mock("@/lib/audio/microphone", () => ({
-  useMicrophone: () => ({ status: "ready", stream: {}, devices: [], deviceId: null, choose: vi.fn(), retry: vi.fn() }),
-  useClipRecorder: (_stream: unknown, _max: number, onDone: (clip: Blob) => void) => {
-    finishClip = onDone;
-    return { recording: false, start: () => {}, stop: () => finishClip(new Blob(["voice"], { type: "audio/webm" })) };
-  },
-}));
+const STREAM = {};
+let clipRuns = false;
+const startClip = () => {
+  clipRuns = true;
+};
+/** Like the real recorder: a clip that is not running gives nothing. */
+const stopClip = () => {
+  if (!clipRuns) return;
+  clipRuns = false;
+  finishClip(new Blob(["voice"], { type: "audio/webm" }));
+};
+const release = vi.fn();
+let setMicrophone: (status: "ready" | "missing") => void = () => {};
+vi.mock("@/lib/audio/microphone", async () => {
+  const { useState } = await import("react");
+  return {
+    useMicrophone: () => {
+      const [status, setStatus] = useState("ready");
+      setMicrophone = setStatus;
+      return { status, stream: STREAM, devices: [], deviceId: null, choose: vi.fn(), retry: () => setStatus("ready"), release };
+    },
+    useClipRecorder: (_stream: unknown, _max: number, onDone: (clip: Blob) => void) => {
+      finishClip = onDone;
+      return { recording: false, start: startClip, stop: stopClip };
+    },
+  };
+});
 vi.mock("@/lib/audio/level-meter", async (original) => ({
   ...(await original<typeof import("@/lib/audio/level-meter")>()),
   useAudioLevel: () => 0,
@@ -39,7 +59,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
+  clipRuns = false;
+  release.mockReset();
   fetchMock.mockReset();
   router.replace.mockReset();
   speak.mockClear();
@@ -117,6 +140,11 @@ function backend(routes: Record<string, Route>) {
 }
 const calls = (key: string) =>
   fetchMock.mock.calls.filter(([input, init]) => `${init?.method ?? "GET"} ${String(input).replace("/api/v1", "")}` === key);
+
+const conflict = (message: string) => jsonResponse({ error: { code: "conflict", message } }, { status: 409 });
+/** `saved_before_reload` of each answer upload, in order. */
+const savedFlags = () =>
+  calls("POST /vivas/v2/answers").map(([, init]) => (init?.body as FormData).get("saved_before_reload"));
 
 describe("VivaSession", () => {
   it("starts, reads, thinks, records, saves and moves on until the viva is submitted", async () => {
@@ -267,7 +295,77 @@ describe("VivaSession", () => {
     expect(stored.get("v2")).toMatchObject({ meta: { turn_id: "turn-1" } });
   });
 
-  it("drops an answer refused as late and goes on, rather than saying the viva is open elsewhere", async () => {
+  it("sends a slow first upload again as recorded in time when it is refused as late", async () => {
+    const user = userEvent.setup();
+    const answers = [() => conflict("The deadline for this answer has passed."), () => heard("in time")];
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ thinking_seconds: 0 }))),
+      "POST /vivas/v2/answers": () => answers.shift()!(),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+
+    expect(await screen.findByText("in time")).toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true"]);
+    expect(stored.has("v2")).toBe(false);
+  });
+
+  it("keeps trying every 10 seconds after 3 tries, never as a first upload again", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    let online = false;
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), timing({ thinking_seconds: 0 }))),
+      "POST /vivas/v2/answers": () => (online ? heard("saved in the end") : Promise.reject(new TypeError("Failed to fetch"))),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    await screen.findByText("Try 2 of 3");
+    await act(() => vi.advanceTimersByTimeAsync(20_500));
+    expect(screen.getByText("Not saved yet")).toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true", "true"]);
+
+    // By itself, then at once with Try again.
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(savedFlags()).toHaveLength(4);
+    online = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("saved in the end")).toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true", "true", "true", "true"]);
+    expect(stored.has("v2")).toBe(false);
+  });
+
+  it("says when recording started by the server's clock, so a wrong computer clock does not make it late", async () => {
+    const user = userEvent.setup();
+    // The server is 3 minutes behind this computer.
+    const server = (ms: number) => new Date(Date.now() - 180_000 + ms).toISOString();
+    const t = { ...timing({ thinking_seconds: 0, seconds_left: 60 }), shown_at: server(-34_000), answer_deadline: server(60_000) };
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "GET /vivas/v2/next": () => jsonResponse(next(turn(), t)),
+      "POST /vivas/v2/answers": () => heard("ok"),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await user.click(await screen.findByRole("button", { name: "Done" }));
+    await screen.findByText("ok");
+    const recordedAt = Date.parse(String((calls("POST /vivas/v2/answers")[0]![1]?.body as FormData).get("recorded_at")));
+    expect(Math.abs(recordedAt - (Date.now() - 180_000))).toBeLessThan(5_000);
+  });
+
+  it("drops an answer refused as late twice and goes on, rather than saying the viva is open elsewhere", async () => {
     const user = userEvent.setup();
     const nexts: VivaNext[] = [
       next(turn(), timing({ thinking_seconds: 0, seconds_left: 60 })),
@@ -287,7 +385,136 @@ describe("VivaSession", () => {
 
     expect(await screen.findByRole("heading", { level: 1, name: "What does addItem() do with a repeated product?" })).toBeInTheDocument();
     expect(screen.queryByText("This viva is open elsewhere")).not.toBeInTheDocument();
+    expect(savedFlags()).toEqual(["false", "true"]);
     expect(stored.has("v2")).toBe(false);
+  });
+
+  it("asks once a second, not in a loop, while the server closes a turn whose time is up", async () => {
+    const user = userEvent.setup();
+    const over = () => jsonResponse(next(turn(), timing({ seconds_left: 0 })));
+    const nexts = [over, over, () => jsonResponse(next(turn({ id: "turn-2", index: 2, text: "The next question?" })))];
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "GET /vivas/v2/next": () => nexts.shift()!(),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await waitFor(() => expect(calls("GET /vivas/v2/next")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(calls("GET /vivas/v2/next")).toHaveLength(1);
+    expect(await screen.findByRole("heading", { level: 1, name: "The next question?" }, { timeout: 4000 })).toBeInTheDocument();
+  });
+
+  /** A viva on its question, recording, whose tab the server refuses once `taken` is set. */
+  async function recordingTab() {
+    const user = userEvent.setup();
+    const tab = { taken: false };
+    const refused = () => conflict("This viva is open in another tab or window.");
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "old-tab" }),
+      "GET /vivas/v2/next": () => (tab.taken ? refused() : jsonResponse(next(turn(), timing({ seconds_left: 40 })))),
+      "POST /vivas/v2/events": () => (tab.taken ? refused() : new Response(null, { status: 204 })),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await screen.findByText("Recording");
+    return { user, tab };
+  }
+
+  it("stops the older tab when its events are refused, without waiting for the answer", async () => {
+    const { tab } = await recordingTab();
+    tab.taken = true;
+    // Coming back to this tab.
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(await screen.findByRole("heading", { level: 1, name: "This viva is open elsewhere" })).toBeInTheDocument();
+    expect(release).toHaveBeenCalled();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+  });
+
+  it("stops the older tab as soon as another tab of this browser attaches", async () => {
+    const { tab } = await recordingTab();
+    tab.taken = true;
+    const other = new BroadcastChannel("vivacode:viva:v2");
+    other.postMessage("attached");
+    expect(await screen.findByRole("heading", { level: 1, name: "This viva is open elsewhere" })).toBeInTheDocument();
+    // It asked the server, which logs the second tab.
+    expect(calls("GET /vivas/v2/next")).toHaveLength(2);
+    other.close();
+  });
+
+  it("does not end the answer when Space presses another control", async () => {
+    const { user } = await recordingTab();
+    Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true });
+    act(() => void document.dispatchEvent(new Event("fullscreenchange")));
+    Reflect.deleteProperty(document, "fullscreenElement");
+    screen.getByRole("button", { name: "Go back to fullscreen" }).focus();
+    await user.keyboard(" ");
+    expect(screen.getByText("Recording")).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+  });
+
+  it("says at once when the microphone stops before the answer, and carries on when it is back", async () => {
+    const user = userEvent.setup();
+    backend({
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "POST /vivas/v2/start": () => jsonResponse(started),
+      "GET /vivas/v2/next": () => jsonResponse(next()),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Start viva" }));
+    await screen.findByText("Thinking time");
+    act(() => setMicrophone("missing"));
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Your microphone stopped" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("The clock is running");
+    expect(screen.getByRole("button", { name: "Carry on" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Check the microphone" }));
+    await user.click(screen.getByRole("button", { name: "Carry on" }));
+    expect(await screen.findByText("Thinking time")).toBeInTheDocument();
+    expect(speak).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the answer up to where the microphone stopped, then holds the next question", async () => {
+    const { user } = await recordingTab();
+    const events = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (String(input).endsWith("/answers") ? heard("half an ans") : events(input, init)));
+    act(() => setMicrophone("missing"));
+
+    expect(await screen.findByText("half an ans")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Your microphone stopped" }, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("its clock has not started");
+    // The next question, and its clock, wait until the student carries on.
+    expect(calls("GET /vivas/v2/next")).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: "Check the microphone" }));
+    await user.click(screen.getByRole("button", { name: "Carry on" }));
+    await waitFor(() => expect(calls("GET /vivas/v2/next")).toHaveLength(2));
+  }, 10_000);
+
+  it("leaves the paused screen by itself once the lecturer continues the viva", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const answers = [
+      () => jsonResponse({ ...VIVA, state: "paused" }),
+      () => jsonResponse({ error: { code: "conflict", message: "One failed check." } }, { status: 409 }),
+      () => jsonResponse({ ...VIVA, state: "interrupted" }),
+    ];
+    backend({
+      "GET /vivas/v2": () => (answers.length > 1 ? answers.shift()! : answers[0]!)(),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    expect(await screen.findByText("Your viva is paused")).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/attach")).toHaveLength(0);
+
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    expect(calls("GET /vivas/v2")).toHaveLength(2);
+    expect(screen.getByText("Your viva is paused")).toBeInTheDocument();
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    expect(await screen.findByRole("button", { name: "Continue viva" })).toBeInTheDocument();
   });
 
   it("stops this tab when the viva is opened in another one", async () => {
@@ -304,46 +531,38 @@ describe("VivaSession", () => {
     expect(screen.getByText("Stopped in this tab")).toBeInTheDocument();
   });
 
-  it("runs without a tab token while the attach route is not on the server yet", async () => {
+  it("shows a problem when this tab gets no token, and starts nothing", async () => {
     const user = userEvent.setup();
+    let attached = false;
     backend({
       "GET /vivas/v2": () => jsonResponse(VIVA),
-      "POST /vivas/v2/attach": () => jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 }),
-      "POST /vivas/v2/start": () => jsonResponse(started),
-      "GET /vivas/v2/next": () => jsonResponse(next()),
-      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+      "POST /vivas/v2/attach": () =>
+        attached
+          ? jsonResponse({ tab_token: "tab-1" })
+          : jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 }),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
-    await user.click(await screen.findByRole("button", { name: "Start viva" }));
-    expect(await screen.findByRole("heading", { level: 1, name: /cap the discount/ })).toBeInTheDocument();
-    expect(calls("POST /vivas/v2/start")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
-    expect(calls("GET /vivas/v2/next")[0]![1]?.headers).not.toHaveProperty("X-Viva-Tab");
+    expect(await screen.findByText("Your viva could not go on")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Start viva" })).not.toBeInTheDocument();
+    expect(calls("GET /vivas/v2/next")).toHaveLength(0);
+
+    attached = true;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Start viva" })).toBeInTheDocument();
   });
 
-  it("sends POST /events with reload before GET /next on Continue", async () => {
-    const user = userEvent.setup();
-    const order: string[] = [];
+  it("shows the server's reason when attaching is refused, not that the viva is open elsewhere", async () => {
     backend({
-      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "question_shown" }),
-      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-7" }),
-      "POST /vivas/v2/events": (init) => {
-        const sent = JSON.parse(String(init?.body)) as { events: { type: string }[] };
-        order.push(`events:${sent.events.map((e) => e.type).join(",")}`);
-        return new Response(null, { status: 204 });
-      },
-      "GET /vivas/v2/next": () => {
-        order.push("next");
-        return jsonResponse(next(turn(), timing({ seconds_left: 40 })));
-      },
+      "GET /vivas/v2": () => jsonResponse(VIVA),
+      "POST /vivas/v2/attach": () =>
+        jsonResponse({ error: { code: "conflict", message: "This viva cannot be attached in its current state." } }, { status: 409 }),
     });
     renderWithProviders(<VivaSession vivaId="v2" />);
-    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
-    await screen.findByRole("heading", { level: 1, name: /cap the discount/ });
-
-    expect(order).toEqual(["events:reload", "next"]);
+    expect(await screen.findByText("This viva cannot be attached in its current state.")).toBeInTheDocument();
+    expect(screen.queryByText("This viva is open elsewhere")).not.toBeInTheDocument();
   });
 
-  it("sends leaving the tab and the window, and a reload, with the guide's event types", async () => {
+  it("sends leaving the tab and the window with the guide's event types", async () => {
     const user = userEvent.setup();
     backend({
       "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
@@ -360,16 +579,13 @@ describe("VivaSession", () => {
     document.dispatchEvent(new Event("visibilitychange"));
     hidden.mockRestore();
 
-    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(2));
-    const firstBatch = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as {
+    // Only these: the server counts the reload itself, when the tab attaches.
+    await waitFor(() => expect(calls("POST /vivas/v2/events")).toHaveLength(1));
+    const batch = JSON.parse(String(calls("POST /vivas/v2/events")[0]![1]?.body)) as {
       events: { type: string; turn_id?: string | null }[];
     };
-    const secondBatch = JSON.parse(String(calls("POST /vivas/v2/events")[1]![1]?.body)) as {
-      events: { type: string; turn_id?: string | null }[];
-    };
-    expect(firstBatch.events.map((event) => event.type)).toEqual(["reload"]);
-    expect(secondBatch.events.map((event) => event.type)).toEqual(["blur", "tab_hidden"]);
-    expect(secondBatch.events[0]!.turn_id).toBe("turn-1");
+    expect(batch.events.map((event) => event.type)).toEqual(["blur", "tab_hidden"]);
+    expect(batch.events[0]!.turn_id).toBe("turn-1");
   });
 
   it("shows Submitted when the server has no turn because the viva was finished elsewhere", async () => {
