@@ -100,11 +100,22 @@ class CourseStaffEntry(BaseModel):
     invite_sent_at: datetime | None
 
 
+class RemovedStudent(BaseModel):
+    """Someone no longer in the course whose data is still in it. The student ID went
+    with their membership, so the email tells two people with one name apart."""
+
+    id: uuid.UUID
+    name: str
+    email: str
+
+
 class CoursePeople(BaseModel):
     """GET /courses/{id}/people: students by name, and staff with the owner first."""
 
     students: list[CourseStudent]
     staff: list[CourseStaffEntry]
+    # For deleting their data on Course settings (L4), so always empty for a tutor.
+    removed_students: list[RemovedStudent]
 
 
 class AddMemberRequest(BaseModel):

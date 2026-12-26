@@ -50,6 +50,7 @@ const PEOPLE: CoursePeople = {
     student("5", { invite_status: "sent", invite_sent_at: "2026-11-03T02:00:00Z" }),
     student("7", { invite_status: "not_sent", invite_id: null, invite_sent_at: null, team: null }),
   ],
+  removed_students: [],
   staff: [
     { id: "u1", display_name: "Lecturer 1", email: "lecturer1@uni.example.edu", role: "owner", invite_status: "joined", invite_id: null, invite_sent_at: null },
     { id: "u2", display_name: "Lecturer 2", email: "lecturer2@uni.example.edu", role: "co_owner", invite_status: "joined", invite_id: null, invite_sent_at: null },

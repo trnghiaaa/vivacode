@@ -63,6 +63,7 @@ from vivacode.models import (
 from vivacode.services.course_data import (
     assignment_ids,
     function_ids,
+    is_or_was_student,
     repository_ids,
     team_ids,
 )
@@ -313,20 +314,15 @@ def delete_student_data(
 ) -> DeletedRows:
     """DELETE /courses/{id}/students/{studentId}/data. Owner and co-owners.
 
-    A studentId who is not a student of this course gets not_found. Safe to repeat:
-    a second call finds nothing left and changes nothing but the audit log.
+    The student can also have been removed from the course already, as long as some of
+    their data is still in it; anyone else gets not_found. Safe to repeat: for a current
+    student a second call finds nothing left and changes nothing but the audit log, and
+    for a removed one it answers not_found.
     """
     course = _lock_course(session, course_id)
     if course is None or course_role(session, user, course) not in ("owner", "co_owner"):
         raise _not_found()
-    is_student = session.scalar(
-        select(CourseMember.id).where(
-            CourseMember.course_id == course.id,
-            CourseMember.user_id == student_id,
-            CourseMember.role == "student",
-        )
-    )
-    if is_student is None:
+    if not is_or_was_student(session, course.id, student_id):
         raise _not_found()
 
     rows, keys = _student_data(session, course.id, student_id)

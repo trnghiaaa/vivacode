@@ -15,7 +15,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, func, select, text
+from sqlalchemy import Engine, delete, func, select, text
 from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     TEST_AUDIO_DIR,
@@ -72,6 +72,7 @@ from vivacode.models import (
 from vivacode.services import privacy
 from vivacode.services import questions as questions_service
 from vivacode.services import repositories as repositories_service
+from vivacode.services.courses import remove_member
 from vivacode.services.questions import make_question_generation_job_handler
 from vivacode.services.repositories import make_import_job_handler
 from vivacode.storage import LocalAudioStorage, StorageError, answer_audio_key
@@ -426,6 +427,85 @@ def test_student_delete_of_someone_not_a_student_here_is_not_found(
 
     _assert_not_found(_delete_student(client, world.course, target))
     assert storage.deleted == []
+
+
+def _remove_student(client: TestClient, course: Course, user: User) -> None:
+    path = f"/api/v1/courses/{course.id}/members/{user.id}"
+    assert client.delete(path, headers=csrf_headers(client)).status_code == 204
+
+
+def _removed(client: TestClient, course: Course) -> list[dict[str, str]]:
+    response = client.get(f"/api/v1/courses/{course.id}/people")
+    assert response.status_code == 200
+    removed: list[dict[str, str]] = response.json()["removed_students"]
+    return removed
+
+
+def test_a_removed_students_data_can_still_be_deleted(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    gone, stays = world.students
+    sign_in(client, world.co_owner)
+    assert _removed(client, world.course) == []
+    _remove_student(client, world.course, gone.user)
+    assert _removed(client, world.course) == [
+        {"id": str(gone.user.id), "name": gone.user.display_name, "email": gone.user.email}
+    ]
+
+    assert _delete_student(client, world.course, gone.user.id).status_code == 204
+
+    db_session.expire_all()
+    assert storage.deleted == [gone.audio_key]
+    for model in (VivaSession, Question, Authorship, HotSpot, AnalysisFlag, GitAlias):
+        assert _count(db_session, model, model.user_id == gone.user.id) == 0
+        assert _count(db_session, model, model.user_id == stays.user.id) == 1
+    audit = db_session.scalars(select(AuditLog).where(AuditLog.action == "delete_data")).one()
+    assert audit.entity_id == gone.user.id
+    # Nothing is left to list or to delete.
+    assert _removed(client, world.course) == []
+    _assert_not_found(_delete_student(client, world.course, gone.user.id))
+
+
+@pytest.mark.parametrize(
+    "kept", [VivaSession, Question, Authorship, HotSpot, AnalysisFlag, GitAlias]
+)
+def test_a_removed_student_is_listed_while_any_of_their_data_is_left(
+    client: TestClient, db_session: Session, storage: RecordingStorage, kept: Any
+) -> None:
+    world = _world(db_session)
+    gone = world.students[0]
+    sign_in(client, world.owner)
+    _remove_student(client, world.course, gone.user)
+    for model in (VivaSession, Question, Authorship, HotSpot, AnalysisFlag, GitAlias):
+        if model is not kept:
+            db_session.execute(delete(model).where(model.user_id == gone.user.id))
+    db_session.commit()
+
+    assert [p["id"] for p in _removed(client, world.course)] == [str(gone.user.id)]
+    assert _delete_student(client, world.course, gone.user.id).status_code == 204
+    assert _count(db_session, kept, kept.user_id == gone.user.id) == 0
+
+
+def test_removed_students_are_not_listed_to_a_tutor_or_once_they_are_back(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world = _world(db_session)
+    gone = world.students[0]
+    other_course = create_course(db_session, owner=world.owner)
+    sign_in(client, world.owner)
+    _remove_student(client, world.course, gone.user)
+    # Another course of the same lecturer knows nothing about it.
+    assert _removed(client, other_course) == []
+    _assert_not_found(_delete_student(client, other_course, gone.user.id))
+
+    sign_in(client, world.tutor)
+    assert _removed(client, world.course) == []
+    _assert_not_found(_delete_student(client, world.course, gone.user.id))
+
+    add_course_member(db_session, course=world.course, user=gone.user, role="student")
+    sign_in(client, world.owner)
+    assert _removed(client, world.course) == []
 
 
 def test_student_delete_rolls_back_when_audio_cannot_be_deleted(
@@ -1041,3 +1121,59 @@ def test_question_generation_does_not_bring_deleted_data_back(
             else:
                 assert (job.status, job.error) == ("failed", privacy.JOB_STOPPED_ERROR)
                 assert _count(check, Question, Question.user_id == kept) == 0
+
+
+def test_a_pool_being_built_does_not_bring_a_removed_students_data_back(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Regenerate pool (L9) targets the TeamMember row, which removing the student deletes."""
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", "binh.tran@example.test"), ("Chi Le", "chi.le@example.test")],
+        )
+        binh_id = setup.student_ids["binh.tran@example.test"]
+        handlers = {
+            "import": make_import_job_handler(
+                test_settings, _clone_source_resolver=lambda _repo: fixture_repos["even_split"].path
+            ),
+            "generate": make_question_generation_job_handler(test_settings),
+        }
+        worker = JobWorker(session_factory=factory, handlers=handlers)
+        assert worker.run_once()
+        with factory() as session:
+            member_id = session.scalar(select(TeamMember.id).where(TeamMember.user_id == binh_id))
+            assert member_id is not None
+            job_id = create_job(
+                session,
+                course=session.get(Course, setup.course_id),
+                job_type="generate",
+                target_id=member_id,
+            ).id
+        generate = questions_service.generate_question_pool
+
+        def generate_then_remove_and_delete(*args: Any, **kwargs: Any) -> Any:
+            result = generate(*args, **kwargs)
+            with factory() as session:
+                owner = session.get(User, setup.lecturer_id)
+                assert owner is not None
+                remove_member(session, owner, setup.course_id, binh_id)
+                _run_delete(session, "student", setup.course_id, setup.lecturer_id, binh_id)
+            return result
+
+        monkeypatch.setattr(
+            questions_service, "generate_question_pool", generate_then_remove_and_delete
+        )
+        assert worker.run_once()
+
+        with factory() as check:
+            assert _count(check, Question, Question.user_id == binh_id) == 0
+            job = check.get(Job, job_id)
+            assert job is not None
+            assert job.status == "failed"
+            assert job.error is not None and "were deleted" in job.error

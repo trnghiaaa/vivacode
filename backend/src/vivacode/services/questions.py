@@ -639,6 +639,10 @@ def _run_student(
     context.set_step("generating", 5, "Generating a new pool for one student.")
     run = _generate_for_student(session, settings, prompt, assignment, student_id)
     context.hold_course(session)
+    # Deleting the data of a student who was removed can't stop this job: its target,
+    # their TeamMember row, is already gone.
+    if run.sources is not None and not _hotspots_still_there(session, run.sources):
+        raise JobFailure("This student's hot spots changed or were deleted. Try again if needed.")
     if run.skipped == "no_repository":
         raise JobFailure("This student's team has no analysed repository yet.")
     if run.skipped == "no_hotspots":

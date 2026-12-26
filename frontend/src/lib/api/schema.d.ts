@@ -1994,6 +1994,8 @@ export interface components {
             students: components["schemas"]["CourseStudent"][];
             /** Staff */
             staff: components["schemas"]["CourseStaffEntry"][];
+            /** Removed Students */
+            removed_students: components["schemas"]["RemovedStudent"][];
         };
         /** CourseRef */
         CourseRef: {
@@ -2979,6 +2981,22 @@ export interface components {
             enabled: boolean;
             /** Hours Before Close */
             hours_before_close?: number[];
+        };
+        /**
+         * RemovedStudent
+         * @description Someone no longer in the course whose data is still in it. The student ID went
+         *     with their membership, so the email tells two people with one name apart.
+         */
+        RemovedStudent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string;
         };
         /** ReopenedInfo */
         ReopenedInfo: {

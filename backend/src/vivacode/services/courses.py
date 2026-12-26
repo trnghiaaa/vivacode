@@ -40,8 +40,10 @@ from vivacode.schemas.courses import (
     CourseSummary,
     CreateCourseRequest,
     InviteStatus,
+    RemovedStudent,
     UpdateCourseRequest,
 )
+from vivacode.services.course_data import removed_students
 from vivacode.viva import state_machine
 
 Access = Literal["read", "write"]
@@ -472,7 +474,7 @@ def _course_student(
 
 def get_people(session: Session, user: User, course_id: uuid.UUID) -> CoursePeople:
     """Students by name with their invite status, and staff with the owner first (L3)."""
-    course, _ = get_course(session, user, course_id, "read")
+    course, role = get_course(session, user, course_id, "read")
     teams = _teams_in_newest_assignment(session, course)
     students = session.execute(
         select(User, CourseMember)
@@ -529,6 +531,10 @@ def get_people(session: Session, user: User, course_id: uuid.UUID) -> CoursePeop
             for u, m in students
         ],
         staff=[*staff_entries, *pending_staff_entries],
+        removed_students=[
+            RemovedStudent(id=u.id, name=u.display_name, email=u.email)
+            for u in (removed_students(session, course.id) if role != "tutor" else [])
+        ],
     )
 
 
@@ -640,7 +646,8 @@ def remove_member(
     member_user_id: uuid.UUID,
 ) -> None:
     """Remove a person from the course. A student also leaves their teams in it,
-    and their open vivas are cancelled; their data follows the deletion rules (L4)."""
+    and their open vivas are cancelled. Their data stays until the course's is deleted
+    or a lecturer deletes it on L4, which still lists them (`removed_students`)."""
     course, _ = get_course(session, user, course_id, "write")
     if member_user_id == course.owner_id:
         raise AppError("conflict", "The owner can't be removed. Transfer ownership first.")

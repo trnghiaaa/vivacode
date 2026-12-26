@@ -16,8 +16,8 @@ import type { CourseDetail } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 
 /*
- * Delete data on Course settings (L4, M1): one student's data (any lecturer),
- * and all course data now (owner only). Both cannot be undone, so each
+ * Delete data on Course settings (L4, M1): one student's data (any lecturer; also
+ * a removed student's), and all course data now (owner only). Both cannot be undone, so each
  * button stays disabled until the course code is typed, as drawn, in place
  * of a separate dialog.
  */
@@ -92,7 +92,11 @@ function DeleteStudentData({ course }: { course: CourseDetail }) {
   const [studentId, setStudentId] = useState("");
   const [typed, setTyped] = useState("");
 
-  const students = people.data?.students ?? [];
+  // Students removed from the course are listed too, for as long as their data is in it.
+  const students = [
+    ...(people.data?.students ?? []).map((s) => ({ id: s.id, name: s.name, label: `${s.name} (${s.student_id})` })),
+    ...(people.data?.removed_students ?? []).map((s) => ({ id: s.id, name: s.name, label: t("removedStudent", s) })),
+  ];
   const busy = deleteStudentData.isPending;
   // Someone who left with no data while the page was open is no longer listed.
   const chosen = students.find((s) => s.id === studentId);
@@ -126,7 +130,7 @@ function DeleteStudentData({ course }: { course: CourseDetail }) {
           <NativeSelectOption value="">{people.isPending ? t("loadingStudents") : t("chooseStudent")}</NativeSelectOption>
           {students.map((s) => (
             <NativeSelectOption key={s.id} value={s.id}>
-              {s.name} ({s.student_id})
+              {s.label}
             </NativeSelectOption>
           ))}
         </NativeSelect>

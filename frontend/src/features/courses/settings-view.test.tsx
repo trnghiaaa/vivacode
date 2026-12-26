@@ -38,6 +38,7 @@ const PEOPLE: CoursePeople = {
     { id: "s3", name: "Student C", student_id: "s3900003", email: "c@x.edu", team: null, invite_status: "joined", invite_id: null, invite_sent_at: null },
   ],
   staff: [],
+  removed_students: [],
 };
 
 const entry = (n: number, extra: Partial<AuditEntry> = {}): AuditEntry => ({
@@ -447,6 +448,26 @@ describe("Delete data", () => {
 
     expect(await screen.findByText(done)).toBeInTheDocument();
     for (const key of read) expect(queryClient.getQueryData(key)).toBeUndefined();
+  });
+
+  it("offers a removed student whose data is still in the course, until it is deleted", async () => {
+    const removed = [{ id: "s9", name: "Student I", email: "i@x.edu" }];
+    backend({
+      people: [{ ...PEOPLE, removed_students: removed }, PEOPLE],
+      routes: { "DELETE /courses/c1/students/s9/data": () => new Response(null, { status: 204 }) },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const student = await screen.findByRole("combobox", { name: "Student" });
+    await waitFor(() => expect(student).toBeEnabled());
+    await user.selectOptions(student, "Student I (i@x.edu, removed)");
+    await user.type(screen.getAllByLabelText("Type ISYS2101 to confirm")[0]!, "ISYS2101");
+    await user.click(screen.getByRole("button", { name: "Delete this student's data" }));
+
+    expect(await screen.findByText("Student I's recordings, transcripts and scores are deleted.")).toBeInTheDocument();
+    expect(calls("DELETE", "/courses/c1/students/s9/data")).toHaveLength(1);
+    expect(within(student).queryByRole("option", { name: /Student I/ })).not.toBeInTheDocument();
   });
 
   it("says when the student left with no data meanwhile, and stops listing them", async () => {
