@@ -84,6 +84,8 @@ const RETRY_MS = 10_000;
 export const HEARD_MS = 3_000;
 const QUEUE_POLL_MS = 5_000;
 const EVENTS_FLUSH_MS = 5_000;
+/** How often to ask for the next turn while the server closes one whose time is up. */
+const CLOSING_POLL_MS = 1_000;
 /** A recorder safety net beyond the longest answer; the page stops it on time. */
 const RECORDER_MAX_MS = 150_000;
 
@@ -281,8 +283,14 @@ export function useVivaRun(viva: StudentViva) {
       const now = Date.now();
       const endsAt = Math.min(turn.deadlineAt, now + turn.timing.answer_seconds * 1000);
       if (endsAt - now < 1000) {
-        // The time ran out while away: the server closes the turn as no answer.
-        void loadNextRef.current();
+        // The time ran out while away: the server closes the turn as no answer, a few
+        // seconds after the deadline. Until then it gives the same turn, so ask again slowly.
+        generation.current += 1;
+        const closing = generation.current;
+        setScreen({ kind: "busy" });
+        window.setTimeout(() => {
+          if (closing === generation.current) void loadNextRef.current();
+        }, CLOSING_POLL_MS);
         return;
       }
       if (!mic.stream || mic.status !== "ready") {

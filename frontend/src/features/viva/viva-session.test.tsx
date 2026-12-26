@@ -367,6 +367,24 @@ describe("VivaSession", () => {
     expect(stored.has("v2")).toBe(false);
   });
 
+  it("asks once a second, not in a loop, while the server closes a turn whose time is up", async () => {
+    const user = userEvent.setup();
+    const over = () => jsonResponse(next(turn(), timing({ seconds_left: 0 })));
+    const nexts = [over, over, () => jsonResponse(next(turn({ id: "turn-2", index: 2, text: "The next question?" })))];
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "GET /vivas/v2/next": () => nexts.shift()!(),
+      "POST /vivas/v2/events": () => new Response(null, { status: 204 }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await waitFor(() => expect(calls("GET /vivas/v2/next")).toHaveLength(1));
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(calls("GET /vivas/v2/next")).toHaveLength(1);
+    expect(await screen.findByRole("heading", { level: 1, name: "The next question?" }, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it("stops this tab when the viva is opened in another one", async () => {
     const user = userEvent.setup();
     backend({
