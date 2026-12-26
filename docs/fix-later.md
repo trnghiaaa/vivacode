@@ -478,12 +478,12 @@ Added with the student viva routes (PBI-20, week 7).
 
 Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, week 7).
 
-### ST4's waiting room expects an old queue shape
+### Leaving the tab in the waiting room must not raise a flag
 
-- **Fix when:** "Connect the waiting room and the live counter" (PBI-34) on the frontend.
-- **Now:** the backend implements `GET /vivas/{id}/queue` and queueing in `POST /vivas/{id}/start` (PBI-34, returning `VivaQueueOut`: `{position, estimated_wait_seconds}`, with `position: 0` once promoted to `question_shown`), but ST4's waiting room still reads the hand-written `VivaQueue` (`started`, `position`, `estimated_minutes`, `cap`).
-- **Change:** replace `VivaQueue` with the generated `VivaQueueOut` schema, show `estimated_wait_seconds` in minutes, drop `started` (treat `position === 0` or `GET /next` stopping `state: "waiting"` as promoted) and drop or source the cap shown in the waiting room text (`vivaSession.waiting.body`). Update the waiting-room test to match.
-- **Where:** `frontend/src/features/viva/use-viva-run.ts`, the waiting-room effect; `frontend/src/lib/api/types.ts`, `VivaQueue`; `frontend/src/features/viva/viva-session.tsx`, the `waiting` screen.
+- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
+- **Now:** a student waiting for a place (M19) has the viva page open in fullscreen, so switching tab or window, leaving fullscreen or closing the tab saves `tab_hidden`, `blur` or `fullscreen_exit` events, with no `turn_id` because no question has been served. Opening the waiting room in a second tab saves `second_tab` the same way. Nothing turns events into flags yet. Design section 6 counts "Left the page" only during a question, but doesn't say whether "Left fullscreen" or "Second tab or device" counts while waiting.
+- **Change:** leave out every event from before question 1 was shown (`at` earlier than the first turn's `shown_at`, or no turn at all) when raising "Left the page" and "Left fullscreen". Don't use a missing `turn_id` for this: events between two questions have none either. Decide whether a second tab before question 1 raises "Second tab or device" (a review flag); there is no question to get help with yet, so probably not.
+- **Where:** `backend/src/vivacode/viva/integrity.py`; the events are saved in `backend/src/vivacode/services/vivas.py`, `_require_tab_token()` and `POST /vivas/{id}/events`.
 
 ### A viva opened on another device stops the older one only at its next call
 

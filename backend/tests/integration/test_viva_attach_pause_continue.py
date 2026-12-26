@@ -285,7 +285,9 @@ def test_retried_attach_within_dedup_window_does_not_double_count(
     _, _, student, _, viva, _ = _setup_viva(
         db_session, state="question_shown", started_at=t0 - timedelta(minutes=1)
     )
-    viva_service.attach_tab(db_session, student, viva.id, now=t0)
+    tok0 = viva_service.attach_tab(db_session, student, viva.id, now=t0).tab_token
+    # Question 1 is on screen: before it, a reload interrupts nothing.
+    viva_service.get_next_turn(db_session, student, viva.id, tab_token=tok0, now=t0)
 
     # First real reload at t0 + 10s -> counted as interruption 1.
     tok1 = viva_service.attach_tab(

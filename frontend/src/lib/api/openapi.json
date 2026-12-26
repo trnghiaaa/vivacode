@@ -8885,6 +8885,7 @@
             "enum": [
               "not_open",
               "ready",
+              "waiting",
               "started",
               "interrupted",
               "paused",

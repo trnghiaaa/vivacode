@@ -209,12 +209,12 @@ def attach_tab(
 ) -> VivaTabOut:
     """POST /vivas/{id}/attach: bind this tab as the active one for the viva (M14).
 
-    Re-attaching during an active turn state (when a tab token was already set) is
-    the single authoritative reload/interruption counter: logs a server `reload`
-    event, increments `interruptions`, moves to `interrupted` (setting
-    `interrupted_at` for the 10-minute M19 slot hold), and pauses the viva on the
-    4th interruption (releasing its slot and reconciling the queue in the same
-    transaction before returning 409 conflict). A second attach within
+    Re-attaching during an active turn state (when a tab token was already set and
+    question 1 has been served) is the single authoritative reload/interruption
+    counter: logs a server `reload` event, increments `interruptions`, moves to
+    `interrupted` (setting `interrupted_at` for the 10-minute M19 slot hold), and
+    pauses the viva on the 4th interruption (releasing its slot and reconciling the
+    queue in the same transaction before returning 409 conflict). A second attach within
     `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload event is treated as a
     network retry (issues a fresh token without counting twice). Attaching while
     `paused` issues a token without counting an interruption so `GET /next` can
@@ -267,7 +267,13 @@ def attach_tab(
                 session.rollback()
                 raise AppError("viva_window_closed", "This viva's grace period has ended.")
 
-        is_active_reattach = viva.state in _ACTIVE_TURN_STATES and viva.active_tab_token is not None
+        # Before question 1 is served there is nothing to interrupt: a student given a place
+        # (M19) while their waiting-room tab was closed or reloading loses no reload for it.
+        is_active_reattach = (
+            viva.state in _ACTIVE_TURN_STATES
+            and viva.active_tab_token is not None
+            and bool(session.scalar(select(exists().where(Turn.session_id == viva.id))))
+        )
         if is_active_reattach:
             cutoff = current_time - ATTACH_RETRY_DEDUP_WINDOW
             recent_reload = bool(
@@ -522,7 +528,7 @@ _MY_VIVA_STATUS: dict[str, MyVivaStatus] = {
     "ready": "ready",
     "consent": "ready",
     "mic_check": "ready",
-    "waiting": "started",
+    "waiting": "waiting",
     "question_shown": "started",
     "thinking": "started",
     "recording": "started",

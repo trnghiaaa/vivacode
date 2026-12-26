@@ -41,3 +41,11 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** the delete keeps the assignment's old `generate` job, `vivas_opened_at` and `settings_locked_at`. `enqueue_question_generation()` answers with the last job instead of starting a new one, and refuses once `vivas_opened_at` is set.
 - **Fix:** decide with "Rows the privacy deletes keep" in [fix-later.md](fix-later.md) whether a course delete gives the assignments a fresh start. If so, clear `vivas_opened_at` and `settings_locked_at` in the course delete, and either delete the course's `generate` jobs or start a new job when the last one is done and no questions are left.
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_course_data()`), `backend/src/vivacode/services/questions.py` (`enqueue_question_generation()`).
+
+### Rows of big numbers with a grey note fail axe
+
+- **Found:** running axe on ST1 with a viva that can be taken, PBI-34, week 8.
+- **What happens:** axe reports `definition-list` (serious) on every `StatRow` with a `note` under a number, such as the card of a viva that is ready on Student home (ST1). The end-to-end test misses it because the demo student has no vivas yet.
+- **Why:** `StatRow` puts the note, and anything in `extra`, in the group next to the `<dd>`, and a group in a `<dl>` may hold only `<dt>` and `<dd>`.
+- **Fix:** move the note and `extra` inside the `<dd>`, or give each its own `<dd>`, and check a ready viva on ST1 with axe in the end-to-end test.
+- **Where:** `frontend/src/components/stat-row.tsx`, `frontend/tests/e2e/student-home.spec.ts`.

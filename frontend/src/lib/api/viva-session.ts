@@ -1,5 +1,5 @@
 import { apiRequest } from "@/lib/api/client";
-import type { VivaAnswerResult, VivaEvent, VivaNext, VivaQueue, VivaStart, VivaTab } from "@/lib/api/types";
+import type { VivaAnswerResult, VivaEvent, VivaNext, VivaQueueOut, VivaStart, VivaTab } from "@/lib/api/types";
 
 /*
  * The calls the viva screen (ST4) makes while it runs. Every one after
@@ -52,7 +52,7 @@ export const vivaSession = {
     apiRequest<VivaStart>(path(vivaId, "start"), { method: "POST", headers: tab(token) }),
 
   queue: (vivaId: string, token: string, signal?: AbortSignal) =>
-    apiRequest<VivaQueue>(path(vivaId, "queue"), { headers: tab(token), signal }),
+    apiRequest<VivaQueueOut>(path(vivaId, "queue"), { headers: tab(token), signal }),
 
   next: (vivaId: string, token: string) => apiRequest<VivaNext>(path(vivaId, "next"), { headers: tab(token) }),
 

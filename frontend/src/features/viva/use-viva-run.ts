@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
+import { playPlaceOpened } from "@/features/viva/place-opened";
 import { useAudioLevel } from "@/lib/audio/level-meter";
 import { useClipRecorder, useMicrophone } from "@/lib/audio/microphone";
 import { SpeechTiming } from "@/lib/audio/speech-timing";
 import { ApiError, apiRequest } from "@/lib/api/client";
-import type { StudentViva, VivaEvent, VivaNext, VivaQueue, VivaTurn, VivaTurnTiming } from "@/lib/api/types";
+import type { StudentViva, VivaEvent, VivaNext, VivaQueueOut, VivaTurn, VivaTurnTiming } from "@/lib/api/types";
 import { vivaSession, type AnswerMeta } from "@/lib/api/viva-session";
 import { myVivasQueryKey, vivaQueryKey } from "@/lib/api/vivas";
 import { signInPathFor } from "@/lib/auth/routes";
@@ -63,18 +64,22 @@ export type Phase =
   | { kind: "unsaved"; durationMs: number; sending: boolean }
   | { kind: "heard"; transcript: string; until: number };
 
+/** What Try again does after a problem: the call that failed, once more. */
+type Retry = "attach" | "start" | "next";
+
 export type Screen =
   | { kind: "attaching" }
   | { kind: "ready"; resume: boolean }
   | { kind: "busy"; savingLast?: boolean }
-  | { kind: "waiting"; queue: VivaQueue | null; checkedAt: number | null }
+  /** `unreachable`: the last check got no answer; it keeps checking. */
+  | { kind: "waiting"; queue: VivaQueueOut | null; checkedAt: number | null; unreachable?: boolean }
   | { kind: "turn"; turn: RunTurn; phase: Phase; replaysLeft: number }
   | { kind: "elsewhere"; at: number }
   | {
       kind: "failed";
       message: string | null;
       requestId: string | null;
-      retry: "attach" | "next";
+      retry: Retry;
       /**
        * The microphone stopped (unplugged, or the permission was taken back):
        * during a question, whose clock keeps running, or between questions.
@@ -128,10 +133,13 @@ export function useVivaRun(viva: StudentViva) {
 
   /**
    * Reloads the viva; when it is no longer at the viva step (paused, finished
-   * or closed), the page's frame shows that and this returns true.
+   * or closed), the page's frame shows that and this returns true. A viva still
+   * waiting for a place when its grace period ends expires (design section 10);
+   * `windowClosed` shows that now, as the scheduled task that saves it may not have run yet.
    */
-  const showWhereItStands = useCallback(async () => {
-    const fresh = await apiRequest<StudentViva>(`/vivas/${encodeURIComponent(vivaId)}`);
+  const showWhereItStands = useCallback(async (windowClosed = false) => {
+    let fresh = await apiRequest<StudentViva>(`/vivas/${encodeURIComponent(vivaId)}`);
+    if (windowClosed && fresh.state === "waiting") fresh = { ...fresh, state: "expired" };
     if (stepFor(fresh) === "viva") return false;
     queryClient.setQueryData(vivaQueryKey(vivaId), fresh);
     void queryClient.invalidateQueries({ queryKey: myVivasQueryKey });
@@ -156,7 +164,7 @@ export function useVivaRun(viva: StudentViva) {
    * conflict in a tab that still runs the viva means it will never be taken.
    */
   const failed = useCallback(
-    async (error: unknown, retry: "attach" | "next", answerRefused = false) => {
+    async (error: unknown, retry: Retry, answerRefused = false) => {
       generation.current += 1;
       stopSpeaking();
       stopClipRef.current();
@@ -171,7 +179,7 @@ export function useVivaRun(viva: StudentViva) {
       if (error instanceof ApiError && (error.code === "conflict" || error.code === "viva_window_closed")) {
         try {
           // Paused, finished or closed: the page's frame shows that.
-          if (await showWhereItStands()) return;
+          if (await showWhereItStands(error.code === "viva_window_closed")) return;
           // Not attached yet: there is no other tab to blame, so show the server's reason.
           if (!token.current) throw error;
           // Still running. If this tab can still ask for the next turn, the refused
@@ -390,6 +398,16 @@ export function useVivaRun(viva: StudentViva) {
     return { ...turn, timing, replays_left: replaysLeft, deadlineAt, clockOffset, resumed };
   }, []);
 
+  // Whether the student has been in the waiting room, so the start of the viva is announced.
+  const [waited, setWaited] = useState(false);
+  // A place has opened in the waiting room; the ref stops a repeated check from playing the sound again.
+  const [placeOpened, setPlaceOpened] = useState(false);
+  const calledBack = useRef(false);
+  const waitForPlace = useCallback(() => {
+    setWaited(true);
+    setScreen({ kind: "waiting", queue: null, checkedAt: null });
+  }, []);
+
   /*
    * What GET /next said: a turn to answer, or no turn, and `state` says why:
    * `deciding` once every question is answered (finish), `waiting` for a
@@ -407,15 +425,12 @@ export function useVivaRun(viva: StudentViva) {
         await finish();
         return;
       }
-      if (next.state === "waiting") {
-        setScreen({ kind: "waiting", queue: null, checkedAt: null });
-        return;
-      }
+      if (next.state === "waiting") return waitForPlace();
       if (!(await showWhereItStands())) {
         setScreen({ kind: "failed", message: null, requestId: null, retry: "next" });
       }
     },
-    [beginTurn, finish, showWhereItStands, toRunTurn],
+    [beginTurn, finish, showWhereItStands, toRunTurn, waitForPlace],
   );
   useEffect(() => {
     carryOnRef.current = carryOn;
@@ -464,60 +479,68 @@ export function useVivaRun(viva: StudentViva) {
     loadNextRef.current = loadNext;
   }, [loadNext]);
 
-  // ---- Waiting room (M19): checked every 5 seconds until a place opens.
-  const waitForPlace = useCallback(() => {
-    setScreen({ kind: "waiting", queue: null, checkedAt: null });
-  }, []);
-
+  // ---- Waiting room (M19): checked every 5 seconds until a place opens. The server keeps the
+  // place, so a lost connection or a server error changes nothing: keep checking.
   useEffect(() => {
     if (screen.kind !== "waiting") return;
     const controller = new AbortController();
-    let timer: number | undefined;
     const check = async () => {
       try {
         const queue = await vivaSession.queue(vivaId, token.current, controller.signal);
-        if (queue.started) {
-          void loadNext();
+        if (queue.position > 0) {
+          setScreen({ kind: "waiting", queue, checkedAt: Date.now() });
           return;
         }
-        setScreen({ kind: "waiting", queue, checkedAt: Date.now() });
+        if (!calledBack.current) {
+          calledBack.current = true;
+          setPlaceOpened(true);
+          // Before asking for question 1, as its clock starts then; the place is held for 2 minutes.
+          await playPlaceOpened();
+          if (controller.signal.aborted) return;
+        }
+        const next = await vivaSession.next(vivaId, token.current);
+        if (!controller.signal.aborted) await carryOn(next);
       } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
-        if (error instanceof ApiError && error.code === "network_error") {
-          timer = window.setTimeout(() => void check(), QUEUE_POLL_MS);
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && (error.code === "network_error" || error.status >= 500)) {
+          setScreen({ ...screen, unreachable: true });
           return;
         }
         void failed(error, "next");
       }
     };
-    timer = window.setTimeout(() => void check(), screen.checkedAt === null ? 0 : QUEUE_POLL_MS);
+    const first = screen.checkedAt === null && !screen.unreachable;
+    const timer = window.setTimeout(() => void check(), first ? 0 : QUEUE_POLL_MS);
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [failed, loadNext, screen, vivaId]);
+  }, [carryOn, failed, screen, vivaId]);
 
   // ---- Start (first time) or Continue (after a reload): the click that allows fullscreen and speech.
+  // Safe to repeat when the connection dropped: a viva that did start goes on, or keeps its place.
+  const startViva = useCallback(async () => {
+    setScreen({ kind: "busy" });
+    try {
+      const started = await vivaSession.start(vivaId, token.current);
+      if (started.state === "waiting") return waitForPlace();
+    } catch (error) {
+      void failed(error, "start");
+      return;
+    }
+    await sendSavedThenNext();
+  }, [failed, sendSavedThenNext, vivaId, waitForPlace]);
+
   const begin = useCallback(async () => {
     if (screen.kind !== "ready") return;
     unlockSpeech();
     void document.documentElement.requestFullscreen?.().catch(() => {});
-    const resume = screen.resume;
+    if (!screen.resume) return startViva();
+    if (viva.state === "waiting") return waitForPlace();
     setScreen({ kind: "busy" });
-    try {
-      if (!resume) {
-        const started = await vivaSession.start(vivaId, token.current);
-        if (started.state === "waiting") return waitForPlace();
-      } else if (viva.state === "waiting") {
-        return waitForPlace();
-      }
-    } catch (error) {
-      void failed(error, "next");
-      return;
-    }
     // A recording kept from before a reload uploads first.
     await sendSavedThenNext();
-  }, [failed, screen, sendSavedThenNext, viva.state, vivaId, waitForPlace]);
+  }, [screen, sendSavedThenNext, startViva, viva.state, waitForPlace]);
 
   // ---- Timers inside a turn: thinking ends, recording ends, the transcript moves on.
   useEffect(() => {
@@ -668,17 +691,20 @@ export function useVivaRun(viva: StudentViva) {
   const retry = useCallback(() => {
     if (screen.kind !== "failed") return;
     if (screen.retry === "attach") void attach();
+    else if (screen.retry === "start") void startViva();
     else {
       setScreen({ kind: "busy" });
       void sendSavedThenNext();
     }
-  }, [attach, screen, sendSavedThenNext]);
+  }, [attach, screen, sendSavedThenNext, startViva]);
 
   return {
     screen,
     mic,
     level,
     speaking,
+    waited,
+    placeOpened,
     leftFullscreen,
     canReplay,
     begin,

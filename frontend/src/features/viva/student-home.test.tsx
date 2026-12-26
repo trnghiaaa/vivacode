@@ -112,6 +112,40 @@ describe("StudentHome", () => {
     expect(cards[0]).toHaveTextContent("You get the same question back, with only the time that is left.");
   });
 
+  it("tells a student waiting for a place that it is kept, ahead of the rest (M19)", async () => {
+    load([viva({ title: "Assignment 2" }), viva({ title: "Assignment 4", status: "waiting" })]);
+    const cards = await screen.findAllByRole("region", { name: /viva$/ });
+    expect(cards[0]).toHaveAccessibleName("Assignment 4 viva");
+    expect(within(cards[0]!).getByText("Waiting for a place")).toBeInTheDocument();
+    expect(cards[0]).toHaveTextContent("You are in the queue and your place is kept.");
+    expect(cards[0]).not.toHaveTextContent(/another tab/);
+    expect(within(cards[0]!).getByRole("link", { name: "Go to the waiting room" })).toHaveAttribute("href", "/viva/v-Assignment 4");
+  });
+
+  it("lets a viva under way go on after the window closed, but not one that never started", async () => {
+    const closes_at = "2026-11-16T09:50:00Z"; // Ten minutes ago: inside the grace period.
+    load([
+      viva({ title: "A ready", status: "ready", closes_at }),
+      viva({ title: "A declined", status: "declined", closes_at }),
+      viva({ title: "A waiting", status: "waiting", closes_at }),
+      viva({ title: "A started", status: "started", closes_at }),
+      viva({ title: "A interrupted", status: "interrupted", closes_at, reopened: { attempt: 2, at: "2026-11-15T02:00:00Z" } }),
+    ]);
+    const card = (title: string) => screen.getByRole("region", { name: `${title} viva` });
+    await screen.findByRole("region", { name: "A waiting viva" });
+    for (const [title, button] of [
+      ["A waiting", "Go to the waiting room"],
+      ["A started", "Resume viva"],
+      ["A interrupted", "Resume viva"],
+    ] as const) {
+      expect(card(title)).toHaveTextContent("The viva window closed on 16 Nov 2026, 16:50. You started in time, so you can still finish");
+      expect(within(card(title)).getByRole("link", { name: button })).toHaveAttribute("href", `/viva/v-${title}`);
+    }
+    for (const title of ["A ready", "A declined"]) expect(within(card(title)).queryByRole("link")).not.toBeInTheDocument();
+    // The reopened notice gives a deadline that has passed.
+    expect(screen.queryByText(/has been reopened/)).not.toBeInTheDocument();
+  });
+
   it("counts down to the opening when a viva is open for the student but its window has not started", async () => {
     load([viva({ title: "Assignment 2", opens_at: "2026-11-16T15:30:00Z" })]);
     const card = await screen.findByRole("region", { name: "Assignment 2 viva" });

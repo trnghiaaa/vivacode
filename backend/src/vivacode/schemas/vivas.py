@@ -50,6 +50,7 @@ class MicCheckConfirmOut(BaseModel):
 MyVivaStatus = Literal[
     "not_open",
     "ready",
+    "waiting",
     "started",
     "interrupted",
     "paused",

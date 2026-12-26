@@ -20,8 +20,9 @@ import { formatDateRangeEnds, formatDateTime, formatTime } from "@/lib/time";
  *
  * - One card per assignment with a viva: title, course and status; while it
  *   can be taken, the window with a countdown, the expected length and the
- *   answer limit, then Start viva (to Consent, ST2) or Resume viva (to the
- *   viva, ST4, which carries on with the time left).
+ *   answer limit, then Start viva (to Consent, ST2), Resume viva (to the
+ *   viva, ST4, which carries on with the time left), or Go to the waiting
+ *   room (ST4 too) while waiting for a place (M19).
  * - Cards that need the student come first.
  * - "Your viva has been reopened" with the new deadline (M20).
  * - Beside the cards, How the viva works, with the timings of the next viva.
@@ -35,7 +36,10 @@ import { formatDateRangeEnds, formatDateTime, formatTime } from "@/lib/time";
 /** How often the countdowns move on. */
 const TICK_MS = 30_000;
 
-const ACTIVE = new Set<MyViva["status"]>(["ready", "started", "interrupted", "declined"]);
+const STARTABLE = new Set<MyViva["status"]>(["ready", "declined"]);
+
+/** Start viva was pressed: the card leads back to the viva page, not to Consent. */
+const UNDER_WAY = new Set<MyViva["status"]>(["waiting", "started", "interrupted"]);
 
 /** Now, moved on every 30 seconds for the countdowns. */
 function useNow() {
@@ -47,16 +51,19 @@ function useNow() {
   return now;
 }
 
-/** Can be started or resumed now: open, inside its window. */
+/**
+ * Can be started or resumed now. The window is only for starting: a viva under way
+ * can be finished in the grace period after it (design section 10), and the server
+ * changes its status when that ends.
+ */
 const takeable = (viva: MyViva, now: number) =>
   viva.id !== null &&
-  ACTIVE.has(viva.status) &&
-  Date.parse(viva.opens_at) <= now &&
-  now < Date.parse(viva.closes_at);
+  (UNDER_WAY.has(viva.status) ||
+    (STARTABLE.has(viva.status) && Date.parse(viva.opens_at) <= now && now < Date.parse(viva.closes_at)));
 
-/** Cards that need the student first: one under way, then ready, then waiting, then finished. */
+/** Cards that need the student first: one under way or in the queue, then ready, paused, not open yet, finished. */
 function rank(viva: MyViva, now: number) {
-  if (takeable(viva, now)) return viva.status === "started" || viva.status === "interrupted" ? 0 : 1;
+  if (takeable(viva, now)) return UNDER_WAY.has(viva.status) ? 0 : 1;
   if (viva.status === "paused") return 2;
   if (viva.status === "not_open" || (viva.status === "ready" && now < Date.parse(viva.opens_at))) return 3;
   if (viva.status === "submitted" || viva.status === "reviewed") return 4;
@@ -101,7 +108,7 @@ export function StudentHome({ user }: { user: Me }) {
   } else if (list.length === 0) {
     body = <EmptyState title={t("emptyTitle")}>{t("emptyBody")}</EmptyState>;
   } else {
-    const reopened = list.filter((v) => v.reopened && takeable(v, now));
+    const reopened = list.filter((v) => v.reopened && takeable(v, now) && now < Date.parse(v.closes_at));
     body = (
       <div className="flex flex-col gap-x-12 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
@@ -127,6 +134,9 @@ export function StudentHome({ user }: { user: Me }) {
   );
 }
 
+/** The one line a card shows in place of the numbers. */
+const LINE = "m-0 mt-3.5 border-t border-b border-t-ink border-b-line py-3.5 text-ink-soft";
+
 function VivaCard({ viva, now }: { viva: MyViva; now: number }) {
   const t = useTranslations("studentHome");
   const title = t("cardTitle", { title: viva.assignment.title });
@@ -140,12 +150,16 @@ function VivaCard({ viva, now }: { viva: MyViva; now: number }) {
   if (canTake || (viva.status === "ready" && early)) {
     content = (
       <>
-        <VivaStats viva={viva} now={now} />
+        {canTake && closed ? (
+          <p className={LINE}>{t("lines.grace", { date: formatDateTime(viva.closes_at, { withYear: true }) })}</p>
+        ) : (
+          <VivaStats viva={viva} now={now} />
+        )}
         {canTake ? <Actions viva={viva} /> : null}
       </>
     );
   } else {
-    content = <p className="m-0 mt-3.5 border-t border-b border-t-ink border-b-line py-3.5 text-ink-soft">{line(viva, early, closed, t)}</p>;
+    content = <p className={LINE}>{line(viva, early, closed, t)}</p>;
   }
 
   return (
@@ -176,7 +190,7 @@ function line(viva: MyViva, early: boolean, closed: boolean, t: ReturnType<typeo
     case "declined":
       return t("lines.declinedClosed");
     default:
-      // Expired, or a viva whose window closed while it was ready or under way.
+      // Expired, or a viva whose window closed before it was started.
       return closed ? t("lines.closed", { date: closes }) : t("lines.notOpened");
   }
 }
@@ -226,20 +240,22 @@ function VivaStats({ viva, now }: { viva: MyViva; now: number }) {
 
 function Actions({ viva }: { viva: MyViva }) {
   const t = useTranslations("studentHome");
-  const resume = viva.status === "started" || viva.status === "interrupted";
+  const resume = UNDER_WAY.has(viva.status);
   const href = resume ? `/viva/${viva.id}` : `/viva/${viva.id}/consent`;
   const note =
     viva.status === "interrupted"
       ? t("notes.interrupted")
-      : viva.status === "started"
-        ? t("notes.started")
-        : viva.status === "declined"
-          ? t("notes.declined", { date: formatDateTime(viva.closes_at, { withYear: true }) })
-          : null;
+      : viva.status === "waiting"
+        ? t("notes.waiting")
+        : viva.status === "started"
+          ? t("notes.started")
+          : viva.status === "declined"
+            ? t("notes.declined", { date: formatDateTime(viva.closes_at, { withYear: true }) })
+            : null;
   return (
     <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
       <Button asChild>
-        <Link href={href}>{resume ? t("resume") : t("start")}</Link>
+        <Link href={href}>{viva.status === "waiting" ? t("backToWaiting") : resume ? t("resume") : t("start")}</Link>
       </Button>
       {note ? <span className="max-w-prose text-ink-muted">{note}</span> : null}
     </div>

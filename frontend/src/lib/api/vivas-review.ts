@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignmentQueryKey } from "@/lib/api/assignments";
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
-import type { Criterion, ResetRequest, ResetResult, VivaDecision, VivaList, VivaReview } from "@/lib/api/types";
+import type { Criterion, ResetRequest, ResetResult, VivaDecision, VivaList, VivaReview, VivaRowStatus } from "@/lib/api/types";
 
 /*
  * Viva review hooks for staff (L10, L11; design section 12: Review). The list
@@ -13,8 +13,13 @@ import type { Criterion, ResetRequest, ResetResult, VivaDecision, VivaList, Viva
  */
 export const vivaListQueryKey = (assignmentId: string) => [...assignmentQueryKey(assignmentId), "vivas"] as const;
 
-/** While vivas run, the list and its live counts are checked every 10 seconds. */
+/** While a viva can still start or change, the list and its live counts are checked every 10 seconds. */
 const LIVE_MS = 10_000;
+
+const FINISHED = new Set<VivaRowStatus>(["submitted", "reviewed", "expired", "cancelled"]);
+
+/** A list opened before anyone starts is live too: someone can start at any moment. */
+export const isLive = (list: VivaList) => list.items.some((row) => !FINISHED.has(row.status));
 
 /** GET /assignments/{id}/vivas: every student's viva, and how many are running, waiting or paused. */
 export function useVivaList(assignmentId: string) {
@@ -23,8 +28,8 @@ export function useVivaList(assignmentId: string) {
     queryFn: ({ signal }) =>
       apiRequest<VivaList>(`/assignments/${encodeURIComponent(assignmentId)}/vivas`, { signal }),
     refetchInterval: (query) => {
-      const live = query.state.data?.live;
-      return live && live.in_progress + live.waiting > 0 ? LIVE_MS : false;
+      const list = query.state.data;
+      return list && isLive(list) ? LIVE_MS : false;
     },
   });
 }

@@ -387,7 +387,12 @@ def test_fourth_interruption_pause_promotes_waiting_student_immediately(
     student1, viva1 = pairs[0]
     student2, viva2 = pairs[1]
 
-    _attach_and_start(client, student1, viva1)
+    tab1, _ = _attach_and_start(client, student1, viva1)
+    # Question 1 is on screen: before it, a reload interrupts nothing.
+    nxt = client.get(
+        f"/api/v1/vivas/{viva1.id}/next", headers=viva_headers(client, tab1, write=False)
+    )
+    assert nxt.status_code == 200
     _attach_and_start(client, student2, viva2)
     assert viva2.state == "waiting"
 
@@ -937,6 +942,51 @@ def test_promoted_student_who_never_calls_next_releases_slot_after_claim_window(
     assert late_return.state == "question_shown"
     assert late_return.turn is not None
     assert late_return.turn.index == 1
+
+
+def test_returning_after_a_place_opened_but_before_question_1_is_not_an_interruption(
+    db_session: Session,
+) -> None:
+    """A student whose waiting-room tab was closed when a place opened has had no question
+    yet, so coming back costs no reload; one after question 1 is served still counts."""
+    now = datetime.now(UTC)
+    _, _, _, pairs = _setup_assignment_and_students(db_session, cap=1, num_students=2, now=now)
+    student1, viva1 = pairs[0]
+    student2, viva2 = pairs[1]
+    tab1 = viva_service.attach_tab(db_session, student1, viva1.id, now=now).tab_token
+    tab2 = viva_service.attach_tab(db_session, student2, viva2.id, now=now).tab_token
+    viva_service.start_viva(db_session, student1, viva1.id, tab_token=tab1, now=now)
+    viva_service.start_viva(db_session, student2, viva2.id, tab_token=tab2, now=now)
+
+    # Student 1 reloads for the 4th time while student 2's tab is closed: student 2 gets the place.
+    viva_service.get_next_turn(db_session, student1, viva1.id, tab_token=tab1, now=now)
+    viva1.interruptions = 3
+    db_session.commit()
+    with pytest.raises(AppError):
+        viva_service.attach_tab(db_session, student1, viva1.id, now=now + timedelta(seconds=10))
+    db_session.refresh(viva2)
+    assert viva2.state == "question_shown"
+
+    def reload_events() -> int:
+        return len(
+            db_session.scalars(
+                select(IntegrityEvent).where(
+                    IntegrityEvent.session_id == viva2.id, IntegrityEvent.type == "reload"
+                )
+            ).all()
+        )
+
+    back = now + timedelta(seconds=30)
+    tab2 = viva_service.attach_tab(db_session, student2, viva2.id, now=back).tab_token
+    db_session.refresh(viva2)
+    assert (viva2.state, viva2.interruptions, reload_events()) == ("question_shown", 0, 0)
+
+    served = viva_service.get_next_turn(db_session, student2, viva2.id, tab_token=tab2, now=back)
+    assert served.turn is not None and served.turn.index == 1
+
+    viva_service.attach_tab(db_session, student2, viva2.id, now=back + timedelta(seconds=10))
+    db_session.refresh(viva2)
+    assert (viva2.state, viva2.interruptions, reload_events()) == ("interrupted", 1, 1)
 
 
 def test_tick_release_queue_places_does_not_lock_busy_assignment(db_engine: Engine) -> None:
