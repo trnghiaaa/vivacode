@@ -371,6 +371,7 @@ export type MyViva = Schemas["MyVivaOut"];
  * server works it out from VivaSession.state and the window:
  * - not_open: the lecturer has not opened it yet;
  * - ready: open, not started (consent and mic check may be done);
+ * - waiting: started, but the concurrency cap is full: in the queue for a place (M19);
  * - started: questions under way (open in this or another tab);
  * - interrupted: left mid-viva; it can be resumed with the time left;
  * - paused: stopped after 3 interruptions until the lecturer continues it;

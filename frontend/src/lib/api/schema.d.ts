@@ -2627,7 +2627,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "not_open" | "ready" | "started" | "interrupted" | "paused" | "submitted" | "reviewed" | "expired" | "declined";
+            status: "not_open" | "ready" | "waiting" | "started" | "interrupted" | "paused" | "submitted" | "reviewed" | "expired" | "declined";
             /**
              * Opens At
              * Format: date-time

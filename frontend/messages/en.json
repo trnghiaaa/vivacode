@@ -1048,6 +1048,7 @@
     "status": {
       "not_open": "Not open yet",
       "ready": "Ready",
+      "waiting": "Waiting for a place",
       "started": "In progress",
       "interrupted": "Interrupted",
       "paused": "Paused",
@@ -1060,7 +1061,9 @@
     "reopened": "You can take the {title} viva again until {deadline}. It uses new questions.",
     "start": "Start viva",
     "resume": "Resume viva",
+    "backToWaiting": "Go to the waiting room",
     "notes": {
+      "waiting": "You are in the queue and your place is kept. Go back to the waiting room: your viva starts by itself when a place opens.",
       "interrupted": "You get the same question back, with only the time that is left.",
       "started": "Your viva is open in another tab or window. Resuming here closes it there.",
       "declined": "You chose not to consent, and your lecturer was told. You can still consent and take the viva until {date}."
@@ -1072,7 +1075,8 @@
       "submitted": "Submitted {date}. Your lecturer will review your viva.",
       "reviewed": "Submitted {date}. Your lecturer has reviewed your viva.",
       "declinedClosed": "You chose not to consent. Your lecturer will arrange an in-person viva.",
-      "closed": "The viva window closed on {date}. If you could not take it, contact your lecturer."
+      "closed": "The viva window closed on {date}. If you could not take it, contact your lecturer.",
+      "grace": "The viva window closed on {date}. You started in time, so you can still finish, but only for a short time. Go back now."
     },
     "stats": {
       "label": "{title} viva details",

@@ -105,6 +105,36 @@ def test_list_my_vivas_lists_student_assignments_and_statuses(
     assert datetime.fromisoformat(second["closes_at"]) == extended_close
 
 
+def test_list_my_vivas_tells_a_waiting_viva_from_one_under_way(
+    client: TestClient, db_session: Session
+) -> None:
+    """A student in the queue (M19) has no question open, so ST1 must not say the viva runs."""
+    now = datetime.now(UTC)
+    course = create_course(db_session)
+    student = create_user(db_session, role="student")
+    add_course_member(db_session, course=course, user=student, role="student")
+    assignment = create_assignment(
+        db_session,
+        course=course,
+        deadline=now - timedelta(days=2),
+        viva_opens_at=now - timedelta(days=1),
+        viva_closes_at=now + timedelta(days=5),
+    )
+    viva = create_viva_session(db_session, assignment=assignment, user=student, state="waiting")
+    viva.queue_position = 1
+    db_session.commit()
+
+    sign_in(client, student)
+    [waiting] = client.get("/api/v1/me/vivas").json()
+    assert (waiting["id"], waiting["status"]) == (str(viva.id), "waiting")
+
+    viva.state = "question_shown"
+    viva.queue_position = None
+    db_session.commit()
+    [under_way] = client.get("/api/v1/me/vivas").json()
+    assert under_way["status"] == "started"
+
+
 def test_get_student_viva_and_current_return_details_without_scores_or_flags(
     client: TestClient, db_session: Session
 ) -> None:

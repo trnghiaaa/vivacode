@@ -528,7 +528,7 @@ _MY_VIVA_STATUS: dict[str, MyVivaStatus] = {
     "ready": "ready",
     "consent": "ready",
     "mic_check": "ready",
-    "waiting": "started",
+    "waiting": "waiting",
     "question_shown": "started",
     "thinking": "started",
     "recording": "started",

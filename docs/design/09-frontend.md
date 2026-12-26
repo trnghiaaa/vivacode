@@ -244,7 +244,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### ST1 · Student home
 
-- **Shows:** one card per assignment with a viva: title, course, viva window (opens and closes, with a countdown), status (not open yet, ready, interrupted, paused, submitted, decided, expired, declined), and expected length, calculated from the assignment's timings (about 17 minutes, up to about 27 minutes with the defaults).
+- **Shows:** one card per assignment with a viva: title, course, viva window (opens and closes, with a countdown), status (not open yet, ready, waiting for a place, interrupted, paused, submitted, decided, expired, declined), and expected length, calculated from the assignment's timings (about 17 minutes, up to about 27 minutes with the defaults).
 - **Actions:** **Start viva** (when ready) or **Resume viva** (when interrupted); **Try a practice viva** (ST6).
 - **Also shows:** a short "How the viva works" panel: spoken answers, the assignment's thinking time (10 seconds by default) after each question is read, then the answer limit (90 seconds by default), the viva runs fullscreen in one tab, no going back, use a quiet room and headphones with a mic if possible.
 - **Students never see scores or flags, only the lecturer's decision (S19).**
