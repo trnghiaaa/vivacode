@@ -145,7 +145,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 ### M17 · AI provider layer and M18 · Audit log
 
 - M17 is designed in [section 9](05-ai-design.md).
-- M18 records: who, what (question, score, decision, mapping), old value, new value, and when. It cannot be edited from the app.
+- M18 records who, what, old value, new value and when, for: every change to a question, score, decision or author mapping; every viva opened, continued, cancelled or reset, and consent declined; shorter vivas; review marks; people removed or moved; data deletes and ownership transfers. A student giving consent is not listed, because it is saved on the viva. The log cannot be edited from the app.
 
 ### M19 · Concurrency cap and waiting room
 

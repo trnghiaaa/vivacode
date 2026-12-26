@@ -158,7 +158,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Shows and edits:** name, code, term, data mode, retention date (when audio, transcripts and clones are deleted). A new retention date must be after today (Vietnam time).
 - **Danger zone:** delete one student's data; delete all course data now. Both need typing the course code to confirm. The student list also has students removed from the course, marked "removed", while any of their data is left.
 - **Transfer ownership:** the owner can make a co-owner the new owner, so the course survives the owner leaving.
-- **Audit log (M18):** a read-only list of every change to questions, scores, decisions, author mappings and resets, filterable by person and type.
+- **Audit log (M18):** a read-only list of every change to questions, scores, decisions, author mappings, vivas, people, review marks and course data, filterable by person and type. The person filter also lists people who left the course and students with an entry. An entry with no person shows "Automatic" or "Deleted account".
 
 #### L5 · Assignment overview
 

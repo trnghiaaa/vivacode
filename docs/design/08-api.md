@@ -52,7 +52,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/courses/{id}/members` | Add one student; tutors and lecturers join through staff invites |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
-| GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18) |
+| GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18). Owner and co-owners only. Each has `at`, `actor` (null for the retention task or a deleted account), `automatic`, `type` (`question_edit`, `score_override`, `decision`, `author_mapping`, `viva_reset`, `viva_change`, `people_change`, `review_mark`, `course_data` or `other`) and a `summary` the server writes, never with transcripts, code, question text or notes. Also returns `people`, everyone with an entry, for the person filter |
 | GET | `/assignments/{id}` | Assignment details, settings, the team pipeline (L5) and where each student's questions stand: waiting, generating, needing approval or approved, with how many are selected (L9) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |
 | POST | `/assignments/{id}/teams` | Add one team |
