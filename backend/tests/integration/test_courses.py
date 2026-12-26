@@ -1,6 +1,9 @@
 import uuid
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -227,19 +230,63 @@ def test_patch_course_co_owner_edits_only_fields_sent(
     course = create_course(db_session, name="Old name", term="2026B")
     co_owner = _staff(db_session, course, "lecturer")
     sign_in(client, co_owner)
+    later = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
 
     resp = _send(
         client,
         "PATCH",
         f"/courses/{course.id}",
-        {"name": "New name", "data_mode": "real", "retention_until": "2027-05-31"},
+        {"name": "New name", "data_mode": "real", "retention_until": later},
     )
 
     assert resp.status_code == 200
     body = resp.json()
     assert (body["name"], body["term"], body["data_mode"]) == ("New name", "2026B", "real")
-    assert body["retention_until"] == "2027-05-31"
+    assert body["retention_until"] == later
     assert body["my_role"] == "co_owner"
+
+
+@pytest.mark.parametrize("days", [-30, 0])
+def test_patch_course_refuses_a_new_retention_date_that_is_not_after_today(
+    client: TestClient, db_session: Session, days: int
+) -> None:
+    """The next tick would delete the course's data."""
+    course = create_course(db_session)
+    before = course.retention_until
+    sign_in(client, _staff(db_session, course, "lecturer"))
+    day = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date() + timedelta(days=days)
+
+    resp = _send(
+        client,
+        "PATCH",
+        f"/courses/{course.id}",
+        {"name": "New name", "retention_until": day.isoformat()},
+    )
+
+    assert resp.status_code == 422
+    assert resp.json()["error"]["fields"] == {"retention_until": "Choose a date after today."}
+    db_session.refresh(course)
+    assert course.retention_until == before
+    assert course.name != "New name"
+
+
+def test_patch_course_past_its_retention_date_still_saves_the_other_fields(
+    client: TestClient, db_session: Session
+) -> None:
+    course = create_course(db_session)
+    course.retention_until = date(2020, 1, 1)
+    db_session.commit()
+    sign_in(client, _staff(db_session, course, "lecturer"))
+
+    resp = _send(
+        client,
+        "PATCH",
+        f"/courses/{course.id}",
+        {"name": "New name", "retention_until": "2020-01-01"},
+    )
+
+    assert resp.status_code == 200
+    assert resp.json()["name"] == "New name"
 
 
 def test_patch_course_explicit_null_or_unknown_field_returns_validation_error(

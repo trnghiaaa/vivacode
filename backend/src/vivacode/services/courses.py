@@ -7,7 +7,9 @@ gets not_found, never a "forbidden", so IDs cannot be probed (design section 12)
 
 import uuid
 from collections.abc import Iterable
+from datetime import datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, Select, and_, delete, distinct, exists, func, or_, select
 from sqlalchemy.orm import Session
@@ -43,6 +45,9 @@ from vivacode.schemas.courses import (
 from vivacode.viva import state_machine
 
 Access = Literal["read", "write"]
+
+# Dates people choose and read are in Vietnam time (design section 14, Time zones).
+VIETNAM_TIME = ZoneInfo("Asia/Ho_Chi_Minh")
 
 STAFF_MEMBER_ROLES: tuple[str, ...] = ("lecturer", "tutor")
 # Viva states that count as finished, for course and assignment progress.
@@ -389,8 +394,22 @@ def update_course(
     course_id: uuid.UUID,
     payload: UpdateCourseRequest,
 ) -> CourseDetail:
+    """PATCH /courses/{id}. A new retention date must be after today in Vietnam, because
+    the course's data is deleted on that date; one already past can stay as it is, so
+    the other fields can still be saved."""
     course, role = get_course(session, user, course_id, "write")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    retention_until = changes.get("retention_until", course.retention_until)
+    if (
+        retention_until != course.retention_until
+        and retention_until <= datetime.now(VIETNAM_TIME).date()
+    ):
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={"retention_until": "Choose a date after today."},
+        )
+    for field, value in changes.items():
         setattr(course, field, value)
     session.commit()
     return course_detail(session, course, role)

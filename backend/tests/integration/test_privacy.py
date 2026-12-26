@@ -593,6 +593,25 @@ def test_transfer_makes_the_co_owner_owner_and_the_owner_a_co_owner(
     assert client.get(f"/api/v1/courses/{course.id}").json()["my_role"] == "owner"
 
 
+def test_after_a_course_delete_no_import_shows_as_running(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    """L5 checks again every 2 seconds while a repository is being analysed."""
+    world = _world(db_session)
+    create_job(
+        db_session, course=world.course, job_type="import", target_id=world.repo.id, status="done"
+    )
+    sign_in(client, world.owner)
+    path = f"/api/v1/assignments/{world.team.assignment_id}"
+    assert client.get(path).json()["teams"][0]["steps"]["analysed"] == "done"
+
+    assert _delete_course(client, world.course).status_code == 204
+
+    db_session.expire_all()
+    steps = client.get(path).json()["teams"][0]["steps"]
+    assert (steps["repo_added"], steps["analysed"]) == ("done", "not_started")
+
+
 def test_transfer_adds_the_member_row_when_the_owner_had_none(
     client: TestClient, db_session: Session
 ) -> None:
