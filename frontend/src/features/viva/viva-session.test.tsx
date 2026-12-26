@@ -142,6 +142,7 @@ const calls = (key: string) =>
   fetchMock.mock.calls.filter(([input, init]) => `${init?.method ?? "GET"} ${String(input).replace("/api/v1", "")}` === key);
 
 const conflict = (message: string) => jsonResponse({ error: { code: "conflict", message } }, { status: 409 });
+const notFound = () => jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
 /** `saved_before_reload` of each answer upload, in order. */
 const savedFlags = () =>
   calls("POST /vivas/v2/answers").map(([, init]) => (init?.body as FormData).get("saved_before_reload"));
@@ -515,6 +516,63 @@ describe("VivaSession", () => {
     expect(screen.getByText("Your viva is paused")).toBeInTheDocument();
     await act(() => vi.advanceTimersByTimeAsync(5_100));
     expect(await screen.findByRole("button", { name: "Continue viva" })).toBeInTheDocument();
+  });
+
+  it("says a paused viva has been removed once its data is deleted, stops checking and drops the kept answer", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    stored.set("v2", { audio: new Blob(["voice"]), meta: {} });
+    const answers = [() => jsonResponse({ ...VIVA, state: "paused" }), notFound];
+    backend({ "GET /vivas/v2": () => (answers.length > 1 ? answers.shift()! : answers[0]!)() });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    expect(await screen.findByText("Your viva is paused")).toBeInTheDocument();
+
+    await act(() => vi.advanceTimersByTimeAsync(5_100));
+    expect(await screen.findByRole("heading", { name: "This viva has been removed" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to your vivas" })).toHaveAttribute("href", "/home");
+    expect(stored.has("v2")).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(20_000));
+    expect(calls("GET /vivas/v2")).toHaveLength(2);
+  });
+
+  /** A viva on question 1 whose data the lecturer then deletes: from `deleted()` on, every call is a 404. */
+  async function onQuestionOne() {
+    const user = userEvent.setup();
+    let gone = false;
+    const or404 = (route: Route): Route => (init) => (gone ? notFound() : route(init));
+    backend({
+      "GET /vivas/v2": or404(() => jsonResponse({ ...VIVA, state: "question_shown" })),
+      "POST /vivas/v2/attach": or404(() => jsonResponse({ tab_token: "tab-1" })),
+      "GET /vivas/v2/next": or404(() => jsonResponse(next())),
+      "POST /vivas/v2/answers": or404(() => heard("x")),
+      "POST /vivas/v2/events": or404(() => new Response(null, { status: 204 })),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await user.click(await screen.findByRole("button", { name: "Start answering now" }));
+    return { user, deleted: () => void (gone = true) };
+  }
+
+  it("says the viva has been removed when it is deleted before the answer is sent, and keeps no recording", async () => {
+    const { user, deleted } = await onQuestionOne();
+    deleted();
+    await user.click(screen.getByRole("button", { name: "Done" }));
+
+    expect(await screen.findByRole("heading", { name: "This viva has been removed" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(1);
+    await waitFor(() => expect(stored.has("v2")).toBe(false));
+  });
+
+  it("notices during a question that the viva was deleted, from its refused events", async () => {
+    const { deleted } = await onQuestionOne();
+    deleted();
+    act(() => {
+      window.dispatchEvent(new Event("blur"));
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+
+    expect(await screen.findByRole("heading", { name: "This viva has been removed" })).toBeInTheDocument();
+    expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
   });
 
   it("stops this tab when the viva is opened in another one", async () => {

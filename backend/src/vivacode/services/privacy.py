@@ -18,6 +18,12 @@ What a delete removes (the database cascades do the rest):
   student, only their `Authorship`, `HotSpot`, `AnalysisFlag` and `GitAlias` rows go:
   the team's files and functions are shared with the other students.
 
+Work under way must not bring the data back. An answer being uploaded is waited for and
+then deleted with its audio. Jobs that would save deleted data again when they finish
+(imports and question generation) are stopped: they are marked failed here, and
+JobContext.hold_course() makes a running one give up before it saves. A scoring job ends
+by itself when its viva is gone.
+
 What stays: the course, its members, invites, assignments, teams, accommodations and
 repository settings (URL, commit choice, exclude patterns), the audit log, the email
 log, job rows and `LLMCall` metadata. See docs/fix-later.md, "Privacy deletes", for
@@ -32,7 +38,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 
-from sqlalchemy import ColumnElement, Delete, Select, Update, delete, select, update
+from sqlalchemy import ColumnElement, Delete, Update, delete, func, select, update
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -46,18 +52,28 @@ from vivacode.models import (
     FunctionUnit,
     GitAlias,
     HotSpot,
+    Job,
     Question,
     Repository,
     RepositoryFile,
-    Team,
+    TeamMember,
     Turn,
     User,
     VivaSession,
+)
+from vivacode.services.course_data import (
+    assignment_ids,
+    function_ids,
+    is_or_was_student,
+    repository_ids,
+    team_ids,
 )
 from vivacode.services.courses import course_role
 from vivacode.storage import AudioStorage, StorageError
 
 logger = logging.getLogger(__name__)
+
+JOB_STOPPED_ERROR = "This was stopped because data it uses was deleted. Start it again if needed."
 
 
 @dataclass
@@ -88,28 +104,16 @@ def _not_found() -> AppError:
 
 
 def _lock_course(session: Session, course_id: uuid.UUID) -> Course | None:
-    """The course row, locked, so two deletes or a delete and a transfer don't overlap."""
-    return session.scalar(select(Course).where(Course.id == course_id).with_for_update())
+    """The course row, locked, so two deletes or a delete and a transfer don't overlap.
 
-
-def _assignment_ids(course_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
-    return select(Assignment.id).where(Assignment.course_id == course_id)
-
-
-def _team_ids(course_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
-    return (
-        select(Team.id)
-        .join(Assignment, Assignment.id == Team.assignment_id)
-        .where(Assignment.course_id == course_id)
+    FOR NO KEY UPDATE (`key_share=True`), so rows that point to the course can still be
+    added. An answer upload holds its viva while the AI router logs the call to
+    `LLMCall` on another connection: with a full FOR UPDATE that insert would wait for
+    this delete, and this delete for the viva, forever.
+    """
+    return session.scalar(
+        select(Course).where(Course.id == course_id).with_for_update(key_share=True)
     )
-
-
-def _repository_ids(course_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
-    return select(Repository.id).where(Repository.team_id.in_(_team_ids(course_id)))
-
-
-def _function_ids(course_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
-    return select(FunctionUnit.id).where(FunctionUnit.repository_id.in_(_repository_ids(course_id)))
 
 
 def _count(session: Session, statement: Delete | Update) -> int:
@@ -117,11 +121,28 @@ def _count(session: Session, statement: Delete | Update) -> int:
     return getattr(result, "rowcount", 0) or 0
 
 
+def _stop_jobs(session: Session, *where: ColumnElement[bool]) -> list[uuid.UUID]:
+    """Mark the matching queued and running jobs failed, before anything is deleted, and
+    return their targets. A running one notices in JobContext.hold_course()."""
+    return list(
+        session.scalars(
+            update(Job)
+            .where(Job.status.in_(("queued", "running")), *where)
+            .values(status="failed", error=JOB_STOPPED_ERROR, finished_at=func.now())
+            .returning(Job.target_id)
+            .execution_options(synchronize_session=False)
+        )
+    )
+
+
 def _delete_vivas(session: Session, *where: ColumnElement[bool]) -> tuple[int, list[str]]:
     """Delete the matching vivas and return how many, with their answer audio keys.
 
-    The keys are read first: once the vivas are gone, their turns are too.
+    The vivas are locked first, which waits for an answer that is being uploaded, so its
+    audio key is among those read. The keys are read before the delete: once the vivas
+    are gone, their turns are too.
     """
+    session.execute(select(VivaSession.id).where(*where).with_for_update())
     viva_ids = select(VivaSession.id).where(*where)
     keys = list(
         session.scalars(
@@ -133,6 +154,13 @@ def _delete_vivas(session: Session, *where: ColumnElement[bool]) -> tuple[int, l
     )
     deleted = _count(session, delete(VivaSession).where(*where))
     return deleted, [key for key in keys if key]
+
+
+def _delete_questions(session: Session, *where: ColumnElement[bool]) -> int:
+    """Delete the matching questions. They are locked first, which waits for one being
+    replaced on L9 (it stays locked during the AI call), so its replacement goes too."""
+    session.execute(select(Question.id).where(*where).with_for_update())
+    return _count(session, delete(Question).where(*where))
 
 
 def _delete_audio(storage: AudioStorage, keys: list[str]) -> None:
@@ -156,36 +184,59 @@ def _student_data(
     """Delete one student's data in the course and return the counts and the audio keys
     to delete. Does not touch storage and does not commit."""
     rows = DeletedRows()
+    their_memberships = (TeamMember.user_id == user_id) & TeamMember.assignment_id.in_(
+        assignment_ids(course_id)
+    )
+    # An import maps a Git email that is the student's own again by itself.
+    stopped_imports = _stop_jobs(
+        session,
+        Job.type == "import",
+        Job.target_id.in_(
+            select(Repository.id).where(
+                Repository.team_id.in_(select(TeamMember.team_id).where(their_memberships))
+            )
+        ),
+    )
+    session.execute(
+        update(Repository)
+        .where(Repository.id.in_(stopped_imports))
+        .values(status="failed", error=JOB_STOPPED_ERROR)
+        .execution_options(synchronize_session=False)
+    )
+    # Their own pool (L9). Generation for the whole assignment goes on without them.
+    _stop_jobs(
+        session,
+        Job.type == "generate",
+        Job.target_id.in_(select(TeamMember.id).where(their_memberships)),
+    )
     rows.vivas, keys = _delete_vivas(
         session,
         VivaSession.user_id == user_id,
-        VivaSession.assignment_id.in_(_assignment_ids(course_id)),
+        VivaSession.assignment_id.in_(assignment_ids(course_id)),
     )
     rows.audio_files = len(keys)
-    rows.questions = _count(
+    rows.questions = _delete_questions(
         session,
-        delete(Question).where(
-            Question.user_id == user_id,
-            Question.assignment_id.in_(_assignment_ids(course_id)),
-        ),
+        Question.user_id == user_id,
+        Question.assignment_id.in_(assignment_ids(course_id)),
     )
     rows.hot_spots = _count(
         session,
         delete(HotSpot).where(
-            HotSpot.user_id == user_id, HotSpot.function_id.in_(_function_ids(course_id))
+            HotSpot.user_id == user_id, HotSpot.function_id.in_(function_ids(course_id))
         ),
     )
     rows.authorship = _count(
         session,
         delete(Authorship).where(
-            Authorship.user_id == user_id, Authorship.function_id.in_(_function_ids(course_id))
+            Authorship.user_id == user_id, Authorship.function_id.in_(function_ids(course_id))
         ),
     )
     rows.analysis_flags = _count(
         session,
         delete(AnalysisFlag).where(
             AnalysisFlag.user_id == user_id,
-            AnalysisFlag.repository_id.in_(_repository_ids(course_id)),
+            AnalysisFlag.repository_id.in_(repository_ids(course_id)),
         ),
     )
     # The whole alias goes, not only its user_id: the row holds the student's Git
@@ -193,7 +244,7 @@ def _student_data(
     rows.git_aliases = _count(
         session,
         delete(GitAlias).where(
-            GitAlias.user_id == user_id, GitAlias.team_id.in_(_team_ids(course_id))
+            GitAlias.user_id == user_id, GitAlias.team_id.in_(team_ids(course_id))
         ),
     )
     return rows, keys
@@ -203,26 +254,33 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
     """Delete all course data and return the counts and the audio keys to delete.
     Does not touch storage and does not commit."""
     rows = DeletedRows()
+    # Assignments before vivas, like the waiting queue (services/viva_queue.py). A student
+    # who finishes locks their own viva and then the waiting ones, so without this the
+    # two could wait for each other.
+    session.execute(
+        assignment_ids(course_id).order_by(Assignment.id).with_for_update(key_share=True)
+    )
+    _stop_jobs(session, Job.course_id == course_id)
     rows.vivas, keys = _delete_vivas(
-        session, VivaSession.assignment_id.in_(_assignment_ids(course_id))
+        session, VivaSession.assignment_id.in_(assignment_ids(course_id))
     )
     rows.audio_files = len(keys)
-    rows.questions = _count(
-        session, delete(Question).where(Question.assignment_id.in_(_assignment_ids(course_id)))
+    rows.questions = _delete_questions(
+        session, Question.assignment_id.in_(assignment_ids(course_id))
     )
-    repository_ids = _repository_ids(course_id)
+    repositories = repository_ids(course_id)
     rows.repository_files = _count(
-        session, delete(RepositoryFile).where(RepositoryFile.repository_id.in_(repository_ids))
+        session, delete(RepositoryFile).where(RepositoryFile.repository_id.in_(repositories))
     )
     # Authorship and HotSpot rows cascade from FunctionUnit.
     rows.function_units = _count(
-        session, delete(FunctionUnit).where(FunctionUnit.repository_id.in_(repository_ids))
+        session, delete(FunctionUnit).where(FunctionUnit.repository_id.in_(repositories))
     )
     rows.analysis_flags = _count(
-        session, delete(AnalysisFlag).where(AnalysisFlag.repository_id.in_(repository_ids))
+        session, delete(AnalysisFlag).where(AnalysisFlag.repository_id.in_(repositories))
     )
     rows.git_aliases = _count(
-        session, delete(GitAlias).where(GitAlias.team_id.in_(_team_ids(course_id)))
+        session, delete(GitAlias).where(GitAlias.team_id.in_(team_ids(course_id)))
     )
     # The repository's settings stay so the team can import again; what the last
     # import found goes with the analysis it describes. Only repos that still hold
@@ -231,7 +289,7 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
         session,
         update(Repository)
         .where(
-            Repository.id.in_(repository_ids),
+            Repository.id.in_(repositories),
             (Repository.status != "pending")
             | Repository.commit_sha.is_not(None)
             | Repository.analysed_at.is_not(None)
@@ -263,20 +321,15 @@ def delete_student_data(
 ) -> DeletedRows:
     """DELETE /courses/{id}/students/{studentId}/data. Owner and co-owners.
 
-    A studentId who is not a student of this course gets not_found. Safe to repeat:
-    a second call finds nothing left and changes nothing but the audit log.
+    The student can also have been removed from the course already, as long as some of
+    their data is still in it; anyone else gets not_found. Safe to repeat: for a current
+    student a second call finds nothing left and changes nothing but the audit log, and
+    for a removed one it answers not_found.
     """
     course = _lock_course(session, course_id)
     if course is None or course_role(session, user, course) not in ("owner", "co_owner"):
         raise _not_found()
-    is_student = session.scalar(
-        select(CourseMember.id).where(
-            CourseMember.course_id == course.id,
-            CourseMember.user_id == student_id,
-            CourseMember.role == "student",
-        )
-    )
-    if is_student is None:
+    if not is_or_was_student(session, course.id, student_id):
         raise _not_found()
 
     rows, keys = _student_data(session, course.id, student_id)

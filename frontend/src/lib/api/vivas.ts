@@ -19,11 +19,16 @@ export const vivaQueryKey = (vivaId: string) => ["vivas", vivaId] as const;
 
 const vivaPath = (vivaId: string) => `/vivas/${encodeURIComponent(vivaId)}`;
 
-/** GET /me/vivas: each assignment's viva, its window, status and timings (ST1). */
+/**
+ * GET /me/vivas: each assignment's viva, its window, status and timings (ST1).
+ * Loaded again when the student comes back to the tab: a lecturer may have
+ * opened, reset or deleted a viva since.
+ */
 export function useMyVivas() {
   return useQuery<MyViva[], ApiError>({
     queryKey: myVivasQueryKey,
     queryFn: ({ signal }) => apiRequest<MyViva[]>("/me/vivas", { signal }),
+    refetchOnWindowFocus: "always",
   });
 }
 
@@ -33,13 +38,15 @@ export const PAUSED_POLL_MS = 5_000;
 /**
  * GET /vivas/{id}: the student's own viva and its state (ST2 to ST5). A paused
  * viva is checked again by itself: once it is continued its clock runs, so the
- * student should not have to reload to find out.
+ * student should not have to reload to find out. It stops once the viva is
+ * gone (its data was deleted, L4).
  */
 export function useStudentViva(vivaId: string) {
   return useQuery<StudentViva, ApiError>({
     queryKey: vivaQueryKey(vivaId),
     queryFn: ({ signal }) => apiRequest<StudentViva>(vivaPath(vivaId), { signal }),
-    refetchInterval: (query) => (query.state.data?.state === "paused" ? PAUSED_POLL_MS : false),
+    refetchInterval: (query) =>
+      query.state.data?.state === "paused" && query.state.error?.code !== "not_found" ? PAUSED_POLL_MS : false,
   });
 }
 

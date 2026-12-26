@@ -188,7 +188,7 @@ class JobWorker:
         try:
             handler(ctx)
         except JobDeletedError:
-            logger.info("Job %s was deleted while running", job_id)
+            logger.info("Job %s was deleted or stopped while running", job_id)
         except JobFailure as exc:
             self._mark_failed(
                 job_id,

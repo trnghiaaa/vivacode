@@ -21,6 +21,8 @@ import type { CourseDetail } from "@/lib/api/types";
  *   course settings are for lecturers only (M1).
  * - Until the course loads, exactly one of loading, not found or error
  *   shows. There is no code for the breadcrumb yet, so it comes with the course.
+ * - Once it has loaded, a failed reload keeps the page (and what the person
+ *   typed on it, or was just told), unless the course is no longer theirs.
  */
 
 export type CourseSection = "assignments" | "people" | "settings";
@@ -41,7 +43,9 @@ export function CourseFrame({
   const tErrors = useTranslations("apiErrors");
   const course = useCourse(courseId);
 
-  if (course.isPending || (course.isError && course.isFetching)) {
+  const failed = course.isError && (course.data === undefined || course.error.code === "not_found");
+
+  if (course.isPending || (failed && course.isFetching)) {
     return (
       <LoadingState label={t("loading")} className="mt-0">
         <div aria-hidden="true">
@@ -56,7 +60,7 @@ export function CourseFrame({
     );
   }
 
-  if (course.isError) {
+  if (failed) {
     // 404 also stands in for "not yours" (design section 12).
     if (course.error.code === "not_found") {
       return (

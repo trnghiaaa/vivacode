@@ -196,7 +196,7 @@ How to read the tables:
 | `term` | text | no |  | 1–50 characters, for example `2026B` |
 | `owner_id` | uuid | no |  | FK `User`, on delete restrict. Ownership moves to a co-owner before the owner's account can go |
 | `data_mode` | text | no | `demo` | Check: `demo`, `real`. Drives AI routing ([section 9](05-ai-design.md)) |
-| `retention_until` | date | no |  | Audio, transcripts and clones are deleted on this date. Defaults to 6 months after the course is created |
+| `retention_until` | date | no |  | Audio, transcripts and clones are deleted on this date. Defaults to 6 months after the course is created. A new retention date must be after today (Vietnam time) |
 
 **`CourseMember`**
 

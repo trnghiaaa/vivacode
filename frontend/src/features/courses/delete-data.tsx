@@ -16,8 +16,8 @@ import type { CourseDetail } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 
 /*
- * Delete data on Course settings (L4, M1): one student's data (any lecturer),
- * and all course data now (owner only). Both cannot be undone, so each
+ * Delete data on Course settings (L4, M1): one student's data (any lecturer; also
+ * a removed student's), and all course data now (owner only). Both cannot be undone, so each
  * button stays disabled until the course code is typed, as drawn, in place
  * of a separate dialog.
  */
@@ -92,22 +92,32 @@ function DeleteStudentData({ course }: { course: CourseDetail }) {
   const [studentId, setStudentId] = useState("");
   const [typed, setTyped] = useState("");
 
-  const students = people.data?.students ?? [];
+  // Students removed from the course are listed too, for as long as their data is in it.
+  const students = [
+    ...(people.data?.students ?? []).map((s) => ({ id: s.id, name: s.name, label: `${s.name} (${s.student_id})` })),
+    ...(people.data?.removed_students ?? []).map((s) => ({ id: s.id, name: s.name, label: t("removedStudent", s) })),
+  ];
   const busy = deleteStudentData.isPending;
-  const ready = studentId !== "" && typed === course.code;
+  // Someone who left with no data while the page was open is no longer listed.
+  const chosen = students.find((s) => s.id === studentId);
+  const ready = chosen !== undefined && typed === course.code;
 
   function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!ready) return;
-    const name = students.find((s) => s.id === studentId)?.name ?? "";
+    const { name } = chosen;
     setOutcome(null);
-    deleteStudentData.mutate(studentId, {
+    deleteStudentData.mutate(chosen.id, {
       onSuccess: () => {
         setStudentId("");
         setTyped("");
         setOutcome({ tone: "info", message: t("studentDone", { name }) });
       },
-      onError: failed,
+      onError: (error) => {
+        // If the lecturer lost their own place instead, the course reloads as not found.
+        if (error.code === "not_found") setOutcome({ tone: "error", message: t("studentGone", { name }) });
+        else failed(error);
+      },
     });
   }
 
@@ -116,11 +126,11 @@ function DeleteStudentData({ course }: { course: CourseDetail }) {
       <span className="font-semibold">{t("studentTitle")}</span>
       <span className="text-ink-soft">{t("studentBody")}</span>
       <Field id="delete-student" label={t("student")} help={people.isError ? t("studentsError") : undefined}>
-        <NativeSelect value={studentId} onChange={(event) => setStudentId(event.target.value)} disabled={!people.data}>
+        <NativeSelect value={chosen?.id ?? ""} onChange={(event) => setStudentId(event.target.value)} disabled={!people.data}>
           <NativeSelectOption value="">{people.isPending ? t("loadingStudents") : t("chooseStudent")}</NativeSelectOption>
           {students.map((s) => (
             <NativeSelectOption key={s.id} value={s.id}>
-              {s.name} ({s.student_id})
+              {s.label}
             </NativeSelectOption>
           ))}
         </NativeSelect>

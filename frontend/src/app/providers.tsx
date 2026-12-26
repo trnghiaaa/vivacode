@@ -33,7 +33,9 @@ function makeQueryClient() {
           failureCount < 1 &&
           (!(error instanceof ApiError) || error.code === "network_error" || error.status >= 500),
       },
-      mutations: { retry: false },
+      // "always": without a connection a change fails at once and the page says so.
+      // By default it would wait unseen, then be sent when the connection is back.
+      mutations: { retry: false, networkMode: "always" },
     },
   });
 }

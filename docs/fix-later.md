@@ -549,12 +549,12 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 - **Change:** decide each one. The likely answer: a student delete also removes their `Accommodation` rows and their `EmailLog` rows for the course; a course delete and retention also remove `Accommodation`, `EmailLog` and `Job` rows for the course and clear the access token. Then update the two lists of what goes and what stays in design section 15 (Privacy controls).
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_student_data()`, `_course_data()` and the module docstring), `docs/design/10-quality-security-privacy.md` (Privacy controls).
 
-### A removed student's data goes only with the whole course
+### An unsent answer can stay in the browser after its viva is deleted
 
-- **Fix when:** Connect L4 (PBI-37), or when a lecturer first needs it.
-- **Now:** `DELETE /courses/{id}/students/{studentId}/data` answers `not_found` unless the person is still a student member of the course. `remove_member()` leaves the student's vivas, questions and authorship in place ("their data follows the deletion rules (L4)"), so once a student is removed their data can only go through "delete all course data" or the retention date. The L4 student picker lists only current students, so the page can't ask for it either.
-- **Change:** either accept any user who has data in the course (a viva, question, authorship or alias row) and list those people on L4 too, or delete the student's data in `remove_member()` after asking on L3. Decide with design section 15 and section 10 ("Student removed").
-- **Where:** `backend/src/vivacode/services/privacy.py` (`delete_student_data()`), `backend/src/vivacode/services/courses.py` (`remove_member()`), `frontend/src/features/courses/delete-data.tsx`.
+- **Fix when:** if a student asks for it, or with the student data requests (S15).
+- **Now:** ST4 keeps an answer in the browser (IndexedDB) until the server has it. When a lecturer deletes the viva while its page is open, the page drops that recording. If the tab was closed before the answer was sent and the viva is deleted afterwards, the recording stays on that computer. Opening the viva again answers `not_found`, which looks the same as another student's viva on a shared computer, so the page leaves the recording alone.
+- **Change:** keep the student's user id with the recording, and on Student home drop the signed-in student's recordings whose viva is no longer in `GET /me/vivas`.
+- **Where:** `frontend/src/lib/viva/saved-answer.ts`, `frontend/src/features/viva/viva-step-frame.tsx` (`deleted`), `frontend/src/features/viva/student-home.tsx`.
 
 ### The audit log has no type for privacy actions
 

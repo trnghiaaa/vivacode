@@ -12,11 +12,13 @@ import type { StudentViva } from "@/lib/api/types";
 import { useStudentViva } from "@/lib/api/vivas";
 import { formatDateTime } from "@/lib/time";
 import { stepFor, vivaStepPath, type VivaStep } from "@/lib/viva/paths";
+import { forgetAnswer } from "@/lib/viva/saved-answer";
 
 /*
  * VivaStepFrame: what every step page from Consent to Submitted (ST2 to ST5)
  * shows before its own content, inside VivaShell:
- * - while the viva loads, loading; if it is not this student's, not found;
+ * - while the viva loads, loading; if it is not this student's, not found; if
+ *   it was deleted while the page was open, that;
  *   if it fails, the error with Try again;
  * - a viva at another step sends the student there (a bookmark, Back);
  * - a viva no step shows (not open, paused, expired…) says why, with a way
@@ -46,8 +48,16 @@ export function VivaStepFrame({
     if (elsewhere) router.replace(vivaStepPath(vivaId, target));
   }, [elsewhere, router, target, vivaId]);
 
-  // A paused viva is checked every few seconds: one failed check keeps the paused message.
-  const failed = viva.isError && viva.data?.state !== "paused";
+  // A paused viva is checked every few seconds: one failed check keeps the paused
+  // message, unless the viva is gone.
+  const gone = viva.error?.code === "not_found";
+  const failed = viva.isError && (gone || viva.data?.state !== "paused");
+
+  // It was theirs and its data has been deleted (L4): an answer still kept in this browser goes too.
+  const deleted = gone && viva.data !== undefined;
+  useEffect(() => {
+    if (deleted) void forgetAnswer(vivaId);
+  }, [deleted, vivaId]);
 
   if (viva.isPending || (failed && viva.isFetching) || elsewhere) {
     return wrap(
@@ -62,9 +72,9 @@ export function VivaStepFrame({
   if (failed || !viva.data) {
     return wrap(
       <StepContent>
-        {viva.error.code === "not_found" ? (
-          <EmptyState title={t("notFoundTitle")} className="mt-0" action={<BackHome />}>
-            {t("notFoundBody")}
+        {gone ? (
+          <EmptyState title={t(deleted ? "deletedTitle" : "notFoundTitle")} className="mt-0" action={<BackHome />}>
+            {t(deleted ? "deletedBody" : "notFoundBody")}
           </EmptyState>
         ) : (
           <ErrorState

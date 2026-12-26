@@ -38,7 +38,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/auth/password-reset/confirm` | Set a new password from the link; uses up every open link of the account and ends all its sessions |
 | GET | `/health` | Health check for Render and the uptime monitor |
 | PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date |
-| DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4) |
+| DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4), also after they were removed from the course |
 | PATCH | `/assignments/{id}` | Edit assignment settings: timings, capacity, slots, exclude patterns, Safe Exam Browser |
 | POST | `/invites/{id}/resend` | Resend an invite email |
 | POST | `/invites/{id}/link` | A fresh single-use invite link to copy (L3); the link in the earlier email stops working |
@@ -48,7 +48,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | PATCH | `/me` | Edit display name, password and `notification_prefs` (L13, any signed-in role); a new password needs `current_password`, shares sign-in lockout, revokes older sessions and re-issues the cookie; returns `Me` |
 | GET | `/courses` | The user's courses with counts (L1) |
 | GET | `/courses/{id}` | Course details with assignments and progress (L2) |
-| GET | `/courses/{id}/people` | Students, tutors and invite status (L3) |
+| GET | `/courses/{id}/people` | Students, tutors and invite status (L3); for lecturers also `removed_students`, the students removed from the course whose data is still in it (L4) |
 | POST | `/courses/{id}/members` | Add one student; tutors and lecturers join through staff invites |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |

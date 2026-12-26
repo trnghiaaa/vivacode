@@ -7,10 +7,12 @@ import uuid
 from collections.abc import Callable
 from typing import Literal
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.orm.exc import StaleDataError
 
 from vivacode.errors import redact_sensitive_text
+from vivacode.models.courses import Course
 from vivacode.models.ops import Job
 
 JobType = Literal["import", "generate", "top_up", "score", "export"]
@@ -72,6 +74,10 @@ class JobDeletedError(Exception):
     """Raised when a running job row no longer exists (for example after course deletion)."""
 
 
+class JobStoppedError(JobDeletedError):
+    """Raised when a privacy delete stopped the job while it ran (services/privacy.py)."""
+
+
 class JobContext:
     """Committed progress and log writer passed to each background job handler."""
 
@@ -93,6 +99,23 @@ class JobContext:
     def open_session(self) -> Session:
         """Open a new database session for the job handler to manage its own commits."""
         return self._session_factory()
+
+    def hold_course(self, session: Session) -> None:
+        """Call in the saving transaction, before the first write of what the job made.
+
+        A privacy delete (services/privacy.py) can run while a job clones or waits for
+        the AI. It locks the course and stops the jobs whose result would bring the
+        deleted data back. This waits for such a delete, keeps the next one out until
+        the caller commits, and raises JobStoppedError if this job was stopped.
+        """
+        session.execute(
+            select(Course.id).where(Course.id == self.course_id).with_for_update(read=True)
+        )
+        status = session.scalar(select(Job.status).where(Job.id == self.job_id))
+        if status is None:
+            raise JobDeletedError(f"Job {self.job_id} no longer exists")
+        if status != "running":
+            raise JobStoppedError(f"Job {self.job_id} was stopped")
 
     def set_step(self, step: str, progress: int, log_line: str | None = None) -> None:
         """Advance the job's current step and progress, committing immediately."""

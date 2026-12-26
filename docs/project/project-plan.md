@@ -532,8 +532,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /courses/{id}/transfer-ownership
   - [x] Tick task: delete courses past their retention date, including audio and clones
   - [x] Tests: a co-owner cannot delete all data or transfer ownership
-- [ ] **Connect L4** (PBI-37 Course settings, data deletion and retention). Read: guide 6.4.
-  - [ ] Check data mode, retention date, both deletions and transfer against the real backend
+- [x] **Connect L4** (PBI-37 Course settings, data deletion and retention). Read: guide 6.4.
+  - [x] Check data mode, retention date, both deletions and transfer against the real backend
 - [ ] **Frontend on Vercel and Sentry** (PBI-42 Production, backups and scheduled tasks). Read: §18 Deployment flow; guide 10.
   - [ ] Vercel deploys the frontend from main, with BACKEND_URL set at build time
   - [ ] Sentry in the frontend (not installed yet): send_default_pii=False and the same filter that removes names, emails, transcripts and code

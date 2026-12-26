@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Literal
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, Select, and_, delete, distinct, exists, func, or_, select
 from sqlalchemy.orm import Session
@@ -39,12 +40,17 @@ from vivacode.schemas.courses import (
     CourseSummary,
     CreateCourseRequest,
     InviteStatus,
+    RemovedStudent,
     UpdateCourseRequest,
 )
+from vivacode.services.course_data import removed_students
 from vivacode.services.viva_queue import reconcile_queue
 from vivacode.viva import state_machine
 
 Access = Literal["read", "write"]
+
+# Dates people choose and read are in Vietnam time (design section 14, Time zones).
+VIETNAM_TIME = ZoneInfo("Asia/Ho_Chi_Minh")
 
 STAFF_MEMBER_ROLES: tuple[str, ...] = ("lecturer", "tutor")
 # Viva states that count as finished, for course and assignment progress.
@@ -391,8 +397,22 @@ def update_course(
     course_id: uuid.UUID,
     payload: UpdateCourseRequest,
 ) -> CourseDetail:
+    """PATCH /courses/{id}. A new retention date must be after today in Vietnam, because
+    the course's data is deleted on that date; one already past can stay as it is, so
+    the other fields can still be saved."""
     course, role = get_course(session, user, course_id, "write")
-    for field, value in payload.model_dump(exclude_unset=True).items():
+    changes = payload.model_dump(exclude_unset=True)
+    retention_until = changes.get("retention_until", course.retention_until)
+    if (
+        retention_until != course.retention_until
+        and retention_until <= datetime.now(VIETNAM_TIME).date()
+    ):
+        raise AppError(
+            "validation_error",
+            "Invalid request.",
+            fields={"retention_until": "Choose a date after today."},
+        )
+    for field, value in changes.items():
         setattr(course, field, value)
     session.commit()
     return course_detail(session, course, role)
@@ -455,7 +475,7 @@ def _course_student(
 
 def get_people(session: Session, user: User, course_id: uuid.UUID) -> CoursePeople:
     """Students by name with their invite status, and staff with the owner first (L3)."""
-    course, _ = get_course(session, user, course_id, "read")
+    course, role = get_course(session, user, course_id, "read")
     teams = _teams_in_newest_assignment(session, course)
     students = session.execute(
         select(User, CourseMember)
@@ -512,6 +532,10 @@ def get_people(session: Session, user: User, course_id: uuid.UUID) -> CoursePeop
             for u, m in students
         ],
         staff=[*staff_entries, *pending_staff_entries],
+        removed_students=[
+            RemovedStudent(id=u.id, name=u.display_name, email=u.email)
+            for u in (removed_students(session, course.id) if role != "tutor" else [])
+        ],
     )
 
 
@@ -648,7 +672,8 @@ def remove_member(
     member_user_id: uuid.UUID,
 ) -> None:
     """Remove a person from the course. A student also leaves their teams in it,
-    and their open vivas are cancelled; their data follows the deletion rules (L4)."""
+    and their open vivas are cancelled. Their data stays until the course's is deleted
+    or a lecturer deletes it on L4, which still lists them (`removed_students`)."""
     course, _ = get_course(session, user, course_id, "write")
     if member_user_id == course.owner_id:
         raise AppError("conflict", "The owner can't be removed. Transfer ownership first.")

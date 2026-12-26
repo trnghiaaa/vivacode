@@ -315,6 +315,7 @@ def make_import_job_handler(
                 )
 
             with ctx.open_session() as session:
+                ctx.hold_course(session)
                 repo = session.get(Repository, ctx.target_id)
                 if repo is None:
                     return

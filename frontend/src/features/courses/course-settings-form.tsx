@@ -99,10 +99,11 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
   // worked out once when the form opens.
   const [tomorrow] = useState(() => vietnamToday(new Date(Date.now() + 24 * 60 * 60 * 1000)));
 
-  function save(values: UpdateCourseRequest) {
+  /** Resolves once the server has answered; an error is shown here, never thrown. */
+  async function save(values: UpdateCourseRequest) {
     setFormError(null);
     setSaved(false);
-    updateCourse.mutate(values, {
+    const request = updateCourse.mutateAsync(values, {
       onSuccess: (updated) => {
         reset({
           name: updated.name,
@@ -144,11 +145,12 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
         }
       },
     });
+    await request.catch(() => {});
   }
 
   const onSubmit = handleSubmit((values) => {
     if (course.data_mode === "real" && values.data_mode === "demo") setPendingDemo(values);
-    else save(values);
+    else void save(values);
   }, () => setFormError(null));
 
   return (
@@ -209,9 +211,8 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
         title={t("toDemo.title", { code: course.code })}
         description={t("toDemo.body")}
         confirmLabel={t("toDemo.confirm")}
-        onConfirm={() => {
-          if (pendingDemo) save(pendingDemo);
-        }}
+        // The dialog stays until the save is done, so focus can go back to Save changes.
+        onConfirm={() => (pendingDemo ? save(pendingDemo) : undefined)}
       />
     </form>
   );

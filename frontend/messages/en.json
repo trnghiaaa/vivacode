@@ -574,6 +574,8 @@
       "allOwnerOnly": "Only the course's owner can delete all course data.",
       "deleting": "Deleting…",
       "studentDone": "{name}'s recordings, transcripts and scores are deleted.",
+      "removedStudent": "{name} ({email}, removed)",
+      "studentGone": "{name} has no data in this course any more. Nothing was deleted.",
       "allDone": "Every recording, transcript and repository copy in {code} is deleted."
     },
     "form": {
@@ -1108,6 +1110,8 @@
     "loadError": "Your viva could not be loaded",
     "notFoundTitle": "This viva was not found",
     "notFoundBody": "The link may be wrong, or the viva is not yours. Your vivas are on your home page.",
+    "deletedTitle": "This viva has been removed",
+    "deletedBody": "Its answers and recordings were deleted. Contact your lecturer if you did not expect this.",
     "backHome": "Back to your vivas",
     "closed": {
       "not_open": {

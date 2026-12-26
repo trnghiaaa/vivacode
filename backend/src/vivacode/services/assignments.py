@@ -156,6 +156,9 @@ def _team_pipeline_status(
         analysed = "done"
     elif repo.status == "failed" or (latest_job is not None and latest_job.status == "failed"):
         analysed = "failed"
+    elif repo.status == "pending" and latest_job is not None and latest_job.status == "done":
+        # Reset by "Delete all course data" (L4): nothing runs until someone imports again.
+        analysed = "not_started"
     else:
         analysed = "running"
 
