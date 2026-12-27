@@ -197,7 +197,7 @@ All CSV files are UTF-8 with a header row. Imports show a preview with error row
 | --- | --- | --- |
 | Students import (L3) | `name`, `student_id`, `email` | Email must be unique in the file; an email already in the course updates the student ID, and the name until the student has joined (set a password) |
 | Teams import (L5) | `team`, `email` | One row per student; a new team name creates the team (names match ignoring case, so `team 1` is `Team 1`); a student in another team moves, under the same rules as a single move; one already in the team stays; the email must belong to a student in the course; each student appears once |
-| Export (S7) | `student_id`, `name`, `email`, `team`, `attempt`, `reset_type`, `status`, `started_at`, `duration_minutes`, `understanding`, `reasoning`, `ownership`, `review_flags`, `info_flags`, `decision`, `decided_by`, `decided_at`, `appeal` | One row per student per attempt; scores are averages from 0 to 3 with one decimal; times in Vietnam time; custom criteria (S14) replace the three score columns |
+| Export (S7) | `student_id`, `name`, `email`, `team`, `attempt`, `reset_type`, `status`, `started_at`, `duration_minutes`, `understanding`, `reasoning`, `ownership`, `review_flags`, `info_flags`, `decision`, `decided_by`, `decided_at`, `appeal` | One row per student per attempt, for every student on L10, including those whose viva is not open yet, sorted by name, then attempt; statuses, reset types and decisions are code values (such as `not_started`), and an attempt that was reset has the status `reset`; scores are averages from 0 to 3 with one decimal; minutes have one decimal; times in Vietnam time; custom criteria (S14) replace the three score columns |
 
 ### Should and Could features
 
