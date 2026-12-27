@@ -23,7 +23,12 @@ import { AssignmentFrame } from "@/features/assignments/assignment-frame";
 import { ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
 import type { AssignmentDetail, VivaRow, VivaRowStatus } from "@/lib/api/types";
-import { isLive, useContinueViva, useVivaList } from "@/lib/api/vivas-review";
+import {
+  isLive,
+  useContinueViva,
+  useExportVivas,
+  useVivaList,
+} from "@/lib/api/vivas-review";
 import { signInPathFor } from "@/lib/auth/routes";
 import { formatDateTime } from "@/lib/time";
 
@@ -42,8 +47,7 @@ import { formatDateTime } from "@/lib/time";
  *   decision; Review opens the viva (L11).
  * - Reset (M20) from a row, with a reason and a required note, and Continue
  *   for a paused viva, which keeps its remaining time.
- *
- * Not here, as it is beyond the 20 core features: the CSV export (S7).
+ * - Download CSV (S7): the whole class and every attempt, whatever the filters.
  */
 
 const STATUSES: readonly VivaRowStatus[] = [
@@ -78,6 +82,8 @@ type Outcome = {
   tone: "info" | "error";
   message: string;
   requestId?: string | null;
+  /** The session has ended: offer Sign in, which comes back to this page. */
+  signIn?: boolean;
 };
 
 export function VivasList({ assignmentId }: { assignmentId: string }) {
@@ -113,6 +119,7 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
   const tStates = useTranslations("states");
   const list = useVivaList(assignment.id);
   const continueViva = useContinueViva(assignment.id);
+  const exportVivas = useExportVivas(assignment.id);
   const [status, setStatus] = useState<VivaRowStatus | "all">("all");
   const [team, setTeam] = useState("all");
   const [flags, setFlags] = useState<FlagFilter>("any");
@@ -145,6 +152,24 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
             : tErrors("internal_error"),
       requestId:
         apiError?.code === "internal_error" ? apiError.requestId : null,
+    });
+  }
+
+  function download() {
+    // The button stays focusable while it works, so a second press lands here.
+    if (exportVivas.isPending) return;
+    setOutcome(null);
+    exportVivas.mutate(undefined, {
+      onSuccess: (file) =>
+        setOutcome({ tone: "info", message: t("export.done", { file }) }),
+      onError: (error) =>
+        error.code === "unauthenticated"
+          ? setOutcome({
+              tone: "error",
+              message: t("export.sessionEnded"),
+              signIn: true,
+            })
+          : failed(error),
     });
   }
 
@@ -434,7 +459,26 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
             </NativeSelectOption>
           </NativeSelect>
         </Filter>
+        {items.length > 0 ? (
+          <Button
+            variant="secondary"
+            aria-disabled={exportVivas.isPending}
+            aria-describedby="vivas-export-note"
+            className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+            onClick={download}
+          >
+            {exportVivas.isPending ? t("export.pending") : t("export.button")}
+          </Button>
+        ) : null}
       </div>
+      {items.length > 0 ? (
+        <p
+          id="vivas-export-note"
+          className="m-0 mt-2 text-13 text-ink-muted"
+        >
+          {t("export.note")}
+        </p>
+      ) : null}
 
       {resetting ? (
         <InlinePanel
@@ -472,6 +516,17 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
           className="mt-4"
         >
           {outcome.message}
+          {outcome.signIn ? (
+            <>
+              {" "}
+              <Link
+                href={signInPathFor(`/assignments/${assignment.id}/vivas`)}
+                className="underline"
+              >
+                {t("export.signIn")}
+              </Link>
+            </>
+          ) : null}
           {outcome.requestId ? (
             <span className="mt-1 block text-13">
               {tStates("requestId", { id: outcome.requestId })}

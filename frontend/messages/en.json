@@ -1571,6 +1571,14 @@
     "continue": "Continue",
     "resetButton": "Reset",
     "showing": "Showing {shown} of {total}",
+    "export": {
+      "button": "Download CSV",
+      "pending": "Preparing the file…",
+      "note": "The CSV file has the whole class and every attempt, whatever the filters.",
+      "done": "{file} is ready. Look in your browser's downloads.",
+      "sessionEnded": "You have been signed out, so nothing was downloaded.",
+      "signIn": "Sign in again"
+    },
     "legend": "◆ review flag: needs a human to look. ○ info flag: context only. Flags are signals, never penalties.",
     "reset": {
       "title": "Reset {name}'s viva",

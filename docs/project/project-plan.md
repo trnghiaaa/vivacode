@@ -753,10 +753,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] GET /admin/llm-usage (read route over the usage data)
   - [ ] L12: today's use, 14-day chart, recent errors
   - [ ] Banner on every lecturer page at 80%; add AI usage to the sidebar
-- [ ] **Export route and button** (PBI-53 CSV export). Read: §3 S7; §5 CSV files; §12 export.csv.
-  - [ ] GET /assignments/{id}/export.csv with the §5 columns, including reset type
-  - [ ] Check it opens correctly in Excel with Vietnamese names
-  - [ ] Download button on L10 (moved from Frontend to keep the feature in one pair of hands)
+- [x] **Export route and button** (PBI-53 CSV export). Read: §3 S7; §5 CSV files; §12 export.csv.
+  - [x] GET /assignments/{id}/export.csv with the §5 columns, including reset type
+  - [x] Check it opens correctly in Excel with Vietnamese names
+  - [x] Download button on L10 (moved from Frontend to keep the feature in one pair of hands)
 - [ ] **Frontend fixes and polish** (PBI-68 Bug fixes and polish). Read: §14 Non-functional requirements; §13.
   - [ ] Fix every Bug in your area
   - [ ] Loading, empty and error states on every page

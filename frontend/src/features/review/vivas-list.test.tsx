@@ -321,4 +321,119 @@ describe("VivasList", () => {
     await user.click(within(actions).getByRole("button", { name: "Continue" }));
     expect(await screen.findByText("Student K's viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.")).toBeInTheDocument();
   });
+
+  describe("Download CSV (S7)", () => {
+    const PATH = "GET /assignments/a2/export.csv";
+    const FILE = "assignment-2-vivas-2026-12-27.csv";
+    const csv = () =>
+      new Response("student_id\r\n", {
+        headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${FILE}"` },
+      });
+    /** The names of the files handed to the browser. */
+    let saved: string[];
+
+    beforeEach(() => {
+      saved = [];
+      URL.createObjectURL = vi.fn(() => "blob:file");
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+        saved.push(this.download);
+      });
+    });
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const open = async (route: Route, list: VivaList = LIST) => {
+      backend({
+        "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+        "GET /assignments/a2/vivas": () => jsonResponse(list),
+        [PATH]: route,
+      });
+      renderWithProviders(<VivasList assignmentId="a2" />);
+      return screen.findByRole("button", { name: "Download CSV" });
+    };
+
+    it("saves the file by keyboard, is busy meanwhile, and asks for it only once", async () => {
+      const user = userEvent.setup();
+      let answer: (response: Response) => void = () => {};
+      const button = await open(() => new Promise<Response>((resolve) => (answer = resolve)));
+      expect(button).toHaveAccessibleDescription(
+        "The CSV file has the whole class and every attempt, whatever the filters.",
+      );
+
+      button.focus();
+      await user.keyboard("{Enter}");
+      expect(button).toHaveTextContent("Preparing the file…");
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveFocus();
+      await user.keyboard("{Enter}");
+      expect(calls(PATH)).toHaveLength(1);
+      expect(saved).toEqual([]);
+
+      answer(csv());
+      expect(await screen.findByText(`${FILE} is ready. Look in your browser's downloads.`)).toHaveRole("status");
+      expect(saved).toEqual([FILE]);
+      expect(button).toHaveTextContent("Download CSV");
+      expect(button).toHaveFocus();
+    });
+
+    it("says the session has ended, with a way to sign in and come back, and saves nothing", async () => {
+      const user = userEvent.setup();
+      const button = await open(() =>
+        jsonResponse({ error: { code: "unauthenticated", message: "Sign in." } }, { status: 401 }),
+      );
+      await user.click(button);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("You have been signed out, so nothing was downloaded.");
+      expect(screen.getByRole("link", { name: "Sign in again" })).toHaveAttribute(
+        "href",
+        "/login?next=%2Fassignments%2Fa2%2Fvivas",
+      );
+      expect(saved).toEqual([]);
+    });
+
+    it.each([
+      ["the connection is lost", () => Promise.reject(new TypeError("Failed to fetch")), "Could not reach VivaCode."],
+      [
+        "the server fails",
+        () =>
+          jsonResponse(
+            { error: { code: "internal_error", message: "Something went wrong." } },
+            { status: 500, headers: { "X-Request-ID": "req-7" } },
+          ),
+        "req-7",
+      ],
+      ["a page comes back instead", () => new Response("<html></html>", { headers: { "Content-Type": "text/html" } }), "Could not reach VivaCode."],
+    ])("shows an error and saves nothing when %s, then works again", async (_, failure, message) => {
+      const user = userEvent.setup();
+      const answers: Route[] = [failure, csv];
+      const button = await open((init) => answers.shift()!(init));
+      await user.click(button);
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+      expect(saved).toEqual([]);
+
+      await user.click(button);
+      await waitFor(() => expect(saved).toEqual([FILE]));
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    it("is still there when the filters match nobody", async () => {
+      const user = userEvent.setup();
+      await open(csv);
+      await choose(user, "Status", "Expired");
+      expect(screen.getByRole("heading", { name: "No vivas match these filters" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Download CSV" })).toBeInTheDocument();
+    });
+
+    it("is not shown for an empty class", async () => {
+      backend({
+        "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+        "GET /assignments/a2/vivas": () => jsonResponse({ ...LIST, items: [] }),
+      });
+      renderWithProviders(<VivasList assignmentId="a2" />);
+      expect(await screen.findByRole("heading", { name: "No vivas yet" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Download CSV" })).not.toBeInTheDocument();
+    });
+  });
 });

@@ -343,8 +343,8 @@ Added with the review routes (PBI-24, week 7).
 
 - **Fix when:** only if S14 (custom rubric per assignment) is built; it is not planned.
 - **Now:** `assignment.settings.rubric` can be saved, but the scoring prompt scores the three M15 criteria, and L11 shows the M15 wording for each level. Scores for any other criterion are left out of the review and the averages, and an override only takes the three.
-- **Change:** score against the assignment's rubric, take the level text and criteria from it, and widen `Criterion` and `Averages`.
-- **Where:** `backend/src/vivacode/scoring/scorer.py` (`CRITERIA`, `LEVEL_TEXT`), `backend/prompts/scoring.v1.md`, `backend/src/vivacode/schemas/reviews.py`.
+- **Change:** score against the assignment's rubric, take the level text and criteria from it, and widen `Criterion` and `Averages`. The CSV export then writes a column per criterion instead of its three score columns.
+- **Where:** `backend/src/vivacode/scoring/scorer.py` (`CRITERIA`, `LEVEL_TEXT`), `backend/prompts/scoring.v1.md`, `backend/src/vivacode/schemas/reviews.py`, `backend/src/vivacode/services/vivas_export.py` (`COLUMNS`, `_cells()`).
 
 ### Two copies of "the cited code with lines around it"
 
@@ -359,6 +359,20 @@ Added with the review routes (PBI-24, week 7).
 - **What:** L11's Previous, Next and "3 of 24" always follow the whole class, flagged first, whatever filter or sort was chosen on L10. A tutor who filters L10 by Submitted and one team, and opens the first viva, gets other teams' vivas and reviewed ones from Next. L10 keeps its choices only while it is open, so going back to it starts from the defaults again.
 - **Option:** keep L10's filters and sort in its URL, pass them on in the Review links, and have the review route take them for its position, or leave it as it is if nobody misses it in the pilot.
 - **Where:** `frontend/src/features/review/vivas-list.tsx` (`List()`), `frontend/src/features/review/viva-review.tsx`, `backend/src/vivacode/services/reviews.py` (`_position()`).
+
+### The CSV export's `appeal` column is always empty
+
+- **Fix when:** only if S19 (result and appeal) is built; it is not planned.
+- **Now:** the design lists the column, but there is no appeal table, so every row leaves it blank.
+- **Change:** write whether the student appealed and whether staff replied, read for all the vivas in one query.
+- **Where:** `backend/src/vivacode/services/vivas_export.py`, `_cells()`; `backend/src/vivacode/services/reviews.py`, `vivas_for_export()`.
+
+### The CSV export was not opened in Excel with Vietnamese regional settings
+
+- **Fix when:** someone has a laptop with those settings, before the pilot results are shared.
+- **Now:** the file uses commas and decimal points, as the design's CSV format does. Excel with English (US) settings opens it correctly. Vietnamese settings write decimals with a comma, so Excel may split the file on semicolons instead (everything lands in one column) or read `2.3` as text. Data > From Text/CSV, with a comma as the delimiter, should open it under any settings.
+- **Change:** open a file by double-click on such a laptop. If it goes wrong, put the Data > From Text/CSV steps in the lecturer guide, or offer an .xlsx file, which has no separators to guess. A `sep=,` first line is not a fix: it is not a header row, and Excel may then stop reading the names as UTF-8.
+- **Where:** `backend/src/vivacode/services/vivas_export.py`, `export_vivas()`; the lecturer guide.
 
 ## Consent
 

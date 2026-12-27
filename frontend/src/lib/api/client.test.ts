@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiError, apiRequest } from "@/lib/api/client";
+import { ApiError, apiDownload, apiRequest } from "@/lib/api/client";
 import { jsonResponse } from "@/test/render";
 
 const fetchMock = vi.fn<typeof fetch>();
@@ -141,5 +141,49 @@ describe("apiRequest", () => {
     const error = await caught(apiRequest("/me"));
     expect(error.code).toBe("network_error");
     expect(error.status).toBe(0);
+  });
+});
+
+describe("apiDownload", () => {
+  const csv = (init: { status?: number; headers?: Record<string, string> } = {}) =>
+    new Response("student_id\r\n", {
+      status: init.status ?? 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": 'attachment; filename="do-an-vivas-2026-12-27.csv"',
+        ...init.headers,
+      },
+    });
+
+  it("returns the file with the name the server gave it, and never asks for a cached copy", async () => {
+    fetchMock.mockResolvedValue(csv());
+
+    const file = await apiDownload("/assignments/a2/export.csv", "text/csv");
+
+    expect(file.name).toBe("do-an-vivas-2026-12-27.csv");
+    expect(await file.blob.text()).toBe("student_id\r\n");
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "GET", cache: "no-store" });
+  });
+
+  it("throws the server's error instead of returning it as a file", async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse({ error: { code: "unauthenticated", message: "Sign in." } }, { status: 401 }),
+    );
+
+    expect((await caught(apiDownload("/x", "text/csv"))).code).toBe("unauthenticated");
+  });
+
+  it("refuses an OK that is not the file, such as a Wi-Fi sign-in page", async () => {
+    fetchMock.mockResolvedValue(csv({ headers: { "Content-Type": "text/html" } }));
+
+    expect((await caught(apiDownload("/x", "text/csv"))).code).toBe("network_error");
+  });
+
+  it("returns nothing when the connection drops part-way", async () => {
+    const response = csv();
+    vi.spyOn(response, "blob").mockRejectedValue(new TypeError("Failed to fetch"));
+    fetchMock.mockResolvedValue(response);
+
+    expect((await caught(apiDownload("/x", "text/csv"))).code).toBe("network_error");
   });
 });

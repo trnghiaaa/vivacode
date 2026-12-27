@@ -210,7 +210,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L10 · Vivas list
 
 - **Shows:** a table of students: viva status (not started, waiting, in progress, interrupted, paused, submitted, reviewed, expired, declined, cancelled), date, duration, average scores, number of flags, decision.
-- **Actions:** filter by status, team and flags (review, info or none), all combined; sort by flagged first (the default, S3), date or student; open a review; export CSV (S7).
+- **Actions:** filter by status, team and flags (review, info or none), all combined; sort by flagged first (the default, S3), date or student; open a review; download the whole class as CSV, whatever the filters (S7).
 - **Reset (M20):** reset a viva from its row, with a reason type (Technical problem or Second chance) and a required note. A live counter shows vivas in progress and students waiting.
 - **Paused vivas:** a viva paused after 3 interruptions or a technical problem report (S18) shows its reason and a **Continue** button. Continue keeps the remaining time; Reset starts a new attempt.
 
