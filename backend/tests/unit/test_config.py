@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vivacode.config import Settings, get_settings
+from vivacode.config import DailyBudget, Settings, get_settings
 
 
 def _parse_env_example_keys(env_example_path: Path) -> dict[str, str]:
@@ -159,3 +159,69 @@ def test_get_settings_invalid_token_encryption_key_raises_helpful_error_without_
     assert key_sentinel not in message
     formatted_tb = "".join(traceback.format_exception(exc_info.type, exc_info.value, exc_info.tb))
     assert key_sentinel not in formatted_tb
+
+
+def _start_with_budgets(monkeypatch: pytest.MonkeyPatch, value: str) -> Settings:
+    monkeypatch.setitem(Settings.model_config, "env_file", None)
+    monkeypatch.setenv("DATABASE_URL", "postgresql+psycopg://u:p@localhost:5432/db")
+    monkeypatch.setenv("SESSION_SECRET", "unit-session-secret")
+    monkeypatch.setenv(
+        "TOKEN_ENCRYPTION_KEY",
+        base64.urlsafe_b64encode(b"unit-token-encryption-key-32byte").decode("ascii"),
+    )
+    monkeypatch.setenv("CRON_SECRET", "unit-cron-secret")
+    monkeypatch.setenv("AI_DAILY_BUDGETS", value)
+    get_settings.cache_clear()
+    try:
+        return get_settings()
+    finally:
+        get_settings.cache_clear()
+
+
+@pytest.mark.parametrize("value", ["", "  ", "{}"])
+def test_ai_daily_budgets_are_empty_by_default(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
+    assert _start_with_budgets(monkeypatch, value).ai_daily_budgets == {}
+
+
+def test_ai_daily_budgets_read_optional_limits_per_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    settings = _start_with_budgets(
+        monkeypatch,
+        '{"groq": {"openai/gpt-oss-120b": {"requests": 1000, "tokens": 200000},'
+        ' "whisper-large-v3-turbo": {"audio_seconds": 28800}}, "gemini": {}}',
+    )
+
+    assert settings.ai_daily_budgets == {
+        "groq": {
+            "openai/gpt-oss-120b": DailyBudget(requests=1000, tokens=200000),
+            "whisper-large-v3-turbo": DailyBudget(audio_seconds=28800),
+        }
+    }
+
+
+@pytest.mark.parametrize(
+    ("value", "reason"),
+    [
+        ("groq=1000", "must be JSON such as"),
+        ("[1]", "must be a JSON object"),
+        ('{"grok": {}}', "grok is not one of groq, gemini, vertex, fake"),
+        ('{"groq": 1000}', "groq must hold model names"),
+        ('{"groq": {"m": {}}}', "groq / m needs at least one of requests, tokens, audio_seconds"),
+        ('{"groq": {"m": 5}}', "groq / m needs at least one of"),
+        ('{"groq": {" ": {"requests": 5}}}', "groq has a model with no name"),
+        ('{"groq": {"m": {"request": 5}}}', "groq / m / request is not one of"),
+        ('{"groq": {"m": {"requests": 0}}}', "groq / m / requests must be a whole number above 0"),
+        ('{"groq": {"m": {"requests": -1}}}', "groq / m / requests must be a whole number"),
+        ('{"groq": {"m": {"tokens": 1.5}}}', "groq / m / tokens must be a whole number"),
+        ('{"groq": {"m": {"tokens": "9"}}}', "groq / m / tokens must be a whole number"),
+        ('{"groq": {"m": {"tokens": true}}}', "groq / m / tokens must be a whole number"),
+        ('{"groq": {"m": {"tokens": null}}}', "groq / m / tokens must be a whole number"),
+        ('{"groq": {"m": {"requests": 5, "requests": 6}}}', "requests is listed twice"),
+    ],
+)
+def test_a_bad_ai_daily_budgets_stops_startup_and_says_why(
+    monkeypatch: pytest.MonkeyPatch, value: str, reason: str
+) -> None:
+    with pytest.raises(RuntimeError) as error:
+        _start_with_budgets(monkeypatch, value)
+
+    assert f"  - AI_DAILY_BUDGETS: {reason}" in str(error.value)

@@ -14,6 +14,7 @@ from starlette.requests import cookie_parser
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from vivacode.api import (
+    admin,
     assignments,
     auth,
     courses,
@@ -317,6 +318,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(vivas.router)
     api_v1.include_router(turns.router)
     api_v1.include_router(flags.router)
+    api_v1.include_router(admin.router)
     application.include_router(api_v1)
     # The cron job is not a browser: no CSRF check, X-Cron-Secret instead (api/internal.py).
     application.include_router(internal.router, prefix="/api/v1")

@@ -980,6 +980,11 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_turn_change,
         member_setup=join_course(),
     ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/admin/llm-usage",
+        allowed_roles=_LECTURER,
+    ),
 )
 
 
