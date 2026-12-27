@@ -164,11 +164,11 @@ async function csrfToken(signal?: AbortSignal): Promise<string | null> {
   return readCookie("csrf_token");
 }
 
-/** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
-export async function apiRequest<T>(
+/** Sends a request and returns the answer, or throws an `ApiError` when it is not an OK. */
+async function send(
   path: string,
   { method = "GET", body, signal, headers: extra }: RequestOptions = {},
-): Promise<T> {
+): Promise<Response> {
   const headers: Record<string, string> = { Accept: "application/json", ...extra };
   const isForm = body instanceof FormData;
   // The browser sets a FormData's Content-Type itself, with its boundary.
@@ -194,7 +194,36 @@ export async function apiRequest<T>(
   }
 
   if (!response.ok) throw asNotFoundIfBadId(await toApiError(response), method);
+  return response;
+}
+
+/** Calls the API and returns the parsed JSON body, or throws an `ApiError`. */
+export async function apiRequest<T>(path: string, options?: RequestOptions): Promise<T> {
+  const response = await send(path, options);
   // 204, or an "OK" with no body (password reset): nothing to parse.
   const text = response.status === 204 ? "" : await response.text();
   return (text ? JSON.parse(text) : undefined) as T;
+}
+
+export type DownloadedFile = { name: string; blob: Blob };
+
+/**
+ * Fetches a file of the given type, with the name the server gave it, or throws an
+ * `ApiError`. A plain link would save an error as the file, or open a page of JSON.
+ */
+export async function apiDownload(path: string, type: string, signal?: AbortSignal): Promise<DownloadedFile> {
+  const response = await send(path, { signal, headers: { Accept: `${type}, application/json` } });
+  // An OK of another type is not our file: a Wi-Fi sign-in page, for example.
+  const received = response.headers.get("Content-Type") ?? "";
+  if (received.split(";")[0]!.trim().toLowerCase() !== type) {
+    throw new ApiError({ code: "network_error", status: response.status });
+  }
+  const name = /filename="([^"]+)"/.exec(response.headers.get("Content-Disposition") ?? "")?.[1];
+  try {
+    return { name: name ?? "download", blob: await response.blob() };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    // The connection dropped part-way: half a file is never saved.
+    throw new ApiError({ code: "network_error", status: 0 });
+  }
 }

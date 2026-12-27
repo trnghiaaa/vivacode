@@ -3,9 +3,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { assignmentQueryKey } from "@/lib/api/assignments";
-import { apiRequest, type ApiError } from "@/lib/api/client";
+import { apiDownload, apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
 import type { Criterion, ResetRequest, ResetResult, VivaDecision, VivaList, VivaReview, VivaRowStatus } from "@/lib/api/types";
+import { saveFile } from "@/lib/save-file";
 
 /*
  * Viva review hooks for staff (L10, L11; design section 12: Review). The list
@@ -30,6 +31,20 @@ export function useVivaList(assignmentId: string) {
     refetchInterval: (query) => {
       const list = query.state.data;
       return list && isLive(list) ? LIVE_MS : false;
+    },
+  });
+}
+
+/**
+ * GET /assignments/{id}/export.csv: save the whole class's vivas as a CSV file (S7).
+ * Returns only the file's name, so the names and scores in it are not kept in memory.
+ */
+export function useExportVivas(assignmentId: string) {
+  return useMutation<string, ApiError, void>({
+    mutationFn: async () => {
+      const file = await apiDownload(`/assignments/${encodeURIComponent(assignmentId)}/export.csv`, "text/csv");
+      saveFile(file);
+      return file.name;
     },
   });
 }
