@@ -77,6 +77,7 @@ from vivacode.services.jobs import enqueue_job, job_to_schema, latest_jobs_by_ta
 from vivacode.services.questions import (
     clear_approval,
     hotspot_id_for_question,
+    is_seen,
     question_from_result,
     student_has_seen_questions,
     student_sources,
@@ -429,7 +430,7 @@ def _pool_questions(
             expected_points=list(q.expected_points),
             validator=validator_result(q.validation_log),
             selected=q.status == "selected",
-            locked=q.first_shown_at is not None,
+            locked=is_seen(q),
         )
         for q in shown
     ]
@@ -547,6 +548,8 @@ def change_question(
             return result
         if frozen:
             raise AppError("conflict", _FROZEN)
+        if payload.selected and is_seen(question):
+            raise AppError("conflict", _SEEN)
         if payload.selected and not _passes(question):
             raise AppError("conflict", "A question that failed the validator can't be selected.")
         question.status = "selected" if payload.selected else "pool"
@@ -561,7 +564,7 @@ def change_question(
             {"status": question.status},
         )
     elif payload.text is not None:
-        if question.first_shown_at is not None:
+        if is_seen(question):
             raise AppError("conflict", _SEEN)
         if payload.text == question.text:
             result = _pool_question(session, question)
@@ -619,7 +622,7 @@ def change_question(
             {"validator_passed": validation.valid, "status": question.status},
         )
     else:
-        if question.first_shown_at is not None:
+        if is_seen(question):
             raise AppError("conflict", _SEEN)
         if was_selected and frozen:
             raise AppError("conflict", _FROZEN)
@@ -651,7 +654,7 @@ def regenerate_question(
     question, assignment, course = _question_scope(session, user, question_id)
     if question.status == "dropped":
         raise AppError("conflict", "This question was dropped.")
-    if question.first_shown_at is not None:
+    if is_seen(question):
         raise AppError("conflict", _SEEN)
     student_id = question.user_id
     was_selected = question.status == "selected"
@@ -799,7 +802,7 @@ def change_selection(
                 order=index,
             )
             for index, q in enumerate(questions)
-            if q.status in ("pool", "selected") and q.first_shown_at is None and _passes(q)
+            if q.status in ("pool", "selected") and not is_seen(q) and _passes(q)
         ]
         if not candidates:
             raise AppError("conflict", "There are no valid questions to select.")
@@ -821,6 +824,8 @@ def change_selection(
         selected = [q for q in questions if q.status == "selected"]
         if not selected:
             raise AppError("conflict", "Select the questions to approve first.")
+        if any(is_seen(q) for q in selected):
+            raise AppError("conflict", _SEEN)
         if any(not _passes(q) for q in selected):
             raise AppError("conflict", "A selected question fails the validator.")
         if not fits_mix((q.type for q in selected), mix):
@@ -917,6 +922,8 @@ def set_accommodation(
                 "conflict", "A shorter viva can only be approved for a Low contribution flag."
             )
         selected = [q for q in questions if q.status == "selected"]
+        if any(is_seen(q) for q in selected):
+            raise AppError("conflict", _SEEN)
         if any(not _passes(q) for q in selected):
             raise AppError("conflict", "A selected question fails the validator.")
         if len(selected) != count:
@@ -955,6 +962,18 @@ def set_accommodation(
 # Open vivas -------------------------------------------------------------------------------
 
 
+def _attempt_closes_at(
+    viva: VivaSession | None,
+    assignment: Assignment,
+    accommodation: Accommodation | None,
+) -> datetime:
+    if viva is not None and viva.deadline_override is not None:
+        return viva.deadline_override
+    if accommodation is not None and accommodation.extended_until is not None:
+        return accommodation.extended_until
+    return assignment.viva_closes_at
+
+
 def open_vivas(
     session: Session,
     mailer: Mailer,
@@ -967,17 +986,13 @@ def open_vivas(
 
     The approval gate (M8): every chosen student must be in a team and have an
     approved selection, or nothing opens. A student whose viva is already open
-    (or finished) is skipped and not counted.
+    (or finished) is skipped and not counted. Reopened attempts (M20) honor
+    their `deadline_override` and require unseen selected questions.
     """
     assignment, course, _ = _assignment_scope(
         session, user, assignment_id, "write", for_update=True
     )
     now = datetime.now(UTC)
-    if now >= assignment.viva_closes_at:
-        raise AppError(
-            "viva_window_closed",
-            "The viva window has closed. Move its closing date on Settings first.",
-        )
     student_ids = list(dict.fromkeys(payload.student_ids))
     in_team = set(
         session.scalars(
@@ -993,8 +1008,10 @@ def open_vivas(
             fields={"student_ids": "Every student must be in a team of this assignment."},
         )
     # Lock the questions so an approval can't change while the gate is checked.
-    for student_id in student_ids:
-        _student_questions(session, assignment.id, student_id, for_update=True)
+    questions_by_student: dict[uuid.UUID, list[Question]] = {
+        student_id: _student_questions(session, assignment.id, student_id, for_update=True)
+        for student_id in student_ids
+    }
     states = student_question_states(session, assignment, student_ids)
     not_ready = [sid for sid in student_ids if not states[sid].approved]
     if not_ready:
@@ -1013,13 +1030,47 @@ def open_vivas(
     ):
         sessions_by_student.setdefault(viva.user_id, []).append(viva)
 
-    opened: list[VivaSession] = []
+    accommodations: dict[uuid.UUID, Accommodation] = {
+        acc.user_id: acc
+        for acc in session.scalars(
+            select(Accommodation).where(
+                Accommodation.assignment_id == assignment.id,
+                Accommodation.user_id.in_(student_ids),
+            )
+        )
+    }
+
+    # Check window and unseen-question gate for every student about to open before mutating.
+    to_open: list[tuple[uuid.UUID, VivaSession | None, datetime]] = []
     for student_id in student_ids:
         vivas = sessions_by_student.get(student_id, [])
         viva = next((v for v in vivas if v.state == "not_open"), None)
+        if viva is None and any(v.state != state_machine.CANCELLED for v in vivas):
+            continue  # already open, or finished: a new attempt is a reset (M20)
+        closes_at = _attempt_closes_at(viva, assignment, accommodations.get(student_id))
+        if now >= closes_at:
+            raise AppError(
+                "viva_window_closed",
+                "The viva window has closed. Move its closing date on Settings first.",
+            )
+        if any(is_seen(q) for q in questions_by_student[student_id] if q.status == "selected"):
+            raise AppError(
+                "conflict",
+                "A selected question has already been shown to this student. "
+                "Replace it with an unseen question before opening.",
+            )
+        to_open.append((student_id, viva, closes_at))
+
+    if not to_open and now >= assignment.viva_closes_at:
+        raise AppError(
+            "viva_window_closed",
+            "The viva window has closed. Move its closing date on Settings first.",
+        )
+
+    opened: list[tuple[VivaSession, datetime]] = []
+    for student_id, viva, closes_at in to_open:
         if viva is None:
-            if any(v.state != state_machine.CANCELLED for v in vivas):
-                continue  # already open, or finished: a new attempt is a reset (M20)
+            vivas = sessions_by_student.get(student_id, [])
             viva = VivaSession(
                 user_id=student_id,
                 assignment_id=assignment.id,
@@ -1039,7 +1090,7 @@ def open_vivas(
             before={"state": previous},
             after={"state": viva.state, "user_id": str(student_id)},
         )
-        opened.append(viva)
+        opened.append((viva, closes_at))
 
     if opened and assignment.vivas_opened_at is None:
         assignment.vivas_opened_at = now
@@ -1050,22 +1101,33 @@ def open_vivas(
     students = {
         student.id: student
         for student in session.scalars(
-            select(User).where(User.id.in_([viva.user_id for viva in opened]))
+            select(User).where(User.id.in_([viva.user_id for viva, _ in opened]))
         )
     }
-    for viva in opened:
+    for viva, closes_at in opened:
         student = students[viva.user_id]
-        mailer.send(
-            session,
-            to=student.email,
-            email=templates.vivas_open(
+        rendered = (
+            templates.viva_reopened(
+                frontend_url=mailer.frontend_url,
+                student_name=student.display_name,
+                assignment_title=assignment.title,
+                course_name=course.name,
+                closes_at=closes_at,
+            )
+            if viva.attempt > 1
+            else templates.vivas_open(
                 frontend_url=mailer.frontend_url,
                 student_name=student.display_name,
                 assignment_title=assignment.title,
                 course_name=course.name,
                 viva_opens_at=assignment.viva_opens_at,
-                viva_closes_at=assignment.viva_closes_at,
-            ),
+                viva_closes_at=closes_at,
+            )
+        )
+        mailer.send(
+            session,
+            to=student.email,
+            email=rendered,
             related_id=viva.id,
             course_id=course.id,
         )

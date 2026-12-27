@@ -354,16 +354,21 @@ def _record_low_question_count(
 # Shared with the question review routes ---------------------------------------------------
 
 
+def is_seen(question: Question) -> bool:
+    """True once the student has been shown this question in any viva attempt (M8, M20)."""
+    return question.first_shown_at is not None
+
+
 def student_viva_opened(session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID) -> bool:
-    """True once the student's viva for the assignment has been opened (any
-    state but `not_open` and `cancelled`). Their selection is then frozen."""
+    """True while the student has an opened viva for the assignment (any state
+    other than `not_open`, `cancelled`, and `reset`). Their selection is then frozen."""
     return bool(
         session.scalar(
             select(
                 exists().where(
                     VivaSession.assignment_id == assignment_id,
                     VivaSession.user_id == student_id,
-                    VivaSession.state.not_in(NOT_OPENED_STATES),
+                    VivaSession.state.not_in((*NOT_OPENED_STATES, "reset")),
                 )
             )
         )
