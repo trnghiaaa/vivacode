@@ -61,6 +61,7 @@ from vivacode.services import vivas as viva_service
 from vivacode.services.questions import is_seen
 from vivacode.storage import LocalAudioStorage
 from vivacode.viva.consent import CONSENT_VERSION
+from vivacode.viva.deadlines import DEFAULT_RESET_WINDOW
 
 _MIX: tuple[str, ...] = ("explain", "explain", "why", "why", "why", "what_if", "what_if", "trace")
 _EXTRA_POOL: tuple[str, ...] = (
@@ -193,7 +194,7 @@ def test_reset_auto_opens_when_approved_unseen_questions_suffice_and_hides_reaso
 
     # Window had already closed -> extended to at least now + DEFAULT_RESET_WINDOW (48h).
     returned_close = datetime.fromisoformat(body["closes_at"])
-    assert returned_close >= now + review_service.DEFAULT_RESET_WINDOW - timedelta(seconds=5)
+    assert returned_close >= now + DEFAULT_RESET_WINDOW - timedelta(seconds=5)
 
     db_session.expire_all()
     old = db_session.get(VivaSession, viva1.id)
@@ -613,7 +614,7 @@ def test_reset_deadline_defaults_validation_and_roles(
     )
     assert ok_b.status_code == 200
     close_b = datetime.fromisoformat(ok_b.json()["closes_at"])
-    assert close_b >= now + review_service.DEFAULT_RESET_WINDOW - timedelta(seconds=5)
+    assert close_b >= now + DEFAULT_RESET_WINDOW - timedelta(seconds=5)
     new_b = db_session.get(VivaSession, uuid.UUID(ok_b.json()["id"]))
     assert new_b is not None and new_b.deadline_override == close_b
 
@@ -1134,167 +1135,238 @@ def test_assignment_detail_unlocks_viva_open_after_reset_needing_questions(
     assert detail_after["progress"]["vivas_done"] == {"done": 0, "total": 2}
 
 
-def test_reopen_after_48h_uses_fresh_default_deadline_and_recovers_expired_custom_closes_at(
+def _reset(client: TestClient, viva_id: uuid.UUID, closes_at: datetime | None = None) -> Any:
+    body: dict[str, Any] = {"type": "technical", "note": "Microphone failed"}
+    if closes_at is not None:
+        body["closes_at"] = closes_at.isoformat()
+    response = _send(client, "POST", f"/api/v1/vivas/{viva_id}/reset", body)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+def _approve_unseen(client: TestClient, assignment: Assignment, student: User) -> None:
+    """Auto-select and approve the student's unseen questions, as staff do on L9."""
+    for action in ("auto", "approve"):
+        response = _send(
+            client,
+            "POST",
+            f"/api/v1/students/{student.id}/questions/selection?assignment={assignment.id}",
+            {"action": action},
+        )
+        assert response.status_code == 200, response.text
+
+
+def _open_at(
+    db_session: Session,
+    outbox: MemoryBackend,
+    lecturer: User,
+    assignment: Assignment,
+    student: User,
+    now: datetime,
+) -> VivaSession:
+    """Open the student's newest attempt at `now`, as a lecturer does on L5."""
+    opened = approval_service.open_vivas(
+        db_session,
+        Mailer(backend=outbox, frontend_url="http://localhost:3000"),
+        lecturer,
+        assignment.id,
+        OpenVivasRequest(student_ids=[student.id]),
+        now=now,
+    )
+    assert opened.opened == 1
+    db_session.expire_all()
+    viva = db_session.scalar(
+        select(VivaSession)
+        .where(VivaSession.assignment_id == assignment.id, VivaSession.user_id == student.id)
+        .order_by(VivaSession.attempt.desc())
+        .limit(1)
+    )
+    assert viva is not None and viva.state == "ready"
+    return viva
+
+
+def _viva_with_a_seen_question(
+    db_session: Session,
+    *,
+    now: datetime,
+    closes_delta: timedelta,
+    own_close: datetime | None = None,
+) -> tuple[User, Assignment, User, VivaSession]:
+    """A submitted viva whose reset needs questions: one selected question was seen."""
+    lecturer, _, _, assignment, student = _setup_course(
+        db_session, now=now, closes_delta=closes_delta
+    )
+    selected, _ = _seed_pool(db_session, assignment=assignment, student=student, now=now)
+    selected[0].first_shown_at = now - timedelta(minutes=5)
+    viva = create_viva_session(
+        db_session,
+        assignment=assignment,
+        user=student,
+        state="submitted",
+        started_at=now,
+    )
+    viva.deadline_override = own_close
+    db_session.commit()
+    return lecturer, assignment, student, viva
+
+
+def test_reopened_attempt_gets_48_hours_from_opening(
     client: TestClient, db_session: Session, outbox: MemoryBackend
 ) -> None:
-    """A `not_open` reset attempt never gets stuck:
-    - Without explicit `closes_at`, the 48-hour minimum starts when `open_vivas()` opens it,
-      even more than 48 hours after the reset.
-    - With an explicit `closes_at` that passes before opening, `open_vivas()` refuses while
-      Settings is also closed, and moving `viva_closes_at` forward on Settings clears the
-      stale override and lets `open_vivas()` open the attempt cleanly."""
+    """Without a chosen date, the 48-hour minimum starts when the attempt opens,
+    even more than 48 hours after the reset."""
     now = datetime.now(UTC)
+    lecturer, assignment, student, viva = _viva_with_a_seen_question(
+        db_session, now=now, closes_delta=timedelta(days=-1)
+    )
+    sign_in(client, lecturer)
+    result = _reset(client, viva.id)
+    assert result["needs_questions"] is True
+    pending = db_session.get(VivaSession, uuid.UUID(result["id"]), populate_existing=True)
+    assert pending is not None and pending.deadline_override is None
 
-    # Case A: no explicit closes_at; assignment already closed; opened 72 hours after reset.
-    lec_a, _, _, asgn_a, stu_a = _setup_course(db_session, now=now, closes_delta=timedelta(days=-1))
-    selected_a, _ = _seed_pool(
-        db_session, assignment=asgn_a, student=stu_a, now=now, include_extra_pool=True
-    )
-    selected_a[0].first_shown_at = now - timedelta(minutes=5)
-    viva_a1 = create_viva_session(
-        db_session, assignment=asgn_a, user=stu_a, state="submitted", started_at=now
-    )
-    db_session.commit()
-
-    sign_in(client, lec_a)
-    reset_a = _send(
-        client,
-        "POST",
-        f"/api/v1/vivas/{viva_a1.id}/reset",
-        {"type": "technical", "note": "Slow question approval"},
-    )
-    assert reset_a.status_code == 200, reset_a.text
-    assert reset_a.json()["needs_questions"] is True
-    viva_a2_id = uuid.UUID(reset_a.json()["id"])
-
-    db_session.expire_all()
-    viva_a2 = db_session.get(VivaSession, viva_a2_id)
-    assert viva_a2 is not None and viva_a2.deadline_override is None
-
-    assert (
-        _send(
-            client,
-            "POST",
-            f"/api/v1/students/{stu_a.id}/questions/selection?assignment={asgn_a.id}",
-            {"action": "auto"},
-        ).status_code
-        == 200
-    )
-    assert (
-        _send(
-            client,
-            "POST",
-            f"/api/v1/students/{stu_a.id}/questions/selection?assignment={asgn_a.id}",
-            {"action": "approve"},
-        ).status_code
-        == 200
-    )
-
-    later_a = (now + timedelta(hours=72)).replace(microsecond=0)
-    mailer_a = Mailer(backend=outbox, frontend_url="http://localhost:3000")
-    opened_a = approval_service.open_vivas(
-        db_session,
-        mailer_a,
-        lec_a,
-        asgn_a.id,
-        OpenVivasRequest(student_ids=[stu_a.id]),
-        now=later_a,
-    )
-    assert opened_a.opened == 1
-    db_session.expire_all()
-    viva_a2 = db_session.get(VivaSession, viva_a2_id)
-    assert viva_a2 is not None and viva_a2.state == "ready"
-    assert viva_a2.deadline_override == later_a + review_service.DEFAULT_RESET_WINDOW
+    _approve_unseen(client, assignment, student)
+    later = now + timedelta(hours=72)
+    opened = _open_at(db_session, outbox, lecturer, assignment, student, later)
+    assert opened.deadline_override == later + DEFAULT_RESET_WINDOW
     assert len(outbox.outbox) == 1
     assert "reopened" in outbox.outbox[0].subject.lower()
 
-    # Case B: explicit closes_at chosen on reset passes before opening; Settings recovers it.
-    lec_b, _, _, asgn_b, stu_b = _setup_course(db_session, now=now, closes_delta=timedelta(days=-1))
-    asgn_b.settings_locked_at = now - timedelta(days=2)
-    selected_b, _ = _seed_pool(
-        db_session, assignment=asgn_b, student=stu_b, now=now, include_extra_pool=True
-    )
-    selected_b[0].first_shown_at = now - timedelta(minutes=5)
-    viva_b1 = create_viva_session(
-        db_session, assignment=asgn_b, user=stu_b, state="submitted", started_at=now
-    )
-    db_session.commit()
 
-    chosen_close = (now + timedelta(hours=24)).replace(microsecond=0)
-    sign_in(client, lec_b)
-    reset_b = _send(
-        client,
-        "POST",
-        f"/api/v1/vivas/{viva_b1.id}/reset",
-        {
-            "type": "second_chance",
-            "note": "Custom 24h deadline",
-            "closes_at": chosen_close.isoformat(),
-        },
+@pytest.mark.parametrize("closes_delta", [timedelta(days=-1), timedelta(days=3)])
+def test_chosen_date_that_passed_before_opening_gives_way_to_the_default(
+    client: TestClient, db_session: Session, outbox: MemoryBackend, closes_delta: timedelta
+) -> None:
+    """The attempt still opens, without moving the whole class's closing date: it gets
+    48 hours from opening, unless the assignment closes later than that."""
+    now = datetime.now(UTC)
+    lecturer, assignment, student, viva = _viva_with_a_seen_question(
+        db_session, now=now, closes_delta=closes_delta
     )
-    assert reset_b.status_code == 200, reset_b.text
-    assert reset_b.json()["needs_questions"] is True
-    viva_b2_id = uuid.UUID(reset_b.json()["id"])
+    class_close = assignment.viva_closes_at
+    sign_in(client, lecturer)
+    chosen = now + timedelta(hours=6)
+    result = _reset(client, viva.id, chosen)
+    assert datetime.fromisoformat(result["closes_at"]) == chosen
 
-    assert (
-        _send(
-            client,
-            "POST",
-            f"/api/v1/students/{stu_b.id}/questions/selection?assignment={asgn_b.id}",
-            {"action": "auto"},
-        ).status_code
-        == 200
+    _approve_unseen(client, assignment, student)
+    later = now + timedelta(hours=12)
+    opened = _open_at(db_session, outbox, lecturer, assignment, student, later)
+    expected = max(class_close, later + DEFAULT_RESET_WINDOW)
+    assert viva_service.effective_closes_at(opened, assignment, None) == expected
+    assert assignment.viva_closes_at == class_close
+
+
+def test_chosen_date_still_ahead_at_opening_is_used_as_it_is(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    """Staff chose it for this attempt, so it can be under 48 hours away, and before
+    the assignment closes."""
+    now = datetime.now(UTC)
+    lecturer, assignment, student, viva = _viva_with_a_seen_question(
+        db_session, now=now, closes_delta=timedelta(days=5)
     )
-    assert (
-        _send(
-            client,
-            "POST",
-            f"/api/v1/students/{stu_b.id}/questions/selection?assignment={asgn_b.id}",
-            {"action": "approve"},
-        ).status_code
-        == 200
+    sign_in(client, lecturer)
+    chosen = now + timedelta(hours=20)
+    _reset(client, viva.id, chosen)
+    _approve_unseen(client, assignment, student)
+    opened = _open_at(db_session, outbox, lecturer, assignment, student, now + timedelta(hours=10))
+    assert opened.deadline_override == chosen
+
+
+@pytest.mark.parametrize(
+    ("own_close_hours", "opened_after_hours", "closes_after_hours"),
+    [
+        pytest.param(240, 1, 240, id="kept"),
+        pytest.param(30, 24, 24 + 48, id="kept date nearly over: 48 hours from opening"),
+        pytest.param(30, 72, 72 + 48, id="kept date passed: 48 hours from opening"),
+    ],
+)
+def test_reset_without_a_date_keeps_the_later_date_the_student_had(
+    client: TestClient,
+    db_session: Session,
+    outbox: MemoryBackend,
+    own_close_hours: int,
+    opened_after_hours: int,
+    closes_after_hours: int,
+) -> None:
+    """A date chosen at an earlier reset outlives the next reset, also when the new
+    attempt has to wait for questions."""
+    now = datetime.now(UTC)
+    own_close = now + timedelta(hours=own_close_hours)
+    lecturer, assignment, student, viva = _viva_with_a_seen_question(
+        db_session, now=now, closes_delta=timedelta(hours=2), own_close=own_close
     )
+    sign_in(client, lecturer)
+    result = _reset(client, viva.id)
+    assert result["needs_questions"] is True
+    assert datetime.fromisoformat(result["closes_at"]) >= own_close
 
-    later_b = (now + timedelta(hours=48)).replace(microsecond=0)
-    with pytest.raises(AppError) as exc_info:
-        approval_service.open_vivas(
-            db_session,
-            mailer_a,
-            lec_b,
-            asgn_b.id,
-            OpenVivasRequest(student_ids=[stu_b.id]),
-            now=later_b,
-        )
-    assert exc_info.value.code == "viva_window_closed"
+    _approve_unseen(client, assignment, student)
+    opened_at = now + timedelta(hours=opened_after_hours)
+    opened = _open_at(db_session, outbox, lecturer, assignment, student, opened_at)
+    assert opened.deadline_override == now + timedelta(hours=closes_after_hours)
 
-    # Lecturer moves the assignment closing date forward on Settings (allowed even when locked).
-    extended_close = (later_b + timedelta(days=3)).replace(microsecond=0)
-    patch_resp = _send(
-        client,
-        "PATCH",
-        f"/api/v1/assignments/{asgn_b.id}",
-        {"viva_closes_at": extended_close.isoformat()},
+
+def test_kept_date_survives_leaving_and_rejoining_the_team(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    now = datetime.now(UTC)
+    own_close = now + timedelta(days=10)
+    lecturer, assignment, student, viva = _viva_with_a_seen_question(
+        db_session, now=now, closes_delta=timedelta(days=1), own_close=own_close
     )
-    assert patch_resp.status_code == 200, patch_resp.text
+    team = db_session.scalar(select(Team).where(Team.assignment_id == assignment.id))
+    assert team is not None
+    sign_in(client, lecturer)
+    _reset(client, viva.id)
+    members = f"/api/v1/teams/{team.id}/members"
+    assert _send(client, "DELETE", f"{members}/{student.id}").status_code == 204
+    assert _send(client, "POST", members, {"user_id": str(student.id)}).status_code == 204
 
-    opened_b = approval_service.open_vivas(
+    _approve_unseen(client, assignment, student)
+    opened = _open_at(db_session, outbox, lecturer, assignment, student, now + timedelta(hours=1))
+    assert opened.attempt == 3
+    assert opened.deadline_override == own_close
+
+
+def test_reset_without_a_date_never_closes_before_the_assignment(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    """An earlier date chosen for the old attempt was for that attempt only."""
+    now = datetime.now(UTC)
+    lecturer, _, _, assignment, student = _setup_course(
+        db_session, now=now, closes_delta=timedelta(days=21)
+    )
+    _seed_pool(db_session, assignment=assignment, student=student, now=now)
+    viva = create_viva_session(
         db_session,
-        mailer_a,
-        lec_b,
-        asgn_b.id,
-        OpenVivasRequest(student_ids=[stu_b.id]),
-        now=later_b,
+        assignment=assignment,
+        user=student,
+        state="expired",
     )
-    assert opened_b.opened == 1
-    db_session.expire_all()
-    viva_b2 = db_session.get(VivaSession, viva_b2_id)
-    asgn_b_ref = db_session.get(Assignment, asgn_b.id)
-    assert viva_b2 is not None and asgn_b_ref is not None
-    assert viva_b2.state == "ready"
-    assert viva_b2.deadline_override is None
-    assert viva_service.effective_closes_at(viva_b2, asgn_b_ref, None) == extended_close
-    assert len(outbox.outbox) == 2
-    assert "reopened" in outbox.outbox[1].subject.lower()
+    viva.deadline_override = now - timedelta(hours=1)
+    db_session.commit()
+    sign_in(client, lecturer)
+    result = _reset(client, viva.id)
+    assert result["needs_questions"] is False
+    assert datetime.fromisoformat(result["closes_at"]) == assignment.viva_closes_at
+
+
+def test_resetting_an_attempt_a_colleague_already_reset_says_so(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    now = datetime.now(UTC)
+    lecturer, _, _, viva = _viva_with_a_seen_question(
+        db_session, now=now, closes_delta=timedelta(days=5)
+    )
+    sign_in(client, lecturer)
+    _reset(client, viva.id)
+    again = _send(
+        client, "POST", f"/api/v1/vivas/{viva.id}/reset", {"type": "technical", "note": "Late"}
+    )
+    assert again.status_code == 409
+    assert again.json()["error"]["message"] == "A newer attempt already exists for this student."
 
 
 def test_reset_refused_and_can_reset_false_for_student_removed_from_team_or_course(

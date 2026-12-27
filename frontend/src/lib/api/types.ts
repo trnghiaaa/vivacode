@@ -509,10 +509,10 @@ export type VivaRow = Schemas["VivaRow"];
 export type VivaList = Schemas["VivaList"];
 
 /** POST /vivas/{id}/reset: a new attempt with questions the student has not seen (M20). */
-export type ResetRequest = { type: "technical" | "second_chance"; note: string };
+export type ResetRequest = Schemas["ResetVivaRequest"];
 
-/** The new attempt; `needs_questions` when new ones must be generated and approved on Questions (L9). */
-export type ResetResult = { attempt: number; closes_at: string; needs_questions: boolean };
+/** The new attempt; `needs_questions` when questions must be approved on Questions (L9) before it opens. */
+export type ResetResult = Schemas["ResetVivaOut"];
 
 /** The rubric's three criteria (M15). */
 export type Criterion = Schemas["ReviewScore"]["criterion"];

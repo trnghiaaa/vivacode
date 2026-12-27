@@ -7,6 +7,8 @@ export const DEMO_PASSWORD = "VivaCode-Demo-2026";
 export const DEMO_LECTURER = "lecturer@vivacode.test";
 export const DEMO_TUTOR = "tutor@vivacode.test";
 export const DEMO_STUDENT = "student1@vivacode.test";
+/** Their viva is open and not started. */
+export const DEMO_READY_STUDENT = "student2@vivacode.test";
 
 /**
  * A fresh email for an account a test creates, so a run never meets one left

@@ -205,13 +205,14 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Right:** the code for the selected question, with the cited lines highlighted.
 - **Actions per question:** select or unselect, edit (then re-validated), regenerate, drop, add a question by hand (S8).
 - **Actions per student:** auto-select 8 that fit the mix; approve the selection; regenerate the whole pool; approve a shorter viva when the low-contribution flag is shown (M5). Show-me-the-line questions (S17) carry a badge.
+- **After a reset (M20):** seen questions can't be selected and the pool can't be regenerated. When too few unseen questions are left for a full viva, a notice says which types are short.
 - **Rule:** a student's viva can open only when 8 selected questions that fit the mix are approved, or the lecturer has approved a shorter viva (M5).
 
 #### L10 · Vivas list
 
 - **Shows:** a table of students: viva status (not started, waiting, in progress, interrupted, paused, submitted, reviewed, expired, declined, cancelled), date, duration, average scores, number of flags, decision.
 - **Actions:** filter by status, team and flags (review, info or none), all combined; sort by flagged first (the default, S3), date or student; open a review; download the whole class as CSV, whatever the filters (S7).
-- **Reset (M20):** reset a viva from its row, with a reason type (Technical problem or Second chance) and a required note. A live counter shows vivas in progress and students waiting.
+- **Reset (M20):** reset a viva from its row, with a reason type (Technical problem or Second chance), a required note and an optional closing date for the new attempt. A row with more than one attempt has an **Earlier attempts** link to L11. A live counter shows vivas in progress and students waiting.
 - **Paused vivas:** a viva paused after 3 interruptions or a technical problem report (S18) shows its reason and a **Continue** button. Continue keeps the remaining time; Reset starts a new attempt.
 
 #### L11 · Viva review
@@ -222,7 +223,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
 - **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list's flagged-first order, whatever filter or sort L10 had; Continue or Reset a paused viva.
-- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
+- **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with its reset type, and the open attempt's reset note; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.
 

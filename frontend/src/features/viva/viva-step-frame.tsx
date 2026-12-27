@@ -59,6 +59,14 @@ export function VivaStepFrame({
     if (deleted) void forgetAnswer(vivaId);
   }, [deleted, vivaId]);
 
+  // Staff reset this attempt (M20): an answer it never got is not wanted any more, and there is nothing left to do in fullscreen.
+  const wasReset = viva.data?.state === "reset";
+  useEffect(() => {
+    if (!wasReset) return;
+    void forgetAnswer(vivaId);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+  }, [wasReset, vivaId]);
+
   if (viva.isPending || (failed && viva.isFetching) || elsewhere) {
     return wrap(
       <StepContent>

@@ -642,8 +642,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Check each flag and its reason on L8 against the fixture repos
   - [ ] Show the commit-mismatch flags on L11 too
   - [ ] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
-- [ ] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
-  - [ ] Check reset from L10 and L11, attempts side by side, and the ST1 banner
+- [x] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
+  - [x] Check reset from L10 and L11, a tab per attempt, and the ST1 banner
 - [ ] **Delete buttons for courses, assignments and teams** (PBI-07 Courses, assignments and teams). Read: §13 L4, L6 and L7; guide 6.4. Needs Backend core's delete routes (this week).
   - [ ] Build the three buttons in §13 (Backend core adds them there with the rules from #84): delete course in the L4 danger zone, delete assignment on L6, delete team on L7
   - [ ] Each one opens a confirmation that says what is deleted and that it cannot be undone; a course needs its code typed, like the other L4 deletes

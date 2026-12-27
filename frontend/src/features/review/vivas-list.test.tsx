@@ -1,4 +1,4 @@
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -304,8 +304,107 @@ describe("VivasList", () => {
       type: "technical",
       note: "Microphone stopped at question 4.",
     });
-    expect(await screen.findByText("Student K's viva is reset. They have been emailed and can take it again until 25 Nov, 23:59.")).toBeInTheDocument();
+    // The row's Reset button is gone, so the focus moves to the message.
+    expect(await screen.findByText("Student K's viva is reset. They have been emailed and can take it again until 25 Nov, 23:59.")).toHaveFocus();
     expect(screen.queryByRole("region", { name: "Reset Student K's viva" })).not.toBeInTheDocument();
+  });
+
+  it("opens the earlier attempts from a row whose viva was reset", async () => {
+    const none = { started_at: null, duration_seconds: null, averages: null, flags: { review: 0, info: 0 }, can_reset: false };
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /assignments/a2/vivas": () =>
+        jsonResponse({
+          items: [row({ name: "A", ...none, status: "not_started", attempt: 2 }), row({ name: "B", ...none, status: "not_started" })],
+          live: { in_progress: 0, waiting: 0, paused: 0 },
+        }),
+    });
+    renderWithProviders(<VivasList assignmentId="a2" />);
+    expect(await screen.findByRole("link", { name: "Earlier attempts of Student A" })).toHaveAttribute("href", "/vivas/v-A/review");
+    expect(screen.queryByRole("link", { name: "Earlier attempts of Student B" })).not.toBeInTheDocument();
+  });
+
+  describe("the reset form's closing date (M20)", () => {
+    async function openForm(reset: Route = () => jsonResponse({ id: "v-new", attempt: 2, closes_at: "2026-11-25T16:59:00Z", needs_questions: false })) {
+      const user = userEvent.setup();
+      let list = LIST;
+      backend({
+        "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+        "GET /assignments/a2/vivas": () => jsonResponse(list),
+        "POST /vivas/v-K/reset": reset,
+        "GET /courses": COURSES,
+      });
+      renderWithProviders(<VivasList assignmentId="a2" />);
+      const actions = await screen.findByRole("group", { name: "Actions for Student K" });
+      await user.click(within(actions).getByRole("button", { name: "Reset" }));
+      const panel = screen.getByRole("region", { name: "Reset Student K's viva" });
+      await user.type(within(panel).getByRole("textbox", { name: "Note (required)" }), "Mic");
+      const date = within(panel).getByLabelText<HTMLInputElement>("New closing date (optional)");
+      return {
+        user,
+        panel,
+        date,
+        send: () => user.click(within(panel).getByRole("button", { name: "Reset viva" })),
+        setList: (next: VivaList) => void (list = next),
+      };
+    }
+    const sent = () => JSON.parse(String(calls("POST /vivas/v-K/reset")[0]![1]?.body));
+
+    it("starts empty and says what happens then", async () => {
+      const { panel, date } = await openForm();
+      expect(date).toHaveValue("");
+      expect(date).toHaveAccessibleDescription(
+        "Vietnam time. Leave it empty to use the assignment's closing date, or 48 hours after the new attempt opens if that is later.",
+      );
+      expect(panel).toHaveTextContent("Staff see this on the review page. The student does not see it.");
+    });
+
+    it("sends the chosen date, read as Vietnam time", async () => {
+      const { date, send } = await openForm();
+      fireEvent.change(date, { target: { value: "2026-12-01T18:30" } });
+      await send();
+      await waitFor(() => expect(calls("POST /vivas/v-K/reset")).toHaveLength(1));
+      expect(sent()).toEqual({ type: "technical", note: "Mic", closes_at: "2026-12-01T11:30:00.000Z" });
+    });
+
+    it("does not send a half-filled date as no date", async () => {
+      const { date, send } = await openForm();
+      // The browser reports the typed part only here; the value reads as empty.
+      Object.defineProperty(date, "validity", { value: { badInput: true }, configurable: true });
+      await send();
+      expect(date).toHaveAccessibleDescription(/^Enter the full date and time, or clear the field\./);
+      expect(date).toHaveFocus();
+      expect(calls("POST /vivas/v-K/reset")).toHaveLength(0);
+    });
+
+    it("shows the server's error on the field", async () => {
+      const { date, send } = await openForm(() =>
+        jsonResponse(
+          { error: { code: "validation_error", message: "Invalid request.", fields: { closes_at: "Must be in the future." } } },
+          { status: 422 },
+        ),
+      );
+      fireEvent.change(date, { target: { value: "2020-01-01T10:00" } });
+      await send();
+      await waitFor(() => expect(date).toHaveAccessibleDescription(/^Must be in the future\./));
+      expect(date).toBeInvalid();
+      expect(date).toHaveFocus();
+    });
+
+    it("reloads the list when a colleague reset the viva first", async () => {
+      const message = "A newer attempt already exists for this student.";
+      const { user, panel, send, setList } = await openForm(() => jsonResponse({ error: { code: "conflict", message } }, { status: 409 }));
+      setList({
+        ...LIST,
+        items: LIST.items.map((r) => (r.id === "v-K" ? { ...r, id: "v-K2", attempt: 2, status: "not_started", paused: null, can_reset: false, can_continue: false } : r)),
+      });
+      await send();
+      expect(await within(panel).findByText(message)).toBeInTheDocument();
+      expect(await screen.findByText("Attempt 2")).toBeInTheDocument();
+      // That row has no Reset button any more: Cancel moves the focus to the first filter.
+      await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("combobox", { name: "Status" })).toHaveFocus();
+    });
   });
 
   it("continues a paused viva with its remaining time", async () => {
@@ -319,7 +418,7 @@ describe("VivasList", () => {
     renderWithProviders(<VivasList assignmentId="a2" />);
     const actions = await screen.findByRole("group", { name: "Actions for Student K" });
     await user.click(within(actions).getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("Student K's viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.")).toBeInTheDocument();
+    expect(await screen.findByText("Student K's viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.")).toHaveFocus();
   });
 
   describe("Download CSV (S7)", () => {

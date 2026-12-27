@@ -42,14 +42,6 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Fix:** decide with "Rows the privacy deletes keep" in [fix-later.md](fix-later.md) whether a course delete gives the assignments a fresh start. If so, clear `vivas_opened_at` and `settings_locked_at` in the course delete, and either delete the course's `generate` jobs or start a new job when the last one is done and no questions are left.
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_course_data()`), `backend/src/vivacode/services/questions.py` (`enqueue_question_generation()`).
 
-### Rows of big numbers with a grey note fail axe
-
-- **Found:** running axe on ST1 with a viva that can be taken, PBI-34, week 8.
-- **What happens:** axe reports `definition-list` (serious) on every `StatRow` with a `note` under a number, such as the card of a viva that is ready on Student home (ST1). The end-to-end test misses it because it signs in as demo student 1, whose viva is already submitted and has no such rows.
-- **Why:** `StatRow` puts the note, and anything in `extra`, in the group next to the `<dd>`, and a group in a `<dl>` may hold only `<dt>` and `<dd>`.
-- **Fix:** move the note and `extra` inside the `<dd>`, or give each its own `<dd>`, and check a ready viva on ST1 with axe in the end-to-end test (demo student 2 has one).
-- **Where:** `frontend/src/components/stat-row.tsx`, `frontend/tests/e2e/student-home.spec.ts`.
-
 ### Two links inside a sentence are not underlined
 
 - **Found:** running axe on L4 for a course with no co-owner, PBI-36, week 9.
@@ -73,11 +65,3 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** `validate_question()` compares the snippet only with the lines the AI cited. A retry sends the same code back with the same error, and the AI often miscounts again.
 - **Fix:** when the snippet doesn't match, look for it in the cited file. If it is there exactly once, use those lines and go on with the other checks, so ownership is still checked on the real lines. Keep rejecting it when it is missing or found more than once.
 - **Where:** `backend/src/vivacode/questions/validator.py` (`validate_question`), with cases in `backend/tests/unit/test_question_validator.py`.
-
-### Resetting a viva again can lose a later closing date staff chose
-
-- **Found:** reviewing the reset route (PBI-35), week 9, with a small test. The pages can't cause it yet, because the reset form has no deadline picker.
-- **What happens:** staff reset a viva with a chosen `closes_at`, say 10 days away, and later reset the new attempt without choosing a date. If that attempt still needs questions, the next one closes with the assignment, or 48 hours after it opens if that is later, instead of keeping the 10 days. Section 12 says the default is never earlier than the current closing date.
-- **Why:** when questions are needed, `reset_viva()` works out the date from the assignment and the accommodation only, and sets `deadline_override` to nothing. When the new attempt opens straight away, it does use the old attempt's date.
-- **Fix:** keep the old attempt's `deadline_override` when it is later than the default. If it passes before the attempt opens, start the 48 hours at opening, so the attempt can't get stuck. Add a test for both, before or with the deadline picker ("Reset form has no deadline picker yet" in [fix-later.md](fix-later.md)).
-- **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/services/question_approval.py` (`_resolve_open_deadline()`).

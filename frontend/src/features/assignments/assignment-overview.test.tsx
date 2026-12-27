@@ -427,7 +427,10 @@ describe("Open vivas", () => {
     expect(within(panel).queryByLabelText(/Student Q/)).not.toBeInTheDocument();
     expect(panel).toHaveTextContent("1 more student is not ready: their questions are not approved yet.");
     expect(panel).toHaveTextContent("1 student already has an open viva.");
-    expect(panel).toHaveTextContent("They can start between 12 Nov, 08:00 and 21 Nov, 23:59.");
+    // A viva that was reset gets another email and can have its own closing date.
+    expect(panel).toHaveTextContent(
+      "Each student chosen gets an email now. They can start between 12 Nov, 08:00 and 21 Nov, 23:59. After a reset, a viva can have its own closing date, which is in the email.",
+    );
 
     await user.click(g);
     await user.click(within(panel).getByRole("button", { name: "Open the viva for 1 student" }));

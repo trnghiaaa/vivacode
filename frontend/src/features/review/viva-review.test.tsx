@@ -132,7 +132,8 @@ describe("VivaReviewView", () => {
       "href",
       "/vivas/v-a-1/review",
     );
-    expect(screen.getByText('Reset by Lecturer 1: "Microphone stopped at question 4." The new attempt uses new questions.')).toBeInTheDocument();
+    // This attempt was not reset, so it has no reset note of its own.
+    expect(screen.queryByText(/^Reset by/)).not.toBeInTheDocument();
 
     expect(screen.getByText("Question 1 · Why")).toBeInTheDocument();
     const transcript = screen.getByRole("region", { name: "Transcript" });
@@ -342,6 +343,127 @@ describe("VivaReviewView", () => {
     expect(screen.getByRole("region", { name: "AI scores" })).toHaveTextContent("Reasoning2 / 3");
     expect(screen.queryByRole("button", { name: "Override" })).not.toBeInTheDocument();
     expect(screen.queryByRole("form", { name: "Decision" })).not.toBeInTheDocument();
+  });
+
+  describe("attempts after a reset (M20)", () => {
+    /** Attempt 1 and 2 were reset, 3 is the newest. */
+    const ATTEMPTS: VivaReview["attempts"] = [
+      { id: "v-a-3", number: 3, started_at: null, reset: null },
+      { id: "v-a-2", number: 2, started_at: "2026-11-14T07:05:00Z", reset: { type: "second_chance", note: "Second note.", by: "Tutor 1" } },
+      { id: "v-a-1", number: 1, started_at: "2026-11-13T07:05:00Z", reset: { type: "technical", note: "First note.", by: "Lecturer 1" } },
+    ];
+    const old = (id: string, over: Partial<VivaReview> = {}): VivaReview => ({
+      ...REVIEW,
+      id,
+      status: "cancelled",
+      attempts: ATTEMPTS,
+      can_reset: false,
+      position: { index: 0, total: 24, previous_id: null, next_id: null },
+      ...over,
+    });
+    const show = async (review: VivaReview) => {
+      backend({ [`GET /vivas/${review.id}/review`]: () => jsonResponse(review) });
+      renderWithProviders(<VivaReviewView vivaId={review.id} />);
+      await screen.findByRole("heading", { level: 1, name: "Student A" });
+    };
+
+    it.each([
+      ["v-a-1", 'Reset by Lecturer 1: "First note."'],
+      ["v-a-2", 'Reset by Tutor 1: "Second note."'],
+    ])("shows the open attempt's own note (%s), Reset as its status, and no place in the list", async (id, note) => {
+      await show(old(id));
+      expect(screen.getByText(/^Reset by/)).toHaveTextContent(note);
+      expect(screen.getByText("Reset")).toBeInTheDocument();
+      expect(screen.queryByText("Cancelled")).not.toBeInTheDocument();
+      expect(screen.queryByText(/of 24$/)).not.toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Other vivas in this list" })).not.toBeInTheDocument();
+    });
+
+    it("keeps the decision of a reset attempt beside its status", async () => {
+      await show(old("v-a-1", { decision: { value: "accept", note: "", by: "Lecturer 1", at: "2026-11-13T09:00:00Z" } }));
+      expect(screen.getByText("Reset · Decided: Accept, 13 Nov 2026")).toBeInTheDocument();
+    });
+
+    it("claims no averages for an attempt reset before it was scored", async () => {
+      const noScores = REVIEW.questions.map((x) => ({ ...x, scores: [] }));
+      await show(old("v-a-1", { averages: null, questions: noScores }));
+      expect(screen.getByText(/^No averages yet\./)).toBeInTheDocument();
+      expect(screen.queryByText(/^Averages of/)).not.toBeInTheDocument();
+    });
+
+    const openPanel = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole("button", { name: "Reset" }));
+      return screen.getByRole("region", { name: "Reset Student A's viva" });
+    };
+
+    it("moves the focus to the message after a reset, whose links lead to the next steps", async () => {
+      const user = userEvent.setup();
+      let review = REVIEW;
+      backend({
+        "GET /vivas/v-a/review": () => jsonResponse(review),
+        "POST /vivas/v-a/reset": () => {
+          review = {
+            ...old("v-a"),
+            attempts: [
+              { id: "v-a-3", number: 3, started_at: null, reset: null },
+              { id: "v-a", number: 2, started_at: REVIEW.started_at, reset: { type: "second_chance", note: "Try again", by: "Tutor 1" } },
+              REVIEW.attempts[1]!,
+            ],
+          };
+          return jsonResponse({ id: "v-a-3", attempt: 3, closes_at: "2026-11-25T16:59:00Z", needs_questions: true });
+        },
+      });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const panel = await openPanel(user);
+      // Attempt 2 can have a date of its own from the first reset.
+      expect(panel).toHaveTextContent("A later date this student already has is kept.");
+      await user.type(within(panel).getByRole("textbox", { name: "Note (required)" }), "Try again");
+      await user.click(within(panel).getByRole("button", { name: "Reset viva" }));
+
+      const message = await screen.findByText(/Student A's viva is reset, but the new attempt is not open yet/);
+      expect(message).toHaveFocus();
+      await user.tab();
+      const questions = screen.getByRole("link", { name: "Choose and approve questions Student A has not seen" });
+      expect(questions).toHaveFocus();
+      expect(questions).toHaveAttribute("href", "/assignments/a2/questions?student=sA");
+      expect(within(message).getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/assignments/a2");
+      expect(await screen.findByText('Reset by Tutor 1: "Try again"')).toBeInTheDocument();
+      expect(screen.queryByText("7 of 24")).not.toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Next viva →" })).toBeInTheDocument();
+    });
+
+    it("gives the focus back to Reset after Cancel", async () => {
+      const user = userEvent.setup();
+      backend({ "GET /vivas/v-a/review": () => jsonResponse(REVIEW) });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const panel = await openPanel(user);
+      await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("button", { name: "Reset" })).toHaveFocus();
+    });
+
+    it("shows the new state when a colleague reset the viva first", async () => {
+      const user = userEvent.setup();
+      let review = REVIEW;
+      backend({
+        "GET /vivas/v-a/review": () => jsonResponse(review),
+        "POST /vivas/v-a/reset": () => {
+          review = old("v-a", { attempts: [ATTEMPTS[0]!, { ...ATTEMPTS[1]!, id: "v-a" }] });
+          return jsonResponse(
+            { error: { code: "conflict", message: "A newer attempt already exists for this student." } },
+            { status: 409 },
+          );
+        },
+      });
+      renderWithProviders(<VivaReviewView vivaId="v-a" />);
+      const panel = await openPanel(user);
+      await user.type(within(panel).getByRole("textbox", { name: "Note (required)" }), "Late");
+      await user.click(within(panel).getByRole("button", { name: "Reset viva" }));
+      expect(await within(panel).findByRole("alert")).toHaveTextContent("A newer attempt already exists for this student.");
+      expect(screen.getByText("Reset")).toBeInTheDocument();
+      // Reset is gone, so Cancel leaves the focus on the student's name.
+      await user.click(within(panel).getByRole("button", { name: "Cancel" }));
+      expect(screen.getByRole("heading", { level: 1, name: "Student A" })).toHaveFocus();
+    });
   });
 
   it("marks a transcript not accurate", async () => {

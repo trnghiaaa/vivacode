@@ -84,7 +84,7 @@ from vivacode.services.questions import (
     student_viva_opened,
 )
 from vivacode.viva import state_machine
-from vivacode.viva.deadlines import DEFAULT_RESET_WINDOW
+from vivacode.viva.deadlines import default_reset_close
 
 logger = logging.getLogger(__name__)
 
@@ -963,25 +963,35 @@ def set_accommodation(
 # Open vivas -------------------------------------------------------------------------------
 
 
+def _date_before_reset(earlier: list[VivaSession]) -> datetime | None:
+    """The own closing date of the attempt that was reset, or None (M20).
+
+    An attempt cancelled before it opened never got a date unless staff chose
+    one, so the attempt before it is used.
+    """
+    for attempt in reversed(earlier):
+        if attempt.deadline_override is not None or attempt.state != state_machine.CANCELLED:
+            return attempt.deadline_override
+    return None
+
+
 def _resolve_open_deadline(
     viva: VivaSession | None,
     assignment: Assignment,
     accommodation: Accommodation | None,
     *,
     had_reset: bool,
+    date_before_reset: datetime | None,
     now: datetime,
 ) -> tuple[datetime, datetime | None]:
     """Return `(closes_at, deadline_override)` for an attempt being opened now.
 
-    - If the attempt carries a `deadline_override` that is still in the future,
-      keep and honor it.
-    - If a `deadline_override` has already passed before the attempt opened,
-      fall back to the assignment window (or accommodation extension) when that
-      is in the future and clear the stale override so moving the closing date
-      on Settings unblocks the attempt.
-    - For a reopened attempt with no explicit `deadline_override`, the default
-      48-hour minimum (`DEFAULT_RESET_WINDOW`) starts when the attempt opens,
-      not when the reset was clicked (M20).
+    - A date staff chose at the reset (`deadline_override`) is used as it is
+      while it is still ahead.
+    - A reopened attempt without one, or whose date passed before it opened,
+      gets the default (`default_reset_close()`, M20): its 48-hour minimum
+      starts now, not when the reset was clicked, and a later date the student
+      had before the reset is kept.
     """
     base_close = (
         accommodation.extended_until
@@ -990,18 +1000,11 @@ def _resolve_open_deadline(
     )
     override = viva.deadline_override if viva is not None else None
 
-    if override is not None:
-        if now < override:
-            return override, override
-        if now < base_close:
-            return base_close, None
-        raise AppError(
-            "viva_window_closed",
-            "The viva window has closed. Move its closing date on Settings first.",
-        )
+    if override is not None and now < override:
+        return override, override
 
     if had_reset:
-        closes_at = max(base_close, now + DEFAULT_RESET_WINDOW)
+        closes_at = default_reset_close(base_close, date_before_reset, now=now)
         return closes_at, (closes_at if closes_at != base_close else None)
 
     if now >= base_close:
@@ -1029,8 +1032,7 @@ def open_vivas(
     already open (or finished/expired) is skipped and not counted; a newest
     attempt in `not_open` or `cancelled` can be opened. Reopened attempts (M20)
     require unseen selected questions, start their 48-hour default minimum when
-    opened, and honor still-future `deadline_override` values while letting a
-    later Settings closing date recover an expired override.
+    opened, and honor a `deadline_override` that is still ahead.
     """
     assignment, course, _ = _assignment_scope(
         session, user, assignment_id, "write", for_update=True
@@ -1100,6 +1102,7 @@ def open_vivas(
             assignment,
             accommodations.get(student_id),
             had_reset=had_reset,
+            date_before_reset=_date_before_reset([v for v in vivas if v is not viva]),
             now=current_time,
         )
         if any(is_seen(q) for q in questions_by_student[student_id] if q.status == "selected"):

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { ScoreSegments } from "@/components/score-card";
 import { VivaTimeline, type TimelineSegment } from "@/components/timeline";
 import { ViewToggleGroup } from "@/components/toggles";
 import { CodeColumn, FlagsColumn, isUnscored, ScoresColumn, TranscriptColumn } from "@/features/review/review-columns";
-import { ResetVivaForm } from "@/features/review/reset-viva-form";
+import { ResetDone, ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
 import type { Criterion, VivaDecision, VivaReview } from "@/lib/api/types";
 import {
@@ -121,7 +121,13 @@ export function VivaReviewView({ vivaId }: { vivaId: string }) {
   return <Review key={review.data.id} data={review.data} />;
 }
 
-type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
+type Outcome = {
+  tone: "info" | "error";
+  message: React.ReactNode;
+  requestId?: string | null;
+  /** The button that was pressed may be gone: move the focus to the message. */
+  focus?: boolean;
+};
 
 function Review({ data }: { data: VivaReview }) {
   const t = useTranslations("vivaReview");
@@ -145,8 +151,24 @@ function Review({ data }: { data: VivaReview }) {
   // Marking a flag "not useful" can move this viva down the flagged-first list. Previous
   // and Next stay as they were when it was opened, so that Next doesn't skip any.
   const [position] = useState(data.position);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef(false);
+  const outcomeNotice = useRef<HTMLParagraphElement>(null);
 
-  function failed(error: unknown) {
+  // After Cancel, focus goes back to Reset, or to the student's name when it is gone (a colleague reset the viva first).
+  useEffect(() => {
+    if (!resetting && returnFocus.current) {
+      (resetButton.current ?? heading.current)?.focus();
+      returnFocus.current = false;
+    }
+  }, [resetting]);
+
+  useEffect(() => {
+    if (outcome?.focus) outcomeNotice.current?.focus();
+  }, [outcome]);
+
+  function failed(error: unknown, focus = false) {
     if (error instanceof ApiError && error.code === "unauthenticated") {
       window.location.assign(signInPathFor(window.location.pathname));
       return;
@@ -161,6 +183,7 @@ function Review({ data }: { data: VivaReview }) {
             ? apiError.message
             : tErrors("internal_error"),
       requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
+      focus,
     });
   }
 
@@ -198,7 +221,13 @@ function Review({ data }: { data: VivaReview }) {
   // A score can change once the viva is submitted, as a decision can.
   const decidable = data.status === "submitted" || data.status === "reviewed";
   // A reset attempt stays read-only (design section 10).
-  const wasReset = data.attempts.some((a) => a.id === data.id && a.reset !== null);
+  const attempt = data.attempts.find((a) => a.id === data.id);
+  const wasReset = attempt?.reset != null;
+  const decided = data.decision
+    ? t("decided", { decision: tVivas(`decision.${data.decision.value}`), date: formatDate(data.decision.at) })
+    : null;
+  // The list shows only the newest attempt, so an older one has no place in it (0).
+  const listed = data.position.index > 0;
 
   const base = { label: t("crumbs.vivas"), href: `/assignments/${assignmentId}/vivas` };
 
@@ -214,23 +243,30 @@ function Review({ data }: { data: VivaReview }) {
             { label: data.student.name },
           ]}
         />
-        <nav aria-label={t("otherVivas")} className="ml-auto flex items-center gap-3 text-13">
-          {position.previous_id ? <Link href={`/vivas/${position.previous_id}/review`}>{t("previousViva")}</Link> : null}
-          <span className="text-ink-muted">{t("position", { index: position.index, total: position.total })}</span>
-          {position.next_id ? <Link href={`/vivas/${position.next_id}/review`}>{t("nextViva")}</Link> : null}
-        </nav>
+        {listed || position.previous_id || position.next_id ? (
+          <nav aria-label={t("otherVivas")} className="ml-auto flex items-center gap-3 text-13">
+            {position.previous_id ? <Link href={`/vivas/${position.previous_id}/review`}>{t("previousViva")}</Link> : null}
+            {listed ? (
+              <span className="text-ink-muted">{t("position", { index: position.index, total: position.total })}</span>
+            ) : null}
+            {position.next_id ? <Link href={`/vivas/${position.next_id}/review`}>{t("nextViva")}</Link> : null}
+          </nav>
+        ) : null}
       </div>
 
       <div className="mt-5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-        <h1 className="type-page-title">{data.student.name}</h1>
+        <h1 ref={heading} tabIndex={-1} className="type-page-title">
+          {data.student.name}
+        </h1>
         <span className={cn(data.decision ? "font-semibold" : "text-ink-muted")}>
-          {data.decision
-            ? t("decided", { decision: tVivas(`decision.${data.decision.value}`), date: formatDate(data.decision.at) })
-            : data.paused
-              ? tVivas(`paused.${data.paused.reason}`, { question: data.paused.question })
-              : t(`statusLine.${data.status === "submitted" || data.status === "reviewed" ? "notDecided" : "other"}`, {
-                  status: tVivas(`status.${data.status}`),
-                })}
+          {wasReset
+            ? [t("statusLine.reset"), decided].filter(Boolean).join(" · ")
+            : (decided ??
+              (data.paused
+                ? tVivas(`paused.${data.paused.reason}`, { question: data.paused.question })
+                : t(`statusLine.${data.status === "submitted" || data.status === "reviewed" ? "notDecided" : "other"}`, {
+                    status: tVivas(`status.${data.status}`),
+                  })))}
         </span>
         {data.can_continue || data.can_reset ? (
           <span className="ml-auto flex gap-2.5">
@@ -244,9 +280,9 @@ function Review({ data }: { data: VivaReview }) {
                   continueViva.mutate(data.id, {
                     onSuccess: () => {
                       void queryClient.invalidateQueries({ queryKey: reviewQueryKey(data.id) });
-                      setOutcome({ tone: "info", message: tVivas("done.continued", { name: data.student.name }) });
+                      setOutcome({ tone: "info", message: tVivas("done.continued", { name: data.student.name }), focus: true });
                     },
-                    onError: failed,
+                    onError: (error) => failed(error, true),
                   });
                 }}
               >
@@ -254,7 +290,15 @@ function Review({ data }: { data: VivaReview }) {
               </Button>
             ) : null}
             {data.can_reset && !resetting ? (
-              <Button variant="secondary" size="sm" onClick={() => setResetting(true)}>
+              <Button
+                ref={resetButton}
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setOutcome(null);
+                  setResetting(true);
+                }}
+              >
                 {tVivas("resetButton")}
               </Button>
             ) : null}
@@ -275,18 +319,23 @@ function Review({ data }: { data: VivaReview }) {
       </span>
 
       {resetting ? (
-        <InlinePanel title={tVivas("reset.title", { name: data.student.name })} onCancel={() => setResetting(false)} className="mt-4">
+        <InlinePanel
+          title={tVivas("reset.title", { name: data.student.name })}
+          onCancel={() => {
+            returnFocus.current = true;
+            setResetting(false);
+          }}
+          className="mt-4"
+        >
           <ResetVivaForm
             assignmentId={assignmentId}
-            row={{ id: data.id, student: data.student, paused: data.paused }}
+            row={{ id: data.id, student: data.student, paused: data.paused, attempt: attempt?.number ?? 1 }}
             onDone={(result) => {
               setResetting(false);
-              void queryClient.invalidateQueries({ queryKey: reviewQueryKey(data.id) });
               setOutcome({
                 tone: "info",
-                message: result.needs_questions
-                  ? tVivas("done.resetNeedsQuestions", { name: data.student.name })
-                  : tVivas("done.reset", { name: data.student.name, date: formatDateTime(result.closes_at) }),
+                message: <ResetDone assignmentId={assignmentId} student={data.student} result={result} />,
+                focus: true,
               });
             }}
           />
@@ -330,7 +379,8 @@ function Review({ data }: { data: VivaReview }) {
       </dl>
       <span className="mt-2 block type-meta">
         {[
-          t("summaryNote", { count: data.questions.length - unscored }),
+          // An attempt reset before it was submitted has answers but was never scored.
+          t("summaryNote", { count: data.averages ? data.questions.length - unscored : 0 }),
           unscored > 0 ? t("summaryUnscored", { count: unscored }) : null,
           t("summaryFlags"),
         ]
@@ -340,7 +390,7 @@ function Review({ data }: { data: VivaReview }) {
 
       {data.attempts.length > 1 ? (
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line">
-          <nav aria-label={t("attempts")} className="flex gap-5">
+          <nav aria-label={t("attempts")} className="flex flex-wrap gap-x-5 gap-y-2">
             {data.attempts.map((a) => {
               const here = a.id === data.id;
               const label = [
@@ -365,19 +415,16 @@ function Review({ data }: { data: VivaReview }) {
               );
             })}
           </nav>
-          {data.attempts.find((a) => a.reset)?.reset ? (
+          {attempt?.reset ? (
             <span className="pb-2 text-13 text-ink-muted">
-              {t("resetBy", {
-                by: data.attempts.find((a) => a.reset)!.reset!.by,
-                note: data.attempts.find((a) => a.reset)!.reset!.note,
-              })}
+              {t("resetBy", { by: attempt.reset.by, note: attempt.reset.note })}
             </span>
           ) : null}
         </div>
       ) : null}
 
       {outcome ? (
-        <Notice tone={outcome.tone} status={outcome.tone === "info"} className="mt-4">
+        <Notice ref={outcomeNotice} tone={outcome.tone} status={outcome.tone === "info"} className="mt-4">
           {outcome.message}
           {outcome.requestId ? <span className="mt-1 block text-13">{tStates("requestId", { id: outcome.requestId })}</span> : null}
         </Notice>
@@ -462,7 +509,7 @@ function Review({ data }: { data: VivaReview }) {
                       readOnly={wasReset}
                       onNotAccurate={(turnId, value) => {
                         setOutcome(null);
-                        mark.mutate({ turnId, notAccurate: value }, { onError: failed });
+                        mark.mutate({ turnId, notAccurate: value }, { onError: (error) => failed(error) });
                       }}
                     />
                   ) : column === "code" ? (
@@ -503,7 +550,7 @@ function Review({ data }: { data: VivaReview }) {
                       onGo={go}
                       onNotUseful={(flagId, value) => {
                         setOutcome(null);
-                        markFlag.mutate({ flagId, notUseful: value }, { onError: failed });
+                        markFlag.mutate({ flagId, notUseful: value }, { onError: (error) => failed(error) });
                       }}
                     />
                   )}

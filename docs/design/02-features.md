@@ -160,9 +160,9 @@ A failed question is regenerated up to 2 times with the error included in the pr
 ### M20 · Viva reset
 
 - From Vivas list (L10) or Viva review (L11), the lecturer or tutor can **reset** a viva, with a reason type, Technical problem or Second chance, and a required note (for example, "microphone failed at question 4"). The type is shown on the review page and in the CSV export, so it is clear why a second attempt exists.
-- The old attempt stays read-only as attempt 1. The new attempt uses questions the student has not seen: first the unused questions in their pool, then newly generated ones that the lecturer approves.
+- The old attempt stays read-only. The new attempt uses questions the student has not seen: first the unused questions in their pool, then newly generated ones that the lecturer approves.
 - Student home shows "Your viva has been reopened" with the new deadline.
-- Every reset is written to the audit log, and the review page shows all attempts side by side.
+- Every reset is written to the audit log, and the review page has a tab per attempt, labelled with its reset type.
 - **Continue instead of reset:** a viva paused after 3 interruptions or a technical problem report (S18) can be continued with its remaining time, or reset. Neither counts against the student.
 
 ### Emails the system sends
