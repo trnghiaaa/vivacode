@@ -342,7 +342,7 @@ Added with the review routes (PBI-24, week 7).
 ### Reset does not enqueue question top-up yet
 
 - **Fix when:** "Question top-up" (week 9, Backend AI, PBI-35) lands `POST /students/{id}/questions/top-up` and the `top_up` job handler.
-- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job.
+- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool has 12 questions and a full viva uses 8, so the 4 left can't fill a second attempt, and L9 can't regenerate the pool once a question was seen. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
 - **Change:** once the `top_up` handler exists, decide whether `reset_viva()` enqueues `top_up` automatically when the pool has too few valid unseen questions to fit `question_mix`, or whether L9 triggers `POST /students/{id}/questions/top-up`.
 - **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/jobs/handlers.py` (`top_up`).
 
