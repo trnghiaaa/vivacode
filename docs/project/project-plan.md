@@ -742,10 +742,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Frontend
 
-- [ ] **Sorting and filters** (PBI-38 Class overview). Read: §13 L10; §3 S3.
-  - [ ] Sorting and filtering on GET /assignments/{id}/vivas in the backend
-  - [ ] Flagged vivas first in L10 (left out of the page so far)
-  - [ ] Tests for combined filters
+- [x] **Sorting and filters** (PBI-38 Class overview). Read: §13 L10; §3 S3.
+  - [x] GET /assignments/{id}/vivas returns the whole class, flagged first; L10 filters and re-sorts in the browser, because the live counts, team list and "showing X of Y" cover every row
+  - [x] Flagged first is L10's default order, and Previous and Next on L11 follow it
+  - [x] Tests for combined filters
 - [ ] **Usage numbers and warning** (PBI-41 AI usage tracking). Read: §9 Free-tier budget; §11 LLMCall.
   - [ ] Tokens and requests per provider per day from LLMCall
   - [ ] A warning at 80% of the daily budgets set in week 8, plus the 'AI usage warning' email

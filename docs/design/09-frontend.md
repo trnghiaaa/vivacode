@@ -210,7 +210,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L10 · Vivas list
 
 - **Shows:** a table of students: viva status (not started, waiting, in progress, interrupted, paused, submitted, reviewed, expired, declined, cancelled), date, duration, average scores, number of flags, decision.
-- **Actions:** filter by status, team and flag type; sort (flagged first in S3); open a review; export CSV (S7).
+- **Actions:** filter by status, team and flags (review, info or none), all combined; sort by flagged first (the default, S3), date or student; open a review; export CSV (S7).
 - **Reset (M20):** reset a viva from its row, with a reason type (Technical problem or Second chance) and a required note. A live counter shows vivas in progress and students waiting.
 - **Paused vivas:** a viva paused after 3 interruptions or a technical problem report (S18) shows its reason and a **Continue** button. Continue keeps the remaining time; Reset starts a new attempt.
 
@@ -221,7 +221,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Left column, transcript:** per question: the question, the student's transcript with a play button for its audio, and follow-ups beneath.
 - **Right column, evidence:** the code for the current question, highlighted; its three scores with the quoted evidence highlighted in the transcript; AI confidence.
 - **Flags panel:** each flag with its reason and a link to the moment it happened.
-- **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list; Continue or Reset a paused viva.
+- **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list's flagged-first order, whatever filter or sort L10 had; Continue or Reset a paused viva.
 - **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with the reset type; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box.
