@@ -584,9 +584,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 - [ ] **Time a real import** (PBI-14 Import speed on Render's free tier). Read: §5 M3 (Measure on production); §14 Analysis speed; §18 Deployment flow.
   - [ ] Use the production backend on Render (session pooler connection to Supabase)
-  - [ ] Time a real import of a large repo
-  - [ ] If too slow: with Backend core, skip non-source folders and run git blame file by file
-  - [ ] Post the timings in the team chat; note any setup step that was not obvious
+  - [ ] Backend core: log the time of each import step, and when the change history was skipped (#55)
+  - [ ] Time a typical student repo and one close to 50,000 lines
+  - [ ] If the large one takes over 5 minutes: agree on a larger machine, a lower line limit, or skipping blame for files that cannot become questions
+  - [ ] Post the timings and peak memory in #55 and the team chat; note any setup step that was not obvious
 - [ ] **End-to-end tests: deadlines** (PBI-31 Interruptions and session expiry). Read: §10 Page refresh; §16 End to end.
   - [ ] A reload brings back only the remaining time
   - [ ] A turn past its deadline closes as 'no answer'
@@ -644,7 +645,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
   - [ ] Check reset from L10 and L11, attempts side by side, and the ST1 banner
 - [ ] **Delete buttons for courses, assignments and teams** (PBI-07 Courses, assignments and teams). Read: §13 L4, L6 and L7; guide 6.4. Needs Backend core's delete routes (this week).
-  - [ ] Add the three buttons to §13 first, then build them: delete course in the L4 danger zone, delete assignment on L6, delete team on L7
+  - [ ] Build the three buttons in §13 (Backend core adds them there with the rules from #84): delete course in the L4 danger zone, delete assignment on L6, delete team on L7
   - [ ] Each one opens a confirmation that says what is deleted and that it cannot be undone; a course needs its code typed, like the other L4 deletes
   - [ ] Show each button only to the roles the route allows, and show the route's reason when a delete is refused
   - [ ] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
@@ -676,12 +677,13 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] The old attempt stays read-only; a new attempt with unseen questions only
   - [x] 'Viva reopened' email; write_audit()
 - [ ] **Delete course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M1 and M2; §12 Auth and setup; §15 Privacy controls.
-  - [ ] Agree the rules first and add them to §5 and §12: who can delete each one, whether a delete is refused while a viva is in progress or a job is running, and what happens to the audit log (today its rows are deleted with the course)
-  - [ ] DELETE /courses/{id}: the course with its members, invites, assignments and teams (DELETE /courses/{id}/data keeps all of these)
-  - [ ] DELETE /assignments/{id}: the assignment with its teams, repositories, questions and vivas
-  - [ ] DELETE /teams/{id}: the team with its members and repository, plus its students' questions and vivas for that assignment (these belong to the student and assignment, so deleting the team row alone leaves them)
-  - [ ] Delete the answer audio from storage too, reusing services/privacy.py; write_audit() on every delete
-  - [ ] Integration tests: role checks, nothing left behind in the database or storage, other courses, assignments and teams untouched
+  - [ ] Agree the rules in #84 first, then add them to §5, §11, §12, §13, §15 and §20: these routes never delete a started viva, so assessment evidence is kept
+  - [ ] DELETE /courses/{id}: owner only; the course with its members, invites, assignments, teams and audit log (DELETE /courses/{id}/data keeps all of these); refused with conflict if any assignment has settings_locked_at set
+  - [ ] DELETE /assignments/{id}: owner and co-owners; the assignment with its teams, repositories, questions and unstarted vivas; refused with conflict if settings_locked_at is set
+  - [ ] DELETE /teams/{id}: owner and co-owners; the team with its members and repository, plus its students' questions and unstarted vivas for that assignment (these belong to the student and assignment, so deleting the team row alone leaves them); once settings_locked_at is set, only a team with no members and no repository
+  - [ ] Lock the course and its assignments before checking, and stop queued and running jobs, like services/privacy.py
+  - [ ] write_audit() on assignment and team deletes, with the title in `before`; add the pairs to AUDIT_PAIRS
+  - [ ] Integration tests: role checks, each refusal (also after all course data was deleted on L4), nothing left behind, other courses, assignments and teams untouched
 - [ ] **Hotfixes from the team test run** (PBI-67 Every Must check). Read: guide 5 Git workflow.
   - [ ] Fix each through a hotfix/ branch on main
   - [ ] Merge main back into dev
