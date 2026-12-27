@@ -368,7 +368,7 @@ def student_viva_opened(session: Session, assignment_id: uuid.UUID, student_id: 
                 exists().where(
                     VivaSession.assignment_id == assignment_id,
                     VivaSession.user_id == student_id,
-                    VivaSession.state.not_in((*NOT_OPENED_STATES, "reset")),
+                    VivaSession.state.not_in(NOT_OPENED_STATES),
                 )
             )
         )

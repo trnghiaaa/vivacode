@@ -81,9 +81,8 @@ from vivacode.services.turns import audio_url
 from vivacode.services.viva_queue import reconcile_queue
 from vivacode.services.vivas import effective_closes_at, grace_deadline_for_viva, open_prompt_turn
 from vivacode.viva import state_machine
+from vivacode.viva.deadlines import DEFAULT_RESET_WINDOW
 
-# Minimum reopened window when resetting a viva without an explicit `closes_at` (M20).
-DEFAULT_RESET_WINDOW = timedelta(hours=48)
 _ACTIVE_SCORE_JOB_STATUSES: tuple[str, ...] = ("queued", "running")
 
 # How each stored state shows on L10 and L11 (design section 13, L10).
@@ -337,11 +336,47 @@ def _active_score_viva_ids(session: Session, viva_ids: list[uuid.UUID]) -> set[u
     )
 
 
-def _can_reset(viva: VivaSession | None, active_score_ids: set[uuid.UUID]) -> bool:
-    """True when staff can reset `viva` now (design §10 and no running score job)."""
-    if viva is None or not state_machine.can_transition(viva.state, "reset"):
+def _can_reset(
+    viva: VivaSession | None,
+    active_score_ids: set[uuid.UUID],
+    *,
+    eligible: bool = True,
+) -> bool:
+    """True when staff can reset `viva` now (student still in course and team,
+    state allowed by §10, and no running score job)."""
+    if not eligible or viva is None or not state_machine.can_transition(viva.state, "reset"):
         return False
     return not (viva.state == "scoring" and viva.id in active_score_ids)
+
+
+def _student_in_course_and_team(
+    session: Session,
+    course_id: uuid.UUID,
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+) -> bool:
+    """True when `student_id` is still a student of `course_id` and in a team of `assignment_id`."""
+    in_course = (
+        session.scalar(
+            select(CourseMember.id).where(
+                CourseMember.course_id == course_id,
+                CourseMember.user_id == student_id,
+                CourseMember.role == "student",
+            )
+        )
+        is not None
+    )
+    if not in_course:
+        return False
+    return (
+        session.scalar(
+            select(TeamMember.id).where(
+                TeamMember.assignment_id == assignment_id,
+                TeamMember.user_id == student_id,
+            )
+        )
+        is not None
+    )
 
 
 def _rows(session: Session, assignment: Assignment, course: Course) -> list[VivaRow]:
@@ -371,7 +406,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
                 flags=flags[viva.id] if viva is not None else FlagCounts(review=0, info=0),
                 decision=decision[0].outcome if decision is not None else None,  # type: ignore[arg-type]
                 paused=_paused(viva) if viva is not None else None,
-                can_reset=_can_reset(viva, active_score_ids),
+                can_reset=_can_reset(viva, active_score_ids, eligible=student_id in teams),
                 can_continue=viva is not None and viva.state == "paused",
             )
         )
@@ -755,6 +790,16 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
     active_score_ids = (
         _active_score_viva_ids(session, [viva.id]) if viva.state == "scoring" else set()
     )
+    reset_eligible = team is not None and (
+        session.scalar(
+            select(CourseMember.id).where(
+                CourseMember.course_id == course.id,
+                CourseMember.user_id == student.id,
+                CourseMember.role == "student",
+            )
+        )
+        is not None
+    )
     return VivaReview(
         id=viva.id,
         student=StudentRef(id=student.id, name=student.display_name),
@@ -772,7 +817,7 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         decision=_decision_out(session, current[0]) if current is not None else None,
         version=current[1] if current is not None else 0,
         paused=_paused(viva),
-        can_reset=_can_reset(viva, active_score_ids),
+        can_reset=_can_reset(viva, active_score_ids, eligible=reset_eligible),
         can_continue=viva.state == "paused",
         position=_position(session, assignment, course, viva.id),
     )
@@ -1141,6 +1186,13 @@ def reset_viva(
         session.rollback()
         raise _not_found()
 
+    if not _student_in_course_and_team(session, course.id, assignment.id, viva.user_id):
+        session.rollback()
+        raise AppError(
+            "conflict",
+            "This student is no longer in the course or a team for this assignment.",
+        )
+
     if not state_machine.can_transition(viva.state, "reset"):
         session.rollback()
         raise AppError("conflict", "This viva cannot be reset in its current state.")
@@ -1173,19 +1225,6 @@ def reset_viva(
         )
     )
 
-    if payload.closes_at is not None:
-        new_closes_at = payload.closes_at.astimezone(UTC)
-        deadline_override: datetime | None = new_closes_at
-    else:
-        current_close = effective_closes_at(viva, assignment, accommodation)
-        new_closes_at = max(current_close, current_time + DEFAULT_RESET_WINDOW)
-        base_close = (
-            accommodation.extended_until
-            if accommodation is not None and accommodation.extended_until is not None
-            else assignment.viva_closes_at
-        )
-        deadline_override = new_closes_at if new_closes_at != base_close else None
-
     # Any question shown in any prior attempt must never be selected for the new attempt.
     prior_asked_ids = set(
         session.scalars(
@@ -1216,6 +1255,24 @@ def reset_viva(
         new_state = "not_open"
         session.flush()
         clear_approval(session, assignment.id, viva.user_id)
+
+    base_close = (
+        accommodation.extended_until
+        if accommodation is not None and accommodation.extended_until is not None
+        else assignment.viva_closes_at
+    )
+    if payload.closes_at is not None:
+        new_closes_at = payload.closes_at.astimezone(UTC)
+        deadline_override: datetime | None = new_closes_at
+    elif needs_questions:
+        # Defer the 48-hour minimum until `open_vivas()` opens the new attempt so
+        # taking more than 48 hours to approve unseen questions never traps it.
+        new_closes_at = max(base_close, current_time + DEFAULT_RESET_WINDOW)
+        deadline_override = None
+    else:
+        current_close = effective_closes_at(viva, assignment, accommodation)
+        new_closes_at = max(current_close, current_time + DEFAULT_RESET_WINDOW)
+        deadline_override = new_closes_at if new_closes_at != base_close else None
 
     previous_state = state_machine.transition(viva, "reset")
     viva.reset_type = payload.type

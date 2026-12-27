@@ -84,6 +84,7 @@ from vivacode.services.questions import (
     student_viva_opened,
 )
 from vivacode.viva import state_machine
+from vivacode.viva.deadlines import DEFAULT_RESET_WINDOW
 
 logger = logging.getLogger(__name__)
 
@@ -962,16 +963,53 @@ def set_accommodation(
 # Open vivas -------------------------------------------------------------------------------
 
 
-def _attempt_closes_at(
+def _resolve_open_deadline(
     viva: VivaSession | None,
     assignment: Assignment,
     accommodation: Accommodation | None,
-) -> datetime:
-    if viva is not None and viva.deadline_override is not None:
-        return viva.deadline_override
-    if accommodation is not None and accommodation.extended_until is not None:
-        return accommodation.extended_until
-    return assignment.viva_closes_at
+    *,
+    had_reset: bool,
+    now: datetime,
+) -> tuple[datetime, datetime | None]:
+    """Return `(closes_at, deadline_override)` for an attempt being opened now.
+
+    - If the attempt carries a `deadline_override` that is still in the future,
+      keep and honor it.
+    - If a `deadline_override` has already passed before the attempt opened,
+      fall back to the assignment window (or accommodation extension) when that
+      is in the future and clear the stale override so moving the closing date
+      on Settings unblocks the attempt.
+    - For a reopened attempt with no explicit `deadline_override`, the default
+      48-hour minimum (`DEFAULT_RESET_WINDOW`) starts when the attempt opens,
+      not when the reset was clicked (M20).
+    """
+    base_close = (
+        accommodation.extended_until
+        if accommodation is not None and accommodation.extended_until is not None
+        else assignment.viva_closes_at
+    )
+    override = viva.deadline_override if viva is not None else None
+
+    if override is not None:
+        if now < override:
+            return override, override
+        if now < base_close:
+            return base_close, None
+        raise AppError(
+            "viva_window_closed",
+            "The viva window has closed. Move its closing date on Settings first.",
+        )
+
+    if had_reset:
+        closes_at = max(base_close, now + DEFAULT_RESET_WINDOW)
+        return closes_at, (closes_at if closes_at != base_close else None)
+
+    if now >= base_close:
+        raise AppError(
+            "viva_window_closed",
+            "The viva window has closed. Move its closing date on Settings first.",
+        )
+    return base_close, None
 
 
 def open_vivas(
@@ -980,19 +1018,24 @@ def open_vivas(
     user: User,
     assignment_id: uuid.UUID,
     payload: OpenVivasRequest,
+    *,
+    now: datetime | None = None,
 ) -> OpenVivasResponse:
     """POST /assignments/{id}/vivas/open: open the chosen students' vivas and
     email them (L5). Lecturers only (M1).
 
     The approval gate (M8): every chosen student must be in a team and have an
-    approved selection, or nothing opens. A student whose viva is already open
-    (or finished) is skipped and not counted. Reopened attempts (M20) honor
-    their `deadline_override` and require unseen selected questions.
+    approved selection, or nothing opens. A student whose newest attempt is
+    already open (or finished/expired) is skipped and not counted; a newest
+    attempt in `not_open` or `cancelled` can be opened. Reopened attempts (M20)
+    require unseen selected questions, start their 48-hour default minimum when
+    opened, and honor still-future `deadline_override` values while letting a
+    later Settings closing date recover an expired override.
     """
     assignment, course, _ = _assignment_scope(
         session, user, assignment_id, "write", for_update=True
     )
-    now = datetime.now(UTC)
+    current_time = now or datetime.now(UTC)
     student_ids = list(dict.fromkeys(payload.student_ids))
     in_team = set(
         session.scalars(
@@ -1041,34 +1084,40 @@ def open_vivas(
     }
 
     # Check window and unseen-question gate for every student about to open before mutating.
-    to_open: list[tuple[uuid.UUID, VivaSession | None, datetime]] = []
+    to_open: list[tuple[uuid.UUID, VivaSession | None, datetime, datetime | None, bool]] = []
     for student_id in student_ids:
         vivas = sessions_by_student.get(student_id, [])
-        viva = next((v for v in vivas if v.state == "not_open"), None)
-        if viva is None and any(v.state != state_machine.CANCELLED for v in vivas):
+        latest = vivas[-1] if vivas else None
+        if latest is None or latest.state == state_machine.CANCELLED:
+            viva = None
+        elif latest.state == "not_open":
+            viva = latest
+        else:
             continue  # already open, or finished: a new attempt is a reset (M20)
-        closes_at = _attempt_closes_at(viva, assignment, accommodations.get(student_id))
-        if now >= closes_at:
-            raise AppError(
-                "viva_window_closed",
-                "The viva window has closed. Move its closing date on Settings first.",
-            )
+        had_reset = any(v.state == "reset" for v in vivas)
+        closes_at, new_override = _resolve_open_deadline(
+            viva,
+            assignment,
+            accommodations.get(student_id),
+            had_reset=had_reset,
+            now=current_time,
+        )
         if any(is_seen(q) for q in questions_by_student[student_id] if q.status == "selected"):
             raise AppError(
                 "conflict",
                 "A selected question has already been shown to this student. "
                 "Replace it with an unseen question before opening.",
             )
-        to_open.append((student_id, viva, closes_at))
+        to_open.append((student_id, viva, closes_at, new_override, had_reset))
 
-    if not to_open and now >= assignment.viva_closes_at:
+    if not to_open and current_time >= assignment.viva_closes_at:
         raise AppError(
             "viva_window_closed",
             "The viva window has closed. Move its closing date on Settings first.",
         )
 
-    opened: list[tuple[VivaSession, datetime]] = []
-    for student_id, viva, closes_at in to_open:
+    opened: list[tuple[VivaSession, datetime, bool]] = []
+    for student_id, viva, closes_at, new_override, had_reset in to_open:
         if viva is None:
             vivas = sessions_by_student.get(student_id, [])
             viva = VivaSession(
@@ -1079,6 +1128,7 @@ def open_vivas(
             )
             session.add(viva)
             session.flush()
+        viva.deadline_override = new_override
         previous = state_machine.transition(viva, "ready")
         write_audit(
             session,
@@ -1090,10 +1140,10 @@ def open_vivas(
             before={"state": previous},
             after={"state": viva.state, "user_id": str(student_id)},
         )
-        opened.append((viva, closes_at))
+        opened.append((viva, closes_at, had_reset))
 
     if opened and assignment.vivas_opened_at is None:
-        assignment.vivas_opened_at = now
+        assignment.vivas_opened_at = current_time
     session.commit()
 
     # Sent after the commit, so the locks aren't held while emails go out. A
@@ -1101,10 +1151,10 @@ def open_vivas(
     students = {
         student.id: student
         for student in session.scalars(
-            select(User).where(User.id.in_([viva.user_id for viva, _ in opened]))
+            select(User).where(User.id.in_([viva.user_id for viva, _, _ in opened]))
         )
     }
-    for viva, closes_at in opened:
+    for viva, closes_at, had_reset in opened:
         student = students[viva.user_id]
         rendered = (
             templates.viva_reopened(
@@ -1114,7 +1164,7 @@ def open_vivas(
                 course_name=course.name,
                 closes_at=closes_at,
             )
-            if viva.attempt > 1
+            if had_reset
             else templates.vivas_open(
                 frontend_url=mailer.frontend_url,
                 student_name=student.display_name,
