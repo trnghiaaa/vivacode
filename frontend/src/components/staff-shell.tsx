@@ -1,6 +1,7 @@
 "use client";
 
 import { AppShell, type AppShellActive, type AppShellCourse } from "@/components/app-shell";
+import { UsageBanner } from "@/components/usage-banner";
 import { useAssignment } from "@/lib/api/assignments";
 import { useSignOutAction } from "@/lib/api/auth";
 import { useCourse, useCourses } from "@/lib/api/courses";
@@ -15,6 +16,8 @@ import type { CourseDetail, Me } from "@/lib/api/types";
  *   Courses (L1) reads, so a new course appears in both at once. Until the
  *   list arrives the switcher is left out.
  * - Sign out: useSignOutAction (lib/api/auth.ts).
+ * - Lecturers get the AI usage link and the warning strip (S9). For a tutor
+ *   the numbers are never asked for: the API refuses them.
  */
 export function StaffShell({
   user,
@@ -30,6 +33,8 @@ export function StaffShell({
   const courses = useCourses();
   const signOutAction = useSignOutAction();
 
+  const isLecturer = user.role === "lecturer";
+
   const options = (courses.data?.items ?? []).map(({ id, code, name }) => ({ id, code, name }));
 
   return (
@@ -38,6 +43,8 @@ export function StaffShell({
       courses={options}
       course={course}
       active={active}
+      showUsage={isLecturer}
+      banner={isLecturer ? <UsageBanner /> : undefined}
       signOutAction={signOutAction}
     >
       {children}

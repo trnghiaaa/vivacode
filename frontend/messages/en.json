@@ -19,6 +19,7 @@
     "breadcrumb": "Breadcrumb",
     "sections": "Sections",
     "courses": "Courses",
+    "usage": "AI usage",
     "account": "Account"
   },
   "apiErrors": {
@@ -1744,6 +1745,110 @@
       "saved": "Saved by {by}, {date}",
       "save": "Save decision",
       "conflict": "Someone else saved a decision while you were reviewing. Reload the page to see it, then decide again."
+    }
+  },
+  "usage": {
+    "metaTitle": "AI usage",
+    "title": "AI usage",
+    "updated": "Updated {time}",
+    "resets": "{provider} resets {time}",
+    "loading": "Loading AI usage…",
+    "loadError": "AI usage could not be loaded",
+    "providers": {
+      "groq": "Groq",
+      "gemini": "Gemini",
+      "vertex": "Vertex AI",
+      "fake": "Fake AI"
+    },
+    "providerModel": "{provider} · {model}",
+    "totals": {
+      "label": "Usage today",
+      "requests": "Requests today",
+      "tokens": "Tokens today",
+      "audio": "Audio today",
+      "errors": "Errors today"
+    },
+    "audioUnits": {
+      "hours": "hours",
+      "minutes": "minutes",
+      "seconds": "seconds"
+    },
+    "noBudgets": "No daily limits are set, so this page shows use only and never warns.",
+    "models": {
+      "label": "Usage today per model",
+      "model": "Provider and model",
+      "requests": "Requests today",
+      "tokensOrAudio": "Tokens or audio today",
+      "fallback": "Fallback",
+      "notInApp": "Not used by the app",
+      "notUsed": "Not used today"
+    },
+    "tasks": {
+      "question_generation": "questions",
+      "follow_up_decision": "follow-ups",
+      "scoring": "scoring",
+      "transcription": "speech to text"
+    },
+    "amounts": {
+      "requests": "{used}",
+      "requestsOf": "{used} of {limit}",
+      "tokens": "{used} tokens",
+      "tokensOf": "{used} of {limit} tokens",
+      "audio": "{used} {unit} audio",
+      "audioOf": "{used} of {limit} {unit} audio",
+      "withPercent": "{amount}, {percent}%"
+    },
+    "chart": {
+      "title": "Requests per day, last 14 days",
+      "caption": "{provider}, all models",
+      "label": "{provider} requests per day, {start} to {end}. Highest {max} on {day}.",
+      "labelNone": "{provider} requests per day, {start} to {end}. None counted.",
+      "bar": "{day}: {count, plural, one {# request} other {# requests}}",
+      "today": "{day}, so far",
+      "dayStarts": "Each day starts at {time}, when the limits of {provider} reset.",
+      "showTable": "Show as a table",
+      "tableLabel": "{provider} requests per day",
+      "day": "Day",
+      "requests": "Requests",
+      "empty": "No AI requests in the last 14 days."
+    },
+    "errors": {
+      "title": "Recent errors",
+      "time": "Time",
+      "provider": "Provider",
+      "what": "What happened",
+      "row": "{kind} · {task}",
+      "empty": "No errors in the last 14 days.",
+      "kinds": {
+        "rate_limit": "Rate limit",
+        "timeout": "Timeout",
+        "provider_error": "Provider error",
+        "request_refused": "Request refused",
+        "invalid_answer": "Invalid answer",
+        "other": "Other error"
+      },
+      "tasks": {
+        "question_generation": "Question generation",
+        "follow_up_decision": "Follow-up decision",
+        "scoring": "Scoring",
+        "transcription": "Speech to text"
+      }
+    },
+    "banner": {
+      "model": "{model} ({provider})",
+      "one": {
+        "requests": "{model} has used {percent}% of today's request limit.",
+        "tokens": "{model} has used {percent}% of today's token limit.",
+        "audio_seconds": "{model} has used {percent}% of today's audio limit."
+      },
+      "resets": "Resets {time}.",
+      "many": "{count} AI models have used 80% or more of a daily limit:",
+      "item": {
+        "requests": "{model} {percent}% of requests",
+        "tokens": "{model} {percent}% of tokens",
+        "audio_seconds": "{model} {percent}% of audio"
+      },
+      "link": "AI usage"
     }
   }
 }
