@@ -106,6 +106,18 @@ def is_turn_expired(
     return now > answer_deadline + timedelta(seconds=grace_seconds)
 
 
+def default_reset_close(
+    base_close: datetime, date_before_reset: datetime | None, *, now: datetime
+) -> datetime:
+    """When a reset viva's new attempt closes if staff chose no date (M20).
+
+    The latest of the assignment's closing date (or the student's extension),
+    the reset attempt's own closing date, and 48 hours from now.
+    """
+    closes_at = max(base_close, now + DEFAULT_RESET_WINDOW)
+    return closes_at if date_before_reset is None else max(closes_at, date_before_reset)
+
+
 def viva_grace_deadline(
     effective_closes_at: datetime,
     timings: Timings,

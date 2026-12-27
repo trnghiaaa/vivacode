@@ -79,9 +79,9 @@ from vivacode.services.question_approval import is_approved
 from vivacode.services.questions import clear_approval, is_seen
 from vivacode.services.turns import audio_url
 from vivacode.services.viva_queue import reconcile_queue
-from vivacode.services.vivas import effective_closes_at, grace_deadline_for_viva, open_prompt_turn
+from vivacode.services.vivas import grace_deadline_for_viva, open_prompt_turn
 from vivacode.viva import state_machine
-from vivacode.viva.deadlines import DEFAULT_RESET_WINDOW
+from vivacode.viva.deadlines import default_reset_close
 
 _ACTIVE_SCORE_JOB_STATUSES: tuple[str, ...] = ("queued", "running")
 
@@ -1282,14 +1282,15 @@ def reset_viva(
             "This student is no longer in the course or a team for this assignment.",
         )
 
-    if not state_machine.can_transition(viva.state, "reset"):
-        session.rollback()
-        raise AppError("conflict", "This viva cannot be reset in its current state.")
-
+    # Checked before the state, so staff learn that a colleague reset this viva first.
     highest_attempt = max(row.attempt for row in student_vivas)
     if viva.attempt < highest_attempt:
         session.rollback()
         raise AppError("conflict", "A newer attempt already exists for this student.")
+
+    if not state_machine.can_transition(viva.state, "reset"):
+        session.rollback()
+        raise AppError("conflict", "This viva cannot be reset in its current state.")
 
     if viva.state == "scoring" and viva.id in _active_score_viva_ids(session, [viva.id]):
         session.rollback()
@@ -1353,15 +1354,13 @@ def reset_viva(
     if payload.closes_at is not None:
         new_closes_at = payload.closes_at.astimezone(UTC)
         deadline_override: datetime | None = new_closes_at
-    elif needs_questions:
-        # Defer the 48-hour minimum until `open_vivas()` opens the new attempt so
-        # taking more than 48 hours to approve unseen questions never traps it.
-        new_closes_at = max(base_close, current_time + DEFAULT_RESET_WINDOW)
-        deadline_override = None
     else:
-        current_close = effective_closes_at(viva, assignment, accommodation)
-        new_closes_at = max(current_close, current_time + DEFAULT_RESET_WINDOW)
-        deadline_override = new_closes_at if new_closes_at != base_close else None
+        new_closes_at = default_reset_close(base_close, viva.deadline_override, now=current_time)
+        # While questions are still needed the date stays open: `open_vivas()` works it
+        # out again, so the 48 hours start when the new attempt opens.
+        deadline_override = (
+            None if needs_questions or new_closes_at == base_close else new_closes_at
+        )
 
     previous_state = state_machine.transition(viva, "reset")
     viva.reset_type = payload.type
