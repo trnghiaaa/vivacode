@@ -202,6 +202,71 @@ describe("QuestionReview", () => {
     expect(body("PATCH /questions/e1")).toEqual({ dropped: true });
   });
 
+  describe("once the student has seen questions (M20)", () => {
+    /** 12 questions, 3 explain, 4 why, 3 what if and 2 trace, of which some were seen. */
+    const poolWith = (seen: string[], over: Partial<QuestionPool> = {}): QuestionPool => ({
+      ...POOL,
+      questions: (["explain", "why", "what_if", "trace"] as const).flatMap((type, i) =>
+        Array.from({ length: [3, 4, 3, 2][i]! }, (_, n) => q(`${type}${n + 1}`, { type, locked: seen.includes(`${type}${n + 1}`) })),
+      ),
+      ...over,
+    });
+    const FINISHED = ["explain1", "explain2", "why1", "why2", "why3", "what_if1", "what_if2", "trace1"];
+    const LEAD = "Not enough unseen questions for a full viva yet.";
+    const show = async (pool: QuestionPool, assignment: AssignmentDetail = ASSIGNMENT) => {
+      search = new URLSearchParams("student=sD");
+      backend({
+        "GET /assignments/a2": () => jsonResponse(assignment),
+        [POOL_URL]: () => jsonResponse(pool),
+        "POST /students/sD/questions/selection?assignment=a2": () =>
+          jsonResponse({ ...pool, questions: pool.questions.map((x) => ({ ...x, selected: !x.locked })) }),
+        "GET /courses": () => jsonResponse({ items: [], total: 0, page: 1, page_size: 25 }),
+      });
+      renderWithProviders(<QuestionReview assignmentId="a2" />);
+      await screen.findByRole("region", { name: "Question pool" });
+    };
+
+    it("says which types are short, and still auto-selects what is left", async () => {
+      const user = userEvent.setup();
+      await show(poolWith(FINISHED));
+      expect(screen.getByText(LEAD).parentElement).toHaveTextContent(`${LEAD} Still missing: 1 explain, 2 why, 1 what if.`);
+      expect(screen.getByRole("button", { name: "Regenerate pool" })).toBeDisabled();
+      await user.click(screen.getByRole("button", { name: "Auto-select 8" }));
+      expect(await screen.findByText("4 questions are selected, but the mix is not full yet.")).toBeInTheDocument();
+    });
+
+    it("does not count a question that failed the validator", async () => {
+      const pool = poolWith(["trace1"]);
+      pool.questions.find((x) => x.id === "trace2")!.validator = { passed: false, message: "Failed." };
+      await show(pool);
+      expect(screen.getByText(LEAD).parentElement).toHaveTextContent("Still missing: 1 trace.");
+    });
+
+    it.each([
+      ["one question was seen and the rest still fill the mix", poolWith(["explain1"]), ASSIGNMENT],
+      ["nothing was seen, even when the pool is short", { ...POOL, questions: [QUESTIONS[0]!] }, ASSIGNMENT],
+      ["a shorter viva is approved", poolWith(FINISHED, { approved_at: "2026-11-11T03:00:00Z", short_viva_questions: 4 }), ASSIGNMENT],
+      [
+        "the viva is open",
+        poolWith(FINISHED),
+        { ...ASSIGNMENT, students: ASSIGNMENT.students.map((s) => ({ ...s, viva_open: true })) } as AssignmentDetail,
+      ],
+    ])("shows no notice when %s", async (_when, pool, assignment) => {
+      await show(pool, assignment);
+      expect(screen.queryByText(LEAD)).not.toBeInTheDocument();
+    });
+
+    it("does not promise a new pool when a question is dropped", async () => {
+      const user = userEvent.setup();
+      await show(poolWith(["explain1"]));
+      await user.click(screen.getByRole("button", { name: "Question explain2" }));
+      await user.click(await screen.findByRole("button", { name: "Drop" }));
+      expect(await screen.findByRole("alertdialog")).toHaveTextContent(
+        "The pool can't be regenerated, because Student D has already seen some of its questions.",
+      );
+    });
+  });
+
   it("offers a shorter viva for low contribution (M5)", async () => {
     const user = userEvent.setup();
     const few = QUESTIONS.slice(0, 4).map((x) => ({ ...x, selected: true }));

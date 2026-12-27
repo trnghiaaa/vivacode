@@ -39,7 +39,9 @@ import { cn } from "@/lib/utils";
  * - The pool of about 12, grouped by type: select, open (expected points,
  *   validator result), edit (validated again), regenerate, drop. Beside it,
  *   the open question's code with the cited lines highlighted.
- * - Auto-select 8 and Regenerate pool for the student; when too little of
+ * - Auto-select 8 and Regenerate pool for the student. After a reset (M20) only
+ *   unseen questions can be selected, the pool can't be regenerated, and a
+ *   notice says which types are short; when too little of
  *   their own code could be asked about (low contribution, M5), approve a
  *   shorter viva of the selected questions.
  *
@@ -289,6 +291,14 @@ function Pool({
   const anyLocked = questions.some((q) => q.locked);
   // The student's viva is open: their selection is fixed (M8), so only rewording is left.
   const frozen = student.viva_open;
+  // After a reset only unseen questions can be asked (M20): the types that no longer have enough.
+  const missing =
+    anyLocked && !frozen && !data.approved_at
+      ? TYPES.map((type) => ({
+          type,
+          count: data.mix[type] - questions.filter((q) => q.type === type && !q.locked && q.validator.passed).length,
+        })).filter((m) => m.count > 0)
+      : [];
   const selectionBusy = selection.isPending || shorter.isPending;
   const shortCount = selected.filter((q) => q.validator.passed).length;
   const canApproveShorter = data.low_contribution.flagged && shortCount >= 3 && shortCount <= 7;
@@ -375,6 +385,12 @@ function Pool({
         <Notice className="mt-4">{t("frozen", { name: student.name })}</Notice>
       ) : null}
 
+      {missing.length > 0 ? (
+        <Notice lead={t("short.lead")} className="mt-4">
+          {t("short.missing", { list: missing.map(({ type, count }) => t(`short.${type}`, { count })).join(", ") })}
+        </Notice>
+      ) : null}
+
       {data.regenerate_job?.status === "failed" ? (
         <Notice tone="error" className="mt-4">
           {t("poolFailed", { message: data.regenerate_job.error ?? "" })}
@@ -394,11 +410,18 @@ function Pool({
           <Button
             variant="secondary"
             size="md"
-            disabled={selectionBusy || anyLocked || frozen}
+            disabled={selectionBusy || frozen}
             onClick={() => {
               setOutcome(null);
               selection.mutate("auto", {
-                onSuccess: () => setOutcome({ tone: "info", message: t("done.autoSelected") }),
+                onSuccess: (result) => {
+                  const chosen = result.questions.filter((q) => q.selected);
+                  const full = TYPES.every((type) => chosen.filter((q) => q.type === type).length === result.mix[type]);
+                  setOutcome({
+                    tone: "info",
+                    message: full ? t("done.autoSelected") : t("done.autoSelectedSome", { count: chosen.length }),
+                  });
+                },
                 onError: failed,
               });
             }}
@@ -477,7 +500,7 @@ function Pool({
           confirm?.kind === "pool"
             ? t("confirmPool.body")
             : confirm?.kind === "drop"
-              ? t("confirmDrop.body", { text: confirm.question.text })
+              ? t(anyLocked ? "confirmDrop.bodySeen" : "confirmDrop.body", { text: confirm.question.text, name: student.name })
               : ""
         }
         confirmLabel={confirm?.kind === "pool" ? t("confirmPool.confirm") : t("confirmDrop.confirm")}

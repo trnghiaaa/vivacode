@@ -1445,6 +1445,14 @@
     },
     "poolFailed": "Regenerating the pool failed: {message} The old questions are kept.",
     "frozen": "{name}'s viva is open, so the selected questions are fixed. You can still reword one no student has seen yet.",
+    "short": {
+      "lead": "Not enough unseen questions for a full viva yet.",
+      "missing": "Still missing: {list}.",
+      "explain": "{count} explain",
+      "why": "{count} why",
+      "what_if": "{count} what if",
+      "trace": "{count} trace"
+    },
     "poolIntro": "Pool of {count} for {name}. Open a question to see its code and expected points.",
     "poolLabel": "Question pool",
     "autoSelect": "Auto-select 8",
@@ -1458,6 +1466,7 @@
       "approved": "{name}'s 8 questions are approved.",
       "shorter": "A shorter viva of {count} questions is approved for {name}.",
       "autoSelected": "8 questions that fit the mix are selected. Check them, then approve.",
+      "autoSelectedSome": "{count, plural, one {# question is selected} other {# questions are selected}}, but the mix is not full yet.",
       "edited": "Question saved and checked again.",
       "regenerated": "Question replaced with a new one.",
       "dropped": "Question dropped."
@@ -1470,6 +1479,7 @@
     "confirmDrop": {
       "title": "Drop this question?",
       "body": "\"{text}\" is removed from the pool. You can regenerate the pool later if too few are left.",
+      "bodySeen": "\"{text}\" is removed from the pool. The pool can't be regenerated, because {name} has already seen some of its questions.",
       "confirm": "Drop question"
     },
     "question": {
