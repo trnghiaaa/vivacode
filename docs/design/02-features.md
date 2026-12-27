@@ -177,7 +177,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 | Viva submitted | Lecturer, if switched on in Account (L13) | Student submits | Must |
 | Reminder | Students who have not started | 48 and 24 hours before the window closes | Should (S6) |
 | Slot confirmation | Student | Student books or changes a slot | Should (S13) |
-| AI usage warning | Lecturer | A provider passes 80% of its daily budget | Should (S9) |
+| AI usage warning | Every lecturer, at most once a day per AI model | A scheduled task finds a model at 80% or more of a daily limit; an email that fails is tried again on the next runs, 3 times in all | Should (S9) |
 | Invite accepted | Lecturer, if switched on in Account (L13) | A student or staff member joins the course | Must |
 | Student declined consent | Course lecturers (owner and co-owners) | Student chooses "I do not consent" (ST2) | Must |
 | Slot cancelled or moved | Students booked on that slot | Lecturer cancels or moves a booked slot; they can rebook before anyone else | Should (S13) |
@@ -213,7 +213,7 @@ The Must features above have full specs. Each Should feature is designed where t
 | S6 | Reminder emails | Emails above; [section 18](12-deployment.md) (scheduled tasks) | Reminders reach only students who have not started or booked, 48 and 24 hours before the window closes |
 | S7 | CSV export | CSV files above | The file opens in Excel with one row per student per attempt and the columns listed |
 | S8 | Lecturer-written questions | [Section 13](09-frontend.md), L9 | A hand-written question passes or fails the validator exactly like an AI one |
-| S9 | AI usage monitor | [Section 13](09-frontend.md), L12; [section 9](05-ai-design.md) (budget) | Usage matches the provider dashboards within 10%, and the banner appears at 80% of a daily budget |
+| S9 | AI usage monitor | [Section 13](09-frontend.md), L12; [section 9](05-ai-design.md) (budget) | Usage matches the provider dashboards within 10%, and the banner appears at 80% of a model's daily limit |
 | S10 | GitHub login | Sections 12 and 13 (P1, L13) | An existing staff account signs in with GitHub; an unknown GitHub account is refused |
 | S11 | HTML and CSS questions | M4, M7 | A student who wrote mostly HTML and CSS gets valid layout and styling questions |
 | S12 | Lockdown browser | [Section 6](03-voice-and-integrity.md) | A full viva runs in Safe Exam Browser on Windows and macOS, and a normal browser is refused |

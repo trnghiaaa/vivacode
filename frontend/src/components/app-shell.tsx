@@ -11,13 +11,15 @@ import { CourseSwitcher, UserMenu, type CourseOption, type SignOutAction } from 
  * page in a 32px-padded column that ends with the site footer. Pages put
  * Breadcrumbs, PageHeader and SectionTabs at the top of `children`.
  *
- * AI usage (L12, S9) is not in the sidebar until that feature is built.
+ * Lecturers also get AI usage (L12, S9) in the sidebar, and a strip under the
+ * top bar when an AI model is close to a daily limit. Tutors see neither.
  */
 
 export type AppShellActive =
   | { area: "courses" }
   | { area: "course" }
   | { area: "assignment"; assignmentId: string }
+  | { area: "usage" }
   | { area: "account" };
 
 export type AppShellCourse = {
@@ -33,6 +35,10 @@ type AppShellProps = {
   /** The course the page belongs to; adds its assignments to the sidebar. */
   course?: AppShellCourse;
   active: AppShellActive;
+  /** The AI usage link in the sidebar, for lecturers only. */
+  showUsage?: boolean;
+  /** A strip under the top bar (UsageBanner). */
+  banner?: React.ReactNode;
   helpHref?: string;
   signOutAction?: SignOutAction;
   children: React.ReactNode;
@@ -43,6 +49,8 @@ export function AppShell({
   courses,
   course,
   active,
+  showUsage = false,
+  banner,
   helpHref = "/help/lecturer",
   signOutAction,
   children,
@@ -60,6 +68,7 @@ export function AppShell({
         </a>
         <UserMenu name={user.name} accountHref="/account" signOutAction={signOutAction} />
       </header>
+      {banner}
 
       <div className="flex flex-1">
         <nav aria-label={t("nav.main")} className="flex w-sidebar flex-none flex-col gap-0.5 border-r border-line py-5.5">
@@ -83,6 +92,11 @@ export function AppShell({
             </>
           ) : null}
           <span className="h-4" aria-hidden="true" />
+          {showUsage ? (
+            <SidebarLink href="/usage" current={active.area === "usage"}>
+              {t("nav.usage")}
+            </SidebarLink>
+          ) : null}
           <SidebarLink href="/account" current={active.area === "account"}>
             {t("nav.account")}
           </SidebarLink>

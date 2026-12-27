@@ -43,6 +43,27 @@ TEST_AUDIO_DIR = Path(tempfile.gettempdir()) / f"vivacode-test-audio-{os.getpid(
 # Stands in for a recording: nothing in the tests decodes it.
 FAKE_WEBM = b"fake webm audio"
 
+
+def webm_recording(seconds: float, *, start_ms: int = 0) -> bytes:
+    """A silent WebM like the ones a browser's MediaRecorder makes: sizes not known in
+    advance, no length in the header, one 20 ms Opus packet per block, a new cluster
+    every 5 seconds."""
+    unknown = b"\x01\xff\xff\xff\xff\xff\xff\xff"
+    parts = [
+        b"\x1a\x45\xdf\xa3\x80",
+        b"\x18\x53\x80\x67" + unknown,
+        b"\x15\x49\xa9\x66\x87" + b"\x2a\xd7\xb1\x83\x0f\x42\x40",
+    ]
+    for index in range(round(seconds * 50)):
+        time = start_ms + index * 20
+        in_cluster = index % 250
+        if in_cluster == 0:
+            parts.append(b"\x1f\x43\xb6\x75" + unknown + b"\xe7\x84" + time.to_bytes(4, "big"))
+        packet = b"\x81" + (in_cluster * 20).to_bytes(2, "big") + b"\x80" + b"\xf8\xff\xfe"
+        parts.append(b"\xa3" + bytes([0x80 | len(packet)]) + packet)
+    return b"".join(parts)
+
+
 _user_seq = count(1)
 _seq = count(1)
 

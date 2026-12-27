@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils";
  *
  * Banner: a full-width strip under a top bar, with an action on the right
  * ("You left fullscreen." · Go back to fullscreen).
+ * - alert:   grey, read out at once (the viva screen).
+ * - warning: yellow, read out when there is a pause (the AI usage warning).
  */
 export function Notice({
   tone = "info",
@@ -44,18 +46,28 @@ export function Notice({
 }
 
 export function Banner({
+  tone = "alert",
   title,
   action,
   className,
   children,
 }: {
+  tone?: "alert" | "warning";
   title: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
   children?: React.ReactNode;
 }) {
+  const warning = tone === "warning";
   return (
-    <div role="alert" className={cn("flex items-center gap-5 border-b border-ink bg-sunken px-10 py-3", className)}>
+    <div
+      role={warning ? "status" : "alert"}
+      className={cn(
+        "flex items-center border-b border-ink",
+        warning ? "flex-wrap gap-x-3.5 gap-y-1 bg-highlight px-6 py-2.5" : "gap-5 bg-sunken px-10 py-3",
+        className,
+      )}
+    >
       <span className="font-semibold">{title}</span>
       {children ? <span className="text-ink-soft">{children}</span> : null}
       {action ? <div className="ml-auto">{action}</div> : null}

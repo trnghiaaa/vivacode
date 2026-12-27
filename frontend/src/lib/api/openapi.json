@@ -6469,6 +6469,48 @@
           }
         }
       }
+    },
+    "/api/v1/admin/llm-usage": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Llm Usage",
+        "description": "AI use today per model against its daily limits, the last 14 days and recent\nerrors (L12, S9). Lecturers only; it covers the whole site, not one course.",
+        "operationId": "get_llm_usage_api_v1_admin_llm_usage_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LLMUsageOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -9092,6 +9134,56 @@
         "title": "Job",
         "description": "A background job as GET /jobs/{id} returns it (engineering guide 6.3)."
       },
+      "LLMUsageOut": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/UsageWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/ProviderUsage"
+            },
+            "type": "array",
+            "title": "Providers"
+          },
+          "recent_errors": {
+            "items": {
+              "$ref": "#/components/schemas/UsageError"
+            },
+            "type": "array",
+            "title": "Recent Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "totals",
+          "models",
+          "warnings",
+          "providers",
+          "recent_errors"
+        ],
+        "title": "LLMUsageOut"
+      },
       "LiveCounts": {
         "properties": {
           "in_progress": {
@@ -9251,6 +9343,77 @@
           "tries_left"
         ],
         "title": "MicCheckOut"
+      },
+      "ModelUsage": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "groq",
+              "gemini",
+              "vertex",
+              "fake"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "tasks": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "question_generation",
+                "follow_up_decision",
+                "scoring",
+                "transcription"
+              ]
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "fallback_only": {
+            "type": "boolean",
+            "title": "Fallback Only"
+          },
+          "requests": {
+            "$ref": "#/components/schemas/UsageAmount"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/UsageAmount"
+          },
+          "audio_seconds": {
+            "$ref": "#/components/schemas/UsageAmount"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resets At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "name",
+          "tasks",
+          "fallback_only",
+          "requests",
+          "tokens",
+          "audio_seconds",
+          "errors",
+          "resets_at"
+        ],
+        "title": "ModelUsage"
       },
       "MoveTeamMemberRequest": {
         "properties": {
@@ -9922,6 +10085,39 @@
         ],
         "title": "ProgressCount",
         "description": "How many of how many are done."
+      },
+      "ProviderUsage": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "groq",
+              "gemini",
+              "vertex",
+              "fake"
+            ],
+            "title": "Provider"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resets At"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "resets_at",
+          "days"
+        ],
+        "title": "ProviderUsage"
       },
       "QuestionChange": {
         "properties": {
@@ -12341,6 +12537,201 @@
         "type": "object",
         "title": "UpdateMeRequest",
         "description": "Partial account update payload for PATCH /me."
+      },
+      "UsageAmount": {
+        "properties": {
+          "used": {
+            "type": "number",
+            "title": "Used"
+          },
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Limit"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "used",
+          "limit",
+          "percent"
+        ],
+        "title": "UsageAmount"
+      },
+      "UsageDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "requests"
+        ],
+        "title": "UsageDay"
+      },
+      "UsageError": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "provider": {
+            "type": "string",
+            "enum": [
+              "groq",
+              "gemini",
+              "vertex",
+              "fake"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "task": {
+            "type": "string",
+            "enum": [
+              "question_generation",
+              "follow_up_decision",
+              "scoring",
+              "transcription"
+            ],
+            "title": "Task"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "rate_limit",
+              "timeout",
+              "provider_error",
+              "request_refused",
+              "invalid_answer",
+              "other"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "provider",
+          "model",
+          "name",
+          "task",
+          "kind"
+        ],
+        "title": "UsageError"
+      },
+      "UsageTotals": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "tokens": {
+            "type": "integer",
+            "title": "Tokens"
+          },
+          "audio_seconds": {
+            "type": "number",
+            "title": "Audio Seconds"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          }
+        },
+        "type": "object",
+        "required": [
+          "requests",
+          "tokens",
+          "audio_seconds",
+          "errors"
+        ],
+        "title": "UsageTotals",
+        "description": "Every model together, each since its own provider's last reset. Requests the\nprovider refused with a rate limit count as errors only."
+      },
+      "UsageWarning": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "enum": [
+              "groq",
+              "gemini",
+              "vertex",
+              "fake"
+            ],
+            "title": "Provider"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "limit": {
+            "type": "string",
+            "enum": [
+              "requests",
+              "tokens",
+              "audio_seconds"
+            ],
+            "title": "Limit"
+          },
+          "percent": {
+            "type": "integer",
+            "title": "Percent"
+          },
+          "resets_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Resets At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "provider",
+          "model",
+          "name",
+          "limit",
+          "percent",
+          "resets_at"
+        ],
+        "title": "UsageWarning",
+        "description": "A model at 80% or more of a daily limit: its highest one."
       },
       "ValidatorResult": {
         "properties": {

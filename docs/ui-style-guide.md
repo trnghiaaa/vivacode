@@ -21,7 +21,7 @@ How every page is built so they all look and behave the same. The look comes fro
 | `sunken` | #f3f1ec | Read-only fields, notices, banners |
 | `chrome` | #f6f4ef | Code panel tab bar |
 | `skeleton` | #ece8e1 | Loading bars |
-| `highlight` | #fbf3d5 | Asked-about or cited code lines |
+| `highlight` | #fbf3d5 | Asked-about or cited code lines; the AI usage warning strip |
 | `ink` | #1f1d1a | Text, section rules, primary button, focus outline |
 | `ink-soft` | #46423c | Secondary body text, explanations, quotes |
 | `ink-muted` | #66615a | Labels, meta, table headers, footer |
@@ -116,7 +116,8 @@ Shadows exist only as inset bars: `shadow-tab` (active code tab) and `shadow-sel
 | `StatRow` | The row of big numbers under an ink rule |
 | `Field`, `FieldRow` | Label, control, help or error; wires `id` and `aria-describedby` |
 | `InlinePanel` | White panel with ink border and Cancel ("New course", "Reset viva") |
-| `Notice` (`info`, `error`), `Banner` | In-page message; full-width strip |
+| `Notice` (`info`, `error`), `Banner` | In-page message; full-width strip. `Banner` is grey and read out at once (viva screen); `tone="warning"` is yellow and read out politely |
+| `UsageBanner` | The warning strip on every lecturer page when an AI model is at 80% of a daily limit (S9). `StaffShell` adds it, for lecturers only |
 | `DataTable` | Columns plus rows, with built-in loading skeleton, empty and error slots. Sorting and filtering go to the API |
 | `ConfirmDialog` | Destructive or irreversible actions, optional type-to-confirm |
 
@@ -160,6 +161,12 @@ Every page shows exactly one of these until its content is ready:
 | `OwnershipBar`, `AuthorSwatch`, `authorColorClass` | Authorship colours |
 
 For a single show/hide switch ("Lines around the asked ones", "Use this desk for every viva"), use `CheckboxField`.
+
+### AI usage (L12)
+
+| Component | What it is |
+| --- | --- |
+| `RequestsChart` (`features/usage/requests-chart.tsx`) | Bars per day, made of plain elements and tokens (no chart library). Bars are `ink`; the `author-*` colours stay for people. The chart is one labelled image, with every number under "Show as a table" |
 
 ## Page recipes
 
@@ -212,4 +219,4 @@ For a single show/hide switch ("Lines around the asked ones", "Use this desk for
 
 ## Not built yet
 
-These mockups are on the canvas but are beyond the 20 core features (M1 to M20), so they have no components here yet: practice viva (S1), lecturer sign-up (C8), contribution report (C6), AI usage (S9, and its sidebar link), text-answer mode (S5), show me the line (S17). Report a technical problem (S18) has a slot (`VivaShell actions`) but no button.
+These mockups are on the canvas but are beyond the 20 core features (M1 to M20), so they have no components here yet: practice viva (S1), lecturer sign-up (C8), contribution report (C6), text-answer mode (S5), show me the line (S17). Report a technical problem (S18) has a slot (`VivaShell actions`) but no button.

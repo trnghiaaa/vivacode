@@ -21,6 +21,7 @@ from tests.factories import (
     create_viva_session,
     sign_in,
     viva_headers,
+    webm_recording,
 )
 
 from vivacode.ai.provider import Transcript
@@ -587,3 +588,65 @@ def test_get_next_turn_releases_viva_row_lock_during_ai_and_prevents_double_foll
     finally:
         with db_engine.begin() as conn:
             conn.execute(text('TRUNCATE TABLE "user" CASCADE'))
+
+
+def _answer(client: TestClient, viva: VivaSession, student: object, audio: bytes) -> None:
+    sign_in(client, student)
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
+    resp = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": turn_id, "speech_start_ms": "1200", "pauses_ms": "[]"},
+        files={"audio": ("answer.webm", audio, "audio/webm")},
+        headers=viva_headers(client, tab),
+    )
+    assert resp.status_code == 200, resp.text
+
+
+def _answer_length(db_session: Session, viva: VivaSession) -> float | None:
+    db_session.expire_all()
+    answer = db_session.scalars(
+        select(Turn).where(Turn.session_id == viva.id, Turn.kind == "answer")
+    ).one()
+    return None if answer.audio_seconds is None else float(answer.audio_seconds)
+
+
+def test_an_answers_length_is_saved_on_its_turn_and_on_the_ai_call(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logged: list[dict[str, object]] = []
+    monkeypatch.setattr(LLMRouter, "_log_call", lambda _self, **values: logged.append(values))
+    viva, _, student = _setup_started_viva(db_session)
+
+    _answer(client, viva, student, webm_recording(31.5))
+
+    assert _answer_length(db_session, viva) == 31.5
+    assert [(c["task"], c["ok"], c["audio_seconds"]) for c in logged] == [
+        ("transcription", True, 31.5)
+    ]
+
+
+def test_an_answer_keeps_its_length_when_transcription_fails(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(*_a: object, **_k: object) -> Transcript:
+        raise AppError("ai_unavailable", "Down.")
+
+    monkeypatch.setattr(LLMRouter, "transcribe", fails)
+    viva, _, student = _setup_started_viva(db_session)
+
+    _answer(client, viva, student, webm_recording(40))
+
+    assert _answer_length(db_session, viva) == 40
+
+
+def test_an_answer_whose_length_cant_be_read_is_still_accepted(
+    client: TestClient, db_session: Session
+) -> None:
+    viva, _, student = _setup_started_viva(db_session)
+
+    _answer(client, viva, student, FAKE_WEBM)
+
+    assert _answer_length(db_session, viva) is None

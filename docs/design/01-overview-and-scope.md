@@ -77,7 +77,7 @@ Voice mode is a Must because our lecturer requires it: in a text chat, a student
 | S6 | Reminder emails | Emails before the viva window closes to students who have not started or booked (the window itself is part of M2) |
 | S7 | CSV export | Scores, flags and decisions per student |
 | S8 | Lecturer-written questions | Add a question by hand, still checked by the validator |
-| S9 | AI usage monitor | Tokens and requests used per provider per day, with a warning near the free limit |
+| S9 | AI usage monitor | Requests, tokens and audio used per AI model per day, with a warning near a model's daily limit |
 | S10 | GitHub login for lecturers | Sign in with GitHub instead of email and password |
 | S11 | HTML and CSS questions | Simple layout and styling questions about HTML and CSS the student wrote |
 | S12 | Lockdown browser mode | Lecturer can require the viva to run in Safe Exam Browser, which blocks other apps, websites and copy-paste ([section 6](03-voice-and-integrity.md)) |

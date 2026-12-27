@@ -39,9 +39,9 @@ type RouteTable = Mapping[str, Mapping[str, tuple[Route, ...]]]
 
 ROUTING_TABLE: RouteTable = {
     "demo": {
-        "question_generation": (Route("gemini", None), Route("groq", "groq_chat_model")),
-        "follow_up_decision": (Route("groq", "groq_chat_model"), Route("gemini", None)),
-        "scoring": (Route("groq", "groq_chat_model"), Route("gemini", None)),
+        "question_generation": (Route("gemini", "gemini_model"), Route("groq", "groq_chat_model")),
+        "follow_up_decision": (Route("groq", "groq_chat_model"), Route("gemini", "gemini_model")),
+        "scoring": (Route("groq", "groq_chat_model"), Route("gemini", "gemini_model")),
     },
     "real": {
         "question_generation": (
@@ -193,8 +193,13 @@ class LLMRouter:
         filename: str = "audio.webm",
         content_type: str = "audio/webm",
         course_id: UUID | None = None,
+        audio_seconds: float | None = None,
     ) -> Transcript:
-        """Transcribe audio through the configured Whisper route and log each attempt."""
+        """Transcribe audio through the configured Whisper route and log each attempt.
+
+        `audio_seconds` is the clip's length, logged when it is transcribed. A failed
+        attempt has none: the provider may not have counted that audio (S9).
+        """
         settings = self.settings or get_settings()
         route = (
             Route("fake", None)
@@ -247,6 +252,7 @@ class LLMRouter:
                 prompt_version=None,
                 latency_ms=max(0, round((time.monotonic() - started) * 1000)),
                 ok=True,
+                audio_seconds=audio_seconds,
             )
             return result
 
@@ -279,6 +285,7 @@ class LLMRouter:
         ok: bool,
         tokens_in: int | None = None,
         tokens_out: int | None = None,
+        audio_seconds: float | None = None,
         error: str | None = None,
     ) -> None:
         log_session: Session | None = None
@@ -293,6 +300,7 @@ class LLMRouter:
                     prompt_version=prompt_version,
                     tokens_in=tokens_in,
                     tokens_out=tokens_out,
+                    audio_seconds=audio_seconds,
                     latency_ms=latency_ms,
                     ok=ok,
                     error=error,
@@ -347,8 +355,13 @@ class LLMRouter:
 
     @staticmethod
     def _safe_error_label(exc: Exception) -> str:
+        """The error as stored in `LLMCall.error`; services/ai_usage.py reads it (S9)."""
         if isinstance(exc, ProviderError) and exc.status_code is not None:
             return f"{type(exc).__name__}:{exc.status_code}"
+        if isinstance(exc, ProviderError) and isinstance(
+            exc.__cause__, (httpx.TimeoutException, TimeoutError)
+        ):
+            return f"{type(exc).__name__}:timeout"
         if isinstance(exc, httpx.HTTPStatusError):
             return f"{type(exc).__name__}:{exc.response.status_code}"
         return type(exc).__name__

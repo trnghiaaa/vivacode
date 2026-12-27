@@ -514,6 +514,21 @@ export type ResetRequest = Schemas["ResetVivaRequest"];
 /** The new attempt; `needs_questions` when questions must be approved on Questions (L9) before it opens. */
 export type ResetResult = Schemas["ResetVivaOut"];
 
+/**
+ * GET /admin/llm-usage: today's AI use per model against its daily limits, the
+ * models at 80% or more, 14 days of requests per provider and the latest
+ * errors (S9). It names no course and no student.
+ */
+export type AiUsage = Schemas["LLMUsageOut"];
+
+export type AiModelUsage = Schemas["ModelUsage"];
+
+export type AiUsageWarning = Schemas["UsageWarning"];
+
+export type AiUsageError = Schemas["UsageError"];
+
+export type AiProviderUsage = Schemas["ProviderUsage"];
+
 /** The rubric's three criteria (M15). */
 export type Criterion = Schemas["ReviewScore"]["criterion"];
 

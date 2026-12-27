@@ -1504,6 +1504,27 @@ export interface paths {
         patch: operations["change_flag_api_v1_flags__flag_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/llm-usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Llm Usage
+         * @description AI use today per model against its daily limits, the last 14 days and recent
+         *     errors (L12, S9). Lecturers only; it covers the whole site, not one course.
+         */
+        get: operations["get_llm_usage_api_v1_admin_llm_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2642,6 +2663,23 @@ export interface components {
             /** Error */
             error: string | null;
         };
+        /** LLMUsageOut */
+        LLMUsageOut: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            totals: components["schemas"]["UsageTotals"];
+            /** Models */
+            models: components["schemas"]["ModelUsage"][];
+            /** Warnings */
+            warnings: components["schemas"]["UsageWarning"][];
+            /** Providers */
+            providers: components["schemas"]["ProviderUsage"][];
+            /** Recent Errors */
+            recent_errors: components["schemas"]["UsageError"][];
+        };
         /** LiveCounts */
         LiveCounts: {
             /** In Progress */
@@ -2719,6 +2757,32 @@ export interface components {
             segments: components["schemas"]["TranscriptSegmentOut"][];
             /** Tries Left */
             tries_left: number;
+        };
+        /** ModelUsage */
+        ModelUsage: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "groq" | "gemini" | "vertex" | "fake";
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /** Tasks */
+            tasks: ("question_generation" | "follow_up_decision" | "scoring" | "transcription")[];
+            /** Fallback Only */
+            fallback_only: boolean;
+            requests: components["schemas"]["UsageAmount"];
+            tokens: components["schemas"]["UsageAmount"];
+            audio_seconds: components["schemas"]["UsageAmount"];
+            /** Errors */
+            errors: number;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
         };
         /**
          * MoveTeamMemberRequest
@@ -3020,6 +3084,21 @@ export interface components {
             done: number;
             /** Total */
             total: number;
+        };
+        /** ProviderUsage */
+        ProviderUsage: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "groq" | "gemini" | "vertex" | "fake";
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
+            /** Days */
+            days: components["schemas"]["UsageDay"][];
         };
         /**
          * QuestionChange
@@ -3994,6 +4073,94 @@ export interface components {
             /** New Password */
             new_password?: string | null;
             notification_prefs?: components["schemas"]["NotificationPrefsUpdate"] | null;
+        };
+        /** UsageAmount */
+        UsageAmount: {
+            /** Used */
+            used: number;
+            /** Limit */
+            limit: number | null;
+            /** Percent */
+            percent: number | null;
+        };
+        /** UsageDay */
+        UsageDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Requests */
+            requests: number;
+        };
+        /** UsageError */
+        UsageError: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "groq" | "gemini" | "vertex" | "fake";
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /**
+             * Task
+             * @enum {string}
+             */
+            task: "question_generation" | "follow_up_decision" | "scoring" | "transcription";
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "rate_limit" | "timeout" | "provider_error" | "request_refused" | "invalid_answer" | "other";
+        };
+        /**
+         * UsageTotals
+         * @description Every model together, each since its own provider's last reset. Requests the
+         *     provider refused with a rate limit count as errors only.
+         */
+        UsageTotals: {
+            /** Requests */
+            requests: number;
+            /** Tokens */
+            tokens: number;
+            /** Audio Seconds */
+            audio_seconds: number;
+            /** Errors */
+            errors: number;
+        };
+        /**
+         * UsageWarning
+         * @description A model at 80% or more of a daily limit: its highest one.
+         */
+        UsageWarning: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "groq" | "gemini" | "vertex" | "fake";
+            /** Model */
+            model: string;
+            /** Name */
+            name: string;
+            /**
+             * Limit
+             * @enum {string}
+             */
+            limit: "requests" | "tokens" | "audio_seconds";
+            /** Percent */
+            percent: number;
+            /**
+             * Resets At
+             * Format: date-time
+             */
+            resets_at: string;
         };
         /**
          * ValidatorResult
@@ -9058,6 +9225,44 @@ export interface operations {
             };
             /** @description Validation Error */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_llm_usage_api_v1_admin_llm_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LLMUsageOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
