@@ -1,0 +1,155 @@
+{
+  "mic_check_transcript": "Hello, this is a microphone check for my viva.",
+  "second_tab_at_question": 5,
+  "questions": [
+    {
+      "answers": [
+        {
+          "seconds": 47,
+          "speech_start_ms": 2100,
+          "pauses_ms": [900, 1300],
+          "text": "Before it looks at any book it cleans up what the user typed. First trim, so spaces at the start and the end don't matter, and then lower case, because the titles are also put in lower case later when I compare them. In my first version it was just title contains query, and when I typed clean with a small c it did not find Clean Code. I used Locale ROOT so it works the same on every computer. Then it makes the empty list for the results."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [3, "First trim, so spaces at the start and the end don't matter, and then lower case"],
+        "reasoning": [2, "I used Locale ROOT so it works the same on every computer"],
+        "ownership": [2, "when I typed clean with a small c it did not find Clean Code"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 24,
+          "speech_start_ms": 3200,
+          "pauses_ms": [1800],
+          "text": "It sorts them by title, so the list is in alphabetical order for the person at the desk. It looks nicer like that."
+        },
+        {
+          "follow_up": "The books are kept in a HashMap. What would the caller see without the sort?",
+          "seconds": 31,
+          "speech_start_ms": 4100,
+          "pauses_ms": [2200, 1100],
+          "text": "Without the sort it would be the order of the HashMap, and that is not the order I added the books. So it would look random, and it could change when more books are added."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [2, "It sorts them by title, so the list is in alphabetical order"],
+        "reasoning": [2, "Without the sort it would be the order of the HashMap, and that is not the order I added the books"],
+        "ownership": [1, "It looks nicer like that"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 52,
+          "speech_start_ms": 1900,
+          "pauses_ms": [1000, 1500],
+          "text": "The rule in our README is that a loan can be renewed two times, so that one person can't keep a book forever. The check has to come before I change anything, because if I moved the due date first and then threw the exception, the loan would already have the new date even though we said no. So all three checks are at the top and the two lines that change the loan are at the end. I could also have put the date back in a catch, but that is easier to get wrong."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [3, "a loan can be renewed two times, so that one person can't keep a book forever"],
+        "reasoning": [3, "if I moved the due date first and then threw the exception, the loan would already have the new date even though we said no"],
+        "ownership": [2, "all three checks are at the top and the two lines that change the loan are at the end"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 49,
+          "speech_start_ms": 2400,
+          "pauses_ms": [1200],
+          "text": "If somebody is waiting for the book and I let the first person renew it, the waiting person has to wait two more weeks, and then maybe two more. So the waiting list would not mean anything. I added this when I wrote renew, because the reservation queue was already there from my teammate and I noticed that borrow and renew did not look at it. I only check if anybody is waiting, not how many copies there are, so with two copies it could say no when it doesn't have to."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [3, "If somebody is waiting for the book and I let the first person renew it, the waiting person has to wait two more weeks"],
+        "reasoning": [2, "So the waiting list would not mean anything"],
+        "ownership": [3, "I only check if anybody is waiting, not how many copies there are, so with two copies it could say no when it doesn't have to"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 28,
+          "speech_start_ms": 5200,
+          "pauses_ms": [3100, 1700],
+          "text": "It asks the member if there is a problem, and if there is a problem it throws the exception, so the person can't borrow the book."
+        },
+        {
+          "follow_up": "Which problems can borrowProblem report, and why does it return text instead of true or false?",
+          "seconds": 36,
+          "speech_start_ms": 4800,
+          "pauses_ms": [2900, 2400],
+          "text": "I think one is when they have fines to pay. The other one I am not sure, my teammate wrote that class. It returns text so the exception can say what the problem is."
+        }
+      ],
+      "confidence": "medium",
+      "scores": {
+        "understanding": [2, "if there is a problem it throws the exception, so the person can't borrow the book"],
+        "reasoning": [1, "It returns text so the exception can say what the problem is"],
+        "ownership": [1, "The other one I am not sure, my teammate wrote that class"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 33,
+          "speech_start_ms": 2700,
+          "pauses_ms": [1400],
+          "text": "The if has or between the three things, title, writer and ISBN. So when a book matches two of them it is still only one if, and the book is added one time. Another book that matches only by title is added too."
+        },
+        {
+          "follow_up": "Some ISBNs end with a capital X. What happens when somebody searches for one of those?",
+          "seconds": 38,
+          "speech_start_ms": 5600,
+          "pauses_ms": [3300, 1500],
+          "text": "Oh. The query is in lower case, so it has a small x, and the ISBN of the book is not changed. Then equals is false and it is not found. I didn't think about that one, I should use equals ignore case there."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [3, "when a book matches two of them it is still only one if, and the book is added one time"],
+        "reasoning": [2, "The query is in lower case, so it has a small x, and the ISBN of the book is not changed"],
+        "ownership": [2, "I didn't think about that one, I should use equals ignore case there"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 34,
+          "speech_start_ms": 2300,
+          "pauses_ms": [1100],
+          "text": "No, it is not in the list. isBefore is false when the two dates are the same, so on the due date itself the book is still on time. We wanted that, because you can bring the book back until the end of that day. If I used not isAfter, people would be late one day too early."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [3, "isBefore is false when the two dates are the same, so on the due date itself the book is still on time"],
+        "reasoning": [3, "If I used not isAfter, people would be late one day too early"],
+        "ownership": [2, "We wanted that, because you can bring the book back until the end of that day"]
+      }
+    },
+    {
+      "answers": [
+        {
+          "seconds": 55,
+          "speech_start_ms": 3000,
+          "pauses_ms": [1600, 1900, 1200],
+          "text": "First it checks if the due date is before today, and it is not, so it goes on. Then it checks the renewals, that is less than two, so no exception. Then it asks the reservations and nobody is waiting. After that renewals goes up by one, and the due date gets fourteen more days. It counts from the old due date and not from today, so you don't lose days when you renew early. At the end it returns the new due date."
+        }
+      ],
+      "confidence": "high",
+      "scores": {
+        "understanding": [3, "After that renewals goes up by one, and the due date gets fourteen more days"],
+        "reasoning": [2, "It counts from the old due date and not from today, so you don't lose days when you renew early"],
+        "ownership": [1, "At the end it returns the new due date"]
+      }
+    }
+  ]
+}

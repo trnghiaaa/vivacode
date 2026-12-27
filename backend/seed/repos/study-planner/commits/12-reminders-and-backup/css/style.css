@@ -1,0 +1,29 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 2rem auto;
+  max-width: 48rem;
+}
+
+form {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.task.done {
+  color: #666;
+  text-decoration: line-through;
+}
+
+#form-error {
+  color: #a40000;
+}
+
+#week {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+}
+
+.warning {
+  font-weight: 600;
+}

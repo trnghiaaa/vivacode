@@ -1,0 +1,834 @@
+{
+  "prompt_version": "question_generation.v1",
+  "students": {
+    "student1": [
+      {
+        "text": "Explain how the search method processes the query string before searching the catalog.",
+        "type": "explain",
+        "difficulty": "easy",
+        "file_path": "src/library/Catalog.java",
+        "start_line": 50,
+        "end_line": 52,
+        "snippet": "public List<Book> search(String query) {\n    String wanted = query.trim().toLowerCase(Locale.ROOT);\n    List<Book> found = new ArrayList<>();",
+        "expected_points": [
+          "The method trims whitespace from the input query.",
+          "It converts the trimmed query to lower-case using the ROOT locale.",
+          "It creates an empty list to collect matching books."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Explain why the method returns an empty list when the processed query is empty.",
+        "type": "explain",
+        "difficulty": "medium",
+        "file_path": "src/library/Catalog.java",
+        "start_line": 53,
+        "end_line": 55,
+        "snippet": "if (wanted.isEmpty()) {\n    return found;\n}",
+        "expected_points": [
+          "An empty query cannot match any title, writer or ISBN.",
+          "Returning early avoids unnecessary iteration over the book collection.",
+          "The previously created empty list is returned, indicating no results."
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Explain the purpose of sorting the found books before returning them.",
+        "type": "explain",
+        "difficulty": "hard",
+        "file_path": "src/library/Catalog.java",
+        "start_line": 63,
+        "end_line": 64,
+        "snippet": "found.sort(Comparator.comparing(Book::title));\nreturn found;",
+        "expected_points": [
+          "Sorting provides a deterministic order for callers.",
+          "It orders results alphabetically by title, improving usability.",
+          "The sorted list is returned after all matching books have been collected."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does the renew method throw an IllegalStateException when the loan's due date is before today?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 48,
+        "end_line": 50,
+        "snippet": "if (loan.dueDate.isBefore(today)) {\n    throw new IllegalStateException(\"an overdue loan cannot be renewed\");\n}",
+        "expected_points": [
+          "It prevents extending the loan period for an already overdue item, enforcing library policy.",
+          "Ensures that overdue items must be returned before any renewal can occur.",
+          "Signaling the error via an exception makes the failure explicit to the caller."
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Why does the renew method check for the maximum number of renewals before extending the due date?",
+        "type": "why",
+        "difficulty": "medium",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 51,
+        "end_line": 53,
+        "snippet": "if (loan.renewals >= MAX_RENEWALS) {\n    throw new IllegalStateException(\"renewed too many times\");\n}",
+        "expected_points": [
+          "It enforces a policy that limits how many times a loan can be renewed, preventing indefinite extensions.",
+          "Ensuring the limit is checked before changing the due date avoids modifying a loan that should be rejected.",
+          "Throwing an exception stops further execution, so the due date is not extended when the limit is exceeded."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why must the renew method verify that no reservation is waiting for the same ISBN?",
+        "type": "why",
+        "difficulty": "hard",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 54,
+        "end_line": 55,
+        "snippet": "            if (reservations.isWaitedFor(loan.isbn)) {\n                throw new IllegalStateException(\"another member is waiting for this book\");",
+        "expected_points": [
+          "A reserved copy should be returned to the waiting member promptly.",
+          "Allowing renewal would block the reservation holder.",
+          "The check enforces fairness in the lending policy."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does the borrow method call member.borrowProblem() and throw an exception when the result is not null?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 24,
+        "end_line": 27,
+        "snippet": "        String problem = member.borrowProblem();\n        if (problem != null) {\n            throw new IllegalStateException(problem);\n        }",
+        "expected_points": [
+          "It retrieves a problem description from the member via borrowProblem().",
+          "If the returned string is not null, the method throws IllegalStateException with that message, aborting the borrow operation."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if the search method receives a query that matches both a title and an ISBN? Which books are added to the result list?",
+        "type": "what_if",
+        "difficulty": "easy",
+        "file_path": "src/library/Catalog.java",
+        "start_line": 57,
+        "end_line": 61,
+        "snippet": "boolean inTitle = book.title().toLowerCase(Locale.ROOT).contains(wanted);\nboolean inWriter = book.writer().toLowerCase(Locale.ROOT).contains(wanted);\nif (inTitle || inWriter || book.isbn().equals(wanted)) {\n    found.add(book);\n}",
+        "expected_points": [
+          "The condition uses logical OR, so a match on title, writer, or ISBN adds the book.",
+          "If the ISBN matches, the book is added regardless of title or writer matches.",
+          "A book matching multiple criteria is still added only once to the result list."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if a member tries to renew a loan after the maximum renewals have been reached but no reservation exists?",
+        "type": "what_if",
+        "difficulty": "medium",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 51,
+        "end_line": 53,
+        "snippet": "            if (loan.renewals >= MAX_RENEWALS) {\n                throw new IllegalStateException(\"renewed too many times\");\n            }",
+        "expected_points": [
+          "The condition `loan.renewals >= MAX_RENEWALS` evaluates to true, causing an IllegalStateException to be thrown.",
+          "The method exits immediately, so the reservation check is never performed.",
+          "The caller receives the exception indicating the renewal limit was exceeded."
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "What if the overdue method is called with a date that is exactly the same as a loan's dueDate? Will that loan be included in the returned list?",
+        "type": "what_if",
+        "difficulty": "hard",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 65,
+        "end_line": 66,
+        "snippet": "            if (loan.dueDate.isBefore(today)) {\n                late.add(loan);",
+        "expected_points": [
+          "isBefore returns false when the dates are equal, so the condition is not satisfied",
+          "the loan is therefore not added to the 'late' list",
+          "only loans with a dueDate earlier than the provided date are considered overdue"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace the execution of the renew method when the loan is not overdue, has remaining renewals, and no reservation is waiting. Identify which statements are executed, what state changes occur on the loan object, and what value is returned.",
+        "type": "trace",
+        "difficulty": "medium",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 47,
+        "end_line": 60,
+        "snippet": "public LocalDate renew(Loan loan, LocalDate today) {\n    if (loan.dueDate.isBefore(today)) {\n        throw new IllegalStateException(\"an overdue loan cannot be renewed\");\n    }\n    if (loan.renewals >= MAX_RENEWALS) {\n        throw new IllegalStateException(\"renewed too many times\");\n    }\n    if (reservations.isWaitedFor(loan.isbn)) {\n        throw new IllegalStateException(\"another member is waiting for this book\");\n    }\n    loan.renewals++;\n    loan.dueDate = loan.dueDate.plusDays(LOAN_DAYS);\n    return loan.dueDate;\n}",
+        "expected_points": [
+          "The overdue check passes because loan.dueDate is not before today.",
+          "The renewals count is below MAX_RENEWALS, so no exception is thrown.",
+          "reservations.isWaitedFor returns false, allowing continuation.",
+          "loan.renewals is incremented by one."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace the execution of the renew method when a loan is eligible for renewal. Describe the sequence of checks and state changes that occur, and indicate the final due date returned.",
+        "type": "trace",
+        "difficulty": "hard",
+        "file_path": "src/library/LoanService.java",
+        "start_line": 47,
+        "end_line": 60,
+        "snippet": "public LocalDate renew(Loan loan, LocalDate today) {\n    if (loan.dueDate.isBefore(today)) {\n        throw new IllegalStateException(\"an overdue loan cannot be renewed\");\n    }\n    if (loan.renewals >= MAX_RENEWALS) {\n        throw new IllegalStateException(\"renewed too many times\");\n    }\n    if (reservations.isWaitedFor(loan.isbn)) {\n        throw new IllegalStateException(\"another member is waiting for this book\");\n    }\n    loan.renewals++;\n    loan.dueDate = loan.dueDate.plusDays(LOAN_DAYS);\n    return loan.dueDate;\n}",
+        "expected_points": [
+          "The method first checks if the loan is overdue and throws if true.",
+          "It then verifies the renewal count does not exceed MAX_RENEWALS, throwing otherwise.",
+          "It checks for existing reservations for the ISBN, throwing if another member is waiting.",
+          "If all checks pass, it increments loan.renewals, extends loan.dueDate by LOAN_DAYS, and returns the new due date."
+        ],
+        "in_viva": false
+      }
+    ],
+    "student2": [
+      {
+        "text": "Explain how the method determines the position of a member in the waiting list when reserving a book.",
+        "type": "explain",
+        "difficulty": "easy",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 17,
+        "end_line": 27,
+        "snippet": "    public int reserve(String isbn, String memberId) {\n        Deque<String> queue = waiting.computeIfAbsent(isbn, key -> new ArrayDeque<>());\n        if (queue.contains(memberId)) {\n            throw new IllegalStateException(\"already on the waiting list\");\n        }\n        if (queue.size() >= MAX_WAITING) {\n            throw new IllegalStateException(\"the waiting list is full\");\n        }\n        queue.addLast(memberId);\n        return queue.size();\n    }",
+        "expected_points": [
+          "Describe the use of computeIfAbsent to create a queue if absent",
+          "Explain the check for duplicate member IDs",
+          "State the size limit check and its exception",
+          "Mention that the method returns the new queue size"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Explain the steps taken when a reservation is cancelled and how the internal structures are updated.",
+        "type": "explain",
+        "difficulty": "medium",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 29,
+        "end_line": 39,
+        "snippet": "    public boolean cancel(String isbn, String memberId) {\n        Deque<String> queue = waiting.get(isbn);\n        if (queue == null || !queue.remove(memberId)) {\n            return false;\n        }\n        if (queue.isEmpty()) {\n            waiting.remove(isbn);\n            pickUpBy.remove(isbn);\n        }\n        return true;\n    }",
+        "expected_points": [
+          "Retrieve the queue for the ISBN",
+          "Attempt to remove the member and return false if not present",
+          "If the queue becomes empty, remove the ISBN from both waiting and pickUpBy maps",
+          "Return true on successful cancellation"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Explain how the nextFor method decides which member gets the next reservation and how it handles overdue pickups.",
+        "type": "explain",
+        "difficulty": "hard",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 45,
+        "end_line": 61,
+        "snippet": "    public String nextFor(String isbn, LocalDate today) {\n        Deque<String> queue = waiting.get(isbn);\n        if (queue == null) {\n            return null;\n        }\n        LocalDate lastDay = pickUpBy.get(isbn);\n        if (lastDay != null && today.isAfter(lastDay)) {\n            queue.removeFirst();\n            pickUpBy.remove(isbn);\n        }\n        if (queue.isEmpty()) {\n            waiting.remove(isbn);\n            return null;\n        }\n        pickUpBy.putIfAbsent(isbn, today.plusDays(PICK_UP_DAYS));\n        return queue.peekFirst();\n    }",
+        "expected_points": [
+          "Fetch the queue and return null if none",
+          "Check pickUpBy date and remove first member if overdue",
+          "Remove empty queue from waiting map",
+          "Set a new pick-up deadline if not already set and return the first member"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does the fineFor method cap the fine at MAX_FINE after calculating daily rates?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "src/library/FineCalculator.java",
+        "start_line": 13,
+        "end_line": 22,
+        "snippet": "    public BigDecimal fineFor(LocalDate dueDate, LocalDate returned) {\n        int days = openDaysBetween(dueDate, returned);\n        if (days <= 0) {\n            return BigDecimal.ZERO;\n        }\n        int firstWeek = Math.min(days, 7);\n        BigDecimal fine = PER_DAY.multiply(BigDecimal.valueOf(firstWeek));\n        fine = fine.add(PER_DAY_AFTER_A_WEEK.multiply(BigDecimal.valueOf(days - firstWeek)));\n        return fine.min(MAX_FINE);\n    }",
+        "expected_points": [
+          "Ensures fines do not exceed a policy limit",
+          "Protects members from excessive charges",
+          "Provides a predictable maximum penalty",
+          "Uses BigDecimal.min to enforce the cap"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does openDaysBetween skip Sundays when counting days between due and return dates?",
+        "type": "why",
+        "difficulty": "medium",
+        "file_path": "src/library/FineCalculator.java",
+        "start_line": 24,
+        "end_line": 34,
+        "snippet": "    int openDaysBetween(LocalDate dueDate, LocalDate returned) {\n        int days = 0;\n        LocalDate day = dueDate.plusDays(1);\n        while (!day.isAfter(returned)) {\n            if (day.getDayOfWeek() != DayOfWeek.SUNDAY) {\n                days++;\n            }\n            day = day.plusDays(1);\n        }\n        return days;\n    }",
+        "expected_points": [
+          "Library likely closed on Sundays",
+          "Fines should not accrue on closed days",
+          "The condition filters out Sunday from the count",
+          "Loop increments day regardless of being Sunday"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does borrowProblem return specific strings for unpaid fines and too many loans?",
+        "type": "why",
+        "difficulty": "hard",
+        "file_path": "src/library/Member.java",
+        "start_line": 31,
+        "end_line": 39,
+        "snippet": "    public String borrowProblem() {\n        if (debt.compareTo(MAX_DEBT) > 0) {\n            return \"unpaid fines\";\n        }\n        if (openLoans >= loanLimit()) {\n            return \"too many loans\";\n        }\n        return null;\n    }",
+        "expected_points": [
+          "Provides a clear reason why borrowing is blocked",
+          "Allows calling code to display user-friendly messages",
+          "Checks debt before loan count as per policy",
+          "Returns null when no problem exists"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does the reserve method throw an IllegalStateException when the waiting list reaches its maximum capacity?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 22,
+        "end_line": 24,
+        "snippet": "        if (queue.size() >= MAX_WAITING) {\n            throw new IllegalStateException(\"the waiting list is full\");\n        }",
+        "expected_points": [
+          "Checks if the queue size has reached MAX_WAITING",
+          "Throws IllegalStateException to prevent exceeding the capacity limit",
+          "Enforces the defined maximum waiting list size"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "What if the cancel method is called for an ISBN that has no waiting queue?",
+        "type": "what_if",
+        "difficulty": "medium",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 31,
+        "end_line": 37,
+        "snippet": "        if (queue == null || !queue.remove(memberId)) {\n            return false;\n        }\n        if (queue.isEmpty()) {\n            waiting.remove(isbn);\n            pickUpBy.remove(isbn);\n        }",
+        "expected_points": [
+          "Method returns false immediately",
+          "No modifications to waiting or pickUpBy maps",
+          "Ensures safe handling of non-existent queues",
+          "Caller can detect failure via the boolean result"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "What if a member's pick-up deadline has passed when nextFor is called?",
+        "type": "what_if",
+        "difficulty": "hard",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 50,
+        "end_line": 58,
+        "snippet": "        LocalDate lastDay = pickUpBy.get(isbn);\n        if (lastDay != null && today.isAfter(lastDay)) {\n            queue.removeFirst();\n            pickUpBy.remove(isbn);\n        }\n        if (queue.isEmpty()) {\n            waiting.remove(isbn);\n            return null;\n        }",
+        "expected_points": [
+          "The overdue member is removed from the front of the queue",
+          "Their pick-up record is cleared",
+          "If the queue becomes empty, the ISBN is removed from waiting",
+          "Method may return null indicating no next reservation"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if the fine calculation encounters a return date that is before the due date?",
+        "type": "what_if",
+        "difficulty": "easy",
+        "file_path": "src/library/FineCalculator.java",
+        "start_line": 13,
+        "end_line": 22,
+        "snippet": "    public BigDecimal fineFor(LocalDate dueDate, LocalDate returned) {\n        int days = openDaysBetween(dueDate, returned);\n        if (days <= 0) {\n            return BigDecimal.ZERO;\n        }\n        int firstWeek = Math.min(days, 7);\n        BigDecimal fine = PER_DAY.multiply(BigDecimal.valueOf(firstWeek));\n        fine = fine.add(PER_DAY_AFTER_A_WEEK.multiply(BigDecimal.valueOf(days - firstWeek)));\n        return fine.min(MAX_FINE);\n    }",
+        "expected_points": [
+          "openDaysBetween will return 0 when returned is before or on dueDate",
+          "The guard `if (days <= 0)` triggers and the method returns `BigDecimal.ZERO`",
+          "No further fine calculation is performed, so the result is a zero fine"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace the execution of openDaysBetween when dueDate is 2023-05-01 and returned is 2023-05-04, assuming no Sundays in that range.",
+        "type": "trace",
+        "difficulty": "medium",
+        "file_path": "src/library/FineCalculator.java",
+        "start_line": 27,
+        "end_line": 32,
+        "snippet": "        while (!day.isAfter(returned)) {\n            if (day.getDayOfWeek() != DayOfWeek.SUNDAY) {\n                days++;\n            }\n            day = day.plusDays(1);\n        }",
+        "expected_points": [
+          "Initialize day to 2023-05-02",
+          "Loop runs for 2023-05-02,03,04 adding three days",
+          "Each day passes the Sunday check, incrementing days each iteration",
+          "After loop, days equals 3"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace what happens in nextFor when the queue has one member, pickUpBy contains a past date, and today is after that date.",
+        "type": "trace",
+        "difficulty": "hard",
+        "file_path": "src/library/ReservationQueue.java",
+        "start_line": 52,
+        "end_line": 58,
+        "snippet": "            queue.removeFirst();\n            pickUpBy.remove(isbn);\n        }\n        if (queue.isEmpty()) {\n            waiting.remove(isbn);\n            return null;\n        }",
+        "expected_points": [
+          "removeFirst deletes the sole member",
+          "pickUpBy entry for the ISBN is removed",
+          "Queue becomes empty, triggering waiting.remove(isbn)",
+          "Method returns null indicating no next reservation"
+        ],
+        "in_viva": false
+      }
+    ],
+    "student3": [
+      {
+        "text": "Explain how the function `planWeek` initializes the `days` array and what information each element holds.",
+        "type": "explain",
+        "difficulty": "easy",
+        "file_path": "js/plan.js",
+        "start_line": 14,
+        "end_line": 16,
+        "snippet": "export function planWeek(tasks, start) {\n  const days = weekDays(start).map((date) => ({ date, minutes: 0, blocks: [] }));\n  const unplanned = [];",
+        "expected_points": [
+          "The `weekDays(start)` call generates an array of date strings for the week.",
+          "`map` transforms each date into an object with `date`, `minutes` set to 0, and an empty `blocks` array.",
+          "These objects represent daily containers for scheduled task blocks."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Explain the role of the `open` array in `planWeek` and how tasks are ordered before scheduling.",
+        "type": "explain",
+        "difficulty": "medium",
+        "file_path": "js/plan.js",
+        "start_line": 17,
+        "end_line": 18,
+        "snippet": "  const open = tasks.filter((task) => !task.done);\n  open.sort((a, b) => a.due.localeCompare(b.due));\n",
+        "expected_points": [
+          "`open` holds only tasks that are not marked as done.",
+          "The `filter` removes completed tasks from consideration.",
+          "`sort` orders the remaining tasks by their `due` date string, earliest first, ensuring priority scheduling."
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Explain what happens inside the inner `while` loop of `planWeek` when a task cannot fit into any day.",
+        "type": "explain",
+        "difficulty": "hard",
+        "file_path": "js/plan.js",
+        "start_line": 22,
+        "end_line": 28,
+        "snippet": "    while (left > 0) {\n      const size = Math.min(left, BLOCK);\n      const day = lightestDay(days, task.due, size);\n      if (day === null) {\n        unplanned.push({ title: task.title, minutes: left });\n        break;\n      }",
+        "expected_points": [
+          "`size` limits the block to the remaining minutes or a constant `BLOCK` size.",
+          "`lightestDay` searches for a suitable day; if none is found it returns `null`.",
+          "When `day` is `null`, the remaining portion of the task is recorded in `unplanned` and the loop exits."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does `handleSubmit` call `event.preventDefault()` at the start of the function?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "js/app.js",
+        "start_line": 22,
+        "end_line": 24,
+        "snippet": "function handleSubmit(event) {\n  event.preventDefault();\n  const data = new FormData(form);",
+        "expected_points": [
+          "Preventing the default form submission stops the page from reloading.",
+          "It allows the JavaScript code to process the form data asynchronously."
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Why is the `title` field trimmed and validated in `createTask`?",
+        "type": "why",
+        "difficulty": "medium",
+        "file_path": "js/tasks.js",
+        "start_line": 2,
+        "end_line": 5,
+        "snippet": "  const cleanTitle = title.trim();\n  if (cleanTitle === \"\") {\n    throw new Error(\"A task needs a title.\");\n  }",
+        "expected_points": [
+          "Trimming removes accidental whitespace, ensuring a meaningful title.",
+          "The validation throws an error for empty titles, preventing creation of invalid tasks."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does `lightestDay` skip days where `day.date >= due` or the day would exceed `MAX_MINUTES_PER_DAY`?",
+        "type": "why",
+        "difficulty": "hard",
+        "file_path": "js/plan.js",
+        "start_line": 40,
+        "end_line": 42,
+        "snippet": "    if (day.date >= due || day.minutes + size > MAX_MINUTES_PER_DAY) {\n      continue;\n    }",
+        "expected_points": [
+          "Tasks must be scheduled before their due date, so days on or after `due` are invalid.",
+          "`MAX_MINUTES_PER_DAY` enforces a daily capacity limit; exceeding it would overload the schedule."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does `planWeek` return both `days` and `unplanned` objects?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "js/plan.js",
+        "start_line": 34,
+        "end_line": 35,
+        "snippet": "  return { days, unplanned };\n}",
+        "expected_points": [
+          "`days` contains the successful allocation of task blocks per day.",
+          "`unplanned` lists tasks (or portions) that could not be fitted, informing the user of remaining work."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if `createTask` receives a non-integer `minutes` value like `3.5`?",
+        "type": "what_if",
+        "difficulty": "medium",
+        "file_path": "js/tasks.js",
+        "start_line": 6,
+        "end_line": 8,
+        "snippet": "  if (!Number.isInteger(minutes) || minutes <= 0) {\n    throw new Error(\"Minutes must be a whole number above 0.\");\n  }",
+        "expected_points": [
+          "The condition fails because `Number.isInteger(3.5)` is false.",
+          "An `Error` is thrown with the message about minutes needing to be a whole number.",
+          "The calling code must catch this error, preventing creation of an invalid task."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if all days in the current week are already at `MAX_MINUTES_PER_DAY` when `planWeek` tries to schedule a new task?",
+        "type": "what_if",
+        "difficulty": "hard",
+        "file_path": "js/plan.js",
+        "start_line": 20,
+        "end_line": 33,
+        "snippet": "  for (const task of open) {\n    let left = task.minutes;\n    while (left > 0) {\n      const size = Math.min(left, BLOCK);\n      const day = lightestDay(days, task.due, size);\n      if (day === null) {\n        unplanned.push({ title: task.title, minutes: left });\n        break;\n      }\n      day.blocks.push({ title: task.title, minutes: size });\n      day.minutes += size;\n      left -= size;\n    }\n  }",
+        "expected_points": [
+          "`lightestDay` will return `null` for every iteration because no day can accept more minutes.",
+          "Each iteration pushes the remaining minutes of the task into `unplanned`.",
+          "The task is not scheduled at all, and the loop exits early."
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "What if the user submits the form without a title? Describe the flow through `handleSubmit` and `createTask`.",
+        "type": "what_if",
+        "difficulty": "easy",
+        "file_path": "js/app.js",
+        "start_line": 25,
+        "end_line": 31,
+        "snippet": "  try {\n    const task = createTask({\n      title: data.get(\"title\"),\n      course: data.get(\"course\"),\n      due: data.get(\"due\"),\n      minutes: Number(data.get(\"minutes\")),\n    });",
+        "expected_points": [
+          "`data.get(\"title\")` returns an empty string.",
+          "`createTask` trims it to `\"\"` and throws an `Error` with message \"A task needs a title.\"",
+          "The `catch` block in `handleSubmit` captures the error, displays the message, and focuses the input."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace what `minutesByCourse` returns when given two tasks: one task has course \"CS\", minutes 30, done false; another task has course \"CS\", minutes 20, done true.",
+        "type": "trace",
+        "difficulty": "hard",
+        "file_path": "js/tasks.js",
+        "start_line": 50,
+        "end_line": 59,
+        "snippet": "export function minutesByCourse(tasks) {\n  const totals = new Map();\n  for (const task of tasks) {\n    if (task.done) {\n      continue;\n    }\n    totals.set(task.course, (totals.get(task.course) ?? 0) + task.minutes);\n  }\n  return totals;\n}",
+        "expected_points": [
+          "The first task is not done, so totals for \"CS\" become 30.",
+          "The second task is done, so the loop skips it.",
+          "After processing, the Map contains a single entry: \"CS\" => 30.",
+          "The function returns this Map."
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace the execution of `lightestDay` given the following `days` array and parameters: `days = [{date: '2023-05-01', minutes: 30}, {date: '2023-05-02', minutes: 20}, {date: '2023-05-03', minutes: 50}]`, `due = '2023-05-04'`, and `size = 40`. Show which day is selected as `best` and the final return value.",
+        "type": "trace",
+        "difficulty": "medium",
+        "file_path": "js/plan.js",
+        "start_line": 37,
+        "end_line": 48,
+        "snippet": "function lightestDay(days, due, size) {\n  let best = null;\n  for (const day of days) {\n    if (day.date >= due || day.minutes + size > MAX_MINUTES_PER_DAY) {\n      continue;\n    }\n    if (best === null || day.minutes < best.minutes) {\n      best = day;\n    }\n  }\n  return best;\n}",
+        "expected_points": [
+          "Iteration 1: day.date='2023-05-01' < due and 30+40=70 ≤ MAX_MINUTES_PER_DAY, best becomes this day (minutes 30).",
+          "Iteration 2: day.date='2023-05-02' < due and 20+40=60 ≤ MAX_MINUTES_PER_DAY, best updates to this day (minutes 20) because 20 < 30.",
+          "Iteration 3: day.date='2023-05-03' < due and 50+40=90 ≤ MAX_MINUTES_PER_DAY, but best stays the same because 50 is not less than 20.",
+          "After loop, best is the day with date '2023-05-02' and minutes 20, which is returned."
+        ],
+        "in_viva": false
+      }
+    ],
+    "student4": [
+      {
+        "text": "Explain how the function `dueReminders` determines which tasks should generate a reminder.",
+        "type": "explain",
+        "difficulty": "easy",
+        "file_path": "js/reminders.js",
+        "start_line": 6,
+        "end_line": 27,
+        "snippet": "export function dueReminders(tasks, shown, now) {\n  const reminders = [];\n  for (const task of tasks) {\n    if (task.done) {\n      continue;\n    }\n    const hoursLeft = (Date.parse(`${task.due}T23:59:00`) - now) / HOUR;\n    if (hoursLeft < 0) {\n      continue;\n    }\n    // Only the closest step counts, so a late start does not show three at once.\n    const step = STEPS.findLast((hours) => hoursLeft <= hours);\n    if (step === undefined) {\n      continue;\n    }\n    const key = `${task.id}:${step}`;\n    if (!shown.has(key)) {\n      reminders.push({ key, text: reminderText(task, step) });\n    }\n  }\n  return reminders;\n}",
+        "expected_points": [
+          "Identify the loop over tasks",
+          "Describe the checks for completed and overdue tasks",
+          "Explain how the nearest step is selected and used to create a reminder key"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Explain the role of the `shown` Set in `dueReminders`.",
+        "type": "explain",
+        "difficulty": "medium",
+        "file_path": "js/reminders.js",
+        "start_line": 6,
+        "end_line": 27,
+        "snippet": "export function dueReminders(tasks, shown, now) {\n  const reminders = [];\n  for (const task of tasks) {\n    if (task.done) {\n      continue;\n    }\n    const hoursLeft = (Date.parse(`${task.due}T23:59:00`) - now) / HOUR;\n    if (hoursLeft < 0) {\n      continue;\n    }\n    // Only the closest step counts, so a late start does not show three at once.\n    const step = STEPS.findLast((hours) => hoursLeft <= hours);\n    if (step === undefined) {\n      continue;\n    }\n    const key = `${task.id}:${step}`;\n    if (!shown.has(key)) {\n      reminders.push({ key, text: reminderText(task, step) });\n    }\n  }\n  return reminders;\n}",
+        "expected_points": [
+          "Describe how `shown` tracks already displayed reminders",
+          "Show that a reminder is only added when its key is absent from `shown`",
+          "Link this behavior to preventing duplicate notifications"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Explain what `mergeBackup` returns and how the `added` count is computed.",
+        "type": "explain",
+        "difficulty": "hard",
+        "file_path": "js/backup.js",
+        "start_line": 20,
+        "end_line": 33,
+        "snippet": "export function mergeBackup(current, backup) {\n  const byId = new Map(current.map((task) => [task.id, task]));\n  let added = 0;\n  for (const task of backup) {\n    const known = byId.get(task.id);\n    if (known === undefined) {\n      byId.set(task.id, task);\n      added += 1;\n    } else if (task.done && !known.done) {\n      byId.set(task.id, { ...known, done: true });\n    }\n  }\n  return { tasks: [...byId.values()], added };\n}",
+        "expected_points": [
+          "State that the function returns an object with merged task list and `added`",
+          "Explain that `added` increments only for tasks not present in `current`",
+          "Mention that completed status may be updated without affecting `added`"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does `loadTasks` store broken JSON under a separate key before returning an empty array?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "js/storage.js",
+        "start_line": 15,
+        "end_line": 27,
+        "snippet": "export function loadTasks(store) {\n  const text = store.getItem(KEY);\n  if (text === null) {\n    return [];\n  }\n  try {\n    return upgrade(JSON.parse(text));\n  } catch {\n    // Keep the broken text so nothing is lost for good.\n    store.setItem(`${KEY}-broken`, text);\n    return [];\n  }\n}",
+        "expected_points": [
+          "Preserve user data that cannot be parsed",
+          "Allow later recovery or inspection of corrupted data",
+          "Prevent loss of information by not discarding the original string"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does `upgrade` throw an error when `saved.version` is greater than `VERSION`?",
+        "type": "why",
+        "difficulty": "medium",
+        "file_path": "js/storage.js",
+        "start_line": 29,
+        "end_line": 38,
+        "snippet": "function upgrade(saved) {\n  // Version 1 saved the list on its own, without estimates.\n  if (Array.isArray(saved)) {\n    return saved.map((task) => ({ minutes: 60, ...task }));\n  }\n  if (saved.version > VERSION) {\n    throw new Error(\"Saved by a newer version of the planner.\");\n  }\n  return saved.tasks;\n}",
+        "expected_points": [
+          "Prevent loading data from a future, incompatible format",
+          "Signal to the caller that migration logic is missing",
+          "Maintain data integrity by refusing unknown schema"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Why does `renderWeek` create a warning element only when `plan.unplanned.length > 0`?",
+        "type": "why",
+        "difficulty": "hard",
+        "file_path": "js/render.js",
+        "start_line": 29,
+        "end_line": 49,
+        "snippet": "export function renderWeek(box, plan) {\n  box.replaceChildren();\n  for (const day of plan.days) {\n    const column = document.createElement(\"section\");\n    const heading = document.createElement(\"h3\");\n    heading.textContent = `${day.date}: ${day.minutes} min`;\n    column.append(heading);\n    for (const block of day.blocks) {\n      const line = document.createElement(\"p\");\n      line.textContent = `${block.title}, ${block.minutes} min`;\n      column.append(line);\n    }\n    box.append(column);\n  }\n  if (plan.unplanned.length > 0) {\n    const warning = document.createElement(\"p\");\n    warning.className = \"warning\";\n    warning.textContent = `No room for: ${plan.unplanned.map((task) => task.title).join(\", \")}`;\n    box.append(warning);\n  }\n}",
+        "expected_points": [
+          "Communicate to the user that some tasks could not be scheduled",
+          "Only display the warning when there is at least one unplanned task",
+          "Use the warning element to improve UX by showing missing tasks"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Why does `startReminders` immediately invoke `check()` before setting the interval?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "js/reminders.js",
+        "start_line": 38,
+        "end_line": 49,
+        "snippet": "export function startReminders(getTasks, show, everyMs = 60_000) {\n  const shown = new Set();\n  const check = () => {\n    for (const reminder of dueReminders(getTasks(), shown, Date.now())) {\n      shown.add(reminder.key);\n      show(reminder.text);\n    }\n  };\n  check();\n  const timer = setInterval(check, everyMs);\n  return () => clearInterval(timer);\n}",
+        "expected_points": [
+          "Ensure the user sees any due reminders right away",
+          "Avoid waiting for the first interval tick",
+          "Provide immediate feedback on page load"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if `dueReminders` receives a task with a `due` date far in the future; will it ever produce a reminder?",
+        "type": "what_if",
+        "difficulty": "hard",
+        "file_path": "js/reminders.js",
+        "start_line": 6,
+        "end_line": 27,
+        "snippet": "export function dueReminders(tasks, shown, now) {\n  const reminders = [];\n  for (const task of tasks) {\n    if (task.done) {\n      continue;\n    }\n    const hoursLeft = (Date.parse(`${task.due}T23:59:00`) - now) / HOUR;\n    if (hoursLeft < 0) {\n      continue;\n    }\n    // Only the closest step counts, so a late start does not show three at once.\n    const step = STEPS.findLast((hours) => hoursLeft <= hours);\n    if (step === undefined) {\n      continue;\n    }\n    const key = `${task.id}:${step}`;\n    if (!shown.has(key)) {\n      reminders.push({ key, text: reminderText(task, step) });\n    }\n  }\n  return reminders;\n}",
+        "expected_points": [
+          "If `hoursLeft` exceeds the largest value in `STEPS`, `step` will be undefined",
+          "The function will then `continue` and not add a reminder",
+          "Thus no reminder is generated for very distant tasks"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if `upgrade` receives an object with a missing `tasks` property?",
+        "type": "what_if",
+        "difficulty": "easy",
+        "file_path": "js/storage.js",
+        "start_line": 29,
+        "end_line": 38,
+        "snippet": "function upgrade(saved) {\n  // Version 1 saved the list on its own, without estimates.\n  if (Array.isArray(saved)) {\n    return saved.map((task) => ({ minutes: 60, ...task }));\n  }\n  if (saved.version > VERSION) {\n    throw new Error(\"Saved by a newer version of the planner.\");\n  }\n  return saved.tasks;\n}",
+        "expected_points": [
+          "The function will attempt to return `saved.tasks` which is undefined",
+          "No error is thrown unless the version check fails",
+          "Resulting callers may receive `undefined` leading to downstream errors"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "What if a `day` in the `plan.days` array has an empty `blocks` list?",
+        "type": "what_if",
+        "difficulty": "medium",
+        "file_path": "js/render.js",
+        "start_line": 31,
+        "end_line": 42,
+        "snippet": "for (const day of plan.days) {\n  const column = document.createElement(\"section\");\n  const heading = document.createElement(\"h3\");\n  heading.textContent = `${day.date}: ${day.minutes} min`;\n  column.append(heading);\n  for (const block of day.blocks) {\n    const line = document.createElement(\"p\");\n    line.textContent = `${block.title}, ${block.minutes} min`;\n    column.append(line);\n  }\n  box.append(column);\n}",
+        "expected_points": [
+          "The outer loop creates a column and heading for the day regardless of blocks",
+          "Since `day.blocks` is empty, the inner loop does not execute, so no block lines are added",
+          "The column will contain only the heading, resulting in a day section with no tasks displayed"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Trace what happens when `loadTasks` encounters malformed JSON in storage.",
+        "type": "trace",
+        "difficulty": "medium",
+        "file_path": "js/storage.js",
+        "start_line": 15,
+        "end_line": 27,
+        "snippet": "export function loadTasks(store) {\n  const text = store.getItem(KEY);\n  if (text === null) {\n    return [];\n  }\n  try {\n    return upgrade(JSON.parse(text));\n  } catch {\n    // Keep the broken text so nothing is lost for good.\n    store.setItem(`${KEY}-broken`, text);\n    return [];\n  }\n}",
+        "expected_points": [
+          "`store.getItem` returns a string that is not valid JSON",
+          "`JSON.parse` throws, control jumps to `catch` block",
+          "The broken text is saved under `${KEY}-broken`",
+          "Function returns an empty array"
+        ],
+        "in_viva": true
+      },
+      {
+        "text": "Trace the execution of `mergeBackup` when `current` contains one task `{id:1, done:false}` and `backup` contains the same task `{id:1, done:true}` plus a new task `{id:2, done:false}`. Describe how the returned `tasks` array and `added` count are produced.",
+        "type": "trace",
+        "difficulty": "hard",
+        "file_path": "js/backup.js",
+        "start_line": 20,
+        "end_line": 33,
+        "snippet": "export function mergeBackup(current, backup) {\n  const byId = new Map(current.map((task) => [task.id, task]));\n  let added = 0;\n  for (const task of backup) {\n    const known = byId.get(task.id);\n    if (known === undefined) {\n      byId.set(task.id, task);\n      added += 1;\n    } else if (task.done && !known.done) {\n      byId.set(task.id, { ...known, done: true });\n    }\n  }\n  return { tasks: [...byId.values()], added };\n}",
+        "expected_points": [
+          "Initialize map with the open task id 1",
+          "Iterate backup: first task id 1 updates `done` to true",
+          "Second task id 2 is unknown, added to map and increments `added`",
+          "Return tasks array containing both tasks and `added` equals 1"
+        ],
+        "in_viva": false
+      }
+    ],
+    "student5": [
+      {
+        "text": "Explain what the `title` method returns based on the `count` parameter.",
+        "type": "explain",
+        "difficulty": "easy",
+        "file_path": "src/library/LoanReport.java",
+        "start_line": 7,
+        "end_line": 12,
+        "snippet": "public String title(int count) {\n    if (count == 1) {\n        return \"1 book is overdue\";\n    }\n    return count + \" books are overdue\";\n}",
+        "expected_points": [
+          "Identify the conditional check for count equal to 1",
+          "State the singular return string",
+          "State the plural return string"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Explain how the `lines` method builds its result string.",
+        "type": "explain",
+        "difficulty": "medium",
+        "file_path": "src/library/LoanReport.java",
+        "start_line": 14,
+        "end_line": 20,
+        "snippet": "public String lines(List<Loan> overdue) {\n    StringBuilder text = new StringBuilder();\n    for (Loan loan : overdue) {\n        text.append(loan.isbn).append(\" due \").append(loan.dueDate).append('\\n');\n    }\n    return text.toString();\n}",
+        "expected_points": [
+          "Describe creation of StringBuilder",
+          "Explain the loop over overdue loans",
+          "Detail how each loan's isbn and dueDate are appended",
+          "State that the built string is returned"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Why does the `lines` method use a `StringBuilder` instead of string concatenation?",
+        "type": "why",
+        "difficulty": "easy",
+        "file_path": "src/library/LoanReport.java",
+        "start_line": 14,
+        "end_line": 20,
+        "snippet": "public String lines(List<Loan> overdue) {\n    StringBuilder text = new StringBuilder();\n    for (Loan loan : overdue) {\n        text.append(loan.isbn).append(\" due \").append(loan.dueDate).append('\\n');\n    }\n    return text.toString();\n}",
+        "expected_points": [
+          "Explain that StringBuilder is more efficient for repeated appends",
+          "Mention avoidance of creating many intermediate String objects"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Why does the `title` method have a special case for `count == 1`?",
+        "type": "why",
+        "difficulty": "medium",
+        "file_path": "src/library/LoanReport.java",
+        "start_line": 7,
+        "end_line": 12,
+        "snippet": "public String title(int count) {\n    if (count == 1) {\n        return \"1 book is overdue\";\n    }\n    return count + \" books are overdue\";\n}",
+        "expected_points": [
+          "Explain singular vs plural grammar",
+          "State that it ensures correct English output"
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "What if `count` is negative when calling `title`? What string is returned?",
+        "type": "what_if",
+        "difficulty": "hard",
+        "file_path": "src/library/LoanReport.java",
+        "start_line": 7,
+        "end_line": 12,
+        "snippet": "public String title(int count) {\n    if (count == 1) {\n        return \"1 book is overdue\";\n    }\n    return count + \" books are overdue\";\n}",
+        "expected_points": [
+          "Recognize that negative count bypasses the if",
+          "State that it returns e.g., \"-3 books are overdue\""
+        ],
+        "in_viva": false
+      },
+      {
+        "text": "Trace the `lines` method with an `overdue` list containing a single loan having `isbn=\"12345\"` and `dueDate=\"2024-01-01\"`. What is the returned string?",
+        "type": "trace",
+        "difficulty": "hard",
+        "file_path": "src/library/LoanReport.java",
+        "start_line": 14,
+        "end_line": 20,
+        "snippet": "public String lines(List<Loan> overdue) {\n    StringBuilder text = new StringBuilder();\n    for (Loan loan : overdue) {\n        text.append(loan.isbn).append(\" due \").append(loan.dueDate).append('\\n');\n    }\n    return text.toString();\n}",
+        "expected_points": [
+          "StringBuilder starts empty",
+          "Loop runs once appending \"12345 due 2024-01-01\\n\"",
+          "toString returns that exact string"
+        ],
+        "in_viva": false
+      }
+    ]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "commits": [
+    {"folder": "01-readme-and-page", "author": "student3", "hours_before_deadline": 470, "message": "Add README and the page"},
+    {"folder": "02-tasks", "author": "student3", "hours_before_deadline": 446, "message": "Create tasks and mark them done"},
+    {"folder": "03-storage", "author": "student4", "hours_before_deadline": 420, "message": "Save tasks in the browser"},
+    {"folder": "04-render", "author": "student4", "hours_before_deadline": 372, "message": "Show the task list with due dates"},
+    {"folder": "05-app", "author": "student3", "hours_before_deadline": 340, "message": "Connect the form to the list"},
+    {"folder": "06-sort-and-totals", "author": "student3", "hours_before_deadline": 298, "message": "Sort tasks and add up minutes per course"},
+    {"folder": "07-safe-storage", "author": "student4", "hours_before_deadline": 264, "message": "Handle full storage, broken data and the old format"},
+    {"folder": "08-week-plan", "author": "student3", "hours_before_deadline": 216, "message": "Spread the work over the week"},
+    {"folder": "09-render-week", "author": "student4", "hours_before_deadline": 170, "message": "Show the week plan and form errors"},
+    {"folder": "10-tests", "author": "student3", "hours_before_deadline": 122, "message": "Test tasks and the week plan"},
+    {"folder": "11-edit-task", "author": "student3", "hours_before_deadline": 74, "message": "Log work done on a task"},
+    {"folder": "12-reminders-and-backup", "author": "student4", "hours_before_deadline": 20, "message": "Add reminders and backup"}
+  ]
+}

@@ -219,9 +219,9 @@ def make_import_job_handler(
 ) -> JobHandler:
     """Create the background import job handler bound to app settings.
 
-    `_clone_source_resolver` is strictly a test-only seam for pointing local clones
-    at fixture repos; production always passes None so `GIT_ALLOW_PROTOCOL=https`
-    and GitHub HTTPS URL validation are enforced.
+    `_clone_source_resolver` points the clone at a repo on disk. Only the tests and the
+    demo seed (`seed_repos.py`) use it; the server always passes None, so
+    `GIT_ALLOW_PROTOCOL=https` and GitHub HTTPS URL validation are enforced.
     """
 
     def run_import_job(ctx: JobContext) -> None:

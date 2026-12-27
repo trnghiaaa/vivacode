@@ -1,0 +1,16 @@
+{
+  "commits": [
+    {"folder": "01-readme-and-book", "author": "student5", "hours_before_deadline": 480, "message": "Add README and the book record"},
+    {"folder": "02-catalog", "author": "student1", "hours_before_deadline": 454, "message": "Add the catalog with search"},
+    {"folder": "03-members", "author": "student2", "hours_before_deadline": 430, "message": "Add members, loan limits and payments"},
+    {"folder": "04-loans", "author": "student1", "hours_before_deadline": 385, "message": "Borrow and return books"},
+    {"folder": "05-fines", "author": "student2", "hours_before_deadline": 360, "message": "Charge a fine per day"},
+    {"folder": "06-search", "author": "student1", "hours_before_deadline": 312, "message": "Search by writer and ISBN too, sorted by title"},
+    {"folder": "07-reservations", "author": "student2", "hours_before_deadline": 288, "message": "Add the waiting list"},
+    {"folder": "08-report", "author": "student5", "hours_before_deadline": 240, "message": "Add the overdue report text"},
+    {"folder": "09-renew", "author": "student1", "hours_before_deadline": 192, "message": "Renew loans, charge fines on return"},
+    {"folder": "10-fine-rules", "author": "student2", "hours_before_deadline": 145, "message": "No fines on Sundays, higher rate after a week, maximum fine"},
+    {"folder": "11-loan-test", "author": "student1", "hours_before_deadline": 96, "message": "Test borrow, renew and return"},
+    {"folder": "12-hold-ready", "author": "student2", "hours_before_deadline": 50, "message": "Pass a book on when it is not picked up in 3 days"}
+  ]
+}
