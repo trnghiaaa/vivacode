@@ -649,9 +649,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Show each button only to the roles the route allows, and show the route's reason when a delete is refused
   - [ ] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
   - [ ] Unit tests for the dialogs; check all three deletes against the real backend
-- [ ] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
+- [x] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
   - [x] GET /courses/{id}/audit-log with actor and type filters
-  - [ ] An integration test per change type proving a row is written in the same transaction (every type is done except the viva reset, which waits for Backend core's reset route)
+  - [x] An integration test per change type proving a row is written in the same transaction
   - [x] No route edits or deletes audit rows
   - [x] Check the L4 audit log view and its filters against real entries
 - [ ] **Demo repos and seed** (PBI-43 Seed command and demo data). Read: §18 Demo data.
@@ -671,10 +671,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
   - [ ] Match GitHub noreply emails to students through the API (team token, batched calls)
   - [ ] Until this lands, lecturers map noreply emails by hand on L7
-- [ ] **Reset route** (PBI-35 Viva reset). Read: §5 M20; §10 Lecturer resets the viva.
-  - [ ] POST /vivas/{id}/reset with a reason type and a note
-  - [ ] The old attempt stays read-only; a new attempt with unseen questions only
-  - [ ] 'Viva reopened' email; write_audit()
+- [x] **Reset route** (PBI-35 Viva reset). Read: §5 M20; §10 Lecturer resets the viva.
+  - [x] POST /vivas/{id}/reset with a reason type and a note
+  - [x] The old attempt stays read-only; a new attempt with unseen questions only
+  - [x] 'Viva reopened' email; write_audit()
 - [ ] **Delete course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M1 and M2; §12 Auth and setup; §15 Privacy controls.
   - [ ] Agree the rules first and add them to §5 and §12: who can delete each one, whether a delete is refused while a viva is in progress or a job is running, and what happens to the audit log (today its rows are deleted with the course)
   - [ ] DELETE /courses/{id}: the course with its members, invites, assignments and teams (DELETE /courses/{id}/data keeps all of these)
@@ -914,7 +914,7 @@ Tick a feature only when every part of it (backend, UI and tests) is merged into
 - [ ] **M15** Rubric scoring with evidence: Backend AI. Weeks 7, 9
 - [ ] **M16** Lecturer review page: Frontend, with Testing and ops. Weeks 7, 8
 - [ ] **M17** AI provider layer: Backend AI. Weeks 5, 7
-- [ ] **M18** Audit log: Frontend. Week 9
+- [x] **M18** Audit log: Frontend. Week 9
 - [ ] **M19** Concurrency cap and waiting room: Backend core, with Testing and ops and Frontend. Weeks 8, 9
 - [ ] **M20** Viva reset: Backend core, with Backend AI, Testing and ops and Frontend. Weeks 8, 9
 

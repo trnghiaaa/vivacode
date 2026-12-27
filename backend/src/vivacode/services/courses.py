@@ -55,8 +55,8 @@ VIETNAM_TIME = ZoneInfo("Asia/Ho_Chi_Minh")
 STAFF_MEMBER_ROLES: tuple[str, ...] = ("lecturer", "tutor")
 # Viva states that count as finished, for course and assignment progress.
 DONE_STATES: tuple[str, ...] = ("submitted", "reviewed")
-# Sessions that were never opened, or were cancelled, do not count as opened.
-NOT_OPENED_STATES: tuple[str, ...] = ("not_open", state_machine.CANCELLED)
+# Sessions that were never opened, were cancelled, or were reset do not count as opened.
+NOT_OPENED_STATES: tuple[str, ...] = ("not_open", state_machine.CANCELLED, "reset")
 
 _ROLE_ORDER: dict[str, int] = {"owner": 0, "co_owner": 1, "tutor": 2}
 
