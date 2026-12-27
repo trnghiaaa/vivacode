@@ -34,9 +34,9 @@ See [docs/engineering-guide.md](docs/engineering-guide.md) for development rules
    | --- | --- | --- |
    | Lecturer | `lecturer@vivacode.test` | Demo Lecturer (owns the course) |
    | Tutor | `tutor@vivacode.test` | Demo Tutor |
-   | Student | `student1@vivacode.test` to `student4@vivacode.test` | An Nguyen, Binh Tran (Team 1); Chi Le, Dung Pham (Team 2) |
+   | Student | `student1@vivacode.test` to `student5@vivacode.test` | An Nguyen, Binh Tran, Giang Vo (students 1, 2 and 5, Team 1); Chi Le, Dung Pham (students 3 and 4, Team 2) |
 
-   The seed also creates the demo course `DEMO101` with the assignment "Team project" (viva window open) and the two teams. Running it again creates nothing new, even after you rename the course, assignment or teams in the app, but it gives the demo accounts their password back and clears a sign-in lockout. If the seed fails, it prints a warning in the backend log and the server starts anyway. To start again from an empty database: `docker compose down -v && docker compose up -d`.
+   The seed also creates the demo course `DEMO101` with the assignment "Team project", two teams with a sample repo each, their questions, one finished viva and one open one. Each student starts at a different step: see [docs/demo-data.md](docs/demo-data.md). Running it again never undoes what you changed in the app, but it gives the demo accounts their password and role back, clears a sign-in lockout and opens the viva window again if it has closed. If the seed fails, it prints a warning in the backend log and the server starts anyway. To start again from an empty database: `docker compose down -v && docker compose up -d`.
 
    If the app does not load, run `docker compose logs backend`.
 

@@ -61,28 +61,14 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
 ## Demo data
 
-Added with the shared demo seed (PBI-03, week 6).
+Added with the demo repos and full seed (PBI-43, week 9).
 
-### The demo viva window is never moved forward
+### Re-import fails for the demo repos
 
-- **Fix when:** before the demo (week 10), or with the full seed (week 9, PBI-43).
-- **Now:** the seed creates the demo assignment once, with its viva window open from yesterday to 21 days after the first seed. A later start never moves it, so on a database seeded in week 6 the window is closed by the week 11 demo and the student pages refuse to start a viva.
-- **Change:** on every run, move the window forward while it is still the seed's assignment and no viva has started (or reset only the dates), or document `docker compose down -v` before the demo.
-- **Where:** `backend/src/vivacode/seed.py`, `seed_demo_data()`.
-
-### A demo email that already exists keeps its own role
-
-- **Fix when:** any time; low priority, with the full seed (week 9, PBI-43).
-- **Now:** if a demo email already belongs to an account with a different role (say `tutor@vivacode.test` was registered as a student), the seed keeps that account's role but gives it a course membership with the demo role, so the two disagree.
-- **Change:** set the account's role to the demo role, or skip the membership and print a warning.
-- **Where:** `backend/src/vivacode/seed.py`, `_ensure_user()` and `_ensure_member()`.
-
-### The seed docstring names the wrong file
-
-- **Fix when:** any time; next change to `seed.py`.
-- **Now:** the module docstring says Docker Compose runs the seed from `docker-compose.yml`. It is the dev stage `CMD` in `backend/Dockerfile`.
-- **Change:** point the docstring at `backend/Dockerfile`.
-- **Where:** `backend/src/vivacode/seed.py`, module docstring.
+- **Fix when:** if a demo needs to show an import on L7, or before the final demo (week 11).
+- **Now:** the seed builds the demo repos on disk, so their GitHub addresses on L7 are invented and can never open. Re-import on Team 2 tries to download the repo and fails, and the team shows a failed import until the database is reset. Team 1 can't be re-imported, because a member has started a viva.
+- **Change:** push the two repos to public GitHub repos the team owns and use those addresses. Their commit dates are then fixed, while the seed dates them back from the deadline, so check that student 4's late commit still counts as late.
+- **Where:** `backend/src/vivacode/seed_repos.py`, `DEMO_REPO_OWNER` and `DemoRepo.url`.
 
 ## End-to-end tests
 
@@ -301,9 +287,9 @@ Added with the authorship analysis (PBI-15, week 6).
 
 ### L8 initials assume the given name comes last
 
-- **Fix when:** decide before the demo (week 10), or when the demo seed's names are settled.
+- **Fix when:** decide before the pilot. The demo students' badges are all different within a team (N, T and V; L and P), so the demo doesn't need it.
 - **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
-- **Option:** keep it and write demo names family name first, or take the initial from a field the student sets, or show two letters when two members' initials clash.
+- **Option:** keep it, or take the initial from a field the student sets, or show two letters when two members' initials clash.
 - **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
 
 ## Hot-spot scoring

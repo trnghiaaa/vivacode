@@ -36,9 +36,9 @@ On every start the backend container applies the migrations (`alembic upgrade he
 | --- | --- | --- |
 | Lecturer | `lecturer@vivacode.test` | Demo Lecturer (owns the course) |
 | Tutor | `tutor@vivacode.test` | Demo Tutor |
-| Student | `student1@vivacode.test` to `student4@vivacode.test` | An Nguyen, Binh Tran (Team 1); Chi Le, Dung Pham (Team 2) |
+| Student | `student1@vivacode.test` to `student5@vivacode.test` | An Nguyen, Binh Tran, Giang Vo (students 1, 2 and 5, Team 1); Chi Le, Dung Pham (students 3 and 4, Team 2) |
 
-The seed also creates the demo course `DEMO101` (demo mode), the assignment "Team project" with its viva window open, and the two teams. It is safe to run again: it creates only what is missing, gives the demo accounts their password back and clears a sign-in lockout. It does not find the course, assignment and teams by name, so renaming them in a demo creates nothing new on the next start: the course is the demo lecturer's first course, the assignment is that course's first assignment, and the teams are created only while the assignment has none. The password is published here on purpose and protects only local and CI data; outside a laptop (a `FRONTEND_URL` that is not localhost) the seed refuses it and asks for one with `--ask-password`. On container start the seed runs with `--on-start`, so it never stops the server: outside a laptop, or when seeding fails, it prints a warning in the backend log and the server starts without the demo data. The sample repos, question pools and a finished viva join the seed in week 9 (PBI-43).
+The seed also creates the demo course `DEMO101` (demo mode), the assignment "Team project" with its viva window open, two teams with a sample repo each, their question pools, one finished viva and one open one. [demo-data.md](demo-data.md) says where each student starts and how to use and change the data. The seed is safe to run again: it creates only the accounts, course and teams that are missing, gives the demo accounts their password and role back, clears a sign-in lockout, and moves the closing date 21 days ahead once the viva window has closed. The repos, questions and vivas are added once, all or nothing, while the assignment has none and the teams still have their first members; after that a restart never changes them. It does not find the course, assignment and teams by name, so renaming them in a demo creates nothing new on the next start: the course is the demo lecturer's first course, the assignment is that course's first assignment, and the teams are created only while the assignment has none. The password is published here on purpose and protects only local and CI data; outside a laptop (a `FRONTEND_URL` that is not localhost) the seed refuses it and asks for one with `--ask-password`. On container start the seed runs with `--on-start`, so it never stops the server: outside a laptop, or when seeding fails, it prints a warning in the backend log and the server starts anyway.
 
 `.env.example` lists every setting from [design section 18](design/12-deployment.md), with secrets empty and defaults (model names, `VERTEX_ENABLED=false`) filled in. Docker Compose passes the repo-root `.env` to the backend, and `config.py` reads the same file when the backend runs outside Docker. For local development, set these and leave the rest as they are:
 
@@ -143,7 +143,7 @@ vivacode/
 │   ├── src/vivacode/             # the Python package (see 3.1)
 │   ├── migrations/               # Alembic: env.py and versions/
 │   ├── prompts/                  # versioned AI prompt files (see 8.2)
-│   ├── seed/                     # sample repo scripts and demo data for `python -m vivacode.seed`
+│   ├── seed/                     # demo repos, questions and viva for `python -m vivacode.seed` (demo-data.md)
 │   ├── tests/                    # pytest: unit/, integration/, fixtures/, transcription/ (see 7)
 │   ├── alembic.ini
 │   ├── pyproject.toml            # dependencies, Ruff, pytest and coverage settings
@@ -197,7 +197,9 @@ vivacode/
 ├── db.py                # engine, session factory, get_session dependency
 ├── errors.py            # AppError and the error codes from design section 12
 ├── create_user.py       # `python -m vivacode.create_user`
-├── seed.py              # `python -m vivacode.seed`
+├── seed.py              # `python -m vivacode.seed`: demo accounts, course and teams; seed_repos.py, seed_content.py
+│                        #   and seed_load_test.py add the repos, questions and vivas, and the load test
+├── repo_builder.py      # builds a Git repo from scripted commits (demo repos and test fixtures)
 ├── export_openapi.py    # `python -m vivacode.export_openapi` writes openapi.json for the frontend
 │
 ├── api/                 # HTTP layer: thin routers, one file per path prefix in design section 12
@@ -637,7 +639,7 @@ uv run --project ../backend npx promptfoo@0.128.0 eval -c validator.yaml        
 ```
 
   The first sends the app's real prompt for one student of each fixture repo, through the app's own provider client, and checks the answers: valid JSON, at least 75% of the questions passing the validator on the first try, the requested mix, no question that gives away an expected point, and no effect from the 'ignore your instructions' comment in `even_split`. `--filter-providers fake` runs the same cases with no key, to check the set-up. The second gives the validator good and bad questions. Always filter by provider, or all three run. On Windows, write `npx.cmd` instead of `npx`: uv can't start the plain name. `promptfoo view` opens the results. The same runs start by hand in GitHub Actions (`prompt-tests.yml`).
-- **Load:** `uvx locust -f load-tests/locustfile.py --host http://localhost:8000` against a local stack with `LLM_PROVIDER_OVERRIDE=fake`. It simulates 20 students taking vivas at once: run `python -m vivacode.seed --load-test` first to add 20 test students with open vivas to the demo course. The script calls the backend directly, so it sends the `Origin` and `X-CSRF-Token` headers the way the browser does. The fake provider enforces a tokens-per-minute limit in this test, so the concurrency cap, waiting room and scoring queue are exercised. Run before the pilot.
+- **Load:** `uvx locust -f load-tests/locustfile.py --host http://localhost:8000` against a local stack with `LLM_PROVIDER_OVERRIDE=fake`. It simulates 20 students taking vivas at once: run `python -m vivacode.seed --load-test` first to add a separate course, `LOAD101`, with 20 students (`loadtest01@vivacode.test` to `loadtest20@vivacode.test`, the demo password) and open vivas; run it again before each test to delete their vivas and open new ones. Set `COOKIE_SECURE=false`, because the script signs in over plain `http` and Python clients don't send secure cookies there. The script calls the backend directly, so it sends the `Origin` and `X-CSRF-Token` headers the way the browser does. The fake provider enforces a tokens-per-minute limit in this test, so the concurrency cap, waiting room and scoring queue are exercised. Run before the pilot.
 - **Transcription check:** before the pilot (week 9) and after it (week 10), `docker compose exec backend python tests/transcription/check_wer.py` sends the 20 test recordings to Groq Whisper and prints the word error rate against the hand-written transcripts. Needs `GROQ_API_KEY`. The recordings are team members' voices: keep them in the team's private shared drive, not in Git, and copy them into `backend/tests/transcription/audio/` (ignored by Git) to run the check.
 
 ---

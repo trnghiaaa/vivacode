@@ -1,40 +1,60 @@
 """Demo data: `python -m vivacode.seed` (design section 18, Demo data).
 
-Every laptop gets the same demo accounts, course, assignment and teams, so the whole
-team signs in with the same emails and one shared password, and a page looks the same
-on every laptop. Docker Compose runs this on every backend start (docker-compose.yml).
+Every laptop gets the same demo accounts, course, repos, questions and vivas, so the
+whole team signs in with the same emails and one shared password, and a page looks the
+same on every laptop. What is in it and how to use it: docs/demo-data.md. The backend
+container runs this on every start (the dev stage of `backend/Dockerfile`).
 
-Running it again is safe: missing rows are created and nothing is duplicated. The demo
-accounts get the shared password back and any sign-in lockout is cleared, so a demo
-account that someone changed or locked works again after a restart. The course,
-assignment and teams are not found by their names, which can be edited in the UI: the
-course is the demo lecturer's first course, the assignment is that course's first
-assignment, and the teams are created only while the assignment has none. Renaming any
-of them in a demo therefore creates nothing new on the next start.
+It works in two steps, each saved on its own:
+
+1. The accounts, course, assignment and teams. Missing rows are created and nothing is
+   duplicated. The demo accounts get the shared password and their role back and any
+   sign-in lockout is cleared. A closed viva window is opened again. The course,
+   assignment and teams are not found by their names, which can be edited in the UI:
+   the course is the demo lecturer's first course, the assignment is that course's
+   first assignment, and the teams are created only while the assignment has none.
+2. The repos, questions and vivas (seed_repos.py, seed_content.py), all or nothing.
+   They are added once, while the assignment still has none and the teams are the
+   demo's own. After that they belong to whoever uses the demo: a later run never
+   changes, repairs or adds to them.
+
+`--load-test` also adds a separate course for the load test (seed_load_test.py).
 
 With --on-start (the backend container's start command) the seed never stops the server
 from starting: outside a local setup, or when seeding fails, it prints a warning and
 exits 0.
-
-Still to come in week 9 (PBI-43): the 2 sample repos, their question pools, one finished
-viva to review, and --load-test.
 """
 
 import argparse
 import getpass
 import sys
 import traceback
+import uuid
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from vivacode.config import get_settings
+from vivacode.config import Settings, get_settings
 from vivacode.db import configure_database, get_session_factory
-from vivacode.models import Assignment, Course, CourseMember, Team, TeamMember, User
+from vivacode.models import (
+    Assignment,
+    Course,
+    CourseMember,
+    Question,
+    Repository,
+    Team,
+    TeamMember,
+    User,
+    VivaSession,
+)
+from vivacode.repo_builder import Identity
+from vivacode.seed_content import Timeline, add_starting_points
+from vivacode.seed_load_test import seed_load_test
+from vivacode.seed_repos import LIBRARY_LOANS, STUDY_PLANNER, DemoRepo, import_demo_repo
 from vivacode.services.passwords import hash_password, normalize_email, validate_password_error
 
 # Published in the repo on purpose: it only ever protects local and CI data. The seed
@@ -57,6 +77,7 @@ DEMO_STUDENTS = (
     DemoUser("student2@vivacode.test", "Binh Tran", "student", "DEMO0002"),
     DemoUser("student3@vivacode.test", "Chi Le", "student", "DEMO0003"),
     DemoUser("student4@vivacode.test", "Dung Pham", "student", "DEMO0004"),
+    DemoUser("student5@vivacode.test", "Giang Vo", "student", "DEMO0005"),
 )
 DEMO_USERS = (DEMO_LECTURER, DEMO_TUTOR, *DEMO_STUDENTS)
 
@@ -64,11 +85,14 @@ DEMO_COURSE_NAME = "Object-Oriented Programming (demo)"
 DEMO_COURSE_CODE = "DEMO101"
 DEMO_COURSE_TERM = "Demo term"
 DEMO_ASSIGNMENT_TITLE = "Team project"
-# Two teams of two; week 9 gives each team one of the sample repos.
+DEMO_VIVA_WINDOW = timedelta(days=21)
 DEMO_TEAMS: dict[str, tuple[DemoUser, ...]] = {
-    "Team 1": DEMO_STUDENTS[:2],
-    "Team 2": DEMO_STUDENTS[2:],
+    "Team 1": (DEMO_STUDENTS[0], DEMO_STUDENTS[1], DEMO_STUDENTS[4]),
+    "Team 2": (DEMO_STUDENTS[2], DEMO_STUDENTS[3]),
 }
+DEMO_TEAM_REPOS: dict[str, DemoRepo] = {"Team 1": LIBRARY_LOANS, "Team 2": STUDY_PLANNER}
+# Joined in week 9, so a database seeded before that has a Team 1 without them.
+LATE_STUDENT = DEMO_STUDENTS[4]
 
 _LOCAL_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
 
@@ -79,6 +103,8 @@ class SeedResult:
     users: dict[str, User]
     course: Course
     assignment: Assignment
+    # What the person running the seed should know besides the created rows.
+    notes: list[str] = field(default_factory=list)
 
 
 def _is_local(frontend_url: str) -> bool:
@@ -104,6 +130,7 @@ def _ensure_user(
         created.append(f"{demo.role} {email}")
     else:
         user.password_hash = password_hash
+        user.role = demo.role
         user.failed_logins = 0
         user.locked_until = None
     return user
@@ -112,12 +139,14 @@ def _ensure_user(
 def _ensure_member(
     session: Session, course: Course, user: User, demo: DemoUser, created: list[str]
 ) -> None:
-    exists = session.scalar(
-        select(CourseMember.id).where(
+    member = session.scalar(
+        select(CourseMember).where(
             CourseMember.course_id == course.id, CourseMember.user_id == user.id
         )
     )
-    if exists is None:
+    if member is not None:
+        member.role = demo.role
+    else:
         session.add(
             CourseMember(
                 course_id=course.id,
@@ -135,9 +164,11 @@ def seed_demo_data(
     password: str = DEMO_PASSWORD,
     now: datetime | None = None,
 ) -> SeedResult:
-    """Create the demo rows that are missing and reset the demo accounts' passwords."""
+    """Step 1: the accounts, course, assignment and teams; resets the demo passwords."""
     now = now or datetime.now(UTC)
+    today = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     created: list[str] = []
+    notes: list[str] = []
     # One hash for every account: Argon2 is slow on purpose, and the seed runs on each start.
     password_hash = hash_password(password)
 
@@ -175,17 +206,22 @@ def seed_demo_data(
     if assignment is None:
         # The deadline has passed and the viva window is open, so the student pages
         # (consent, mic check) can be tried straight away.
-        today = now.astimezone(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         assignment = Assignment(
             course_id=course.id,
             title=DEMO_ASSIGNMENT_TITLE,
             deadline=today - timedelta(days=1),
             viva_opens_at=today - timedelta(days=1),
-            viva_closes_at=today + timedelta(days=21),
+            viva_closes_at=today + DEMO_VIVA_WINDOW,
         )
         session.add(assignment)
         session.flush()
         created.append(f"assignment {DEMO_ASSIGNMENT_TITLE}")
+    elif assignment.viva_closes_at <= now:
+        assignment.viva_closes_at = today + DEMO_VIVA_WINDOW
+        notes.append(
+            "The viva window had closed; it is open again until "
+            f"{assignment.viva_closes_at:%Y-%m-%d}."
+        )
 
     # Teams are created only while the assignment has none, so renamed teams and
     # students moved between teams in the UI stay as they are.
@@ -204,7 +240,152 @@ def seed_demo_data(
                 created.append(f"{student.email} in {team_name}")
 
     session.commit()
-    return SeedResult(created=created, users=users, course=course, assignment=assignment)
+    return SeedResult(
+        created=created, users=users, course=course, assignment=assignment, notes=notes
+    )
+
+
+def _demo_teams(session: Session, result: SeedResult) -> dict[str, Team] | None:
+    """The demo's own two teams, found by who is in them, or None when they changed.
+
+    The student who joined the demo later may still be without a team.
+    """
+    members: dict[uuid.UUID, set[uuid.UUID]] = {}
+    for team_id, user_id in session.execute(
+        select(Team.id, TeamMember.user_id)
+        .outerjoin(TeamMember, TeamMember.team_id == Team.id)
+        .where(Team.assignment_id == result.assignment.id)
+    ):
+        members.setdefault(team_id, set())
+        if user_id is not None:
+            members[team_id].add(user_id)
+    late = result.users[LATE_STUDENT.email].id
+    teams: dict[str, Team] = {}
+    for name, demo_members in DEMO_TEAMS.items():
+        full = {result.users[demo.email].id for demo in demo_members}
+        for team_id, user_ids in members.items():
+            if user_ids == full or (late in full and user_ids == full - {late}):
+                team = session.get(Team, team_id)
+                assert team is not None
+                teams[name] = team
+    in_teams = set().union(*members.values()) if members else set()
+    in_demo_teams = set().union(*(members[team.id] for team in teams.values()))
+    if len(teams) != len(DEMO_TEAMS) or (late in in_teams and late not in in_demo_teams):
+        return None
+    return teams
+
+
+def _content_blocker(session: Session, result: SeedResult) -> str | None:
+    """Why the repos, questions and vivas can't be added, or None when they can."""
+    assignment_id = result.assignment.id
+    team_ids = select(Team.id).where(Team.assignment_id == assignment_id)
+    if session.scalar(select(exists().where(Repository.team_id.in_(team_ids)))):
+        return "a team already has a repository"
+    if session.scalar(select(exists().where(Question.assignment_id == assignment_id))):
+        return "there are already questions"
+    if session.scalar(select(exists().where(VivaSession.assignment_id == assignment_id))):
+        return "a viva was already opened"
+    if _demo_teams(session, result) is None:
+        return "the teams were changed"
+    return None
+
+
+def _has_demo_repos(session: Session, assignment: Assignment) -> bool:
+    """True once step 2 ran, whatever was changed or deleted in the app since."""
+    urls = [repo.url for repo in DEMO_TEAM_REPOS.values()]
+    return bool(
+        session.scalar(
+            select(
+                exists().where(
+                    Repository.url.in_(urls),
+                    Repository.team_id.in_(
+                        select(Team.id).where(Team.assignment_id == assignment.id)
+                    ),
+                )
+            )
+        )
+    )
+
+
+def seed_demo_content(
+    session: Session,
+    settings: Settings,
+    result: SeedResult,
+    *,
+    now: datetime | None = None,
+) -> None:
+    """Step 2: the repos, questions and vivas, once and all or nothing."""
+    now = now or datetime.now(UTC)
+    assignment = result.assignment
+    if _has_demo_repos(session, assignment):
+        return
+    # Held until the commit, so nobody opens a viva or adds a team in between.
+    session.refresh(assignment, with_for_update={"key_share": True})
+    blocker = _content_blocker(session, result)
+    if blocker is not None:
+        result.notes.append(
+            f"The demo repos, questions and vivas were not added, because {blocker} in "
+            f"{assignment.title!r}. To get them, start from an empty database "
+            "(this deletes everything in it): docker compose down -v, then "
+            "docker compose up -d."
+        )
+        return
+    teams = _demo_teams(session, result)
+    assert teams is not None
+
+    late = result.users[LATE_STUDENT.email]
+    in_team = session.scalar(
+        select(TeamMember.id).where(
+            TeamMember.assignment_id == assignment.id, TeamMember.user_id == late.id
+        )
+    )
+    if in_team is None:
+        session.add(
+            TeamMember(team_id=teams["Team 1"].id, assignment_id=assignment.id, user_id=late.id)
+        )
+        session.flush()
+        result.created.append(f"{late.email} in {teams['Team 1'].name}")
+
+    timeline = Timeline.before(now, assignment)
+    students = {demo.email.partition("@")[0]: result.users[demo.email] for demo in DEMO_STUDENTS}
+    authors = {
+        demo.email.partition("@")[0]: Identity(demo.display_name, demo.email)
+        for demo in DEMO_STUDENTS
+    }
+    for name, repo in DEMO_TEAM_REPOS.items():
+        import_demo_repo(
+            session,
+            settings,
+            repo=repo,
+            team=teams[name],
+            assignment=assignment,
+            authors=authors,
+            at=timeline.imported,
+        )
+        result.created.append(f"repo {repo.folder} for {teams[name].name}")
+    add_starting_points(
+        session,
+        assignment,
+        students,
+        lecturer=result.users[DEMO_LECTURER.email],
+        timeline=timeline,
+    )
+    result.created.append("questions for every student")
+    result.created.append("a finished viva (student1) and an open one (student2)")
+    session.commit()
+
+
+def _seed_all(
+    session: Session, settings: Settings, password: str, *, load_test: bool
+) -> SeedResult:
+    result = seed_demo_data(session, password=password)
+    seed_demo_content(session, settings, result)
+    if load_test:
+        lines = seed_load_test(
+            session, settings, lecturer=result.users[DEMO_LECTURER.email], password=password
+        )
+        result.notes.extend(lines)
+    return result
 
 
 def _ask_password() -> str | None:
@@ -226,6 +407,8 @@ def _print_summary(result: SeedResult, password: str, shared: bool, frontend_url
             print(f"  - {line}")
     else:
         print("Demo data was already there; nothing new was created.")
+    for note in result.notes:
+        print(f"Note: {note}")
     print()
     print(f"Sign in at {frontend_url} with any of these accounts:")
     for demo in DEMO_USERS:
@@ -255,12 +438,21 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
     parser.add_argument(
         "--load-test",
         action="store_true",
-        help="Add load-test students and vivas to the demo course (not built yet).",
+        help="Also add a separate course with 20 students and open vivas for the load "
+        "test, or reset it. Only on a laptop or CI, with LLM_PROVIDER_OVERRIDE=fake.",
     )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     settings = get_settings()
     local = _is_local(settings.frontend_url)
+    if args.load_test and not (local and settings.llm_provider_override == "fake"):
+        print(
+            "Error: --load-test only runs on a laptop or CI (FRONTEND_URL on this machine) "
+            "with LLM_PROVIDER_OVERRIDE=fake, so it can never reach real students or a "
+            "real AI provider. Nothing was created.",
+            file=sys.stderr,
+        )
+        return 1
     if args.ask_password:
         password = _ask_password()
         if password is None:
@@ -286,13 +478,13 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
         return 1
 
     try:
-        result = _run_seed(session, settings.database_url, password)
+        result = _run_seed(session, settings, password, load_test=args.load_test)
     except Exception:
         if not args.on_start:
             raise
         traceback.print_exc()
         print(
-            "Warning: the demo data was not created (see the error above). The server "
+            "Warning: the demo data is not complete (see the error above). The server "
             "starts anyway; run python -m vivacode.seed to try again.",
             file=sys.stderr,
         )
@@ -300,19 +492,18 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
 
     shared = not args.ask_password
     _print_summary(result, password, shared=shared, frontend_url=settings.frontend_url)
-    if args.load_test:
-        print()
-        print("--load-test is not built yet (week 9, PBI-43); only the demo data was created.")
     return 0
 
 
-def _run_seed(session: Session | None, database_url: str, password: str) -> SeedResult:
+def _run_seed(
+    session: Session | None, settings: Settings, password: str, *, load_test: bool
+) -> SeedResult:
     if session is not None:
-        return seed_demo_data(session, password=password)
-    configure_database(database_url)
+        return _seed_all(session, settings, password, load_test=load_test)
+    configure_database(settings.database_url)
     db_session = get_session_factory()()
     try:
-        return seed_demo_data(db_session, password=password)
+        return _seed_all(db_session, settings, password, load_test=load_test)
     except Exception:
         db_session.rollback()
         raise

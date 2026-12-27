@@ -18,6 +18,12 @@ def _count(db_session: Session, model: type) -> int:
     return db_session.scalar(select(func.count()).select_from(model)) or 0
 
 
+@pytest.fixture()
+def accounts_only(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the repos, questions and vivas (test_seed_content.py), which take seconds."""
+    monkeypatch.setattr(seed, "seed_demo_content", lambda *args, **kwargs: None)
+
+
 def _sign_in(client: TestClient, email: str, password: str = seed.DEMO_PASSWORD) -> int:
     client.cookies.clear()
     response = client.post(
@@ -42,12 +48,13 @@ def test_seed_creates_the_demo_accounts_course_and_teams(db_session: Session) ->
     members = db_session.scalars(
         select(CourseMember).where(CourseMember.course_id == course.id)
     ).all()
-    assert sorted(m.role for m in members) == ["lecturer", *["student"] * 4, "tutor"]
+    assert sorted(m.role for m in members) == ["lecturer", *["student"] * 5, "tutor"]
     assert sorted(m.student_number for m in members if m.role == "student") == [
         "DEMO0001",
         "DEMO0002",
         "DEMO0003",
         "DEMO0004",
+        "DEMO0005",
     ]
 
     # The viva window is open on the day the seed runs.
@@ -67,7 +74,11 @@ def test_seed_creates_the_demo_accounts_course_and_teams(db_session: Session) ->
         for team in teams
     }
     assert by_team == {
-        "Team 1": ["student1@vivacode.test", "student2@vivacode.test"],
+        "Team 1": [
+            "student1@vivacode.test",
+            "student2@vivacode.test",
+            "student5@vivacode.test",
+        ],
         "Team 2": ["student3@vivacode.test", "student4@vivacode.test"],
     }
 
@@ -82,6 +93,8 @@ def test_running_the_seed_again_creates_nothing_and_resets_the_demo_passwords(
     lecturer.password_hash = "changed-by-someone"
     lecturer.failed_logins = 5
     lecturer.locked_until = datetime.now(UTC) + timedelta(minutes=1)
+    tutor = first.users[seed.DEMO_TUTOR.email]
+    tutor.role = "student"
     db_session.commit()
 
     second = seed.seed_demo_data(db_session)
@@ -91,6 +104,8 @@ def test_running_the_seed_again_creates_nothing_and_resets_the_demo_passwords(
     db_session.refresh(lecturer)
     assert verify_password(seed.DEMO_PASSWORD, lecturer.password_hash)
     assert (lecturer.failed_logins, lecturer.locked_until) == (0, None)
+    db_session.refresh(tutor)
+    assert tutor.role == "tutor"
 
 
 def test_renaming_the_course_assignment_and_teams_creates_nothing_new(
@@ -113,6 +128,21 @@ def test_renaming_the_course_assignment_and_teams_creates_nothing_new(
     assert {m: _count(db_session, m) for m in models} == counts
     assert (second.course.id, second.assignment.id) == (first.course.id, first.assignment.id)
     assert (second.course.code, second.assignment.title) == ("OOP2026", "Final project")
+
+
+def test_a_closed_viva_window_is_opened_again_and_an_open_one_is_left_alone(
+    db_session: Session,
+) -> None:
+    now = datetime(2026, 12, 8, 9, 30, tzinfo=UTC)
+    first = seed.seed_demo_data(db_session, now=now)
+    closes = first.assignment.viva_closes_at
+
+    later = seed.seed_demo_data(db_session, now=closes - timedelta(minutes=1))
+    assert (later.assignment.viva_closes_at, later.notes) == (closes, [])
+
+    after = seed.seed_demo_data(db_session, now=closes + timedelta(days=30))
+    assert after.assignment.viva_closes_at > closes + timedelta(days=50)
+    assert "open again until" in after.notes[0]
 
 
 def test_a_student_moved_to_another_team_stays_there(db_session: Session) -> None:
@@ -144,7 +174,7 @@ def test_every_demo_account_signs_in_with_the_shared_password(
     _sign_in(client, seed.DEMO_LECTURER.email)
     courses = client.get("/api/v1/courses").json()["items"]
     assert [(c["code"], c["my_role"], c["student_count"]) for c in courses] == [
-        (seed.DEMO_COURSE_CODE, "owner", 4)
+        (seed.DEMO_COURSE_CODE, "owner", 5)
     ]
 
 
@@ -154,6 +184,7 @@ def test_the_shared_password_passes_the_password_rules() -> None:
     assert validate_password_error(seed.DEMO_PASSWORD) is None
 
 
+@pytest.mark.usefixtures("accounts_only")
 def test_main_prints_the_accounts_and_the_shared_password(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -169,10 +200,8 @@ def test_main_prints_the_accounts_and_the_shared_password(
         assert email in out
     assert seed.DEMO_PASSWORD in out
 
-    assert seed.main(["--load-test"], session=db_session) == 0
-    out = capsys.readouterr().out
-    assert "nothing new was created" in out
-    assert "--load-test is not built yet" in out
+    assert seed.main([], session=db_session) == 0
+    assert "nothing new was created" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -231,6 +260,7 @@ def test_main_on_start_exits_0_when_the_seed_fails(
         seed.main([], session=db_session)
 
 
+@pytest.mark.usefixtures("accounts_only")
 def test_main_with_ask_password_uses_the_typed_password(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
