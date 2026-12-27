@@ -19,6 +19,8 @@ from vivacode.errors import ErrorResponse
 from vivacode.schemas.reviews import (
     DecisionRequest,
     DecisionSaved,
+    ResetVivaOut,
+    ResetVivaRequest,
     ReviewScore,
     ScoreOverrideRequest,
     VivaReview,
@@ -312,3 +314,16 @@ def continue_viva(
 ) -> None:
     """Continue a paused viva with its remaining time (design §10, §12, M14, S18)."""
     review_service.continue_viva(session, user, viva_id)
+
+
+@router.post("/{viva_id}/reset", response_model=ResetVivaOut, responses=WRITE_ERRORS)
+def reset_viva(
+    viva_id: uuid.UUID,
+    payload: ResetVivaRequest,
+    user: StaffUser,
+    session: DbSession,
+    mailer: MailerDep,
+) -> ResetVivaOut:
+    """Close this attempt as reset (read-only) and open a new attempt with unseen
+    questions (design §5 M20, §10, §12)."""
+    return review_service.reset_viva(session, mailer, user, viva_id, payload)

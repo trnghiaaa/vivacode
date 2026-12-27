@@ -258,3 +258,32 @@ def viva_submitted(
         button_url=url,
         after_button=["You can turn these emails off in Account."],
     )
+
+
+def viva_reopened(
+    *,
+    frontend_url: str,
+    student_name: str,
+    assignment_title: str,
+    course_name: str,
+    closes_at: datetime,
+) -> RenderedEmail:
+    """M20: staff reset the student's viva and the new attempt is open.
+
+    Never includes `reset_reason`, `reset_by`, or `reset_type`.
+    """
+    url = f"{_base(frontend_url)}/home"
+    return _render(
+        template="viva_reopened",
+        frontend_url=frontend_url,
+        subject=f"Your viva for {assignment_title} has been reopened",
+        greeting=f"Hello {student_name},",
+        paragraphs=[
+            f"Your spoken viva for {assignment_title} in {course_name} has been reopened "
+            "with a new set of questions about the code you wrote.",
+            f"You can take it until {_vietnam_time(closes_at)}.",
+            "Take it somewhere quiet, on a computer with a microphone.",
+        ],
+        button_label="Open VivaCode",
+        button_url=url,
+    )
