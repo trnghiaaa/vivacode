@@ -650,6 +650,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Show each button only to the roles the route allows, and show the route's reason when a delete is refused
   - [ ] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
   - [ ] Unit tests for the dialogs; check all three deletes against the real backend
+- [ ] **Five-year retention and logged date changes** (PBI-37 Course settings, data deletion and retention). Read: §5 M1 and M18; §11 Course; §13 L4; §15 Privacy controls. Needs the docs change from #84.
+  - [ ] Migration: new courses keep their data for 5 years by default; existing courses keep their date, because students were shown it when they consented
+  - [ ] PATCH /courses/{id}: only the owner can move the retention date earlier; co-owners can only move it later, so they cannot get round the owner-only "Delete all course data"
+  - [ ] write_audit() when the date changes, with the old and new date; add the pair to AUDIT_PAIRS
+  - [ ] L4: tell co-owners that only the owner can choose an earlier date, and show the route's error on the field
+  - [ ] Tests: the new default, owner and co-owner moving the date both ways, one audit row per change and none when the date stays the same
 - [x] **Audit log route and coverage** (PBI-36 Audit log). Read: §5 M17 and M18; §11 AuditLog.
   - [x] GET /courses/{id}/audit-log with actor and type filters
   - [x] An integration test per change type proving a row is written in the same transaction
