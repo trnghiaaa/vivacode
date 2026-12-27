@@ -34,7 +34,8 @@ There are three environments. Each uses its own database and its own API keys, s
 - releases queue places held by interrupted sessions for more than 10 minutes (M19);
 - deletes practice audio left from finished practice vivas (ST6);
 - deletes expired invites and password reset tokens;
-- deletes all data of courses past their retention date, including stored audio and repository snapshots (`RepositoryFile`); clones are never kept.
+- deletes all data of courses past their retention date, including stored audio and repository snapshots (`RepositoryFile`); clones are never kept;
+- emails every lecturer about an AI model at 80% or more of a daily limit, at most once a day per model (S9). This runs last, after the other tasks are saved.
 
 Every task is safe to run twice, so a missed or repeated tick causes no harm.
 
@@ -67,6 +68,7 @@ GROQ_STT_MODEL=whisper-large-v3-turbo
 GEMINI_API_KEY=
 GEMINI_MODEL=
 LLM_PROVIDER_OVERRIDE=       # set to "fake" for tests
+AI_DAILY_BUDGETS=            # S9: daily limits per model, as JSON on one line (section 9); empty means no warnings
 
 # GitHub
 GITHUB_API_TOKEN=            # team token for the GitHub API (M3, M4)
@@ -108,6 +110,6 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret fil
 
 - **Render free web services sleep** after about 15 minutes without traffic and take about 30–60 seconds to wake. Before a demo or pilot session, open the site a few minutes early.
 - **Supabase free projects pause** after 1 week without activity; use the app at least once a week, and check the dashboard before each pilot day.
-- **Free AI limits reset daily** and change without notice; the S9 monitor warns at 80% of the day's budget.
+- **Free AI limits reset daily** and change without notice; the S9 monitor warns when a model reaches 80% of a daily limit set in `AI_DAILY_BUDGETS`.
 - Record a backup demo video in the final week, in case Wi-Fi or a service fails on the day.
 - **Keep the backend awake on pilot and demo days** with a free uptime monitor (for example, UptimeRobot) that calls `/api/v1/health` every 5 minutes. It also emails the team if the backend goes down.

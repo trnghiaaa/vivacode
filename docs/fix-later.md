@@ -255,9 +255,9 @@ Added with the repository import job (PBI-08, week 6).
 
 ### Suggested cap uses estimated token numbers
 
-- **Fix when:** after the load test (week 9, Testing and ops: "Locust run", PBI-55), or once the AI usage page (S9) shows real tokens per follow-up call.
+- **Fix when:** after the load test (week 9, Testing and ops: "Locust run", PBI-55), or once real vivas have logged enough follow-up calls in `LLMCall`.
 - **Now:** the suggested cap assumes an 8,000 tokens-per-minute limit (the low end in design M19), about 1,875 tokens per follow-up call (15,000 tokens over 8 calls, design section 9), one call per turn, and uses half the limit as headroom. Those numbers give 4 with the default timings, as the design says, but nobody has measured them.
-- **Change:** set `PROVIDER_TOKENS_PER_MINUTE`, `TOKENS_PER_FOLLOW_UP_CALL` and the headroom share from the load test or S9 numbers, and update the expected caps in `tests/unit/test_timing.py`. If the cap should follow the provider in use (Vertex AI allows far more), read the limit from config instead.
+- **Change:** set `PROVIDER_TOKENS_PER_MINUTE`, `TOKENS_PER_FOLLOW_UP_CALL` and the headroom share from the load test, or from the `follow_up_decision` rows in `LLMCall` (`tokens_in` plus `tokens_out`; the AI usage page shows tokens per model, not per kind of call), and update the expected caps in `tests/unit/test_timing.py`. If the cap should follow the provider in use (Vertex AI allows far more), read the limit from config instead.
 - **Where:** `backend/src/vivacode/viva/timing.py`, the constants above `suggested_cap()`.
 
 ### Per-type timings (S16) are not in the estimate
@@ -421,11 +421,11 @@ Added with the transcription and mic-check routes (PBI-10, week 5).
 
 Added with the student viva routes (PBI-20, week 7).
 
-### Answer audio duration and Whisper timestamp verification
+### Speech start and pauses are not checked against Whisper's timestamps
 
 - **Fix when:** "Response delay" (week 8, Backend AI, PBI-25).
-- **Now:** `submit_answer()` saves audio, runs `LLMRouter.transcribe()`, handles silence hiding (`Turn.silent` + `silent_audio` flag) and double-failure recovery (`Turn.needs_audio_review` + `needs_audio_review` flag), and records `speech_start_ms` and `pauses_ms` as sent. It does not yet measure `Turn.audio_seconds` from the audio file or verify `speech_start_ms` / `pauses_ms` against Whisper segment timestamps.
-- **Change:** add Whisper segment verification and `Turn.audio_seconds` measurement inside `submit_answer()`.
+- **Now:** `submit_answer()` saves audio, runs `LLMRouter.transcribe()`, handles silence hiding (`Turn.silent` + `silent_audio` flag) and double-failure recovery (`Turn.needs_audio_review` + `needs_audio_review` flag), and records `speech_start_ms` and `pauses_ms` as sent. `Turn.audio_seconds` is measured from the file (PBI-41, `viva/audio_length.py`), but `speech_start_ms` and `pauses_ms` are not yet checked against Whisper's segment timestamps.
+- **Change:** add the Whisper segment check inside `submit_answer()`.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `submit_answer()`.
 
 ### `replays_left` is not stored on the server
@@ -554,6 +554,38 @@ Added with the AI provider layer (PBI-09, week 5).
 - **Now:** `LLMRouter.complete()` catches `ValueError` and `TypeError` along with provider errors. A bug in our code, such as a wrong argument, is logged as a failed attempt, falls through to the fallback, and ends as `ai_unavailable` instead of an error with a stack trace.
 - **Change:** catch only `ProviderError`, `httpx.HTTPError`, `TimeoutError` and pydantic's `ValidationError` (invalid JSON). Have the providers raise `ProviderError` for setup problems that should still fall back, such as an empty model name, and let every other error raise.
 - **Where:** `backend/src/vivacode/ai/router.py` (`LLMRouter.complete()`, and `LLMRouter.transcribe()`, which catches the same errors), `backend/src/vivacode/ai/openai_compatible.py` (`complete()`), `backend/src/vivacode/ai/vertex.py` (`complete()`).
+
+## AI usage
+
+Added with the AI usage page and its warning (PBI-41 and PBI-46, week 10).
+
+### The daily limits are not set
+
+- **Fix when:** "Production AI limits" (week 8, Backend AI, PBI-58), before the live site relies on the warning.
+- **Now:** `AI_DAILY_BUDGETS` is empty, so the AI usage page shows use only, and neither the banner nor the email ever warns. The numbers we have disagree: design section 9 says about 1,000 requests a day for gpt-oss-120b, while Groq's public page (read on 27 Dec 2026) lists 100 a day for gpt-oss-120b, gpt-oss-20b and Whisper, and 2 hours of audio a day for Whisper. That page may show the paid plan, so neither is safe to copy.
+- **Change:** someone with the team's Groq account reads https://console.groq.com/settings/limits, sets `AI_DAILY_BUDGETS` on Render (format and example in `.env.example`), and corrects the numbers in design section 9. If 100 requests a day is right, one class uses it up after about 10 vivas (8 to 14 follow-up calls each, design section 9). Do the same for Gemini if demo courses use it.
+- **Where:** Render's environment settings; `docs/design/05-ai-design.md` (Free-tier budget).
+
+### Groq's reset time is a guess
+
+- **Fix when:** with the previous entry.
+- **Now:** Groq's docs don't say when its daily limits reset, so we count its day from 00:00 UTC (07:00 in Vietnam). If it resets at another time, or counts the last 24 hours, the page can show less use than Groq counts, and the reset time in the banner and email is wrong.
+- **Change:** use up or watch a daily limit in Groq's console and note when it resets (a 429 also says how long to wait), or ask Groq's support. Then change the zone, and the texts too if it is a rolling 24 hours.
+- **Where:** `backend/src/vivacode/services/ai_usage.py`, `_ZONES` and `_ZONE_NAMES`; `docs/design/05-ai-design.md` (Free-tier budget).
+
+### Our numbers have not been compared with the providers' dashboards
+
+- **Fix when:** after the first day of real use with production keys; needed before S9 is ticked in the feature checklist (its done-when says within 10%).
+- **Now:** everything was tested with the fake provider and invented rows. Known differences: we count cached tokens, which Groq's limits leave out; Groq bills at least 10 seconds of audio per request, and may count its limit that way; the prompt tests and `check_wer.py` use the same key but are not logged; Gemini's thinking tokens may be missing from the counts it returns; and a failed transcription logs no audio.
+- **Change:** compare one full day of requests, tokens and audio per model with the Groq (and Gemini) dashboard. If a number is more than 10% off, correct what counts.
+- **Where:** `backend/src/vivacode/services/ai_usage.py`, `_count_calls()`; `backend/src/vivacode/ai/router.py`, `_log_call()`.
+
+### No warning email goes out while the scheduled tasks are off
+
+- **Fix when:** when `TICK_ENABLED` is set (see "tick.yml is off until production is live").
+- **Now:** the AI usage warning email is sent by `/internal/tick`, which nothing calls yet. The banner works without it. Once the tick runs, an email can be late by the time between two runs.
+- **Change:** nothing in the code. After turning the tick on, check that its answer lists `ai_usage_warnings` as `ok`.
+- **Where:** `.github/workflows/tick.yml`; `backend/src/vivacode/tasks/tick.py`, `_send_ai_usage_warnings()`.
 
 ## Privacy deletes
 

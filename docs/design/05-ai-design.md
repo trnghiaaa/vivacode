@@ -136,6 +136,12 @@ One scoring call per viva, after the last answer, using the rubric in M15. The o
 
 Free limits change often, so we read the real numbers from each provider's dashboard and the S9 usage monitor. At the time of writing, Groq's free plan allows roughly 1,000 requests and 200,000 tokens per day for gpt-oss-120b, 8,000 tokens per minute (question generation waits out a rate limit, up to 60 seconds, instead of failing), and a daily audio allowance for Whisper ([Groq rate limits](https://console.groq.com/docs/rate-limits)). Gemini's free limits are set per project and were cut several times in 2026 ([Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
 
+**Daily limits in the app (S9).** `AI_DAILY_BUDGETS` holds the limits L12 and the 80% warning compare against, as JSON: provider, then model, then any of `requests`, `tokens` and `audio_seconds` per day. It is empty by default: a model without a limit shows its use and never warns. A value the app cannot read stops the backend at startup with a message that names the wrong part.
+
+- **Per model,** because the providers set their limits per model. A model warns when its requests, tokens or audio reach 80%, whichever comes first.
+- **What counts:** every attempt logged in `LLMCall`, retries and fallbacks included, except those refused with 429, which show as errors only. The prompt tests and the transcription check do not go through the router, so they are not counted.
+- **When a day starts:** when the provider's limits reset. Gemini: midnight Pacific time, daylight saving included (Vertex AI is counted the same way). Groq does not say, so we assume 00:00 UTC. L12, the banner and the email show the reset in Vietnam time.
+
 | Per viva (estimate) | Calls | Tokens |
 | --- | --- | --- |
 | Question generation (per student, once) | 5–10 | about 10,000 |

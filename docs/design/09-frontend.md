@@ -229,8 +229,8 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### L12 · AI usage (S9)
 
-- **Shows:** today's requests and tokens per provider and model against the free limit, a 14-day history chart, and recent errors (rate limits, timeouts).
-- **Warning:** a banner appears on every lecturer page when any provider passes 80% of its daily budget.
+- **Shows:** today's totals (requests, tokens, audio, errors); a table per model with its requests, and its tokens or audio, against its daily limits, or use only when no limit is set; requests per day for the last 14 days, one bar chart per provider used, with the same numbers as a table; and the latest errors, as a kind (rate limit, timeout…) and a task. It never names a course or a student. Reset times are in Vietnam time.
+- **Warning:** a banner under the top bar of every lecturer page when a model has used 80% or more of a daily limit, with the reset time for one model, or a list for several. Tutors never see it. It is checked when a page opens, at most once a minute, and simply does not show if the check fails.
 
 #### L13 · Account
 
