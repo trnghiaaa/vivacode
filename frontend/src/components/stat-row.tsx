@@ -56,8 +56,9 @@ export function StatRow({
             <span className="type-stat">{stat.value}</span>
             {stat.unit ? <span className="text-ink-muted">{stat.unit}</span> : null}
           </dd>
-          {stat.note ? <span className="text-ink-muted">{stat.note}</span> : null}
-          {stat.extra}
+          {/* A group in a <dl> may hold only <dt> and <dd>. */}
+          {stat.note ? <dd className="m-0 text-ink-muted">{stat.note}</dd> : null}
+          {stat.extra ? <dd className="m-0">{stat.extra}</dd> : null}
         </div>
       ))}
     </dl>
