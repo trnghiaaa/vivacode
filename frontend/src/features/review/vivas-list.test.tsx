@@ -48,6 +48,7 @@ const row = (over: Partial<VivaRow> & { name: string }): VivaRow => ({
   ...over,
 });
 
+// In the order the API sends: review flags first, then latest first, not started last.
 const LIST: VivaList = {
   items: [
     row({ name: "A" }),
@@ -62,8 +63,8 @@ const LIST: VivaList = {
       paused: { reason: "technical_problem", question: 4 },
       can_continue: true,
     }),
-    row({ name: "B", status: "reviewed", decision: "accept", flags: { review: 0, info: 0 }, started_at: "2026-11-13T08:40:00Z" }),
     row({ name: "E", team: "Team 1", status: "in_progress", started_at: "2026-11-17T03:12:00Z", duration_seconds: null, averages: null, flags: { review: 0, info: 0 }, can_reset: false }),
+    row({ name: "B", status: "reviewed", decision: "accept", flags: { review: 0, info: 0 }, started_at: "2026-11-13T08:40:00Z" }),
     row({ name: "D", status: "not_started", id: null, started_at: null, duration_seconds: null, averages: null, flags: { review: 0, info: 0 }, can_reset: false }),
   ],
   live: { in_progress: 1, waiting: 0, paused: 1 },
@@ -80,6 +81,15 @@ function backend(routes: Record<string, Route>) {
 }
 const calls = (key: string) =>
   fetchMock.mock.calls.filter(([input, init]) => `${init?.method ?? "GET"} ${String(input).replace("/api/v1", "")}` === key);
+
+/** The students shown, top to bottom, without "Student ". */
+const names = () =>
+  within(screen.getByRole("table", { name: "Vivas" }))
+    .getAllByRole("row")
+    .slice(1)
+    .map((r) => within(r).getAllByRole("cell")[0]!.textContent!.replace("Student ", ""));
+const choose = (user: ReturnType<typeof userEvent.setup>, filter: string, option: string) =>
+  user.selectOptions(screen.getByRole("combobox", { name: filter }), option);
 
 const COURSES = () => jsonResponse({ items: [], total: 0, page: 1, page_size: 25 });
 
@@ -112,7 +122,7 @@ describe("VivasList", () => {
     expect(calls("GET /assignments/a2/vivas")).toHaveLength(3);
   });
 
-  it("shows the live counts and a row per student, latest first", async () => {
+  it("shows the live counts and a row per student, flagged first", async () => {
     backend({ "GET /assignments/a2": () => jsonResponse(ASSIGNMENT), "GET /assignments/a2/vivas": () => jsonResponse(LIST) });
     renderWithProviders(<VivasList assignmentId="a2" />);
 
@@ -121,21 +131,15 @@ describe("VivasList", () => {
       "1 in progress0 waiting for a place1 paused",
     );
     const rows = within(table).getAllByRole("row").slice(1);
-    expect(rows.map((r) => within(r).getAllByRole("cell")[0]!.textContent)).toEqual([
-      "Student K",
-      "Student E",
-      "Student A",
-      "Student B",
-      "Student D",
-    ]);
-    const a = rows[2]!;
+    expect(names()).toEqual(["A", "K", "E", "B", "D"]);
+    const a = rows[0]!;
     expect(a).toHaveTextContent("14 Nov, 14:05");
     expect(a).toHaveTextContent("14 min 32 s");
     expect(a).toHaveTextContent("2.4 · 1.9 · 2.6");
     expect(within(a).getByLabelText("1 review flags, 2 info flags")).toBeInTheDocument();
     expect(a).toHaveTextContent("Not decided");
     expect(within(a).getByRole("link", { name: "Review" })).toHaveAttribute("href", "/vivas/v-A/review");
-    expect(rows[0]).toHaveTextContent("Technical problem reported at Q4");
+    expect(rows[1]).toHaveTextContent("Technical problem reported at Q4");
     expect(rows[3]).toHaveTextContent("Accept");
     expect(rows[3]).toHaveTextContent("None");
     expect(within(rows[4]!).queryByRole("button")).not.toBeInTheDocument();
@@ -151,11 +155,128 @@ describe("VivasList", () => {
     await user.selectOptions(screen.getByRole("combobox", { name: "Flags" }), "Review flags");
     expect(within(table).getAllByRole("row")).toHaveLength(2);
     expect(table).toHaveTextContent("Student A");
-    await user.selectOptions(screen.getByRole("combobox", { name: "Flags" }), "Any flag");
+    await user.selectOptions(screen.getByRole("combobox", { name: "Flags" }), "With or without flags");
     await user.selectOptions(screen.getByRole("combobox", { name: "Team" }), "Team 3");
     expect(within(screen.getByRole("table", { name: "Vivas" })).getAllByRole("row")).toHaveLength(2);
     await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "Reviewed");
     expect(await screen.findByRole("heading", { name: "No vivas match these filters" })).toBeInTheDocument();
+  });
+
+  it("sorts by flagged first unless date or student is chosen, with ties by student", async () => {
+    const user = userEvent.setup();
+    const none = { review: 0, info: 0 };
+    const unstarted = { status: "not_started", id: null, started_at: null, flags: none } as const;
+    const items = [
+      row({ name: "C", started_at: "2026-11-14T03:00:00Z" }),
+      row({ name: "G", started_at: "2026-11-12T03:00:00Z" }),
+      // Opened but not started, with a commit mismatch: last of the flagged ones.
+      row({ name: "H", ...unstarted, id: "v-H", flags: { review: 1, info: 0 } }),
+      row({ name: "F", started_at: "2026-11-15T03:00:00Z", flags: { review: 0, info: 4 } }),
+      row({ name: "B", started_at: "2026-11-14T03:00:00Z", flags: none }),
+      row({ name: "A", ...unstarted }),
+      row({ name: "E", ...unstarted }),
+    ];
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /assignments/a2/vivas": () => jsonResponse({ ...LIST, items }),
+    });
+    renderWithProviders(<VivasList assignmentId="a2" />);
+    await screen.findByRole("table", { name: "Vivas" });
+
+    expect(screen.getByRole("combobox", { name: "Sort" })).toHaveDisplayValue("Flagged first");
+    expect(names()).toEqual(["C", "G", "H", "F", "B", "A", "E"]);
+    await choose(user, "Sort", "Date, latest first");
+    expect(names()).toEqual(["F", "B", "C", "G", "A", "E", "H"]);
+    await choose(user, "Sort", "Student");
+    expect(names()).toEqual(["A", "B", "C", "E", "F", "G", "H"]);
+    await choose(user, "Sort", "Flagged first");
+    expect(names()).toEqual(["C", "G", "H", "F", "B", "A", "E"]);
+  });
+
+  describe("with every combination of status, team and flags", () => {
+    const FLAGS = { review: { review: 1, info: 0 }, both: { review: 1, info: 1 }, info: { review: 0, info: 1 }, none: { review: 0, info: 0 } };
+    const items = (["review", "both", "info", "none"] as const).flatMap((flags) =>
+      (["submitted", "reviewed"] as const).flatMap((status) =>
+        ["Team 1", "Team 2"].map((team) =>
+          row({ name: `${flags} ${status} ${team}`, status, team, flags: FLAGS[flags] }),
+        ),
+      ),
+    );
+    const open = async () => {
+      backend({
+        "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+        "GET /assignments/a2/vivas": () => jsonResponse({ ...LIST, items }),
+      });
+      renderWithProviders(<VivasList assignmentId="a2" />);
+      await screen.findByRole("table", { name: "Vivas" });
+    };
+
+    it.each([
+      ["Review flags", ["review", "both"]],
+      ["Info flags", ["both", "info"]],
+      ["No flags", ["none"]],
+      ["With or without flags", ["review", "both", "info", "none"]],
+    ])("shows only the vivas that match all three: %s", async (option, kinds) => {
+      const user = userEvent.setup();
+      await open();
+      await choose(user, "Status", "Submitted");
+      await choose(user, "Team", "Team 2");
+      await choose(user, "Flags", option);
+      expect(names()).toEqual(kinds.map((kind) => `${kind} submitted Team 2`));
+      expect(screen.getByText(`Showing ${kinds.length} of 16`)).toBeInTheDocument();
+    });
+
+    it("says so when none match, and shows them again once a filter is cleared", async () => {
+      const user = userEvent.setup();
+      await open();
+      await choose(user, "Flags", "Review flags");
+      await choose(user, "Team", "Team 1");
+      await choose(user, "Status", "Paused");
+      expect(screen.getByRole("heading", { name: "No vivas match these filters" })).toBeInTheDocument();
+      expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
+      // The live counts are the whole class's, whatever is filtered.
+      expect(screen.getByText(/paused$/)).toHaveTextContent("1 paused");
+      await choose(user, "Status", "All statuses");
+      expect(names()).toEqual(["review submitted Team 1", "review reviewed Team 1", "both submitted Team 1", "both reviewed Team 1"]);
+    });
+  });
+
+  it("keeps the filters and the sort when the list updates itself", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const running = row({ name: "Z", status: "in_progress" });
+    const early = row({ name: "A", started_at: "2026-11-13T03:00:00Z" });
+    const late = row({ name: "C", started_at: "2026-11-15T03:00:00Z" });
+    const plain = row({ name: "B", flags: { review: 0, info: 0 } });
+    const other = row({ name: "D", team: "Team 3" });
+    let now = [late, other, running, early, plain];
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /assignments/a2/vivas": () => jsonResponse({ ...LIST, items: now }),
+    });
+    renderWithProviders(<VivasList assignmentId="a2" />);
+    await screen.findByRole("table", { name: "Vivas" });
+    await choose(user, "Status", "Submitted");
+    await choose(user, "Team", "Team 2");
+    await choose(user, "Flags", "Review flags");
+    await choose(user, "Sort", "Student");
+    expect(names()).toEqual(["A", "C"]);
+
+    // B gets a review flag, so the API now sends it among the flagged ones.
+    now = [late, { ...plain, flags: { review: 1, info: 0 } }, other, running, early];
+    await act(() => vi.advanceTimersByTimeAsync(10_100));
+    expect(names()).toEqual(["A", "B", "C"]);
+    expect(screen.getByRole("combobox", { name: "Status" })).toHaveDisplayValue("Submitted");
+    expect(screen.getByRole("combobox", { name: "Team" })).toHaveDisplayValue("Team 2");
+    expect(screen.getByRole("combobox", { name: "Flags" })).toHaveDisplayValue("Review flags");
+    expect(screen.getByRole("combobox", { name: "Sort" })).toHaveDisplayValue("Student");
+
+    // Back on flagged first, the next update shows in the API's order.
+    await choose(user, "Sort", "Flagged first");
+    expect(names()).toEqual(["C", "B", "A"]);
+    now = [{ ...plain, flags: { review: 1, info: 0 }, started_at: "2026-11-16T03:00:00Z" }, late, other, running, early];
+    await act(() => vi.advanceTimersByTimeAsync(10_100));
+    expect(names()).toEqual(["B", "C", "A"]);
   });
 
   it("resets a viva with a reason and a required note (M20)", async () => {

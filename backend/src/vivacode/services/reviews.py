@@ -343,10 +343,23 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
     return rows
 
 
+def _flagged_first(review_flags: int, started_at: datetime | None) -> tuple[bool, bool, float]:
+    """Sort key for the Vivas list (S3), shared by L10 and by Previous and Next on L11:
+    vivas with a review flag first, and in each group the latest start first, with those
+    not started last. Sort a list already in name order, so that ties stay in it."""
+    return (
+        review_flags == 0,
+        started_at is None,
+        -started_at.timestamp() if started_at is not None else 0.0,
+    )
+
+
 def list_vivas(session: Session, user: User, assignment_id: uuid.UUID) -> VivaList:
-    """GET /assignments/{id}/vivas: each student's latest viva and the live counts (L10)."""
+    """GET /assignments/{id}/vivas: each student's latest viva, flagged ones first (S3),
+    and the live counts (L10). The whole class: L10 filters and re-sorts it itself."""
     assignment, course, _ = get_assignment(session, user, assignment_id, "read")
     rows = _rows(session, assignment, course)
+    rows.sort(key=lambda row: _flagged_first(row.flags.review, row.started_at))
     return VivaList(
         items=rows,
         live=LiveCounts(
@@ -687,8 +700,12 @@ def _decision_out(session: Session, decision: Decision) -> DecisionOut:
 def _position(
     session: Session, assignment: Assignment, course: Course, viva_id: uuid.UUID
 ) -> Position:
+    """The viva's place in the Vivas list's own order, whatever L10 was filtered by."""
     students, _, latest = _listed(session, assignment, course)
-    ids = [latest[student_id].id for student_id, _ in students if student_id in latest]
+    vivas = [latest[student_id] for student_id, _ in students if student_id in latest]
+    flags = _flag_counts(session, assignment.id, vivas)
+    vivas.sort(key=lambda viva: _flagged_first(flags[viva.id].review, viva.started_at))
+    ids = [viva.id for viva in vivas]
     if viva_id not in ids:
         # An older attempt: it isn't on the list, which shows the newest one.
         return Position(index=0, total=len(ids), previous_id=None, next_id=None)

@@ -1518,11 +1518,12 @@
       "team": "Team",
       "allTeams": "All teams",
       "flags": "Flags",
-      "anyFlag": "Any flag",
+      "anyFlag": "With or without flags",
       "reviewFlags": "Review flags",
       "infoFlags": "Info flags",
       "noFlags": "No flags",
       "sort": "Sort",
+      "byFlags": "Flagged first",
       "byDate": "Date, latest first",
       "byStudent": "Student"
     },

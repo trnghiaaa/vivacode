@@ -360,6 +360,13 @@ Added with the review routes (PBI-24, week 7).
 - **Change:** keep one helper (for example in `services/questions.py`) used by both, and decide whether L11 should show the whole function too.
 - **Where:** `backend/src/vivacode/services/reviews.py`, `_code()`; `backend/src/vivacode/services/question_approval.py`, `code_for()` inside `_pool_questions()`.
 
+### Previous and Next on L11 ignore L10's filters
+
+- **Found:** PBI-38, sorting and filters, week 10.
+- **What:** L11's Previous, Next and "3 of 24" always follow the whole class, flagged first, whatever filter or sort was chosen on L10. A tutor who filters L10 by Submitted and one team, and opens the first viva, gets other teams' vivas and reviewed ones from Next. L10 keeps its choices only while it is open, so going back to it starts from the defaults again.
+- **Option:** keep L10's filters and sort in its URL, pass them on in the Review links, and have the review route take them for its position, or leave it as it is if nobody misses it in the pilot.
+- **Where:** `frontend/src/features/review/vivas-list.tsx` (`List()`), `frontend/src/features/review/viva-review.tsx`, `backend/src/vivacode/services/reviews.py` (`_position()`).
+
 ## Consent
 
 Added with the consent and decline routes (PBI-10, week 6).

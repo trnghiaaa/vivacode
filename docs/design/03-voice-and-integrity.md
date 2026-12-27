@@ -117,7 +117,7 @@ These become **flags for the lecturer, never automatic penalties**. Each flag sh
 | Second voice (C9) | More than one speaker heard in an answer | Could mean someone helping, or a voice in the background |
 | Viva not finished | The grace period ended before the student finished | Could mean giving up, or a lost connection |
 
-**Severity.** Flags that need a human to look are marked **review** and sort first in the vivas list (S3): pattern of delays, second tab or device, repeated reloads, prompt injection, score without evidence, transcription failed, second voice and viva not finished. All others are **info**, shown on the timeline for context.
+**Severity.** Flags that need a human to look are marked **review** and sort first in the vivas list (S3): pattern of delays, second tab or device, repeated reloads, prompt injection, score without evidence, transcription failed, second voice and viva not finished. A commit author mismatch (M4) also counts as review; a late push is info. All others are **info**, shown on the timeline for context.
 
 ### What voice does not stop
 

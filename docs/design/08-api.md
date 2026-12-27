@@ -120,7 +120,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/assignments/{id}/vivas` | Every student's latest viva, one row each (including students whose viva isn't open yet), with status, flag counts and decision, plus the live counts. S3 sorts flagged first |
+| GET | `/assignments/{id}/vivas` | Every student's latest viva, one row each (including students whose viva isn't open yet), with status, flag counts and decision, plus the live counts. The whole class in one response, not paged: vivas with a review flag first, then the rest; in each group latest start first, not started last, ties by student name (S3). L10 filters and re-sorts in the browser |
 | GET | `/vivas/{id}/review` | Transcript, audio links, code, scores, flags, timeline |
 | GET | `/turns/{id}/audio` | An answer's audio: redirects (307) to a signed link that works for 5 minutes; in local development, sends the file itself |
 | POST | `/vivas/{id}/scores` | Human score override with a required note, once the viva is submitted; sends the `id` of the score it was based on (returned by the review), and an outdated one gets conflict |
