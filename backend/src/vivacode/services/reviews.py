@@ -440,6 +440,78 @@ def list_vivas(session: Session, user: User, assignment_id: uuid.UUID) -> VivaLi
     )
 
 
+@dataclass(frozen=True)
+class ExportedViva:
+    """One row of the CSV export (S7): a student and one attempt, or no viva yet."""
+
+    student_number: str | None
+    name: str
+    email: str
+    team: str | None  # today's team, on every attempt
+    viva: VivaSession | None
+    status: str  # as on L10, but an attempt that was reset is "reset", not "cancelled"
+    duration_seconds: int | None
+    averages: Averages | None
+    flags: FlagCounts
+    decision: Decision | None
+    decided_by: str | None
+
+
+def vivas_for_export(
+    session: Session, user: User, assignment_id: uuid.UUID
+) -> tuple[Assignment, list[ExportedViva]]:
+    """The students on the Vivas list with every attempt, not only the latest, worked out
+    the way L10 does. By student name, then attempt."""
+    assignment, course, _ = get_assignment(session, user, assignment_id, "read")
+    students, teams, _ = _listed(session, assignment, course)
+    details = {
+        student_id: (number, email)
+        for student_id, number, email in session.execute(
+            select(User.id, CourseMember.student_number, User.email)
+            .join(CourseMember, CourseMember.user_id == User.id)
+            .where(CourseMember.course_id == course.id, CourseMember.role == "student")
+        )
+    }
+    attempts: defaultdict[uuid.UUID, list[VivaSession]] = defaultdict(list)
+    vivas = list(
+        session.scalars(
+            select(VivaSession)
+            .where(VivaSession.assignment_id == assignment.id)
+            .order_by(VivaSession.attempt)
+        ).all()
+    )
+    for viva in vivas:
+        attempts[viva.user_id].append(viva)
+    viva_ids = [viva.id for viva in vivas]
+    decisions = _latest_decisions(session, viva_ids)
+    reviewers = _names(session, (decision.reviewer_id for decision, _ in decisions.values()))
+    averages = _averages(session, viva_ids)
+    flags = _flag_counts(session, assignment.id, vivas)
+
+    rows: list[ExportedViva] = []
+    for student_id, name in students:
+        number, email = details[student_id]
+        for viva in attempts.get(student_id) or [None]:
+            decision = decisions[viva.id][0] if viva is not None and viva.id in decisions else None
+            by = reviewers.get(decision.reviewer_id) if decision and decision.reviewer_id else None
+            rows.append(
+                ExportedViva(
+                    student_number=number,
+                    name=name,
+                    email=email,
+                    team=teams.get(student_id),
+                    viva=viva,
+                    status="reset" if viva and viva.state == "reset" else _status(viva),
+                    duration_seconds=_duration(viva) if viva is not None else None,
+                    averages=averages.get(viva.id) if viva is not None else None,
+                    flags=flags[viva.id] if viva is not None else FlagCounts(review=0, info=0),
+                    decision=decision,
+                    decided_by=(by or FORMER_STAFF) if decision is not None else None,
+                )
+            )
+    return assignment, rows
+
+
 # The review page (L11) -------------------------------------------------------------------------
 
 

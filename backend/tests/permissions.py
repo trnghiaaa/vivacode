@@ -882,6 +882,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
     ),
     RoutePermission(
         method="GET",
+        path="/api/v1/assignments/{assignment_id}/export.csv",
+        allowed_roles=_STAFF,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="GET",
         path="/api/v1/vivas/{viva_id}/review",
         allowed_roles=_STAFF,
         setup=_submitted_viva,

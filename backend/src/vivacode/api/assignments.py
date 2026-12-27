@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile
 
 from vivacode.api.deps import (
     READ_ERRORS,
@@ -30,6 +30,7 @@ from vivacode.services import csv_import as csv_import_service
 from vivacode.services import question_approval
 from vivacode.services import questions as question_service
 from vivacode.services import reviews as review_service
+from vivacode.services import vivas_export as export_service
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
@@ -158,3 +159,33 @@ def list_vivas(
     are running, waiting or paused (L10). Scores and viva flags come with their
     tables."""
     return review_service.list_vivas(session, user, assignment_id)
+
+
+@router.get(
+    "/{assignment_id}/export.csv",
+    response_class=Response,
+    responses={
+        **READ_ERRORS,
+        200: {
+            "description": "The CSV file",
+            "content": {"text/csv": {"schema": {"type": "string"}}},
+        },
+    },
+)
+def export_vivas(
+    assignment_id: uuid.UUID,
+    user: StaffUser,
+    session: DbSession,
+) -> Response:
+    """The assignment's vivas as a CSV file that opens in Excel (S7): the whole
+    class, one row per student per attempt."""
+    export = export_service.export_vivas(session, user, assignment_id)
+    return Response(
+        export.content,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{export.filename}"',
+            # Names, emails and scores: neither a browser nor a proxy may keep a copy.
+            "Cache-Control": "private, no-store",
+        },
+    )
