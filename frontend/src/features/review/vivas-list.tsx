@@ -34,14 +34,16 @@ import { formatDateTime } from "@/lib/time";
  * - A live counter: vivas in progress, students waiting for a place,
  *   vivas paused. While any can still start or change, the list is checked
  *   every 10 seconds.
- * - Filters: status, team and flags; sort by date or student.
+ * - Filters: status, team and flags, all combined; sort by flagged first (the
+ *   default, S3), date or student. Both happen here, on the whole class: the
+ *   API sends every row, already flagged first, as Previous and Next on L11
+ *   follow that same order.
  * - A row per student: status, date, duration, average scores, flags,
  *   decision; Review opens the viva (L11).
  * - Reset (M20) from a row, with a reason and a required note, and Continue
  *   for a paused viva, which keeps its remaining time.
  *
- * Not here, as they are beyond the 20 core features: flagged-first sorting
- * (S3) and the CSV export (S7).
+ * Not here, as it is beyond the 20 core features: the CSV export (S7).
  */
 
 const STATUSES: readonly VivaRowStatus[] = [
@@ -71,7 +73,7 @@ const MARKER: Record<VivaRowStatus, MarkerState> = {
 };
 
 type FlagFilter = "any" | "review" | "info" | "none";
-type Sort = "date" | "student";
+type Sort = "flagged" | "date" | "student";
 type Outcome = {
   tone: "info" | "error";
   message: string;
@@ -98,6 +100,13 @@ export function VivasList({ assignmentId }: { assignmentId: string }) {
   );
 }
 
+const byStudent = (a: VivaRow, b: VivaRow) => a.student.name.localeCompare(b.student.name);
+
+/** Latest first; vivas not started yet go last. */
+const byDate = (a: VivaRow, b: VivaRow) =>
+  Date.parse(b.started_at ?? "1970-01-01") -
+    Date.parse(a.started_at ?? "1970-01-01") || byStudent(a, b);
+
 function List({ assignment }: { assignment: AssignmentDetail }) {
   const t = useTranslations("vivas");
   const tErrors = useTranslations("apiErrors");
@@ -107,7 +116,7 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
   const [status, setStatus] = useState<VivaRowStatus | "all">("all");
   const [team, setTeam] = useState("all");
   const [flags, setFlags] = useState<FlagFilter>("any");
-  const [sort, setSort] = useState<Sort>("date");
+  const [sort, setSort] = useState<Sort>("flagged");
   const [resetting, setResetting] = useState<VivaRow | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const returnFocus = useRef<string | null>(null);
@@ -156,14 +165,9 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
           : flags === "info"
             ? row.flags.info > 0
             : row.flags.review + row.flags.info === 0,
-    )
-    .sort((a, b) =>
-      sort === "student"
-        ? a.student.name.localeCompare(b.student.name)
-        : // Latest first; vivas not started yet go last.
-          Date.parse(b.started_at ?? "1970-01-01") -
-          Date.parse(a.started_at ?? "1970-01-01"),
     );
+  // The rows arrive flagged first, so that sort keeps them as they are.
+  if (sort !== "flagged") shown.sort(sort === "date" ? byDate : byStudent);
 
   const columns: Column<VivaRow>[] = [
     {
@@ -419,6 +423,9 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
           >
+            <NativeSelectOption value="flagged">
+              {t("filters.byFlags")}
+            </NativeSelectOption>
             <NativeSelectOption value="date">
               {t("filters.byDate")}
             </NativeSelectOption>

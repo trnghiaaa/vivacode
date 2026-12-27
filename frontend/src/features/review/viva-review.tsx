@@ -142,6 +142,9 @@ function Review({ data }: { data: VivaReview }) {
   const [keep, setKeep] = useState(() => storedDesk() !== null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [resetting, setResetting] = useState(false);
+  // Marking a flag "not useful" can move this viva down the flagged-first list. Previous
+  // and Next stay as they were when it was opened, so that Next doesn't skip any.
+  const [position] = useState(data.position);
 
   function failed(error: unknown) {
     if (error instanceof ApiError && error.code === "unauthenticated") {
@@ -197,7 +200,6 @@ function Review({ data }: { data: VivaReview }) {
   // A reset attempt stays read-only (design section 10).
   const wasReset = data.attempts.some((a) => a.id === data.id && a.reset !== null);
 
-  const position = data.position;
   const base = { label: t("crumbs.vivas"), href: `/assignments/${assignmentId}/vivas` };
 
   return (

@@ -4,8 +4,9 @@ import { TableSkeleton } from "@/components/page-states";
 
 /*
  * DataTable: the tables on L3, L5, L10 and the audit log. Columns are plain
- * objects; sorting and filtering are done by the API (?sort=, ?status=) and
- * driven by the filter selects above the table, as the design draws them.
+ * objects; sorting and filtering are done by the API (?sort=, ?status=), or by
+ * the page when it loads every row (L10), and driven by the filter selects
+ * above the table, as the design draws them.
  * While loading it shows a skeleton with the real column names; when empty
  * or failed it shows the `empty` or `error` node in its place.
  */

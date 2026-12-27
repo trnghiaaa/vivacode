@@ -406,6 +406,31 @@ describe("VivaReviewView", () => {
       expect(calls("PATCH /flags/f1").map(([, init]) => JSON.parse(String(init?.body)))).toEqual([{ not_useful: true }, { not_useful: false }]);
     });
 
+    it("keeps Previous and Next when marking a flag moves the viva down the list", async () => {
+      const user = userEvent.setup();
+      let marked = false;
+      backend({
+        "GET /vivas/v-a/review": () =>
+          jsonResponse({
+            ...withFlags([{ ...pause, not_useful: marked }]),
+            position: marked ? { index: 20, total: 24, previous_id: "v-y", next_id: "v-z" } : REVIEW.position,
+          }),
+        "PATCH /flags/f2": () => {
+          marked = true;
+          return jsonResponse({ id: "f2", not_useful: true });
+        },
+        "GET /assignments/a2": () => jsonResponse({}),
+      });
+      const flags = await openFlags();
+      await user.click(within(flags).getByRole("button", { name: "Show all flags (1 more)" }));
+      await user.click(within(flags).getByRole("button", { name: "Mark not useful: Long pause" }));
+      expect(await within(flags).findByText("Marked not useful, so it no longer counts.")).toBeInTheDocument();
+
+      expect(screen.getByText("7 of 24")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "← Previous viva" })).toHaveAttribute("href", "/vivas/v-prev/review");
+      expect(screen.getByRole("link", { name: "Next viva →" })).toHaveAttribute("href", "/vivas/v-next/review");
+    });
+
     it("leaves a marked flag out of the line above the transcript", async () => {
       backend({
         "GET /vivas/v-a/review": () =>
