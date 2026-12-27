@@ -63,6 +63,18 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
 Added with the demo repos and full seed (PBI-43, week 9).
 
+### The new demo seed hasn't been run in Docker yet
+
+- **Fix when:** before #96 merges into `dev`, or straight after. Anyone with Docker can do it.
+- **Now:** the demo repos, questions and vivas were tested by running the seed directly with Python, never inside the backend container, which runs it on every start.
+- **Change:** on branch `feat/PBI-43-demo-seed` (or `dev` once it is merged):
+  1. To start from an empty database, run `docker compose down -v`. This deletes your local data.
+  2. Run `docker compose up -d --build`, then `docker compose logs backend`. The log should list "repo library-loans for Team 1", "repo study-planner for Team 2" and the demo accounts, with no "Seed skipped" or warning.
+  3. Sign in as `lecturer@vivacode.test` and check that both teams on L5 have a repo and that student 1's viva is on L10.
+  4. Run `docker compose restart backend`. The log should now say "Demo data was already there; nothing new was created."
+  5. If it all works, remove this entry. If not, add what the log says to #96, or to `docs/bug.md` once it is merged.
+- **Where:** `backend/Dockerfile` (dev stage `CMD`), `backend/src/vivacode/seed.py`, `docs/demo-data.md`.
+
 ### Re-import fails for the demo repos
 
 - **Fix when:** if a demo needs to show an import on L7, or before the final demo (week 11).
