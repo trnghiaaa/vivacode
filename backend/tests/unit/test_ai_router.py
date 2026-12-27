@@ -1,4 +1,5 @@
 import json
+from contextlib import suppress
 from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
@@ -460,3 +461,37 @@ def test_failed_attempt_logs_survive_request_rollback(
             verification_session.commit()
     finally:
         engine.dispose()
+
+
+@pytest.mark.parametrize(
+    ("outcomes", "logged"),
+    [
+        (["ok"], [(True, 12.5)]),
+        (["429", "ok"], [(False, None), (True, 12.5)]),
+        (["429", "429"], [(False, None), (False, None)]),
+    ],
+    ids=["first-try", "after-a-retry", "failed"],
+)
+def test_the_audio_length_is_logged_only_when_the_clip_is_transcribed(
+    test_settings, outcomes: list[str], logged: list[tuple[bool, float | None]]
+) -> None:
+    class Whisper(FakeProvider):
+        def transcribe(self, *args, **kwargs):
+            if outcomes.pop(0) == "429":
+                raise ProviderError("rate limited", status_code=429, retry_after=0)
+            return Transcript(text="Said.")
+
+    log_session = Mock(spec=Session)
+    router = LLMRouter(
+        {"groq": Whisper()},
+        session=Mock(spec=Session),
+        settings=test_settings.model_copy(update={"llm_provider_override": ""}),
+        sleep=lambda delay: None,
+        log_session_factory=lambda: log_session,
+    )
+
+    with suppress(AppError):
+        router.transcribe(b"clip", "en", audio_seconds=12.5)
+
+    rows = [call.args[0] for call in log_session.add.call_args_list]
+    assert [(row.ok, row.audio_seconds) for row in rows] == logged

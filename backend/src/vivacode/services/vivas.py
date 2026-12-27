@@ -82,6 +82,7 @@ from vivacode.services.viva_queue import (
 from vivacode.storage import AudioStorage, StorageError, answer_audio_key
 from vivacode.viva import deadlines, state_machine
 from vivacode.viva import queue as viva_queue
+from vivacode.viva.audio_length import measure_seconds
 from vivacode.viva.consent import CONSENT_VERSION
 from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
 from vivacode.viva.timing import (
@@ -1888,6 +1889,8 @@ def submit_answer(
         state_machine.transition(viva, "transcribing")
         viva.interrupted_at = None
 
+    # Read from the file, so L11 has it even when the transcription fails.
+    audio_seconds = measure_seconds(audio_bytes)
     answer_id = existing.id if existing is not None else uuid.uuid4()
     audio_key = answer_audio_key(viva.id, answer_id, content_type)
     try:
@@ -1904,6 +1907,7 @@ def submit_answer(
                 filename=filename,
                 content_type=content_type,
                 course_id=course.id,
+                audio_seconds=audio_seconds,
             )
             transcribed_text: str | None = transcript.text
             segments = transcript.segments
@@ -1927,6 +1931,7 @@ def submit_answer(
         if existing is not None:
             existing.text = outcome.text
             existing.audio_key = audio_key
+            existing.audio_seconds = audio_seconds
             existing.started_at = recorded_at_utc
             existing.speech_start_ms = speech_start_ms
             existing.pauses_ms = pauses_ms
@@ -1950,6 +1955,7 @@ def submit_answer(
                     kind="answer",
                     text=outcome.text,
                     audio_key=audio_key,
+                    audio_seconds=audio_seconds,
                     started_at=recorded_at_utc,
                     speech_start_ms=speech_start_ms,
                     pauses_ms=pauses_ms,
@@ -2073,6 +2079,7 @@ def transcribe_mic_check(
         filename=filename,
         content_type=content_type,
         course_id=assignment.course_id,
+        audio_seconds=measure_seconds(audio),
     )
     viva.mic_check_tries += 1
     viva.mic_check_transcript = transcript.text

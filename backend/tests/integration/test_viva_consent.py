@@ -19,8 +19,10 @@ from tests.factories import (
     create_viva_session,
     csrf_headers,
     sign_in,
+    webm_recording,
 )
 
+from vivacode.ai.router import LLMRouter
 from vivacode.email import Mailer, MemoryBackend
 from vivacode.errors import AppError
 from vivacode.models import Accommodation, AuditLog, EmailLog, VivaSession
@@ -666,3 +668,19 @@ def test_extended_deadline_allows_consent_mic_check_and_decline(
     sign_in(client, other_student)
     assert _decline(client, other_viva).status_code == 200
     assert len(outbox.outbox) == 2
+
+
+def test_mic_check_logs_the_clips_length(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    logged: list[object] = []
+    monkeypatch.setattr(
+        LLMRouter, "_log_call", lambda _self, **values: logged.append(values["audio_seconds"])
+    )
+    setup = Setup(db_session)
+    sign_in(client, setup.student)
+    assert _consent(client, setup.viva).status_code == 200
+
+    assert _mic_check(client, setup.viva, data=webm_recording(3)).status_code == 200
+
+    assert logged == [3]
