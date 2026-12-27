@@ -1139,8 +1139,8 @@
         "body": "It closed on {date}. If you could not take your viva, contact your lecturer."
       },
       "reset": {
-        "title": "This attempt has been replaced",
-        "body": "Your lecturer reopened your viva. Start the new attempt from your home page."
+        "title": "This attempt has ended",
+        "body": "Your viva was reset, so you will take it again in a new attempt. Your home page shows when you can start it, and you get an email when it opens."
       },
       "cancelled": {
         "title": "This viva was cancelled",

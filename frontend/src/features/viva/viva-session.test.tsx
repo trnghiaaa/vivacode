@@ -767,6 +767,42 @@ describe("VivaSession", () => {
     expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
   });
 
+  it("ends an attempt that was reset meanwhile: leaves fullscreen, keeps no recording, and says where to go", async () => {
+    const user = userEvent.setup();
+    let reset = false;
+    const orConflict = (route: Route): Route => (init) => (reset ? conflict("This viva is open in another tab.") : route(init));
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: reset ? "reset" : "question_shown" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+      "GET /vivas/v2/next": orConflict(() => jsonResponse(next())),
+      "POST /vivas/v2/answers": orConflict(() => heard("x")),
+      "POST /vivas/v2/events": orConflict(() => new Response(null, { status: 204 })),
+      "GET /me/vivas": () => jsonResponse([]),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await user.click(await screen.findByRole("button", { name: "Continue viva" }));
+    await user.click(await screen.findByRole("button", { name: "Start answering now" }));
+
+    const exitFullscreen = vi.fn(() => Promise.resolve());
+    Object.defineProperty(document, "fullscreenElement", { value: document.body, configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: exitFullscreen, configurable: true });
+    try {
+      reset = true;
+      await user.click(screen.getByRole("button", { name: "Done" }));
+      expect(await screen.findByRole("heading", { name: "This attempt has ended" })).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Your viva was reset, so you will take it again in a new attempt. Your home page shows when you can start it, and you get an email when it opens.",
+        ),
+      ).toBeInTheDocument();
+      await waitFor(() => expect(stored.has("v2")).toBe(false));
+      expect(exitFullscreen).toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+      Reflect.deleteProperty(document, "exitFullscreen");
+    }
+  });
+
   it("stops this tab when the viva is opened in another one", async () => {
     const user = userEvent.setup();
     backend({
