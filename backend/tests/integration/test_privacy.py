@@ -36,6 +36,7 @@ from tests.factories import (
     create_user,
     create_viva_session,
     csrf_headers,
+    run_while_locked,
     setup_committed_repo,
     sign_in,
 )
@@ -820,6 +821,38 @@ def test_retention_keeps_a_course_whole_when_its_audio_cannot_be_deleted(
     assert privacy.delete_expired_course_data(db_session, NOW, storage) > 0
     db_session.commit()
     _assert_course_data_gone(db_session, world)
+
+
+def test_retention_leaves_a_course_whose_date_is_being_moved_later(db_engine: Engine) -> None:
+    """The course was due when the task listed it, but its lecturer saves a later date
+    before the task gets the lock."""
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        with factory() as session:
+            world = _committed_world(session, tracker)
+            world.course.retention_until = NOW.date()
+            session.commit()
+        course_id = world.course.id
+
+        def move_it_later(session: Session) -> None:
+            course = session.get(Course, course_id)
+            assert course is not None
+            course.retention_until = NOW.date() + timedelta(days=30)
+
+        def tick(session: Session) -> None:
+            # An earlier task of the same tick can have loaded the course and still hold it.
+            loaded = session.get(Course, course_id)
+            assert loaded is not None and loaded.retention_until == NOW.date()
+            privacy.delete_expired_course_data(session, NOW, LocalAudioStorage(TEST_AUDIO_DIR))
+            session.commit()
+            assert loaded.retention_until > NOW.date()
+
+        assert run_while_locked(factory, move_it_later, tick) is None
+
+        with factory() as check:
+            viva_ids = [student.viva.id for student in world.students]
+            assert _count(check, VivaSession, VivaSession.id.in_(viva_ids)) == len(viva_ids)
+            assert _count(check, AuditLog, AuditLog.course_id == course_id) == 0
 
 
 # Work under way during a delete ------------------------------------------------------------
