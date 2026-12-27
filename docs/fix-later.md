@@ -318,19 +318,26 @@ Added with redaction and secret scanning (PBI-86, week 7).
 
 Added with the review routes (PBI-24, week 7).
 
-### Reset form has no deadline picker yet
-
-- **Fix when:** "Connect the reset dialog and the reopened banner" (week 9, Frontend, PBI-35).
-- **Now:** `POST /vivas/{id}/reset` accepts an optional `closes_at` and falls back to `max(current effective close, now + 48 hours)` (`DEFAULT_RESET_WINDOW`), while `ResetVivaForm` on L10 and L11 only sends `{type, note}` and cannot choose a custom reopened deadline.
-- **Change:** add an optional deadline picker to `ResetVivaForm` (prefilled with the default `closes_at`) and send `closes_at` when staff set one, and switch `ResetRequest` / `ResetResult` to the generated schemas.
-- **Where:** `frontend/src/features/review/reset-viva-form.tsx`, `frontend/src/lib/api/types.ts`, `backend/src/vivacode/services/reviews.py` (`DEFAULT_RESET_WINDOW`).
-
 ### Reset does not enqueue question top-up yet
 
 - **Fix when:** "Question top-up" (week 9, Backend AI, PBI-35) lands `POST /students/{id}/questions/top-up` and the `top_up` job handler.
-- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool has 12 questions and a full viva uses 8, so the 4 left can't fill a second attempt, and L9 can't regenerate the pool once a question was seen. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
+- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool of 12 has one spare question of each type, so it is already too small once the student has seen 2 questions of one type, as in the demo data, where the first two are both "explain". After a finished viva only 4 questions are left, and L9 can't regenerate the pool once a question was seen. L9 then says which types are short, but staff can do nothing about it. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
 - **Change:** once the `top_up` handler exists, decide whether `reset_viva()` enqueues `top_up` automatically when the pool has too few valid unseen questions to fit `question_mix`, or whether L9 triggers `POST /students/{id}/questions/top-up`.
 - **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/jobs/handlers.py` (`top_up`).
+
+### "They have been emailed" shows even when the email failed
+
+- **Fix when:** the reset or open route changes for another reason, or if a student misses their email in the pilot.
+- **Now:** after a reset that opens the new attempt at once, L10 and L11 say "They have been emailed", and L5 says the same after Open vivas. A failed send is only kept as a failed `EmailLog` row: `POST /vivas/{id}/reset` and `POST /assignments/{id}/vivas/open` don't say so, and the pages can't know.
+- **Change:** return whether the email was sent (for example `emailed: false`, or how many failed), and have the message ask staff to tell the student themselves.
+- **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/services/question_approval.py` (`open_vivas()`), `ResetDone` in `frontend/src/features/review/reset-viva-form.tsx`, `assignment.done.opened` and `vivas.done.reset` in `frontend/messages/en.json`.
+
+### A wrong closing date can't be corrected before the new attempt starts
+
+- **Fix when:** if staff ask for it in the pilot.
+- **Now:** staff can choose the closing date only while resetting. The new attempt can't be reset again until the student starts it or it expires, so a date typed wrong, such as a month too late, stays until then. A date that is too early mends itself: once it passes, opening the attempt gives 48 hours, or the expired attempt can be reset.
+- **Change:** let staff change the closing date of an attempt that has not started, for example from its row on L10.
+- **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), `frontend/src/features/review/vivas-list.tsx`.
 
 ### Analysis flags with no student and no file show on no viva
 

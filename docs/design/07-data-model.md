@@ -464,7 +464,7 @@ Index: (`user_id`, `assignment_id`, `status`).
 | `active_tab_token` | text | yes |  | Hash of the current tab's token; a new `/attach` replaces it |
 | `paused_reason` | text | yes |  | Check: `interruptions`, `technical_problem`. Set only while `paused` |
 | `paused_at` | timestamptz | yes |  | Set only while `paused`; cleared by `/continue` after shifting any open turn's `answer_deadline` forward by `(continue_time - paused_at)` (capped at the viva grace deadline) |
-| `deadline_override` | timestamptz | yes |  | A later close time for this attempt, set by a reset |
+| `deadline_override` | timestamptz | yes |  | This attempt's own close time, set by a reset or when a reset attempt opens |
 | `reset_type` | text | yes |  | Check: `technical`, `second_chance`. Set on the attempt that was reset |
 | `reset_reason` | text | yes |  | Required note when reset |
 | `reset_by` | uuid | yes |  | FK `User`, on delete set null |
