@@ -43,11 +43,11 @@ class Course(Base):
         default="demo",
         server_default=text("'demo'"),
     )
-    # Audio, transcripts and clones are deleted on this date (6 months by default).
+    # Audio, transcripts and clones are deleted on this date (5 years by default).
     retention_until: Mapped[date] = mapped_column(
         Date,
         nullable=False,
-        server_default=text("(CURRENT_DATE + INTERVAL '6 months')"),
+        server_default=text("(CURRENT_DATE + INTERVAL '5 years')"),
     )
 
 

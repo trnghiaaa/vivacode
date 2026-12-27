@@ -47,10 +47,10 @@ def _count(session: Session, model: type) -> int:
 # Course
 
 
-def test_course_defaults_demo_mode_and_six_month_retention(db_session: Session) -> None:
+def test_course_defaults_demo_mode_and_five_year_retention(db_session: Session) -> None:
     course = create_course(db_session)
 
-    expected = db_session.scalar(text("SELECT (CURRENT_DATE + INTERVAL '6 months')::date"))
+    expected = db_session.scalar(text("SELECT (CURRENT_DATE + INTERVAL '5 years')::date"))
     assert course.data_mode == "demo"
     assert course.retention_until == expected
 
