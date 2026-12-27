@@ -654,11 +654,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] An integration test per change type proving a row is written in the same transaction (every type is done except the viva reset, which waits for Backend core's reset route)
   - [x] No route edits or deletes audit rows
   - [x] Check the L4 audit log view and its filters against real entries
-- [ ] **Demo repos and seed** (PBI-43 Seed command and demo data). Read: §18 Demo data.
-  - [ ] One Java repo and one JavaScript repo with HTML and CSS, with scripted commits from 4 fake students
-  - [x] python -m vivacode.seed (seed.py) creates the demo lecturer and course (done in week 6 with the shared local database: demo lecturer, tutor, 4 students, course DEMO101, assignment and 2 teams; add the repos to Team 1 and Team 2)
-  - [ ] Adds the 2 sample repos and their question pools, and one finished viva
-  - [ ] python -m vivacode.seed --load-test adds 20 test students with open vivas (for the load test)
+- [x] **Demo repos and seed** (PBI-43 Seed command and demo data). Read: §18 Demo data.
+  - [x] One Java repo and one JavaScript repo with HTML and CSS, with scripted commits from 5 fake students
+  - [x] python -m vivacode.seed (seed.py) creates the demo lecturer and course (done in week 6 with the shared local database: demo lecturer, tutor, 4 students, course DEMO101, assignment and 2 teams; student 5 joined Team 1 in week 9)
+  - [x] Adds the 2 sample repos and their question pools, and one finished viva (what is in it and how to use it: docs/demo-data.md)
+  - [x] python -m vivacode.seed --load-test adds 20 test students with open vivas (for the load test), in their own course LOAD101
 
 #### Backend core
 

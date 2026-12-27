@@ -45,9 +45,9 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 ### Rows of big numbers with a grey note fail axe
 
 - **Found:** running axe on ST1 with a viva that can be taken, PBI-34, week 8.
-- **What happens:** axe reports `definition-list` (serious) on every `StatRow` with a `note` under a number, such as the card of a viva that is ready on Student home (ST1). The end-to-end test misses it because the demo student has no vivas yet.
+- **What happens:** axe reports `definition-list` (serious) on every `StatRow` with a `note` under a number, such as the card of a viva that is ready on Student home (ST1). The end-to-end test misses it because it signs in as demo student 1, whose viva is already submitted and has no such rows.
 - **Why:** `StatRow` puts the note, and anything in `extra`, in the group next to the `<dd>`, and a group in a `<dl>` may hold only `<dt>` and `<dd>`.
-- **Fix:** move the note and `extra` inside the `<dd>`, or give each its own `<dd>`, and check a ready viva on ST1 with axe in the end-to-end test.
+- **Fix:** move the note and `extra` inside the `<dd>`, or give each its own `<dd>`, and check a ready viva on ST1 with axe in the end-to-end test (demo student 2 has one).
 - **Where:** `frontend/src/components/stat-row.tsx`, `frontend/tests/e2e/student-home.spec.ts`.
 
 ### Two links inside a sentence are not underlined
@@ -57,3 +57,19 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** links have no underline by default. `Notice` adds one to the links inside it, but these two sentences are not in a `Notice`.
 - **Fix:** add `[&_a]:underline` to both sentences, as `Notice` does, and check both pages with axe.
 - **Where:** `frontend/src/features/courses/settings-view.tsx` (`noCoOwners`), `frontend/src/features/assignments/assignment-overview.tsx` (`needPools`).
+
+### The production image can't find the AI prompts
+
+- **Found:** installing the backend the way the production image does, PBI-43, week 9. Reproduced on Windows with `uv sync --frozen --no-dev --no-editable`, not in Docker or on the live site.
+- **What happens:** `load_prompt()` raises `PromptError: No prompt found`, so question generation, follow-ups and scoring would all fail in production. Local Docker and the tests are fine.
+- **Why:** the prompt folder is found from the source file's own path (`parents[3] / "prompts"`). The production stage installs the package with `--no-editable`, so that file is in the virtual environment and the path points to a folder that doesn't exist. The prompts themselves are in the image, in `/app/prompts`.
+- **Fix:** also look in the working folder (`/app`), as `seed_folder()` in `seed_repos.py` does, or ship the prompts inside the package. Then load a prompt in the built production image to check it.
+- **Where:** `backend/src/vivacode/ai/prompts.py`, `backend/Dockerfile` (prod stage).
+
+### Good questions are dropped because the AI miscounts line numbers
+
+- **Found:** generating the demo questions with Groq (`openai/gpt-oss-120b`), PBI-43, week 9.
+- **What happens:** the AI quotes the right code but gives line numbers that are off by one to three lines. The validator then rejects the question ("The quoted snippet does not match the cited lines"). For demo student 1, 9 of 12 questions failed the first check, almost all for this reason; 3 were still dropped after two retries, and the pool took 14 calls. With the line numbers corrected before the check, the other four pools took 1 to 4 calls each. Pools end up short, and the retries use up Groq's free limit.
+- **Why:** `validate_question()` compares the snippet only with the lines the AI cited. A retry sends the same code back with the same error, and the AI often miscounts again.
+- **Fix:** when the snippet doesn't match, look for it in the cited file. If it is there exactly once, use those lines and go on with the other checks, so ownership is still checked on the real lines. Keep rejecting it when it is missing or found more than once.
+- **Where:** `backend/src/vivacode/questions/validator.py` (`validate_question`), with cases in `backend/tests/unit/test_question_validator.py`.
