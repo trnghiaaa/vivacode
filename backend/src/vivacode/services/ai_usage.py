@@ -10,6 +10,7 @@ the same ones, so nothing here returns a course, a student or a stored error tex
   different day for Groq and for Gemini.
 """
 
+import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, time, timedelta, tzinfo
@@ -17,12 +18,13 @@ from decimal import Decimal
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import Text, and_, func, literal, or_, select
+from sqlalchemy import Text, and_, cast, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from vivacode.ai.router import ROUTING_TABLE, VERTEX_ROUTING_TABLE
 from vivacode.config import DailyBudget, Settings
-from vivacode.models import LLMCall
+from vivacode.email import Mailer, templates
+from vivacode.models import EmailLog, LLMCall, User
 from vivacode.schemas.ai_usage import (
     LLMUsageOut,
     ModelUsage,
@@ -37,6 +39,7 @@ from vivacode.schemas.ai_usage import (
 WARNING_PERCENT = 80
 HISTORY_DAYS = 14
 RECENT_ERRORS = 10
+MAX_EMAIL_TRIES = 3
 
 # Google's daily limits reset at midnight Pacific time, daylight saving included. Groq
 # doesn't say when its do, so 00:00 UTC is our assumption (docs/fix-later.md).
@@ -44,8 +47,12 @@ _PACIFIC = ZoneInfo("America/Los_Angeles")
 _ZONES: dict[str, tzinfo] = {"groq": UTC, "gemini": _PACIFIC, "vertex": _PACIFIC, "fake": UTC}
 _ZONE_NAMES = {"groq": "UTC", "fake": "UTC", "gemini": str(_PACIFIC), "vertex": str(_PACIFIC)}
 
+PROVIDER_NAMES = {"groq": "Groq", "gemini": "Gemini", "vertex": "Vertex AI", "fake": "Fake AI"}
 _LIMIT_WORDS = {"requests": "request", "tokens": "token", "audio_seconds": "audio"}
 _TASK_ORDER = ("question_generation", "follow_up_decision", "scoring", "transcription")
+
+# Makes an EmailLog.related_id from a model and a day: the record a warning is about.
+_WARNING_NAMESPACE = uuid.UUID("5b0a7f0e-6f0b-4d6e-9f55-3c1f4c8f2a41")
 
 
 @dataclass(frozen=True)
@@ -290,3 +297,82 @@ def get_llm_usage(session: Session, settings: Settings, now: datetime) -> LLMUsa
         providers=_provider_history(counts, [p for p in _ZONES if p in shown], now),
         recent_errors=_recent_errors(session, now),
     )
+
+
+# The warning email -------------------------------------------------------------------
+
+
+def _amount_text(limit: str, amount: UsageAmount) -> str:
+    """ "6.9 of 8 hours", "820 of 1,000 requests"."""
+    total = amount.limit or 0
+    if limit != "audio_seconds":
+        return f"{int(amount.used):,} of {total:,} {limit}"
+    size, unit = (3600, "hours") if total >= 3600 else (60, "minutes")
+    # Cut, not rounded: 7.96 hours never reads as "8 of 8 hours" before the limit.
+    used = int(amount.used * 10 // size) / 10
+    return f"{used:g} of {round(total / size, 1):g} {unit}"
+
+
+def send_usage_warnings(session: Session, settings: Settings, mailer: Mailer, now: datetime) -> int:
+    """Email every lecturer about each model at 80% of a daily limit (design section 5).
+
+    At most one email per lecturer, model and day. One that fails is tried again on the
+    next ticks, 3 times in all. Commits after each email, so a crash can't lose the
+    record of one that went out; call it with nothing else pending. Returns how many
+    were sent.
+    """
+    models = _models_today(settings, _count_calls(session, now, days=1), now)
+    warnings = _warnings(models)
+    if not warnings:
+        session.rollback()
+        return 0
+    by_key = {(model.provider, model.model): model for model in models}
+    lecturers = session.execute(
+        select(User.email, User.display_name).where(User.role == "lecturer").order_by(User.email)
+    ).all()
+    session.rollback()  # only reads so far: hold nothing open while sending
+
+    sent = 0
+    for warning in warnings:
+        provider = PROVIDER_NAMES[warning.provider]
+        day = provider_day(warning.provider, now).date
+        related_id = uuid.uuid5(_WARNING_NAMESPACE, f"{warning.provider}/{warning.model}/{day}")
+        usage = getattr(by_key[(warning.provider, warning.model)], warning.limit)
+        for email, name in lecturers:
+            if not _claim_warning(session, email, related_id):
+                session.rollback()
+                continue
+            row = mailer.send(
+                session,
+                to=email,
+                email=templates.ai_usage_warning(
+                    frontend_url=mailer.frontend_url,
+                    recipient_name=name,
+                    model=warning.name,
+                    provider=provider,
+                    percent=warning.percent,
+                    limit=_LIMIT_WORDS[warning.limit],
+                    amount=_amount_text(warning.limit, usage),
+                    resets_at=warning.resets_at,
+                ),
+                related_id=related_id,
+            )
+            sent += row.status == "sent"
+            session.commit()
+    return sent
+
+
+def _claim_warning(session: Session, email: str, related_id: uuid.UUID) -> bool:
+    """Whether this warning still has to go to this address. Holds a lock until the
+    commit, so two ticks at once can't both send it."""
+    key = func.hashtextextended(cast(f"ai_usage_warning:{related_id}:{email}", Text), 0)
+    if not session.scalar(select(func.pg_try_advisory_xact_lock(key))):
+        return False
+    statuses = session.scalars(
+        select(EmailLog.status).where(
+            EmailLog.template == "ai_usage_warning",
+            EmailLog.related_id == related_id,
+            EmailLog.to_email == email,
+        )
+    ).all()
+    return "sent" not in statuses and len(statuses) < MAX_EMAIL_TRIES

@@ -4,7 +4,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from vivacode.services.ai_usage import _error_kind, display_name, provider_day
+from vivacode.schemas.ai_usage import UsageAmount
+from vivacode.services.ai_usage import _amount_text, _error_kind, display_name, provider_day
 
 
 def _utc(*parts: int) -> datetime:
@@ -53,6 +54,20 @@ def test_a_providers_day_follows_its_own_reset(
 )
 def test_error_kind_never_repeats_the_stored_text(stored: str | None, kind: str) -> None:
     assert _error_kind(stored) == kind
+
+
+@pytest.mark.parametrize(
+    ("limit", "used", "total", "text"),
+    [
+        ("audio_seconds", 24_840, 28_800, "6.9 of 8 hours"),
+        ("audio_seconds", 28_799, 28_800, "7.9 of 8 hours"),
+        ("audio_seconds", 1_500, 1_800, "25 of 30 minutes"),
+        ("requests", 820, 1_000, "820 of 1,000 requests"),
+        ("tokens", 186_000, 200_000, "186,000 of 200,000 tokens"),
+    ],
+)
+def test_the_email_says_how_much_was_used(limit: str, used: float, total: int, text: str) -> None:
+    assert _amount_text(limit, UsageAmount(used=used, limit=total, percent=86)) == text
 
 
 def test_display_name_drops_the_maker() -> None:

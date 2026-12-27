@@ -57,8 +57,22 @@ def _settings(**overrides: object) -> Settings:
 # ---- templates ----
 
 
+def _ai_usage_warning(name: str = "Dr Ha") -> templates.RenderedEmail:
+    return templates.ai_usage_warning(
+        frontend_url=FRONTEND,
+        recipient_name=name,
+        model="whisper-large-v3-turbo",
+        provider="Groq",
+        percent=86,
+        limit="audio",
+        amount="6.9 of 8 hours",
+        resets_at=datetime(2026, 12, 28, tzinfo=UTC),
+    )
+
+
 def _all_emails() -> list[templates.RenderedEmail]:
     return [
+        _ai_usage_warning(),
         templates.password_reset(frontend_url=FRONTEND, display_name="Lan", token="tok"),
         templates.student_invite(
             frontend_url=FRONTEND, token="tok", course_name="ISYS2101", inviter_name="Dr Ha"
@@ -158,6 +172,20 @@ def test_template_viva_reopened_shows_vietnam_time_links_home_and_escapes_html()
     assert "https://vivacode.example.test/home" in email.text
     assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
     assert "<b>Lan</b>" not in email.html
+
+
+def test_template_ai_usage_warning_says_what_was_used_and_when_it_resets() -> None:
+    email = _ai_usage_warning(name="<b>Ha</b>")
+
+    assert email.subject == "whisper-large-v3-turbo (Groq) has used 86% of today's audio limit"
+    assert "today's audio limit: 6.9 of 8 hours." in email.text
+    assert (
+        "At 100%, Groq can refuse more requests until the limit resets on "
+        "28 Dec 2026, 07:00 (Vietnam time)."
+    ) in email.text
+    assert "Open AI usage: https://vivacode.example.test/usage" in email.text
+    assert "at most once a day for each AI model" in email.text
+    assert "<b>Ha</b>" not in email.html
 
 
 def test_template_password_reset_has_link_and_expiry() -> None:

@@ -1,17 +1,20 @@
-"""GET /admin/llm-usage (PBI-46), over the counts in LLMCall (PBI-41, S9)."""
+"""GET /admin/llm-usage (PBI-46) and the AI usage warning email (PBI-41, S9)."""
 
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 from tests.factories import create_course, create_user, sign_in
 
 from vivacode.config import DailyBudget, DailyBudgets, Settings
-from vivacode.models import LLMCall
+from vivacode.email import Mailer, MemoryBackend
+from vivacode.models import EmailLog, LLMCall
 from vivacode.schemas.ai_usage import LLMUsageOut, ModelUsage
 from vivacode.services import ai_usage
+from vivacode.tasks.tick import run_tick
 
 USAGE = "/api/v1/admin/llm-usage"
 CHAT = "openai/gpt-oss-120b"
@@ -314,3 +317,161 @@ def test_only_lecturers_can_read_it(client: TestClient, db_session: Session, rol
     response = client.get(USAGE)
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+# The email --------------------------------------------------------------------------
+
+BUDGETS: DailyBudgets = {
+    "groq": {CHAT: DailyBudget(requests=10), WHISPER: DailyBudget(audio_seconds=100)}
+}
+
+
+@pytest.fixture()
+def lecturers(db_session: Session) -> list[str]:
+    for role in ("tutor", "student"):
+        create_user(db_session, role=role)
+    return sorted(create_user(db_session, role="lecturer").email for _ in range(2))
+
+
+def _tick(
+    session: Session,
+    settings: Settings,
+    backend: MemoryBackend,
+    *,
+    budgets: DailyBudgets | None = None,
+    now: datetime = NOW,
+) -> int:
+    results = run_tick(
+        session,
+        now,
+        tasks={},
+        settings=_settings(settings, BUDGETS if budgets is None else budgets),
+        mailer=Mailer(backend=backend, frontend_url="https://vivacode.test"),
+    )
+    assert [(r.task, r.ok) for r in results] == [("ai_usage_warnings", True)]
+    return results[0].changed
+
+
+def _to_new(backend: MemoryBackend, lecturers: list[str]) -> list[str]:
+    """Only the lecturers this test made; other tests may leave some behind."""
+    return sorted(e.to for e in backend.outbox if e.to in lecturers)
+
+
+def test_every_lecturer_gets_one_email_however_often_the_task_runs(
+    db_session: Session, test_settings: Settings, lecturers: list[str]
+) -> None:
+    _call(db_session, model=WHISPER, task="transcription", audio=86.4)
+    backend = MemoryBackend()
+
+    _tick(db_session, test_settings, backend)
+    again = _tick(db_session, test_settings, backend)
+    _call(db_session, model=WHISPER, task="transcription", audio=20)
+    later = _tick(db_session, test_settings, backend, now=NOW + timedelta(hours=20))
+
+    assert _to_new(backend, lecturers) == lecturers
+    assert (again, later) == (0, 0)
+    email = next(e for e in backend.outbox if e.to in lecturers)
+    assert email.subject == ("whisper-large-v3-turbo (Groq) has used 86% of today's audio limit")
+    assert "1.4 of 1.7 minutes" in email.text
+    assert "resets on 29 Dec 2026, 07:00 (Vietnam time)." in email.text
+    assert "https://vivacode.test/usage" in email.text
+
+
+def test_each_model_and_each_day_has_its_own_email(
+    db_session: Session, test_settings: Settings, lecturers: list[str]
+) -> None:
+    tomorrow = NOW + timedelta(days=1)
+    for at in (NOW, tomorrow):
+        _call(db_session, at=at, model=WHISPER, task="transcription", audio=90)
+    for _ in range(8):
+        _call(db_session)
+    backend = MemoryBackend()
+
+    _tick(db_session, test_settings, backend)
+    assert _to_new(backend, lecturers) == sorted(lecturers * 2)
+
+    _tick(db_session, test_settings, backend, now=tomorrow)
+    assert _to_new(backend, lecturers) == sorted(lecturers * 3)
+
+
+def test_a_failed_email_is_tried_3_times_in_all(
+    db_session: Session, test_settings: Settings, lecturers: list[str]
+) -> None:
+    _call(db_session, model=WHISPER, task="transcription", audio=90)
+    down = MemoryBackend(fail_with="Resend answered HTTP 500")
+
+    for _ in range(5):
+        assert _tick(db_session, test_settings, down) == 0
+
+    rows = db_session.scalars(
+        select(EmailLog).where(
+            EmailLog.template == "ai_usage_warning", EmailLog.to_email == lecturers[0]
+        )
+    ).all()
+    assert [row.status for row in rows] == ["failed"] * 3
+    works = MemoryBackend()
+    _tick(db_session, test_settings, works)
+    assert _to_new(works, lecturers) == []
+
+
+def test_an_email_that_fails_once_goes_out_on_the_next_tick(
+    db_session: Session, test_settings: Settings, lecturers: list[str]
+) -> None:
+    _call(db_session, model=WHISPER, task="transcription", audio=90)
+    _tick(db_session, test_settings, MemoryBackend(fail_with="down"))
+    works = MemoryBackend()
+
+    _tick(db_session, test_settings, works)
+    _tick(db_session, test_settings, works)
+
+    assert _to_new(works, lecturers) == lecturers
+
+
+@pytest.mark.parametrize("budgets", [{}, BUDGETS], ids=["no-budgets", "79-percent"])
+def test_no_email_without_a_warning(
+    db_session: Session, test_settings: Settings, lecturers: list[str], budgets: DailyBudgets
+) -> None:
+    _call(db_session, model=WHISPER, task="transcription", audio=79.9)
+    backend = MemoryBackend()
+
+    assert _tick(db_session, test_settings, backend, budgets=budgets) == 0
+    assert backend.outbox == []
+
+
+def test_two_ticks_at_once_send_one_email(
+    db_session: Session, db_engine: Engine, test_settings: Settings, lecturers: list[str]
+) -> None:
+    _call(db_session, model=WHISPER, task="transcription", audio=90)
+    sent = MemoryBackend()
+    _tick(db_session, test_settings, sent)
+    related_id = db_session.scalars(
+        select(EmailLog.related_id).where(EmailLog.to_email == lecturers[0])
+    ).one()
+
+    # Another connection doesn't see that row yet, as when both ticks run together: the
+    # first to claim the email holds it, and the second leaves it alone.
+    with Session(db_engine) as first, Session(db_engine) as second:
+        assert related_id is not None
+        assert ai_usage._claim_warning(first, "other@example.edu", related_id) is True
+        assert ai_usage._claim_warning(second, "other@example.edu", related_id) is False
+
+
+def test_a_failure_while_warning_leaves_the_other_tasks_done(
+    db_session: Session, test_settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fails(*_a: object, **_k: object) -> int:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(ai_usage, "send_usage_warnings", fails)
+    results = run_tick(
+        db_session,
+        NOW,
+        tasks={"other": lambda _session, _now: 3},
+        settings=test_settings,
+        mailer=Mailer(backend=MemoryBackend()),
+    )
+
+    assert [(r.task, r.ok, r.changed) for r in results] == [
+        ("other", True, 3),
+        ("ai_usage_warnings", False, 0),
+    ]

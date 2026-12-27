@@ -5,9 +5,9 @@ email ends with a link to the privacy notice (P4). Names and course titles come
 from users, so the HTML version escapes them.
 
 Week 5 has the emails sign-in needs: password reset, the two invites and
-"invite accepted"; week 6 adds "student declined consent" and week 7 "vivas
-are open". The owner of each later email adds its function here and its name
-to `EMAIL_TEMPLATES` in `models/ops.py`.
+"invite accepted"; week 6 adds "student declined consent", week 7 "vivas
+are open" and week 10 "AI usage warning". The owner of each later email adds
+its function here and its name to `EMAIL_TEMPLATES` in `models/ops.py`.
 """
 
 from dataclasses import dataclass
@@ -286,4 +286,38 @@ def viva_reopened(
         ],
         button_label="Open VivaCode",
         button_url=url,
+    )
+
+
+def ai_usage_warning(
+    *,
+    frontend_url: str,
+    recipient_name: str,
+    model: str,
+    provider: str,
+    percent: int,
+    limit: str,
+    amount: str,
+    resets_at: datetime,
+) -> RenderedEmail:
+    """S9: an AI model reached 80% of a daily limit; sent to every lecturer.
+
+    Every lecturer gets the same numbers, so it never names a course or a student.
+    `limit` is "request", "token" or "audio"; `amount` is "6.9 of 8 hours".
+    """
+    url = f"{_base(frontend_url)}/usage"
+    lead = f"{model} ({provider}) has used {percent}% of today's {limit} limit"
+    return _render(
+        template="ai_usage_warning",
+        frontend_url=frontend_url,
+        subject=lead,
+        greeting=f"Hello {recipient_name},",
+        paragraphs=[
+            f"{lead}: {amount}.",
+            f"At 100%, {provider} can refuse more requests until the limit resets on "
+            f"{_vietnam_time(resets_at)}.",
+        ],
+        button_label="Open AI usage",
+        button_url=url,
+        after_button=["You get this email at most once a day for each AI model."],
     )

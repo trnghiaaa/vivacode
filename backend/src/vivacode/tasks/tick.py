@@ -11,6 +11,10 @@ savepoint: one that fails is rolled back and logged, and the others still run.
 
 A task that deletes audio calls `audio_storage()`, which returns the store the route
 passed to run_tick(), so tests and the app use the same store as their routes.
+
+The AI usage warning (S9) is not a @tick_task: it sends email, and a slow mail server
+would hold the row locks the tasks took on live vivas. run_tick() sends it after the
+tasks are committed, and it commits after each email.
 """
 
 import logging
@@ -22,9 +26,10 @@ from datetime import datetime
 from sqlalchemy import delete
 from sqlalchemy.orm import Session
 
-from vivacode.config import get_settings
+from vivacode.config import Settings, get_settings
+from vivacode.email import Mailer
 from vivacode.models import Invite, PasswordResetToken
-from vivacode.services import privacy, viva_expiry
+from vivacode.services import ai_usage, privacy, viva_expiry
 from vivacode.storage import AudioStorage, build_audio_storage
 
 logger = logging.getLogger(__name__)
@@ -70,13 +75,37 @@ def run_tick(
     tasks: dict[str, TickTask] | None = None,
     *,
     storage: AudioStorage | None = None,
+    settings: Settings | None = None,
+    mailer: Mailer | None = None,
 ) -> list[TaskResult]:
-    """Run every task once and commit; a failing task is rolled back on its own."""
+    """Run every task once and commit; a failing task is rolled back on its own.
+
+    With `settings` and a `mailer`, the AI usage warnings go out after that commit."""
     token = _AUDIO_STORAGE.set(storage)
     try:
-        return _run_tasks(session, now, tasks if tasks is not None else _TASKS)
+        results = _run_tasks(session, now, tasks if tasks is not None else _TASKS)
     finally:
         _AUDIO_STORAGE.reset(token)
+    if settings is not None and mailer is not None:
+        results.append(_send_ai_usage_warnings(session, now, settings, mailer))
+    logger.info(
+        "Tick finished: %s",
+        ", ".join(f"{r.task}={'ok' if r.ok else 'failed'}/{r.changed}" for r in results),
+    )
+    return results
+
+
+def _send_ai_usage_warnings(
+    session: Session, now: datetime, settings: Settings, mailer: Mailer
+) -> TaskResult:
+    name = "ai_usage_warnings"
+    try:
+        sent = ai_usage.send_usage_warnings(session, settings, mailer, now)
+    except Exception:
+        session.rollback()
+        logger.exception("Tick task %s failed", name)
+        return TaskResult(task=name, ok=False, changed=0)
+    return TaskResult(task=name, ok=True, changed=sent)
 
 
 def _run_tasks(session: Session, now: datetime, tasks: dict[str, TickTask]) -> list[TaskResult]:
@@ -93,10 +122,6 @@ def _run_tasks(session: Session, now: datetime, tasks: dict[str, TickTask]) -> l
             continue
         results.append(TaskResult(task=name, ok=True, changed=changed))
     session.commit()
-    logger.info(
-        "Tick finished: %s",
-        ", ".join(f"{r.task}={'ok' if r.ok else 'failed'}/{r.changed}" for r in results),
-    )
     return results
 
 
