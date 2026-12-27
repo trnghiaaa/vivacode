@@ -308,6 +308,21 @@ describe("VivasList", () => {
     expect(screen.queryByRole("region", { name: "Reset Student K's viva" })).not.toBeInTheDocument();
   });
 
+  it("opens the earlier attempts from a row whose viva was reset", async () => {
+    const none = { started_at: null, duration_seconds: null, averages: null, flags: { review: 0, info: 0 }, can_reset: false };
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /assignments/a2/vivas": () =>
+        jsonResponse({
+          items: [row({ name: "A", ...none, status: "not_started", attempt: 2 }), row({ name: "B", ...none, status: "not_started" })],
+          live: { in_progress: 0, waiting: 0, paused: 0 },
+        }),
+    });
+    renderWithProviders(<VivasList assignmentId="a2" />);
+    expect(await screen.findByRole("link", { name: "Earlier attempts of Student A" })).toHaveAttribute("href", "/vivas/v-A/review");
+    expect(screen.queryByRole("link", { name: "Earlier attempts of Student B" })).not.toBeInTheDocument();
+  });
+
   it("continues a paused viva with its remaining time", async () => {
     const user = userEvent.setup();
     backend({

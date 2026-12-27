@@ -229,6 +229,14 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
               {t("attempt", { attempt: row.attempt })}
             </span>
           ) : null}
+          {row.attempt > 1 && row.id ? (
+            <Link href={`/vivas/${row.id}/review`} className="text-12 underline">
+              {t.rich("earlierAttempts", {
+                name: row.student.name,
+                hidden: (chunks) => <span className="sr-only">{chunks}</span>,
+              })}
+            </Link>
+          ) : null}
         </span>
       ),
     },

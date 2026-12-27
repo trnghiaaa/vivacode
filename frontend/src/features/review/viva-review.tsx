@@ -198,7 +198,13 @@ function Review({ data }: { data: VivaReview }) {
   // A score can change once the viva is submitted, as a decision can.
   const decidable = data.status === "submitted" || data.status === "reviewed";
   // A reset attempt stays read-only (design section 10).
-  const wasReset = data.attempts.some((a) => a.id === data.id && a.reset !== null);
+  const attempt = data.attempts.find((a) => a.id === data.id);
+  const wasReset = attempt?.reset != null;
+  const decided = data.decision
+    ? t("decided", { decision: tVivas(`decision.${data.decision.value}`), date: formatDate(data.decision.at) })
+    : null;
+  // The list shows only the newest attempt, so an older one has no place in it (0).
+  const listed = data.position.index > 0;
 
   const base = { label: t("crumbs.vivas"), href: `/assignments/${assignmentId}/vivas` };
 
@@ -214,23 +220,28 @@ function Review({ data }: { data: VivaReview }) {
             { label: data.student.name },
           ]}
         />
-        <nav aria-label={t("otherVivas")} className="ml-auto flex items-center gap-3 text-13">
-          {position.previous_id ? <Link href={`/vivas/${position.previous_id}/review`}>{t("previousViva")}</Link> : null}
-          <span className="text-ink-muted">{t("position", { index: position.index, total: position.total })}</span>
-          {position.next_id ? <Link href={`/vivas/${position.next_id}/review`}>{t("nextViva")}</Link> : null}
-        </nav>
+        {listed || position.previous_id || position.next_id ? (
+          <nav aria-label={t("otherVivas")} className="ml-auto flex items-center gap-3 text-13">
+            {position.previous_id ? <Link href={`/vivas/${position.previous_id}/review`}>{t("previousViva")}</Link> : null}
+            {listed ? (
+              <span className="text-ink-muted">{t("position", { index: position.index, total: position.total })}</span>
+            ) : null}
+            {position.next_id ? <Link href={`/vivas/${position.next_id}/review`}>{t("nextViva")}</Link> : null}
+          </nav>
+        ) : null}
       </div>
 
       <div className="mt-5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
         <h1 className="type-page-title">{data.student.name}</h1>
         <span className={cn(data.decision ? "font-semibold" : "text-ink-muted")}>
-          {data.decision
-            ? t("decided", { decision: tVivas(`decision.${data.decision.value}`), date: formatDate(data.decision.at) })
-            : data.paused
-              ? tVivas(`paused.${data.paused.reason}`, { question: data.paused.question })
-              : t(`statusLine.${data.status === "submitted" || data.status === "reviewed" ? "notDecided" : "other"}`, {
-                  status: tVivas(`status.${data.status}`),
-                })}
+          {wasReset
+            ? [t("statusLine.reset"), decided].filter(Boolean).join(" · ")
+            : (decided ??
+              (data.paused
+                ? tVivas(`paused.${data.paused.reason}`, { question: data.paused.question })
+                : t(`statusLine.${data.status === "submitted" || data.status === "reviewed" ? "notDecided" : "other"}`, {
+                    status: tVivas(`status.${data.status}`),
+                  })))}
         </span>
         {data.can_continue || data.can_reset ? (
           <span className="ml-auto flex gap-2.5">
@@ -330,7 +341,8 @@ function Review({ data }: { data: VivaReview }) {
       </dl>
       <span className="mt-2 block type-meta">
         {[
-          t("summaryNote", { count: data.questions.length - unscored }),
+          // An attempt reset before it was submitted has answers but was never scored.
+          t("summaryNote", { count: data.averages ? data.questions.length - unscored : 0 }),
           unscored > 0 ? t("summaryUnscored", { count: unscored }) : null,
           t("summaryFlags"),
         ]
@@ -340,7 +352,7 @@ function Review({ data }: { data: VivaReview }) {
 
       {data.attempts.length > 1 ? (
         <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 border-b border-line">
-          <nav aria-label={t("attempts")} className="flex gap-5">
+          <nav aria-label={t("attempts")} className="flex flex-wrap gap-x-5 gap-y-2">
             {data.attempts.map((a) => {
               const here = a.id === data.id;
               const label = [
@@ -365,12 +377,9 @@ function Review({ data }: { data: VivaReview }) {
               );
             })}
           </nav>
-          {data.attempts.find((a) => a.reset)?.reset ? (
+          {attempt?.reset ? (
             <span className="pb-2 text-13 text-ink-muted">
-              {t("resetBy", {
-                by: data.attempts.find((a) => a.reset)!.reset!.by,
-                note: data.attempts.find((a) => a.reset)!.reset!.note,
-              })}
+              {t("resetBy", { by: attempt.reset.by, note: attempt.reset.note })}
             </span>
           ) : null}
         </div>

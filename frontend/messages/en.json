@@ -1552,6 +1552,7 @@
       "cancelled": "Cancelled"
     },
     "attempt": "Attempt {attempt}",
+    "earlierAttempts": "Earlier attempts <hidden>of {name}</hidden>",
     "noTeam": "No team",
     "duration": "{minutes} min {seconds} s",
     "noFlags": "None",
@@ -1618,7 +1619,8 @@
     "decided": "Decided: {decision}, {date}",
     "statusLine": {
       "notDecided": "Not decided yet",
-      "other": "{status}"
+      "other": "{status}",
+      "reset": "Reset"
     },
     "when": "{date} (Vietnam time)",
     "mode": {
@@ -1646,7 +1648,7 @@
       "technical": "Technical problem",
       "second_chance": "Second chance"
     },
-    "resetBy": "Reset by {by}: \"{note}\" The new attempt uses new questions.",
+    "resetBy": "Reset by {by}: \"{note}\"",
     "questionHeading": "Question {index} · {type}",
     "types": {
       "explain": "Explain",
