@@ -47,13 +47,15 @@ function useForgetDeletedData(courseId: string) {
 /**
  * Refusals that mean the course changed while this page was open: the person,
  * the co-owner or the student chosen is no longer in it, or no longer has that
- * role. Reloading the course shows how it stands now.
+ * role, or the retention date was moved later. Reloading the course shows how it
+ * stands now.
  */
 const STALE_CODES = new Set<ApiError["code"]>(["not_found", "conflict"]);
 
 function useRefreshWhenStale(courseId: string) {
   const refresh = useRefreshCourse(courseId);
-  return (error: ApiError) => (STALE_CODES.has(error.code) || error.fields.user_id ? refresh() : undefined);
+  return (error: ApiError) =>
+    STALE_CODES.has(error.code) || error.fields.user_id || error.fields.retention_until ? refresh() : undefined;
 }
 
 /** PATCH /courses/{id}: name, code, term, data mode and retention date. */
