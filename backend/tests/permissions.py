@@ -376,6 +376,13 @@ def _decision_body(db_session: Session) -> dict[str, Any]:
     }
 
 
+def _reset_viva_body(db_session: Session) -> dict[str, Any]:
+    return {
+        **_submitted_viva(db_session),
+        "json_body": {"type": "technical", "note": "Microphone failed at question 2."},
+    }
+
+
 def _score_override(db_session: Session) -> dict[str, Any]:
     """A submitted viva with one scored question."""
     assignment = create_assignment(db_session)
@@ -892,6 +899,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         path="/api/v1/vivas/{viva_id}/continue",
         allowed_roles=_STAFF,
         setup=_submitted_viva,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/reset",
+        allowed_roles=_STAFF,
+        setup=_reset_viva_body,
         member_setup=join_course(),
     ),
     RoutePermission(

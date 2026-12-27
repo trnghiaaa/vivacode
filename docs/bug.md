@@ -73,3 +73,11 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** `validate_question()` compares the snippet only with the lines the AI cited. A retry sends the same code back with the same error, and the AI often miscounts again.
 - **Fix:** when the snippet doesn't match, look for it in the cited file. If it is there exactly once, use those lines and go on with the other checks, so ownership is still checked on the real lines. Keep rejecting it when it is missing or found more than once.
 - **Where:** `backend/src/vivacode/questions/validator.py` (`validate_question`), with cases in `backend/tests/unit/test_question_validator.py`.
+
+### Resetting a viva again can lose a later closing date staff chose
+
+- **Found:** reviewing the reset route (PBI-35), week 9, with a small test. The pages can't cause it yet, because the reset form has no deadline picker.
+- **What happens:** staff reset a viva with a chosen `closes_at`, say 10 days away, and later reset the new attempt without choosing a date. If that attempt still needs questions, the next one closes with the assignment, or 48 hours after it opens if that is later, instead of keeping the 10 days. Section 12 says the default is never earlier than the current closing date.
+- **Why:** when questions are needed, `reset_viva()` works out the date from the assignment and the accommodation only, and sets `deadline_override` to nothing. When the new attempt opens straight away, it does use the old attempt's date.
+- **Fix:** keep the old attempt's `deadline_override` when it is later than the default. If it passes before the attempt opens, start the 48 hours at opening, so the attempt can't get stuck. Add a test for both, before or with the deadline picker ("Reset form has no deadline picker yet" in [fix-later.md](fix-later.md)).
+- **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/services/question_approval.py` (`_resolve_open_deadline()`).

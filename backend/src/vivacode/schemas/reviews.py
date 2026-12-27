@@ -35,6 +35,21 @@ Note = Annotated[
     str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(_no_nul)
 ]
 RequiredNote = Annotated[Note, StringConstraints(min_length=1)]
+ResetType = Literal["technical", "second_chance"]
+ResetNote = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+    AfterValidator(_no_nul),
+]
+
+
+def _require_timezone(value: datetime | None) -> datetime | None:
+    if value is not None and value.tzinfo is None:
+        raise ValueError("Must include a timezone.")
+    return value
+
+
+AwareDatetime = Annotated[datetime, AfterValidator(_require_timezone)]
 
 
 class StudentRef(BaseModel):
@@ -291,3 +306,23 @@ class FlagChange(BaseModel):
 class FlagOut(BaseModel):
     id: uuid.UUID
     not_useful: bool
+
+
+class ResetVivaRequest(BaseModel):
+    """POST /vivas/{id}/reset: close this attempt and open a new one (M20)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: ResetType
+    note: ResetNote
+    closes_at: AwareDatetime | None = None
+
+
+class ResetVivaOut(BaseModel):
+    """Result of POST /vivas/{id}/reset: the new attempt, its close time, and whether
+    unseen questions still need to be selected and approved on L9 before opening."""
+
+    id: uuid.UUID
+    attempt: int
+    closes_at: datetime
+    needs_questions: bool

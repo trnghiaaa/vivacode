@@ -18,6 +18,8 @@ from vivacode.viva.timing import (
 # Extra seconds allowed for network upload after the answer deadline (guide §6.3).
 UPLOAD_NETWORK_GRACE_SECONDS = 5
 DEFAULT_REPLAYS = 1
+# Minimum reopened window when resetting a viva without an explicit `closes_at` (M20).
+DEFAULT_RESET_WINDOW = timedelta(hours=48)
 
 
 @dataclass(frozen=True, slots=True)

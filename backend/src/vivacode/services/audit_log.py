@@ -511,7 +511,6 @@ AUDIT_PAIRS: dict[tuple[str, str], tuple[AuditType, Callable[[AuditLog, Names], 
     ("Decision", "decide"): ("decision", _decision),
     ("GitAlias", "map_author"): ("author_mapping", _mapping),
     ("GitAlias", "unmap_author"): ("author_mapping", _mapping),
-    # Nothing writes this one until POST /vivas/{id}/reset exists (M20).
     ("VivaSession", "reset"): ("viva_reset", _viva),
     ("VivaSession", "open"): ("viva_change", _viva),
     ("VivaSession", "continue"): ("viva_change", _viva),

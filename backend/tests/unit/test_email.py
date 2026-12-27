@@ -86,6 +86,7 @@ def _all_emails() -> list[templates.RenderedEmail]:
             course_name="ISYS2101",
         ),
         _vivas_open(),
+        _viva_reopened(),
     ]
 
 
@@ -97,6 +98,16 @@ def _vivas_open(student_name: str = "Lan") -> templates.RenderedEmail:
         course_name="ISYS2101",
         viva_opens_at=datetime(2026, 12, 20, 2, 0, tzinfo=UTC),
         viva_closes_at=datetime(2026, 12, 27, 10, 30, tzinfo=UTC),
+    )
+
+
+def _viva_reopened(student_name: str = "Lan") -> templates.RenderedEmail:
+    return templates.viva_reopened(
+        frontend_url=FRONTEND,
+        student_name=student_name,
+        assignment_title="Group project",
+        course_name="ISYS2101",
+        closes_at=datetime(2026, 12, 29, 16, 59, tzinfo=UTC),
     )
 
 
@@ -136,6 +147,17 @@ def test_template_vivas_open_shows_the_window_in_vietnam_time_and_links_home() -
     assert "27 Dec 2026, 17:30 (Vietnam time)" in email.text
     assert "https://vivacode.example.test/home" in email.text
     assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
+
+
+def test_template_viva_reopened_shows_vietnam_time_links_home_and_escapes_html() -> None:
+    email = _viva_reopened("<b>Lan</b>")
+
+    assert email.template == "viva_reopened"
+    assert email.subject == "Your viva for Group project has been reopened"
+    assert "29 Dec 2026, 23:59 (Vietnam time)" in email.text
+    assert "https://vivacode.example.test/home" in email.text
+    assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
+    assert "<b>Lan</b>" not in email.html
 
 
 def test_template_password_reset_has_link_and_expiry() -> None:

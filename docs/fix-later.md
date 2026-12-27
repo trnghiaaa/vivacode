@@ -63,18 +63,6 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
 Added with the demo repos and full seed (PBI-43, week 9).
 
-### The new demo seed hasn't been run in Docker yet
-
-- **Fix when:** before #96 merges into `dev`, or straight after. Anyone with Docker can do it.
-- **Now:** the demo repos, questions and vivas were tested by running the seed directly with Python, never inside the backend container, which runs it on every start.
-- **Change:** on branch `feat/PBI-43-demo-seed` (or `dev` once it is merged):
-  1. To start from an empty database, run `docker compose down -v`. This deletes your local data.
-  2. Run `docker compose up -d --build`, then `docker compose logs backend`. The log should list "repo library-loans for Team 1", "repo study-planner for Team 2" and the demo accounts, with no "Seed skipped" or warning.
-  3. Sign in as `lecturer@vivacode.test` and check that both teams on L5 have a repo and that student 1's viva is on L10.
-  4. Run `docker compose restart backend`. The log should now say "Demo data was already there; nothing new was created."
-  5. If it all works, remove this entry. If not, add what the log says to #96, or to `docs/bug.md` once it is merged.
-- **Where:** `backend/Dockerfile` (dev stage `CMD`), `backend/src/vivacode/seed.py`, `docs/demo-data.md`.
-
 ### Re-import fails for the demo repos
 
 - **Fix when:** if a demo needs to show an import on L7, or before the final demo (week 11).
@@ -330,12 +318,19 @@ Added with redaction and secret scanning (PBI-86, week 7).
 
 Added with the review routes (PBI-24, week 7).
 
-### Reset is never offered on L10 and L11
+### Reset form has no deadline picker yet
 
-- **Fix when:** the reset route (week 9, PBI-35).
-- **Now:** every row and review has `can_reset: false`, so L10 and L11 never show Reset (`can_continue` is live for `paused` vivas as of PBI-33).
-- **Change:** set `can_reset` for the states design section 10 lets move to `reset` (`waiting` through `reviewed`, plus `expired`).
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_rows()` and `get_review()`.
+- **Fix when:** "Connect the reset dialog and the reopened banner" (week 9, Frontend, PBI-35).
+- **Now:** `POST /vivas/{id}/reset` accepts an optional `closes_at` and falls back to `max(current effective close, now + 48 hours)` (`DEFAULT_RESET_WINDOW`), while `ResetVivaForm` on L10 and L11 only sends `{type, note}` and cannot choose a custom reopened deadline.
+- **Change:** add an optional deadline picker to `ResetVivaForm` (prefilled with the default `closes_at`) and send `closes_at` when staff set one, and switch `ResetRequest` / `ResetResult` to the generated schemas.
+- **Where:** `frontend/src/features/review/reset-viva-form.tsx`, `frontend/src/lib/api/types.ts`, `backend/src/vivacode/services/reviews.py` (`DEFAULT_RESET_WINDOW`).
+
+### Reset does not enqueue question top-up yet
+
+- **Fix when:** "Question top-up" (week 9, Backend AI, PBI-35) lands `POST /students/{id}/questions/top-up` and the `top_up` job handler.
+- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool has 12 questions and a full viva uses 8, so the 4 left can't fill a second attempt, and L9 can't regenerate the pool once a question was seen. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
+- **Change:** once the `top_up` handler exists, decide whether `reset_viva()` enqueues `top_up` automatically when the pool has too few valid unseen questions to fit `question_mix`, or whether L9 triggers `POST /students/{id}/questions/top-up`.
+- **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/jobs/handlers.py` (`top_up`).
 
 ### Analysis flags with no student and no file show on no viva
 
@@ -400,17 +395,6 @@ Added with the transcription and mic-check routes (PBI-10, week 5).
 - **Now:** two real Groq Whisper runs (`whisper-large-v3-turbo`), both with text-to-speech clips. The first, from a sandboxed network, took 24.2 s (`LLMCall.latency_ms` 24162). The second, during "Connect ST2 and ST3" (week 6) on a normal network, sent a 3 s webm/opus clip (29 KB) through `POST /vivas/{id}/mic-check`: the transcript and one segment came back correct in 1.2 s (`latency_ms` 1219, 1.3 s for the whole request). Every test uses the fake transcriber. The plan step "A test with a short recorded clip" stays open until a real voice is tried.
 - **Change:** run one short webm clip of a real voice (a test sentence, no student data) through `LLMRouter.transcribe()` on a normal network. Note the transcript, the timestamps and the latency. If it is still over 5 s, find out why (network, timeout, clip size) and add it to [bug.md](bug.md).
 - **Where:** `backend/src/vivacode/ai/router.py`, `LLMRouter.transcribe()`.
-
-## Viva state machine
-
-Added with the viva state machine (PBI-20, week 7).
-
-### Resetting a viva in `scoring` must not race the scoring job
-
-- **Fix when:** the reset route (week 9, Backend core: "Reset route", PBI-35) is built.
-- **Now:** `ALLOWED_TRANSITIONS` allows `scoring -> reset` so a viva whose scoring job permanently fails after its retries is not trapped in `scoring`. The scoring job (PBI-23, `backend/src/vivacode/services/scoring.py`, `run_scoring_job()`) reloads and locks (`SELECT ... FOR UPDATE`) the `VivaSession` after the AI call before moving it to `submitted`, and refuses to write unless the viva is still `scoring`. The reset route doesn't exist yet.
-- **Change:** `POST /vivas/{id}/reset` must also refuse with `conflict` while a `score` job for that viva is `queued` or `running`, so a reset and a finishing job cannot race.
-- **Where:** `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), the future `POST /vivas/{id}/reset` service (PBI-35).
 
 ## Student viva routes
 
@@ -585,13 +569,6 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 ## Audit log
 
 Added with the audit log route (PBI-36, week 9).
-
-### A viva reset has no audit row or coverage test yet
-
-- **Fix when:** `POST /vivas/{id}/reset` is built (PBI-35, Backend core, week 9).
-- **Now:** nothing writes a reset row. The audit log already knows the pair `VivaSession` and `reset` (type `viva_reset`), and a test that adds such a row by hand checks how it reads, but no test makes a real reset. So the plan step "An integration test per change type" (PBI-36) and M18 stay unticked.
-- **Change:** have the reset call `write_audit()` in its own transaction with `entity="VivaSession"`, `entity_id` the old attempt, `action="reset"`, `before={"state": <the old state>}` and `after={"state": "reset", "reason": "technical"}` (or `"second_chance"`). Never the reset note, which is staff text. Then take the pair out of `NOT_WRITTEN_YET` (its test fails until you do), add a `_case` that calls the route, and tick the plan step, the task and M18.
-- **Where:** the reset service; `backend/tests/integration/test_audit_log.py`; `backend/src/vivacode/services/audit_log.py` (`_viva()`) if the row's shape changes; `docs/project/project-plan.md`.
 
 ### Deleting an assignment or a team will show as "Other change"
 

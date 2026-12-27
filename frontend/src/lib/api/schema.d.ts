@@ -1400,6 +1400,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Viva
+         * @description Close this attempt as reset (read-only) and open a new attempt with unseen
+         *     questions (design §5 M20, §10, §12).
+         */
+        post: operations["reset_viva_api_v1_vivas__viva_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/turns/{turn_id}/audio": {
         parameters: {
             query?: never;
@@ -3177,6 +3198,42 @@ export interface components {
             note: string;
             /** By */
             by: string;
+        };
+        /**
+         * ResetVivaOut
+         * @description Result of POST /vivas/{id}/reset: the new attempt, its close time, and whether
+         *     unseen questions still need to be selected and approved on L9 before opening.
+         */
+        ResetVivaOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Attempt */
+            attempt: number;
+            /**
+             * Closes At
+             * Format: date-time
+             */
+            closes_at: string;
+            /** Needs Questions */
+            needs_questions: boolean;
+        };
+        /**
+         * ResetVivaRequest
+         * @description POST /vivas/{id}/reset: close this attempt and open a new one (M20).
+         */
+        ResetVivaRequest: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "technical" | "second_chance";
+            /** Note */
+            note: string;
+            /** Closes At */
+            closes_at?: string | null;
         };
         /** ReviewCode */
         ReviewCode: {
@@ -8622,6 +8679,77 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reset_viva_api_v1_vivas__viva_id__reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetVivaRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResetVivaOut"];
+                };
             };
             /** @description Unauthorized */
             401: {

@@ -6060,6 +6060,100 @@
         }
       }
     },
+    "/api/v1/vivas/{viva_id}/reset": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Reset Viva",
+        "description": "Close this attempt as reset (read-only) and open a new attempt with unseen\nquestions (design \u00a75 M20, \u00a710, \u00a712).",
+        "operationId": "reset_viva_api_v1_vivas__viva_id__reset_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetVivaRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetVivaOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/turns/{turn_id}/audio": {
       "get": {
         "tags": [
@@ -10285,6 +10379,75 @@
           "by"
         ],
         "title": "ResetInfo"
+      },
+      "ResetVivaOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "closes_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Closes At"
+          },
+          "needs_questions": {
+            "type": "boolean",
+            "title": "Needs Questions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "attempt",
+          "closes_at",
+          "needs_questions"
+        ],
+        "title": "ResetVivaOut",
+        "description": "Result of POST /vivas/{id}/reset: the new attempt, its close time, and whether\nunseen questions still need to be selected and approved on L9 before opening."
+      },
+      "ResetVivaRequest": {
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "technical",
+              "second_chance"
+            ],
+            "title": "Type"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Note"
+          },
+          "closes_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closes At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "type",
+          "note"
+        ],
+        "title": "ResetVivaRequest",
+        "description": "POST /vivas/{id}/reset: close this attempt and open a new one (M20)."
       },
       "ReviewCode": {
         "properties": {
