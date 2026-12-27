@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useQueryClient } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ import { ScoreSegments } from "@/components/score-card";
 import { VivaTimeline, type TimelineSegment } from "@/components/timeline";
 import { ViewToggleGroup } from "@/components/toggles";
 import { CodeColumn, FlagsColumn, isUnscored, ScoresColumn, TranscriptColumn } from "@/features/review/review-columns";
-import { ResetVivaForm } from "@/features/review/reset-viva-form";
+import { ResetDone, ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
 import type { Criterion, VivaDecision, VivaReview } from "@/lib/api/types";
 import {
@@ -121,7 +121,13 @@ export function VivaReviewView({ vivaId }: { vivaId: string }) {
   return <Review key={review.data.id} data={review.data} />;
 }
 
-type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
+type Outcome = {
+  tone: "info" | "error";
+  message: React.ReactNode;
+  requestId?: string | null;
+  /** The button that was pressed may be gone: move the focus to the message. */
+  focus?: boolean;
+};
 
 function Review({ data }: { data: VivaReview }) {
   const t = useTranslations("vivaReview");
@@ -145,8 +151,24 @@ function Review({ data }: { data: VivaReview }) {
   // Marking a flag "not useful" can move this viva down the flagged-first list. Previous
   // and Next stay as they were when it was opened, so that Next doesn't skip any.
   const [position] = useState(data.position);
+  const resetButton = useRef<HTMLButtonElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const returnFocus = useRef(false);
+  const outcomeNotice = useRef<HTMLParagraphElement>(null);
 
-  function failed(error: unknown) {
+  // After Cancel, focus goes back to Reset, or to the student's name when it is gone (a colleague reset the viva first).
+  useEffect(() => {
+    if (!resetting && returnFocus.current) {
+      (resetButton.current ?? heading.current)?.focus();
+      returnFocus.current = false;
+    }
+  }, [resetting]);
+
+  useEffect(() => {
+    if (outcome?.focus) outcomeNotice.current?.focus();
+  }, [outcome]);
+
+  function failed(error: unknown, focus = false) {
     if (error instanceof ApiError && error.code === "unauthenticated") {
       window.location.assign(signInPathFor(window.location.pathname));
       return;
@@ -161,6 +183,7 @@ function Review({ data }: { data: VivaReview }) {
             ? apiError.message
             : tErrors("internal_error"),
       requestId: apiError?.code === "internal_error" ? apiError.requestId : null,
+      focus,
     });
   }
 
@@ -232,7 +255,9 @@ function Review({ data }: { data: VivaReview }) {
       </div>
 
       <div className="mt-5 flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-        <h1 className="type-page-title">{data.student.name}</h1>
+        <h1 ref={heading} tabIndex={-1} className="type-page-title">
+          {data.student.name}
+        </h1>
         <span className={cn(data.decision ? "font-semibold" : "text-ink-muted")}>
           {wasReset
             ? [t("statusLine.reset"), decided].filter(Boolean).join(" · ")
@@ -255,9 +280,9 @@ function Review({ data }: { data: VivaReview }) {
                   continueViva.mutate(data.id, {
                     onSuccess: () => {
                       void queryClient.invalidateQueries({ queryKey: reviewQueryKey(data.id) });
-                      setOutcome({ tone: "info", message: tVivas("done.continued", { name: data.student.name }) });
+                      setOutcome({ tone: "info", message: tVivas("done.continued", { name: data.student.name }), focus: true });
                     },
-                    onError: failed,
+                    onError: (error) => failed(error, true),
                   });
                 }}
               >
@@ -265,7 +290,15 @@ function Review({ data }: { data: VivaReview }) {
               </Button>
             ) : null}
             {data.can_reset && !resetting ? (
-              <Button variant="secondary" size="sm" onClick={() => setResetting(true)}>
+              <Button
+                ref={resetButton}
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setOutcome(null);
+                  setResetting(true);
+                }}
+              >
                 {tVivas("resetButton")}
               </Button>
             ) : null}
@@ -286,18 +319,23 @@ function Review({ data }: { data: VivaReview }) {
       </span>
 
       {resetting ? (
-        <InlinePanel title={tVivas("reset.title", { name: data.student.name })} onCancel={() => setResetting(false)} className="mt-4">
+        <InlinePanel
+          title={tVivas("reset.title", { name: data.student.name })}
+          onCancel={() => {
+            returnFocus.current = true;
+            setResetting(false);
+          }}
+          className="mt-4"
+        >
           <ResetVivaForm
             assignmentId={assignmentId}
-            row={{ id: data.id, student: data.student, paused: data.paused }}
+            row={{ id: data.id, student: data.student, paused: data.paused, attempt: attempt?.number ?? 1 }}
             onDone={(result) => {
               setResetting(false);
-              void queryClient.invalidateQueries({ queryKey: reviewQueryKey(data.id) });
               setOutcome({
                 tone: "info",
-                message: result.needs_questions
-                  ? tVivas("done.resetNeedsQuestions", { name: data.student.name })
-                  : tVivas("done.reset", { name: data.student.name, date: formatDateTime(result.closes_at) }),
+                message: <ResetDone assignmentId={assignmentId} student={data.student} result={result} />,
+                focus: true,
               });
             }}
           />
@@ -386,7 +424,7 @@ function Review({ data }: { data: VivaReview }) {
       ) : null}
 
       {outcome ? (
-        <Notice tone={outcome.tone} status={outcome.tone === "info"} className="mt-4">
+        <Notice ref={outcomeNotice} tone={outcome.tone} status={outcome.tone === "info"} className="mt-4">
           {outcome.message}
           {outcome.requestId ? <span className="mt-1 block text-13">{tStates("requestId", { id: outcome.requestId })}</span> : null}
         </Notice>
@@ -471,7 +509,7 @@ function Review({ data }: { data: VivaReview }) {
                       readOnly={wasReset}
                       onNotAccurate={(turnId, value) => {
                         setOutcome(null);
-                        mark.mutate({ turnId, notAccurate: value }, { onError: failed });
+                        mark.mutate({ turnId, notAccurate: value }, { onError: (error) => failed(error) });
                       }}
                     />
                   ) : column === "code" ? (
@@ -512,7 +550,7 @@ function Review({ data }: { data: VivaReview }) {
                       onGo={go}
                       onNotUseful={(flagId, value) => {
                         setOutcome(null);
-                        markFlag.mutate({ flagId, notUseful: value }, { onError: failed });
+                        markFlag.mutate({ flagId, notUseful: value }, { onError: (error) => failed(error) });
                       }}
                     />
                   )}

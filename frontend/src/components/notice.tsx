@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
  * Notice: a message inside the page.
  * - error: red outline and red text, starts with ✕ (sign-in failure).
  * - info:  sunken panel, soft text, an optional bold lead ("Timing is locked.").
+ * With a `ref` it can take the focus, for when the button that led to it is gone.
  *
  * Banner: a full-width strip under a top bar, with an action on the right
  * ("You left fullscreen." · Go back to fullscreen).
@@ -12,6 +13,7 @@ export function Notice({
   tone = "info",
   lead,
   status = false,
+  ref,
   className,
   children,
 }: {
@@ -19,12 +21,14 @@ export function Notice({
   lead?: React.ReactNode;
   /** Info only: read the message out when it appears (role="status"), like "we sent a link". */
   status?: boolean;
+  ref?: React.Ref<HTMLParagraphElement>;
   className?: string;
   children: React.ReactNode;
 }) {
+  const focusable = ref ? { ref, tabIndex: -1 } : {};
   if (tone === "error") {
     return (
-      <p role="alert" className={cn("m-0 border border-danger px-3 py-2.5 text-danger", className)}>
+      <p {...focusable} role="alert" className={cn("m-0 border border-danger px-3 py-2.5 text-danger", className)}>
         <span aria-hidden="true">✕ </span>
         {children}
       </p>
@@ -32,7 +36,7 @@ export function Notice({
   }
   // Links inside the sentence are underlined, not told apart by colour alone (WCAG 1.4.1).
   return (
-    <p role={status ? "status" : undefined} className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft [&_a]:underline", className)}>
+    <p {...focusable} role={status ? "status" : undefined} className={cn("m-0 bg-sunken px-3.5 py-3 text-ink-soft [&_a]:underline", className)}>
       {lead ? <strong>{lead} </strong> : null}
       {children}
     </p>

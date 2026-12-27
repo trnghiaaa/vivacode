@@ -20,7 +20,7 @@ import {
 } from "@/components/page-states";
 import { StatusLabel, type MarkerState } from "@/components/status-marker";
 import { AssignmentFrame } from "@/features/assignments/assignment-frame";
-import { ResetVivaForm } from "@/features/review/reset-viva-form";
+import { ResetDone, ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
 import type { AssignmentDetail, VivaRow, VivaRowStatus } from "@/lib/api/types";
 import {
@@ -44,9 +44,10 @@ import { formatDateTime } from "@/lib/time";
  *   API sends every row, already flagged first, as Previous and Next on L11
  *   follow that same order.
  * - A row per student: status, date, duration, average scores, flags,
- *   decision; Review opens the viva (L11).
- * - Reset (M20) from a row, with a reason and a required note, and Continue
- *   for a paused viva, which keeps its remaining time.
+ *   decision; Review opens the viva (L11), and so does Earlier attempts after
+ *   a reset, where each attempt has its tab.
+ * - Reset (M20) from a row, with a reason, a required note and an optional
+ *   closing date, and Continue for a paused viva, which keeps its remaining time.
  * - Download CSV (S7): the whole class and every attempt, whatever the filters.
  */
 
@@ -80,8 +81,10 @@ type FlagFilter = "any" | "review" | "info" | "none";
 type Sort = "flagged" | "date" | "student";
 type Outcome = {
   tone: "info" | "error";
-  message: string;
+  message: React.ReactNode;
   requestId?: string | null;
+  /** The button that was pressed may be gone: move the focus to the message. */
+  focus?: boolean;
   /** The session has ended: offer Sign in, which comes back to this page. */
   signIn?: boolean;
 };
@@ -127,16 +130,25 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
   const [resetting, setResetting] = useState<VivaRow | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const returnFocus = useRef<string | null>(null);
+  const outcomeNotice = useRef<HTMLParagraphElement>(null);
 
-  // After the reset panel closes, focus goes back to that row's Reset button.
+  // After Cancel, focus goes back to that row's Reset button, or to the first
+  // filter when the row no longer has one (a colleague reset the viva first).
   useEffect(() => {
     if (resetting === null && returnFocus.current) {
-      document.getElementById(returnFocus.current)?.focus();
+      (
+        document.getElementById(returnFocus.current) ??
+        document.getElementById("vivas-status")
+      )?.focus();
       returnFocus.current = null;
     }
   }, [resetting]);
 
-  function failed(error: unknown) {
+  useEffect(() => {
+    if (outcome?.focus) outcomeNotice.current?.focus();
+  }, [outcome]);
+
+  function failed(error: unknown, focus = false) {
     if (error instanceof ApiError && error.code === "unauthenticated") {
       window.location.assign(signInPathFor(window.location.pathname));
       return;
@@ -152,6 +164,7 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
             : tErrors("internal_error"),
       requestId:
         apiError?.code === "internal_error" ? apiError.requestId : null,
+      focus,
     });
   }
 
@@ -338,8 +351,9 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
                     setOutcome({
                       tone: "info",
                       message: t("done.continued", { name: row.student.name }),
+                      focus: true,
                     }),
-                  onError: failed,
+                  onError: (error) => failed(error, true),
                 });
               }}
             >
@@ -501,16 +515,17 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
             assignmentId={assignment.id}
             row={resetting}
             onDone={(result) => {
-              const name = resetting.student.name;
               setResetting(null);
               setOutcome({
                 tone: "info",
-                message: result.needs_questions
-                  ? t("done.resetNeedsQuestions", { name })
-                  : t("done.reset", {
-                      name,
-                      date: formatDateTime(result.closes_at),
-                    }),
+                message: (
+                  <ResetDone
+                    assignmentId={assignment.id}
+                    student={resetting.student}
+                    result={result}
+                  />
+                ),
+                focus: true,
               });
             }}
           />
@@ -519,6 +534,7 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
 
       {outcome ? (
         <Notice
+          ref={outcomeNotice}
           tone={outcome.tone}
           status={outcome.tone === "info"}
           className="mt-4"

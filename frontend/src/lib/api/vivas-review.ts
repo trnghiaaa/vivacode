@@ -58,13 +58,22 @@ function useRefresh(assignmentId: string) {
     ]);
 }
 
-/** POST /vivas/{id}/reset: close this attempt and open a new one (M20). */
+/**
+ * POST /vivas/{id}/reset: close this attempt and open a new one (M20). When a
+ * colleague changed the viva first (conflict), the list and the review reload too.
+ */
 export function useResetViva(assignmentId: string) {
-  const refresh = useRefresh(assignmentId);
+  const queryClient = useQueryClient();
+  const refreshAssignment = useRefresh(assignmentId);
+  const refresh = (vivaId: string) =>
+    Promise.all([refreshAssignment(), queryClient.invalidateQueries({ queryKey: reviewQueryKey(vivaId) })]);
   return useMutation<ResetResult, ApiError, { vivaId: string; body: ResetRequest }>({
     mutationFn: ({ vivaId, body }) =>
       apiRequest<ResetResult>(`/vivas/${encodeURIComponent(vivaId)}/reset`, { method: "POST", body }),
-    onSuccess: refresh,
+    onSuccess: (_result, { vivaId }) => refresh(vivaId),
+    onError: async (error, { vivaId }) => {
+      if (error.code === "conflict") await refresh(vivaId);
+    },
   });
 }
 

@@ -741,7 +741,7 @@
       "title": "Open vivas",
       "noneReady": "No student is ready yet. A viva opens only once the student's 8 questions are approved, or a shorter viva is, on the Questions tab.",
       "ready": "Students ready",
-      "when": "Each student chosen gets the “Vivas are open” email now. They can start between {start} and {end}.",
+      "when": "Each student chosen gets an email now. They can start between {start} and {end}. After a reset, a viva can have its own closing date, which is in the email.",
       "notReady": "{count, plural, one {# more student is not ready: their questions are not approved yet.} other {# more students are not ready: their questions are not approved yet.}}",
       "noTeam": "{count, plural, one {# student is in no team for this assignment, so has no questions.} other {# students are in no team for this assignment, so have no questions.}}",
       "alreadyOpen": "{count, plural, one {# student already has an open viva.} other {# students already have an open viva.}}",
@@ -1583,14 +1583,18 @@
     "legend": "◆ review flag: needs a human to look. ○ info flag: context only. Flags are signals, never penalties.",
     "reset": {
       "title": "Reset {name}'s viva",
-      "body": "Closes this attempt and opens a new one with questions {name} has not seen. The first attempt stays on the review page.",
+      "body": "Closes this attempt and starts a new one with questions {name} has not seen. Earlier attempts stay on the review page.",
       "reason": "Reason",
       "technical": "Technical problem",
       "secondChance": "Second chance",
       "note": "Note (required)",
-      "noteHelp": "Shown on the review page and in the audit log, so it is clear why a second attempt exists.",
+      "noteHelp": "Staff see this on the review page. The student does not see it.",
       "noteRequired": "Write why the viva is reset.",
       "noteTooLong": "Use {max} characters or fewer.",
+      "closes": "New closing date (optional)",
+      "closesHelp": "Vietnam time. Leave it empty to use the assignment's closing date, or 48 hours after the new attempt opens if that is later.",
+      "closesKept": "A later date this student already has is kept.",
+      "closesIncomplete": "Enter the full date and time, or clear the field.",
       "submit": "Reset viva",
       "saving": "Resetting…",
       "orContinue": "Or Continue keeps the remaining time."
@@ -1598,7 +1602,7 @@
     "done": {
       "continued": "{name}'s viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.",
       "reset": "{name}'s viva is reset. They have been emailed and can take it again until {date}.",
-      "resetNeedsQuestions": "{name}'s viva is reset. New questions are being generated: approve them on Questions, then the new attempt can open."
+      "resetNeedsQuestions": "{name}'s viva is reset, but the new attempt is not open yet. <questions>Choose and approve questions {name} has not seen</questions>, then a lecturer opens the viva on <teams>Teams</teams>. {name} gets an email when it opens."
     }
   },
   "vivaReview": {
