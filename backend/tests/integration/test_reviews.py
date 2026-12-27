@@ -221,6 +221,104 @@ def test_list_shows_every_students_latest_viva_and_live_counts(
     assert body["live"] == {"in_progress": 1, "waiting": 0, "paused": 1}
 
 
+def _start(hour: int) -> datetime:
+    return datetime(2026, 11, 20, hour, tzinfo=UTC)
+
+
+def _order(client: TestClient, c: Course) -> list[str]:
+    """The students' names in the order the list returns them."""
+    resp = client.get(f"/api/v1/assignments/{c.assignment.id}/vivas")
+    assert resp.status_code == 200, resp.text
+    return [row["student"]["name"] for row in resp.json()["items"]]
+
+
+def test_list_puts_review_flags_first_then_the_latest_start(
+    client: TestClient, db_session: Session
+) -> None:
+    c = Course(db_session)
+    c.student("An Nguyen")  # no viva at all
+    c.viva(c.student("Binh Tran"), "ready")
+    c.viva(c.student("Chi Le"), started_at=_start(5))
+    info = c.viva(c.student("Dung Pham"), started_at=_start(4))
+    early = c.viva(c.student("Em Vo"), started_at=_start(1))
+    late = c.viva(c.student("Giang Do"), started_at=_start(2))
+    unstarted = c.student("Hoa Bui")
+    c.viva(unstarted, "ready")
+    # Info flags don't move a viva up, however many it has, and neither do more review flags.
+    for kind in ("low_confidence", "big_gap", "slow_start"):
+        create_flag(db_session, viva_session=info, type=kind)
+    create_flag(db_session, viva_session=early, severity="review", type="injection")
+    create_flag(db_session, viva_session=early, severity="review", type="no_evidence")
+    create_flag(db_session, viva_session=late, severity="review", type="injection")
+    # A commit mismatch is a review flag, even on a viva nobody has started.
+    db_session.add(
+        AnalysisFlag(
+            repository_id=c.repo.id, user_id=unstarted.id, type="commit_mismatch", detail="Forged."
+        )
+    )
+    db_session.commit()
+    sign_in(client, c.tutor)
+
+    assert _order(client, c) == [
+        "Giang Do",
+        "Em Vo",
+        "Hoa Bui",
+        "Chi Le",
+        "Dung Pham",
+        "An Nguyen",
+        "Binh Tran",
+    ]
+
+
+def test_list_breaks_ties_by_student_name(client: TestClient, db_session: Session) -> None:
+    c = Course(db_session)
+    for name in ("binh Tran", "Chi Le", "An Nguyen"):
+        viva = c.viva(c.student(name), started_at=_start(2))
+        create_flag(db_session, viva_session=viva, severity="review", type="injection")
+    for name in ("Em Vo", "Dung Pham"):
+        c.viva(c.student(name), started_at=_start(3))
+    for name in ("Hoa Bui", "Giang Do"):
+        c.student(name)
+    sign_in(client, c.tutor)
+
+    assert _order(client, c) == [
+        "An Nguyen",
+        "binh Tran",
+        "Chi Le",
+        "Dung Pham",
+        "Em Vo",
+        "Giang Do",
+        "Hoa Bui",
+    ]
+
+
+def test_not_useful_flags_stop_counting_in_the_order_but_a_decision_changes_nothing(
+    client: TestClient, db_session: Session
+) -> None:
+    c = Course(db_session)
+    flagged = c.viva(c.student("An Nguyen"), started_at=_start(1))
+    c.viva(c.student("Binh Tran"), started_at=_start(2))
+    flag = create_flag(db_session, viva_session=flagged, severity="review", type="injection")
+    sign_in(client, c.tutor)
+    assert _order(client, c) == ["An Nguyen", "Binh Tran"]
+
+    decided = _send(
+        client,
+        "POST",
+        f"/api/v1/vivas/{flagged.id}/decision",
+        {"decision": "accept", "note": "", "version": 0},
+    )
+    assert decided.status_code == 200, decided.text
+    assert _order(client, c) == ["An Nguyen", "Binh Tran"]
+
+    path = f"/api/v1/flags/{flag.id}"
+    assert _send(client, "PATCH", path, {"not_useful": True}).status_code == 200
+    assert _order(client, c) == ["Binh Tran", "An Nguyen"]
+
+    assert _send(client, "PATCH", path, {"not_useful": False}).status_code == 200
+    assert _order(client, c) == ["An Nguyen", "Binh Tran"]
+
+
 def test_list_of_another_courses_assignment_is_not_found(
     client: TestClient, db_session: Session
 ) -> None:
@@ -288,8 +386,9 @@ def test_review_lists_analysis_flags_attempts_and_position(
     old = c.viva(binh, "reset", attempt=1, reset_type="second_chance", reset_by=c.owner.id)
     old.reset_reason = "Fire alarm."
     viva, _, _ = _played_viva(c, binh, attempt=2)
-    first = c.viva(an, "submitted")
-    last = c.viva(chi, "submitted")
+    # The list's order: the two with a commit mismatch by latest start, then An.
+    chi_viva = c.viva(chi, "submitted", started_at=_start(3))
+    an_viva = c.viva(an, "submitted", started_at=_start(4))
     db_session.add_all(
         [
             AnalysisFlag(
@@ -339,8 +438,57 @@ def test_review_lists_analysis_flags_attempts_and_position(
     assert body["position"] == {
         "index": 2,
         "total": 3,
-        "previous_id": str(first.id),
-        "next_id": str(last.id),
+        "previous_id": str(chi_viva.id),
+        "next_id": str(an_viva.id),
+    }
+
+
+def test_previous_and_next_follow_the_lists_flagged_first_order(
+    client: TestClient, db_session: Session
+) -> None:
+    c = Course(db_session)
+    c.viva(c.student("An Nguyen"), started_at=_start(3))
+    c.viva(c.student("Binh Tran"), "ready")
+    c.student("Chi Le")  # listed, with no viva to open
+    dung = c.student("Dung Pham")
+    old = c.viva(dung, "reset", attempt=1, reset_type="technical", started_at=_start(5))
+    # A flag on an old attempt doesn't count for the newest one.
+    create_flag(db_session, viva_session=old, severity="review", type="injection")
+    c.viva(dung, attempt=2, started_at=_start(4))
+    for name, hour in (("Em Vo", 1), ("Giang Do", 2)):
+        viva = c.viva(c.student(name), started_at=_start(hour))
+        create_flag(db_session, viva_session=viva, severity="review", type="injection")
+    sign_in(client, c.tutor)
+    items = client.get(f"/api/v1/assignments/{c.assignment.id}/vivas").json()["items"]
+    listed = [row["id"] for row in items if row["id"] is not None]
+    assert [row["student"]["name"] for row in items] == [
+        "Giang Do",
+        "Em Vo",
+        "Dung Pham",
+        "An Nguyen",
+        "Binh Tran",
+        "Chi Le",
+    ]
+
+    positions = [
+        client.get(f"/api/v1/vivas/{viva_id}/review").json()["position"] for viva_id in listed
+    ]
+
+    assert positions == [
+        {
+            "index": place + 1,
+            "total": 5,
+            "previous_id": listed[place - 1] if place > 0 else None,
+            "next_id": listed[place + 1] if place < 4 else None,
+        }
+        for place in range(5)
+    ]
+    # An old attempt isn't on the list, so it has no neighbours.
+    assert client.get(f"/api/v1/vivas/{old.id}/review").json()["position"] == {
+        "index": 0,
+        "total": 5,
+        "previous_id": None,
+        "next_id": None,
     }
 
 
