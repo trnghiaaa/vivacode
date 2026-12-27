@@ -399,18 +399,36 @@ def update_course(
 ) -> CourseDetail:
     """PATCH /courses/{id}. A new retention date must be after today in Vietnam, because
     the course's data is deleted on that date; one already past can stay as it is, so
-    the other fields can still be saved."""
-    course, role = get_course(session, user, course_id, "write")
+    the other fields can still be saved. Only the owner can move it earlier: a co-owner
+    could otherwise get round the owner-only "Delete all course data"."""
+    # Locked before the role and the date are read, as in privacy.py, so another save or
+    # an ownership transfer can't change either in between.
+    locked = session.get(
+        Course, course_id, with_for_update={"key_share": True}, populate_existing=True
+    )
+    course, role = require_course_access(session, user, locked, "write")
     changes = payload.model_dump(exclude_unset=True)
-    retention_until = changes.get("retention_until", course.retention_until)
-    if (
-        retention_until != course.retention_until
-        and retention_until <= datetime.now(VIETNAM_TIME).date()
-    ):
-        raise AppError(
-            "validation_error",
-            "Invalid request.",
-            fields={"retention_until": "Choose a date after today."},
+    old_date = course.retention_until
+    new_date = changes.get("retention_until", old_date)
+    if new_date != old_date:
+        problem = None
+        if new_date <= datetime.now(VIETNAM_TIME).date():
+            problem = "Choose a date after today."
+        elif new_date < old_date and role != "owner":
+            problem = "Only the course's owner can choose an earlier date."
+        if problem is not None:
+            raise AppError(
+                "validation_error", "Invalid request.", fields={"retention_until": problem}
+            )
+        write_audit(
+            session,
+            course_id=course.id,
+            actor_id=user.id,
+            entity="Course",
+            entity_id=course.id,
+            action="change_retention",
+            before={"retention_until": old_date.isoformat()},
+            after={"retention_until": new_date.isoformat()},
         )
     for field, value in changes.items():
         setattr(course, field, value)

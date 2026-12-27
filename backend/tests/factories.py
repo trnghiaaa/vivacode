@@ -1,7 +1,9 @@
 import os
 import tempfile
+import threading
+import time
 import uuid
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -10,7 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete
+from sqlalchemy import Engine, delete, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from vivacode.models import (
@@ -645,6 +647,42 @@ def cleanup_committed_records(engine: Engine) -> Generator[dict[str, list[uuid.U
             if tracker["users"]:
                 cleanup.execute(delete(User).where(User.id.in_(tracker["users"])))
             cleanup.commit()
+
+
+def run_while_locked(
+    factory: sessionmaker[Session],
+    under_way: Callable[[Session], None],
+    call: Callable[[Session], None],
+) -> BaseException | None:
+    """Start `call` on its own connection while `under_way` holds its rows, commit
+    `under_way` once `call` is waiting for them, and return what `call` raised."""
+    errors: list[BaseException] = []
+
+    def run() -> None:
+        try:
+            with factory() as session:
+                call(session)
+        except BaseException as exc:  # returned to the test
+            errors.append(exc)
+
+    thread = threading.Thread(target=run, daemon=True)
+    with factory() as working, factory() as watching:
+        pid = working.scalar(text("SELECT pg_backend_pid()"))
+        under_way(working)
+        working.flush()
+        thread.start()
+        waiting = text(
+            "SELECT count(*) FROM pg_stat_activity WHERE :pid = ANY(pg_blocking_pids(pid))"
+        )
+        give_up = time.monotonic() + 10
+        while not watching.scalar(waiting, {"pid": pid}):
+            assert time.monotonic() < give_up, f"it never waited for the lock: {errors}"
+            watching.rollback()
+            time.sleep(0.05)
+        working.commit()
+    thread.join(timeout=10)
+    assert not thread.is_alive()
+    return errors[0] if errors else None
 
 
 def setup_committed_repo(

@@ -10,7 +10,7 @@ import re
 import uuid
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -679,6 +679,19 @@ def _retention_delete(w: World) -> Change:
         "All course data deleted on the retention date",
         headers={"X-Cron-Secret": w.settings.cron_secret.get_secret_value()},
         actor=None,
+    )
+
+
+@_case("Course", "change_retention", "course_data")
+def _change_retention(w: World) -> Change:
+    w.course.retention_until = date(2099, 5, 31)
+    w.db.commit()
+    return Change(
+        "PATCH",
+        f"/courses/{w.course.id}",
+        {"retention_until": "2099-01-02"},
+        state=lambda: w.value(Course.retention_until, Course.id == w.course.id),
+        summary="Retention date moved earlier: 31 May 2099 → 2 Jan 2099",
     )
 
 
