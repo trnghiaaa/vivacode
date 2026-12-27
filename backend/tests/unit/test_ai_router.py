@@ -4,12 +4,14 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 from uuid import uuid4
 
+import httpx
 import pytest
 from pydantic import BaseModel, SecretStr
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.orm import Session
 
 from vivacode.ai.fake import FakeProvider
+from vivacode.ai.openai_compatible import OpenAICompatibleProvider
 from vivacode.ai.provider import LLMResult, ProviderError, Transcript
 from vivacode.ai.router import VERTEX_ROUTING_TABLE, LLMRouter, get_router
 from vivacode.errors import AppError
@@ -495,3 +497,51 @@ def test_the_audio_length_is_logged_only_when_the_clip_is_transcribed(
 
     rows = [call.args[0] for call in log_session.add.call_args_list]
     assert [(row.ok, row.audio_seconds) for row in rows] == logged
+
+
+def test_a_timeout_is_logged_apart_from_other_failures(test_settings) -> None:
+    """The providers wrap httpx's errors in ProviderError, so without this the usage page
+    (S9) could not tell a timeout from a lost connection."""
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        raise errors.pop(0)
+
+    errors = [httpx.ReadTimeout("private detail"), httpx.ConnectError("private detail")]
+    settings = test_settings.model_copy(
+        update={"llm_provider_override": "", "groq_api_key": SecretStr("test")}
+    )
+    client = httpx.Client(transport=httpx.MockTransport(answer), base_url="https://groq.test")
+    log_session = Mock(spec=Session)
+    router = LLMRouter(
+        {"groq": OpenAICompatibleProvider.groq(settings, client=client)},
+        session=Mock(spec=Session),
+        settings=settings,
+        sleep=lambda delay: None,
+        log_session_factory=lambda: log_session,
+    )
+
+    with pytest.raises(AppError):
+        router.transcribe(b"clip", "en")
+
+    rows = [call.args[0] for call in log_session.add.call_args_list]
+    assert [row.error for row in rows] == ["ProviderError:timeout", "ProviderError"]
+
+
+def test_a_failed_gemini_call_is_logged_with_its_model(test_settings) -> None:
+    settings = test_settings.model_copy(
+        update={"llm_provider_override": "", "gemini_model": "gemini-flash-test"}
+    )
+    log_session = Mock(spec=Session)
+    router = LLMRouter(
+        {"gemini": SequenceProvider([TimeoutError("down")] * 2)},
+        session=Mock(spec=Session),
+        settings=settings,
+        sleep=lambda delay: None,
+        log_session_factory=lambda: log_session,
+    )
+
+    with pytest.raises(AppError):
+        router.complete("question_generation", [], data_mode="demo")
+
+    rows = [call.args[0] for call in log_session.add.call_args_list]
+    assert [row.model for row in rows] == ["gemini-flash-test"] * 2

@@ -39,9 +39,9 @@ type RouteTable = Mapping[str, Mapping[str, tuple[Route, ...]]]
 
 ROUTING_TABLE: RouteTable = {
     "demo": {
-        "question_generation": (Route("gemini", None), Route("groq", "groq_chat_model")),
-        "follow_up_decision": (Route("groq", "groq_chat_model"), Route("gemini", None)),
-        "scoring": (Route("groq", "groq_chat_model"), Route("gemini", None)),
+        "question_generation": (Route("gemini", "gemini_model"), Route("groq", "groq_chat_model")),
+        "follow_up_decision": (Route("groq", "groq_chat_model"), Route("gemini", "gemini_model")),
+        "scoring": (Route("groq", "groq_chat_model"), Route("gemini", "gemini_model")),
     },
     "real": {
         "question_generation": (
@@ -355,8 +355,13 @@ class LLMRouter:
 
     @staticmethod
     def _safe_error_label(exc: Exception) -> str:
+        """The error as stored in `LLMCall.error`; services/ai_usage.py reads it (S9)."""
         if isinstance(exc, ProviderError) and exc.status_code is not None:
             return f"{type(exc).__name__}:{exc.status_code}"
+        if isinstance(exc, ProviderError) and isinstance(
+            exc.__cause__, (httpx.TimeoutException, TimeoutError)
+        ):
+            return f"{type(exc).__name__}:timeout"
         if isinstance(exc, httpx.HTTPStatusError):
             return f"{type(exc).__name__}:{exc.response.status_code}"
         return type(exc).__name__
