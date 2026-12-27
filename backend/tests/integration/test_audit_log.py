@@ -464,6 +464,22 @@ def _open(w: World) -> Change:
     )
 
 
+@_case("VivaSession", "reset", "viva_reset")
+def _reset(w: World) -> Change:
+    viva = w.viva("submitted")
+    return Change(
+        "POST",
+        f"/vivas/{viva.id}/reset",
+        {"type": "technical", "note": NOTE},
+        state=lambda: (
+            w.value(VivaSession.state, VivaSession.id == viva.id),
+            w.count(VivaSession, VivaSession.user_id == w.student.id),
+        ),
+        summary="Student C, Assignment 1: attempt 1 reset (technical problem)",
+        actor="tutor",
+    )
+
+
 @_case("VivaSession", "continue", "viva_change")
 def _continue(w: World) -> Change:
     viva = w.viva("paused")
@@ -827,8 +843,7 @@ def test_the_change_and_its_row_are_one_transaction(
 # What the code writes ----------------------------------------------------------------------
 
 SRC = Path(vivacode.__file__).parent
-# Take the reset out when POST /vivas/{id}/reset writes its row (M20), and add its _case.
-NOT_WRITTEN_YET = {("VivaSession", "reset")}
+NOT_WRITTEN_YET: set[tuple[str, str]] = set()
 
 
 def _calls(scope: ast.AST, name: str) -> Iterator[ast.Call]:
@@ -1188,7 +1203,7 @@ def test_a_technical_problem_is_named_when_a_viva_is_continued() -> None:
 def test_a_reset_names_the_attempt_and_the_reason(
     client: TestClient, world: World, reason: str | None, shown: str
 ) -> None:
-    """The row POST /vivas/{id}/reset is to write (M20); the route doesn't exist yet."""
+    """Verify how reset rows render for each reason value (M20)."""
     viva = world.viva("reset", attempt=2)
     after = {"state": "reset", "reason": reason}
     _add_row(world, "VivaSession", "reset", entity_id=viva.id, after=after)
