@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import logging
+import subprocess
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import pytest
 from tests.fixtures.build_repos import BuiltRepo, git
@@ -14,7 +17,6 @@ from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.analysis.complexity import (
     CHURN_GIT_TIMEOUT_SECONDS,
-    MetricsTimings,
     is_simple_getter,
     is_statically_eligible,
     is_test_file,
@@ -23,6 +25,7 @@ from vivacode.analysis.complexity import (
     unit_key,
 )
 from vivacode.analysis.functions import ExtractedUnit, extract_units
+from vivacode.analysis.timings import ImportTimings
 
 FIXTURES = ["even_split", "late_large_commit", "moved_code", "single_author", "squashed_merge"]
 
@@ -501,7 +504,21 @@ def test_metrics_match_fixture_expected_yaml(
             assert by_ref[ref].late_commit is fn["late_commit"], ref
 
 
-def test_measure_checkout_metrics_records_timings_and_history_skipped_flag(
+def test_import_timings_failed_step_keeps_its_time() -> None:
+    timings = ImportTimings()
+    with timings.measure("blame"):
+        pass
+    first = timings.seconds["blame"]
+    with pytest.raises(ImportAnalysisError), timings.measure("blame"):
+        time.sleep(0.02)
+        raise ImportAnalysisError("Git took too long.")
+
+    assert timings.failed_step == "blame"
+    assert timings.seconds["blame"] >= first + 0.01
+    assert set(timings.seconds) == {"blame"}
+
+
+def test_measure_checkout_metrics_records_timings_and_skipped_flags(
     fixture_repos: dict[str, BuiltRepo],
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -515,22 +532,43 @@ def test_measure_checkout_metrics_records_timings_and_history_skipped_flag(
         deadline=deadline,
         clone_source=built.path,
     ) as checkout:
-        analysis = analyze_checkout(checkout)
-        assert analysis.blame_seconds >= 0.0
-        assert analysis.extract_seconds >= 0.0
-
-        ok_timings = MetricsTimings()
-        measure_checkout_metrics(checkout, analysis, deadline=deadline, timings=ok_timings)
-        assert ok_timings.complexity_seconds >= 0.0
-        assert ok_timings.history_seconds >= 0.0
+        ok_timings = ImportTimings()
+        analysis = analyze_checkout(checkout, timings=ok_timings)
+        assert set(ok_timings.seconds) == {"blame", "extract"}
+        ok_metrics = measure_checkout_metrics(
+            checkout, analysis, deadline=deadline, timings=ok_timings
+        )
+        assert set(ok_timings.seconds) == {"blame", "extract", "complexity", "history"}
+        assert ok_timings.failed_step is None
         assert ok_timings.history_skipped is False
+        assert ok_timings.late_commits_skipped is False
+
+        real_run_git = complexity_mod._run_git
+
+        def _late_commit_check_times_out(
+            args: list[str], **kwargs: Any
+        ) -> subprocess.CompletedProcess[str]:
+            if "--numstat" in args:
+                raise ImportAnalysisError("Git took too long.", technical_detail="git_timeout")
+            return real_run_git(args, **kwargs)
+
+        monkeypatch.setattr(complexity_mod, "_run_git", _late_commit_check_times_out)
+        late_timings = ImportTimings()
+        late_metrics = measure_checkout_metrics(
+            checkout, analysis, deadline=deadline, timings=late_timings
+        )
+        assert late_timings.history_skipped is False
+        assert late_timings.late_commits_skipped is True
+        assert {k: m.churn for k, m in late_metrics.items()} == {
+            k: m.churn for k, m in ok_metrics.items()
+        }
+        assert not any(m.late_commit for m in late_metrics.values())
 
         monkeypatch.setattr(complexity_mod, "collect_unit_commit_history", lambda *a, **kw: None)
-        skipped_timings = MetricsTimings()
+        skipped_timings = ImportTimings()
         metrics = measure_checkout_metrics(
             checkout, analysis, deadline=deadline, timings=skipped_timings
         )
-        assert skipped_timings.complexity_seconds >= 0.0
-        assert skipped_timings.history_seconds >= 0.0
         assert skipped_timings.history_skipped is True
+        assert skipped_timings.late_commits_skipped is True
         assert metrics and all(m.churn == 0 and m.late_commit is False for m in metrics.values())

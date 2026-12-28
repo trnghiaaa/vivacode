@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 import uuid
 from collections import Counter
 from collections.abc import Mapping, Sequence
@@ -13,6 +12,7 @@ from typing import Any
 
 from vivacode.analysis.clone import ImportAnalysisError, ImportCheckout, SkipReason, _run_git
 from vivacode.analysis.functions import ExtractedUnit, extract_units, normalize_source_lines
+from vivacode.analysis.timings import ImportTimings
 
 OWNERSHIP_THRESHOLD = Decimal("0.6000")
 _SHARE_QUANT = Decimal("0.0001")
@@ -59,8 +59,6 @@ class CheckoutAnalysis:
     files: list[AnalysedFile]
     skipped_files: list[SkippedMapFile]
     authors: list[DiscoveredAuthor]
-    blame_seconds: float = 0.0
-    extract_seconds: float = 0.0
 
 
 def read_template_commits(repo_dir: Path, template_commit_sha: str | None) -> set[str]:
@@ -262,19 +260,21 @@ def compute_unit_shares(
     return shares
 
 
-def analyze_checkout(checkout: ImportCheckout) -> CheckoutAnalysis:
+def analyze_checkout(
+    checkout: ImportCheckout,
+    *,
+    timings: ImportTimings | None = None,
+) -> CheckoutAnalysis:
     """Run git blame, function extraction, and author aggregation on a live ImportCheckout."""
-    blame_seconds = 0.0
-    extract_seconds = 0.0
+    timings = timings or ImportTimings()
 
-    blame_started = time.perf_counter()
-    template_commits = read_template_commits(checkout.path, checkout.template_commit_sha)
-    commit_authors = read_commit_author_counts(
-        checkout.path,
-        checkout.commit_sha,
-        template_commits=template_commits,
-    )
-    blame_seconds += time.perf_counter() - blame_started
+    with timings.measure("blame"):
+        template_commits = read_template_commits(checkout.path, checkout.template_commit_sha)
+        commit_authors = read_commit_author_counts(
+            checkout.path,
+            checkout.commit_sha,
+            template_commits=template_commits,
+        )
 
     analysed_files: list[AnalysedFile] = []
     line_counts_by_email: Counter[str] = Counter()
@@ -285,24 +285,22 @@ def analyze_checkout(checkout: ImportCheckout) -> CheckoutAnalysis:
         raw_text = disk_path.read_text(encoding="utf-8", errors="replace")
         normalized_text, lines = normalize_source_lines(raw_text)
 
-        file_blame_started = time.perf_counter()
-        line_emails, file_blame_names = blame_file(
-            checkout.path,
-            checkout.commit_sha,
-            source_file.path,
-            template_commits=template_commits,
-            expected_lines=len(lines),
-        )
-        blame_seconds += time.perf_counter() - file_blame_started
+        with timings.measure("blame"):
+            line_emails, file_blame_names = blame_file(
+                checkout.path,
+                checkout.commit_sha,
+                source_file.path,
+                template_commits=template_commits,
+                expected_lines=len(lines),
+            )
         for email in line_emails:
             if email is not None:
                 line_counts_by_email[email] += 1
         for email, name in file_blame_names.items():
             blame_names_by_email.setdefault(email, name)
 
-        extract_started = time.perf_counter()
-        classification, units = extract_units(source_file.path, normalized_text)
-        extract_seconds += time.perf_counter() - extract_started
+        with timings.measure("extract"):
+            classification, units = extract_units(source_file.path, normalized_text)
         analysed_files.append(
             AnalysedFile(
                 path=source_file.path,
@@ -340,6 +338,4 @@ def analyze_checkout(checkout: ImportCheckout) -> CheckoutAnalysis:
         files=analysed_files,
         skipped_files=skipped_map_files,
         authors=discovered_authors,
-        blame_seconds=blame_seconds,
-        extract_seconds=extract_seconds,
     )

@@ -1,9 +1,9 @@
 """Repository setup, token encryption, lookup, and import job handler (M3, PBI-08)."""
 
 import logging
-import time
 import uuid
 from collections.abc import Callable
+from contextlib import ExitStack
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -12,7 +12,8 @@ from sqlalchemy.orm import Session
 
 from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
-from vivacode.analysis.complexity import MetricsTimings, measure_checkout_metrics
+from vivacode.analysis.complexity import measure_checkout_metrics
+from vivacode.analysis.timings import ImportStep, ImportTimings
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.jobs.handlers import (
@@ -215,6 +216,60 @@ def _mark_repo_failed(ctx: JobContext, user_message: str) -> None:
         session.commit()
 
 
+def _log_import_timings(ctx: JobContext, timings: ImportTimings, outcome: str) -> None:
+    """Log one line with the time of each import step; `-` means the import never got that far.
+
+    `other_s` is everything outside the steps, mostly deleting the temporary clone. Never add the
+    repo URL, file names or emails here (engineering guide 11).
+    """
+
+    def seconds(step: ImportStep) -> str:
+        return f"{timings.seconds[step]:.2f}" if step in timings.seconds else "-"
+
+    def known(value: int | bool | None) -> str:
+        return "-" if value is None else str(value)
+
+    total_s = timings.total_seconds()
+    files = known(timings.file_count)
+    lines = known(timings.total_lines)
+    if timings.history_skipped:
+        logger.warning(
+            "Import change history skipped job_id=%s files=%s lines=%s history_s=%s",
+            ctx.job_id,
+            files,
+            lines,
+            seconds("history"),
+        )
+    elif timings.late_commits_skipped:
+        logger.warning(
+            "Import late commit check skipped job_id=%s files=%s lines=%s history_s=%s",
+            ctx.job_id,
+            files,
+            lines,
+            seconds("history"),
+        )
+    logger.info(
+        "Import timings job_id=%s outcome=%s failed_step=%s files=%s lines=%s total_s=%.2f "
+        "clone_inspect_s=%s blame_s=%s extract_s=%s complexity_s=%s history_s=%s save_s=%s "
+        "other_s=%.2f history_skipped=%s late_commits_skipped=%s",
+        ctx.job_id,
+        outcome,
+        timings.failed_step or "-",
+        files,
+        lines,
+        total_s,
+        seconds("clone_inspect"),
+        seconds("blame"),
+        seconds("extract"),
+        seconds("complexity"),
+        seconds("history"),
+        seconds("save"),
+        max(0.0, total_s - sum(timings.seconds.values())),
+        known(timings.history_skipped),
+        known(timings.late_commits_skipped),
+    )
+
+
 def make_import_job_handler(
     settings: Settings,
     *,
@@ -273,36 +328,39 @@ def make_import_job_handler(
             _mark_repo_failed(ctx, message)
             raise JobFailure(message, "token_decrypt_failed") from exc
 
+        timings = ImportTimings()
         try:
             ctx.set_step("cloning", 10, "Cloning repository and checking commit.")
-            total_started = time.perf_counter()
-            metrics_timings = MetricsTimings()
-            with import_and_inspect_repo(
-                url=url,
-                commit_ref_kind=commit_ref_kind,
-                commit_ref=commit_ref,
-                deadline=deadline,
-                template_commit=template_commit,
-                assignment_exclude_patterns=assignment_excludes,
-                team_exclude_patterns=team_excludes,
-                access_token=access_token,
-                clone_source=clone_source,
-            ) as checkout:
-                clone_inspect_s = time.perf_counter() - total_started
+            # The stack deletes the clone when the block ends, so entering it can be timed alone.
+            with ExitStack() as clone_stack:
+                with timings.measure("clone_inspect"):
+                    checkout = clone_stack.enter_context(
+                        import_and_inspect_repo(
+                            url=url,
+                            commit_ref_kind=commit_ref_kind,
+                            commit_ref=commit_ref,
+                            deadline=deadline,
+                            template_commit=template_commit,
+                            assignment_exclude_patterns=assignment_excludes,
+                            team_exclude_patterns=team_excludes,
+                            access_token=access_token,
+                            clone_source=clone_source,
+                        )
+                    )
                 commit_sha = checkout.commit_sha
                 committed_at = checkout.committed_at
                 template_commit_sha = checkout.template_commit_sha
                 vivaignore_patterns = list(checkout.vivaignore_patterns)
-                file_count = len(checkout.source_files)
-                total_lines = checkout.total_lines
+                timings.file_count = len(checkout.source_files)
+                timings.total_lines = checkout.total_lines
 
                 ctx.set_progress(
                     50,
-                    f"Inspected {file_count} source files ({total_lines} lines).",
+                    f"Inspected {timings.file_count} source files ({timings.total_lines} lines).",
                 )
 
                 ctx.set_step("mapping", 60, "Mapping authorship.")
-                analysis = analyze_checkout(checkout)
+                analysis = analyze_checkout(checkout, timings=timings)
 
                 total_units = sum(len(file_item.units) for file_item in analysis.files)
                 ctx.set_progress(
@@ -317,11 +375,10 @@ def make_import_job_handler(
                     analysis,
                     deadline=deadline,
                     template_commits=template_commits,
-                    timings=metrics_timings,
+                    timings=timings,
                 )
 
-            save_started = time.perf_counter()
-            with ctx.open_session() as session:
+            with timings.measure("save"), ctx.open_session() as session:
                 ctx.hold_course(session)
                 repo = session.get(Repository, ctx.target_id)
                 if repo is None:
@@ -347,40 +404,17 @@ def make_import_job_handler(
                 repo.analysed_at = datetime.now(UTC)
                 repo.error = None
                 session.commit()
-            save_s = time.perf_counter() - save_started
-            total_s = time.perf_counter() - total_started
-
-            if metrics_timings.history_skipped:
-                logger.warning(
-                    "Import change history skipped job_id=%s files=%s lines=%s history_s=%.2f",
-                    ctx.job_id,
-                    file_count,
-                    total_lines,
-                    metrics_timings.history_seconds,
-                )
-            logger.info(
-                "Import timings job_id=%s files=%s lines=%s total_s=%.2f "
-                "clone_inspect_s=%.2f blame_s=%.2f extract_s=%.2f "
-                "complexity_s=%.2f history_s=%.2f save_s=%.2f history_skipped=%s",
-                ctx.job_id,
-                file_count,
-                total_lines,
-                total_s,
-                clone_inspect_s,
-                analysis.blame_seconds,
-                analysis.extract_seconds,
-                metrics_timings.complexity_seconds,
-                metrics_timings.history_seconds,
-                save_s,
-                metrics_timings.history_skipped,
-            )
         except ImportAnalysisError as exc:
+            _log_import_timings(ctx, timings, "failed")
             _mark_repo_failed(ctx, exc.user_message)
             raise JobFailure(exc.user_message, exc.technical_detail) from exc
         except JobDeletedError:
             raise
         except Exception:
+            _log_import_timings(ctx, timings, "failed")
             _mark_repo_failed(ctx, GENERIC_JOB_ERROR)
             raise
+        else:
+            _log_import_timings(ctx, timings, "done")
 
     return run_import_job

@@ -235,9 +235,9 @@ Added with the repository import job (PBI-08, week 6).
 ### A slow change history is saved as "no changes"
 
 - **Fix when:** after "Time a real import" (PBI-14), if the Render logs show it happening.
-- **Now:** when `git log -p` fails or takes over 60 seconds, the import still succeeds with churn 0 and no late commits for every function. The hot spots are then picked without those two signals, and the lecturer isn't told.
+- **Now:** when `git log -p` fails or takes over 60 seconds, the import still succeeds with churn 0 and no late commits for every function. The hot spots are then picked without those two signals, and the lecturer isn't told. If only the late-commit check (`git log --numstat`) fails, only the late commits are lost. The server log says which one was skipped (`history_skipped`, `late_commits_skipped`).
 - **Change:** show a note on L7 that the change history could not be read, or leave both signals out of the score instead of using 0.
-- **Where:** `backend/src/vivacode/analysis/complexity.py`, `collect_unit_commit_history()` and `measure_checkout_metrics()`.
+- **Where:** `backend/src/vivacode/analysis/complexity.py`, `collect_unit_commit_history()`, `find_late_large_commits()` and `measure_checkout_metrics()`.
 
 ### `tree-sitter-language-pack` is pinned to `<1.0`
 
