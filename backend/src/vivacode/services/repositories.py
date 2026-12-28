@@ -13,6 +13,8 @@ from sqlalchemy.orm import Session
 from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.analysis.complexity import measure_checkout_metrics
+from vivacode.analysis.github_api import GitHubClient, parse_github_repo
+from vivacode.analysis.integrity import read_repo_commits
 from vivacode.analysis.timings import ImportStep, ImportTimings
 from vivacode.config import Settings
 from vivacode.errors import AppError
@@ -33,13 +35,17 @@ from vivacode.schemas.repositories import (
     RepositoryInfo,
     SaveRepositoryRequest,
 )
-from vivacode.services.authorship import persist_authorship_analysis
+from vivacode.services.authorship import (
+    persist_authorship_analysis,
+    persist_integrity_and_comment_flags,
+)
 from vivacode.services.courses import has_team_started_viva, require_course_access
 from vivacode.services.crypto import TokenDecryptionError, decrypt_token, encrypt_token
 from vivacode.services.hotspots import recompute_repository_hotspots
 from vivacode.services.jobs import enqueue_job, job_to_schema
 
 CloneSourceResolver = Callable[[Repository], Path | None]
+GitHubClientFactory = Callable[[str | None], GitHubClient | None]
 logger = logging.getLogger(__name__)
 
 
@@ -274,6 +280,7 @@ def make_import_job_handler(
     settings: Settings,
     *,
     _clone_source_resolver: CloneSourceResolver | None = None,
+    _github_client_factory: GitHubClientFactory | None = None,
 ) -> JobHandler:
     """Create the background import job handler bound to app settings.
 
@@ -370,6 +377,11 @@ def make_import_job_handler(
 
                 ctx.set_step("picking_hot_spots", 90, "Picking hot spots.")
                 template_commits = read_template_commits(checkout.path, template_commit_sha)
+                local_commits = read_repo_commits(
+                    checkout.path,
+                    commit_sha,
+                    template_commits=template_commits,
+                )
                 unit_metrics = measure_checkout_metrics(
                     checkout,
                     analysis,
@@ -377,6 +389,18 @@ def make_import_job_handler(
                     template_commits=template_commits,
                     timings=timings,
                 )
+
+            github_meta = None
+            gh_repo = parse_github_repo(url)
+            effective_token = access_token or settings.github_api_token.get_secret_value() or None
+            if gh_repo is not None:
+                gh_client: GitHubClient | None = None
+                if _github_client_factory is not None:
+                    gh_client = _github_client_factory(effective_token)
+                elif clone_source is None:
+                    gh_client = GitHubClient(token=effective_token)
+                if gh_client is not None:
+                    github_meta = gh_client.fetch_repo_metadata(gh_repo[0], gh_repo[1], commit_sha)
 
             with timings.measure("save"), ctx.open_session() as session:
                 ctx.hold_course(session)
@@ -389,6 +413,15 @@ def make_import_job_handler(
                     team_id=repo.team_id,
                     analysis=analysis,
                     unit_metrics=unit_metrics,
+                )
+                persist_integrity_and_comment_flags(
+                    session,
+                    repository_id=repo.id,
+                    team_id=repo.team_id,
+                    deadline=deadline,
+                    analysis=analysis,
+                    commits=local_commits,
+                    github_meta=github_meta,
                 )
                 recompute_repository_hotspots(
                     session,

@@ -5,7 +5,8 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import Counter, defaultdict
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from decimal import Decimal
 from typing import cast
 
@@ -19,13 +20,23 @@ from vivacode.analysis.blame import (
     decode_line_emails,
     encode_line_emails,
 )
+from vivacode.analysis.comments import scan_files_for_instruction_comments
 from vivacode.analysis.complexity import UnitKey, UnitMetrics, unit_key
+from vivacode.analysis.github_api import GitHubRepoMetadata
+from vivacode.analysis.integrity import (
+    CommitCheckSnapshot,
+    LocalCommit,
+    evaluate_commits,
+    flags_from_commit_checks,
+)
 from vivacode.audit import write_audit
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.models import (
+    AnalysisFlag,
     Assignment,
     Authorship,
+    CommitCheck,
     Course,
     FunctionUnit,
     GitAlias,
@@ -264,6 +275,192 @@ def persist_authorship_analysis(
             )
 
 
+def persist_integrity_and_comment_flags(
+    session: Session,
+    *,
+    repository_id: uuid.UUID,
+    team_id: uuid.UUID,
+    deadline: datetime,
+    analysis: CheckoutAnalysis,
+    commits: Sequence[LocalCommit],
+    github_meta: GitHubRepoMetadata | None = None,
+) -> None:
+    """Replace CommitCheck rows and M4 AnalysisFlag rows inside the caller's transaction."""
+    email_to_user = _active_email_map(session, team_id)
+    analysed_paths = {file_item.path for file_item in analysis.files}
+
+    evaluated, integrity_flags = evaluate_commits(
+        commits,
+        deadline=deadline,
+        github=github_meta,
+        email_to_user=email_to_user,
+        analysed_paths=analysed_paths,
+    )
+    comment_flags = scan_files_for_instruction_comments(
+        analysis.files,
+        email_to_user=email_to_user,
+    )
+
+    session.execute(delete(CommitCheck).where(CommitCheck.repository_id == repository_id))
+    session.execute(
+        delete(AnalysisFlag).where(
+            AnalysisFlag.repository_id == repository_id,
+            AnalysisFlag.type.in_(("commit_mismatch", "late_push", "instruction_comment")),
+            AnalysisFlag.source == "analysis",
+        )
+    )
+    session.flush()
+
+    for commit in evaluated:
+        session.add(
+            CommitCheck(
+                repository_id=repository_id,
+                commit_sha=commit.sha,
+                author_email=commit.author_email,
+                committer_email=commit.committer_email,
+                committed_at=commit.committed_at,
+                github_author_login=commit.github_author_login,
+                pusher_login=commit.pusher_login,
+                pushed_at=commit.pushed_at,
+                squash_merge=commit.squash_merge,
+                mismatch=commit.mismatch,
+            )
+        )
+
+    for flag in integrity_flags:
+        session.add(
+            AnalysisFlag(
+                repository_id=repository_id,
+                user_id=flag.user_id,
+                type=flag.type,
+                file_path=flag.file_path,
+                line=None,
+                detail=flag.detail,
+                source="analysis",
+            )
+        )
+
+    for cflag in comment_flags:
+        session.add(
+            AnalysisFlag(
+                repository_id=repository_id,
+                user_id=cflag.user_id,
+                type="instruction_comment",
+                file_path=cflag.file_path,
+                line=cflag.line,
+                detail=cflag.detail,
+                source="analysis",
+            )
+        )
+
+
+def recompute_repository_integrity_flags(
+    session: Session,
+    *,
+    repository_id: uuid.UUID,
+    team_id: uuid.UUID,
+    deadline: datetime,
+) -> None:
+    """Recompute M4 commit_mismatch, late_push, and instruction_comment user links from DB.
+
+    Called when Git author mappings change on L7 or a student is removed/moved, without
+    re-cloning the repository. Does not touch low_contribution or question_generation flags.
+    """
+    email_to_user = _active_email_map(session, team_id)
+
+    checks = list(
+        session.scalars(select(CommitCheck).where(CommitCheck.repository_id == repository_id)).all()
+    )
+    existing_commit_flags = list(
+        session.scalars(
+            select(AnalysisFlag).where(
+                AnalysisFlag.repository_id == repository_id,
+                AnalysisFlag.type.in_(("commit_mismatch", "late_push")),
+                AnalysisFlag.source == "analysis",
+            )
+        ).all()
+    )
+    file_paths_by_short_sha: dict[str, str | None] = {}
+    for flag in existing_commit_flags:
+        # Detail starts with "Commit <7-char sha> ..."
+        parts = flag.detail.split()
+        if len(parts) >= 2 and parts[0] == "Commit":
+            file_paths_by_short_sha[parts[1].lower()] = flag.file_path
+
+    if checks:
+        snapshots = [
+            CommitCheckSnapshot(
+                commit_sha=c.commit_sha,
+                author_email=c.author_email,
+                committer_email=c.committer_email,
+                committed_at=c.committed_at,
+                github_author_login=c.github_author_login,
+                pusher_login=c.pusher_login,
+                pushed_at=c.pushed_at,
+                squash_merge=c.squash_merge,
+            )
+            for c in checks
+        ]
+        mismatches, integrity_flags = flags_from_commit_checks(
+            snapshots,
+            deadline=deadline,
+            email_to_user=email_to_user,
+            existing_file_paths=file_paths_by_short_sha,
+        )
+        for check in checks:
+            check.mismatch = mismatches[check.commit_sha]
+
+        session.execute(
+            delete(AnalysisFlag).where(
+                AnalysisFlag.repository_id == repository_id,
+                AnalysisFlag.type.in_(("commit_mismatch", "late_push")),
+                AnalysisFlag.source == "analysis",
+            )
+        )
+        for flag in integrity_flags:
+            session.add(
+                AnalysisFlag(
+                    repository_id=repository_id,
+                    user_id=flag.user_id,
+                    type=flag.type,
+                    file_path=flag.file_path,
+                    line=None,
+                    detail=flag.detail,
+                    source="analysis",
+                )
+            )
+
+    comment_flags = list(
+        session.scalars(
+            select(AnalysisFlag).where(
+                AnalysisFlag.repository_id == repository_id,
+                AnalysisFlag.type == "instruction_comment",
+                AnalysisFlag.source == "analysis",
+            )
+        ).all()
+    )
+    if comment_flags:
+        paths = {f.file_path for f in comment_flags if f.file_path is not None}
+        repo_files = (
+            session.scalars(
+                select(RepositoryFile).where(
+                    RepositoryFile.repository_id == repository_id,
+                    RepositoryFile.file_path.in_(paths),
+                )
+            ).all()
+            if paths
+            else []
+        )
+        emails_by_path = {rf.file_path: decode_line_emails(rf.line_emails) for rf in repo_files}
+        for cflag in comment_flags:
+            if cflag.file_path is None or cflag.line is None:
+                continue
+            line_emails = emails_by_path.get(cflag.file_path, [])
+            idx = cflag.line - 1
+            email = line_emails[idx] if 0 <= idx < len(line_emails) else None
+            cflag.user_id = email_to_user.get(email) if email else None
+
+
 def recompute_repository_authorship(
     session: Session,
     *,
@@ -341,7 +538,7 @@ def save_repository_authors(
     """PUT /repositories/{id}/authors: save mappings, audit, and recompute shares/hotspots."""
     from vivacode.services.repositories import has_active_import_job
 
-    repo, team, _, course = _get_repo_context(
+    repo, team, assignment, course = _get_repo_context(
         session,
         user,
         repository_id,
@@ -403,6 +600,12 @@ def save_repository_authors(
     if changed:
         recompute_repository_authorship(session, repository_id=repo.id, team_id=team.id)
         if repo.analysed_at is not None:
+            recompute_repository_integrity_flags(
+                session,
+                repository_id=repo.id,
+                team_id=team.id,
+                deadline=assignment.deadline,
+            )
             recompute_repository_hotspots(
                 session,
                 repository_id=repo.id,
