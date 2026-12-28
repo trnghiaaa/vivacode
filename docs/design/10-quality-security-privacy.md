@@ -31,7 +31,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 | Data | Why we need it | Who sees it | Sent to | Kept until |
 | --- | --- | --- | --- | --- |
-| Name, email, student ID | Accounts and invites | Lecturer, tutors | Resend (email only) | Course end |
+| Name, email, student ID | Accounts and invites | Lecturer, tutors | Resend (email only) | Not deleted automatically: the account and the course membership stay after the retention date ([section 20](13-risks-and-open-questions.md)) |
 | Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course retention date (stored in `RepositoryFile`; temp clones deleted right after analysis) |
 | Answer audio | Transcription and lecturer review | Lecturer, tutors | Groq Whisper | Course retention date |
 | Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq, or Vertex AI if enabled (scoring) | Course retention date |
@@ -84,8 +84,8 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - **CSRF protection:** every request that changes data carries a CSRF token that must match a separate cookie (double-submit pattern), and the backend also checks the `Origin` header. This stops other websites from sending requests as a signed-in user.
 - **CORS:** the backend accepts browser requests only from the frontend's own domain.
 - **No public sign-up:** lecturer and tutor accounts exist only through the setup script or an invite (M1). If C8 is built, lecturers can also sign up with a university email address, and still see only the courses they create or are invited to.
-- **Database access:** only the backend and the nightly backup job connect to the production database, with `DATABASE_URL` kept in Render and in the GitHub Actions secrets. Staff see data only through the app's role checks. The audit log is insert-only in the code: no route edits or deletes a row, but the database itself does not enforce it.
-- **Encryption at rest:** on Supabase's managed platform, database volumes, backups and storage objects are encrypted at rest with AES-256 and connections use TLS ([Supabase Security](https://supabase.com/security)).
+- **Database access:** only the backend and the nightly backup job connect to the production database, with `DATABASE_URL` kept in Render and in the GitHub Actions secrets. The owner of the team's Supabase account can also open it from the Supabase dashboard. Staff see data only through the app's role checks. The audit log is insert-only in the code: no route edits a row, and rows are deleted only together with a course in which no viva has ever started (M2), but the database itself does not enforce it.
+- **Encryption at rest:** Supabase encrypts all customer data at rest with AES-256 and in transit with TLS ([Supabase Security](https://supabase.com/security)). Direct database connections only have to use SSL when [SSL enforcement](https://supabase.com/docs/guides/platform/ssl-enforcement) is turned on in the project. Our nightly backups are encrypted separately ([section 18](12-deployment.md)).
 
 ### Fairness
 

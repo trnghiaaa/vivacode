@@ -48,6 +48,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [x] Do we buy a domain for email (about US$10 a year), or use another free sender? Neither: the free domain from the GitHub Student Developer Pack, verified in Resend ([section 18](12-deployment.md))
 - [ ] Which university email domains count for lecturer sign-up (C8)?
 - [ ] Is documenting access control and encryption at rest enough, or is column-level encryption expected?
+- [ ] Should names, emails and student IDs ever be deleted after the retention date? Today accounts and course members stay, and a course can't be deleted once a viva has started in it (M2).
 
 ### Glossary
 
