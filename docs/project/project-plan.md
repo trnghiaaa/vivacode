@@ -669,12 +669,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend core
 
-- [ ] **Commit and comment checks** (PBI-30 Authorship integrity checks). Read: §5 M4; §9 (instruction-like comments); §11 CommitCheck, AnalysisFlag.
-  - [ ] Compare author, committer and the GitHub account that pushed or opened the pull request for each commit (CommitCheck)
-  - [ ] Label squash merges by a team lead instead of flagging them
-  - [ ] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
-  - [ ] Detect comments that look like instructions to an AI
-  - [ ] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
+- [x] **Commit and comment checks** (PBI-30 Authorship integrity checks). Read: §5 M4; §9 (instruction-like comments); §11 CommitCheck, AnalysisFlag.
+  - [x] Compare author, committer and the GitHub account that pushed or opened the pull request for each commit (CommitCheck)
+  - [x] Label squash merges by a team lead instead of flagging them
+  - [x] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
+  - [x] Detect comments that look like instructions to an AI
+  - [x] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
 - [ ] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
   - [ ] Match GitHub noreply emails to students through the API (team token, batched calls)
   - [ ] Until this lands, lecturers map noreply emails by hand on L7

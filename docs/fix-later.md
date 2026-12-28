@@ -221,13 +221,6 @@ Added with invites (PBI-06, week 5).
 
 Added with the fixture repos (PBI-12, week 5).
 
-### No fixture has a forged `--author` commit
-
-- **Fix when:** before the commit checks are written (week 9, Backend core: "Commit and comment checks", PBI-30).
-- **Now:** every commit in every fixture has `mismatch: false`. Design section 16 (Security row) expects the fixture repos to show that forged `--author` commits get flagged, and the commit checks need one to test against.
-- **Change:** add a commit whose author is one student and whose committer is a teammate (not GitHub), for example a `c5` in `even_split` with author Chi and committer Binh, with `mismatch: true` in `expected.yaml`. Also add a test in `test_fixture_repos.py` that a commit with `mismatch: true` has an author email that differs from its committer email and a committer that isn't GitHub.
-- **Where:** `backend/tests/fixtures/repos/even_split/script.yaml` and `expected.yaml` (`commits`), `backend/tests/unit/test_fixture_repos.py`.
-
 ### Fixture GitHub logins may be real accounts
 
 - **Fix when:** before the noreply matching is written (week 9, Backend core: "GitHub noreply matching", PBI-30).
@@ -352,13 +345,6 @@ Added with the review routes (PBI-24, week 7).
 - **Now:** staff can choose the closing date only while resetting. The new attempt can't be reset again until the student starts it or it expires, so a date typed wrong, such as a month too late, stays until then. A date that is too early mends itself: once it passes, opening the attempt gives 48 hours, or the expired attempt can be reset.
 - **Change:** let staff change the closing date of an attempt that has not started, for example from its row on L10.
 - **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), `frontend/src/features/review/vivas-list.tsx`.
-
-### Analysis flags with no student and no file show on no viva
-
-- **Fix when:** "Commit and comment checks" (PBI-30, week 9), which creates the commit mismatch and late push flags.
-- **Now:** L11 lists an analysis flag, and L10 counts it, when it names the student or a file they were asked about. One that names neither, such as a late push for the whole team, shows on nobody's review. Nothing creates these flags yet.
-- **Change:** set `user_id` when the flag is created (one flag per student whose commit was pushed late), or show a flag that names nobody on the review of every member of that team.
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_about_viva()`; the commit checks in `backend/src/vivacode/analysis/`.
 
 ### The review's level text is always the standard rubric
 
