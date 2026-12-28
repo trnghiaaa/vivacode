@@ -1,0 +1,302 @@
+"""Integration tests for M4 commit checks, comment checks, and flags (PBI-30)."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import httpx
+from fastapi.testclient import TestClient
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import sessionmaker
+from tests.factories import (
+    add_course_member,
+    cleanup_committed_records,
+    create_user,
+    csrf_headers,
+    setup_committed_repo,
+    sign_in,
+)
+from tests.fixtures.build_repos import BuiltRepo
+from tests.integration.test_hotspots import _create_app_for_committed_test
+
+from vivacode.analysis.github_api import GitHubClient
+from vivacode.config import Settings
+from vivacode.jobs.worker import JobWorker
+from vivacode.models import (
+    AnalysisFlag,
+    Assignment,
+    CommitCheck,
+    Course,
+    User,
+    VivaSession,
+)
+from vivacode.services.repositories import make_import_job_handler
+
+
+def test_import_even_split_persists_commit_checks_and_flags_and_serves_api(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+) -> None:
+    fixture = fixture_repos["even_split"]
+    binh_email = "binh.tran@example.test"
+    binh_noreply = "81234567+binhtran@users.noreply.github.com"
+    chi_email = "chi.le@example.test"
+
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", binh_email), ("Chi Le", chi_email)],
+            commit_ref_kind="hash",
+            commit_ref=fixture.commits["c5"],
+            deadline=datetime(2026, 10, 20, 0, 0, tzinfo=UTC),
+        )
+        binh_id = setup.student_ids[binh_email]
+        chi_id = setup.student_ids[chi_email]
+
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+        with session_factory() as s:
+            course = s.get(Course, setup.course_id)
+            assert course is not None
+            tutor = create_user(s, role="tutor")
+            add_course_member(s, course=course, user=tutor, role="tutor")
+            outsider = create_user(s, role="lecturer")
+            tracker["users"].extend([tutor.id, outsider.id])
+            tutor_id, outsider_id = tutor.id, outsider.id
+
+        handler = make_import_job_handler(
+            test_settings, _clone_source_resolver=lambda _r: fixture.path
+        )
+        worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            checks = list(
+                s.scalars(select(CommitCheck).where(CommitCheck.repository_id == setup.repo_id))
+            )
+            by_sha = {c.commit_sha: c for c in checks}
+            assert len(checks) == 5
+            assert by_sha[fixture.commits["c5"]].mismatch is True
+            assert by_sha[fixture.commits["c1"]].mismatch is False
+
+        app = _create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with session_factory() as s:
+                lecturer = s.get(User, setup.lecturer_id)
+                tutor_user = s.get(User, tutor_id)
+                student_user = s.get(User, chi_id)
+                outsider_user = s.get(User, outsider_id)
+                assert lecturer and tutor_user and student_user and outsider_user
+
+            # Lecturer and tutor can read flags; student and outsider get 404.
+            for allowed in (lecturer, tutor_user):
+                sign_in(client, allowed)
+                resp = client.get(f"/api/v1/repositories/{setup.repo_id}/flags")
+                assert resp.status_code == 200
+                flags = resp.json()
+                assert sorted(f["type"] for f in flags) == [
+                    "commit_mismatch",
+                    "instruction_comment",
+                ]
+                mismatch = next(f for f in flags if f["type"] == "commit_mismatch")
+                comment = next(f for f in flags if f["type"] == "instruction_comment")
+                assert mismatch["user_id"] == str(chi_id)
+                assert mismatch["file_path"] == "README.md"
+                assert comment["user_id"] == str(chi_id)
+                assert comment["file_path"] == "src/main/java/shop/Payment.java"
+                assert comment["line"] == 23
+
+            for denied in (student_user, outsider_user):
+                sign_in(client, denied)
+                assert client.get(f"/api/v1/repositories/{setup.repo_id}/flags").status_code == 404
+
+            # Mapping Chi's email to Binh makes author & committer the same user -> mismatch clears.
+            sign_in(client, lecturer)
+            authors = client.get(f"/api/v1/repositories/{setup.repo_id}/authors").json()
+            chi_alias = next(a for a in authors if a["email"] == chi_email)
+            noreply_alias = next(a for a in authors if a["email"] == binh_noreply)
+            remap = client.put(
+                f"/api/v1/repositories/{setup.repo_id}/authors",
+                json={
+                    "authors": [
+                        {"id": chi_alias["id"], "user_id": str(binh_id), "ignored": False},
+                        {"id": noreply_alias["id"], "user_id": str(binh_id), "ignored": False},
+                    ]
+                },
+                headers=csrf_headers(client),
+            )
+            assert remap.status_code == 200
+            remapped_flags = client.get(f"/api/v1/repositories/{setup.repo_id}/flags").json()
+            assert "commit_mismatch" not in {f["type"] for f in remapped_flags}
+            remapped_comment = next(f for f in remapped_flags if f["type"] == "instruction_comment")
+            assert remapped_comment["user_id"] == str(binh_id)
+
+            # L4 delete all course data clears CommitCheck rows too.
+            del_resp = client.delete(
+                f"/api/v1/courses/{setup.course_id}/data",
+                headers=csrf_headers(client),
+            )
+            assert del_resp.status_code == 204
+            with session_factory() as s:
+                assert (
+                    s.scalars(
+                        select(CommitCheck).where(CommitCheck.repository_id == setup.repo_id)
+                    ).all()
+                    == []
+                )
+
+
+def test_import_squashed_merge_labels_c3_without_commit_mismatch(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+) -> None:
+    fixture = fixture_repos["squashed_merge"]
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[
+                ("Giang Ho", "giang.ho@example.test"),
+                ("Hoa Dang", "hoa.dang@example.test"),
+                ("Khanh Bui", "khanh.bui@example.test"),
+            ],
+            commit_ref_kind="hash",
+            commit_ref=fixture.commits["c4"],
+            deadline=datetime(2026, 10, 20, 0, 0, tzinfo=UTC),
+        )
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+        handler = make_import_job_handler(
+            test_settings, _clone_source_resolver=lambda _r: fixture.path
+        )
+        worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            c3 = s.scalar(
+                select(CommitCheck).where(
+                    CommitCheck.repository_id == setup.repo_id,
+                    CommitCheck.commit_sha == fixture.commits["c3"],
+                )
+            )
+            assert c3 is not None
+            assert c3.squash_merge is True
+            assert c3.mismatch is False
+            mismatches = s.scalars(
+                select(AnalysisFlag).where(
+                    AnalysisFlag.repository_id == setup.repo_id,
+                    AnalysisFlag.type == "commit_mismatch",
+                )
+            ).all()
+            assert mismatches == []
+
+
+def test_import_with_github_metadata_flags_late_push_and_review_shows_repo_flags(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+) -> None:
+    fixture = fixture_repos["single_author"]
+    deadline = datetime(2026, 10, 20, 0, 0, tzinfo=UTC)
+    c1_sha = fixture.commits["c1"]
+    pushed_late = deadline + timedelta(days=1)
+
+    def gh_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/commits"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "sha": c1_sha,
+                        "author": {"login": "student-a"},
+                        "committer": {"login": "student-a"},
+                    }
+                ],
+            )
+        if request.url.path.endswith("/events"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "type": "PushEvent",
+                        "actor": {"login": "other-account"},
+                        "created_at": pushed_late.isoformat().replace("+00:00", "Z"),
+                        "payload": {"head": c1_sha, "commits": [{"sha": c1_sha}]},
+                    }
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("An Nguyen", "an.nguyen@example.test")],
+            commit_ref_kind="hash",
+            commit_ref=fixture.commits["c1"],
+            deadline=deadline,
+        )
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+        def client_factory(_token: str | None) -> GitHubClient:
+            return GitHubClient(client=httpx.Client(transport=httpx.MockTransport(gh_handler)))
+
+        handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: fixture.path,
+            _github_client_factory=client_factory,
+        )
+        worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            c1 = s.scalar(
+                select(CommitCheck).where(
+                    CommitCheck.repository_id == setup.repo_id,
+                    CommitCheck.commit_sha == c1_sha,
+                )
+            )
+            assert c1 is not None
+            assert c1.pusher_login == "other-account"
+            assert c1.pushed_at == pushed_late
+            assert c1.mismatch is True
+
+            # Add a repo-level flag (user_id=None, file_path=None) and verify L11 includes it.
+            s.add(
+                AnalysisFlag(
+                    repository_id=setup.repo_id,
+                    user_id=None,
+                    type="late_push",
+                    file_path=None,
+                    line=None,
+                    detail="Team-wide late push.",
+                )
+            )
+            assignment = s.get(Assignment, setup.assignment_id)
+            assert assignment is not None
+            viva = VivaSession(
+                assignment_id=assignment.id,
+                user_id=setup.student_ids["an.nguyen@example.test"],
+                state="reviewed",
+                attempt=1,
+            )
+            s.add(viva)
+            s.commit()
+            viva_id = viva.id
+
+        app = _create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with session_factory() as s:
+                lecturer = s.get(User, setup.lecturer_id)
+                assert lecturer is not None
+                sign_in(client, lecturer)
+
+            flags = client.get(f"/api/v1/repositories/{setup.repo_id}/flags").json()
+            assert "late_push" in {f["type"] for f in flags}
+            assert "commit_mismatch" in {f["type"] for f in flags}
+
+            review_resp = client.get(f"/api/v1/vivas/{viva_id}/review")
+            assert review_resp.status_code == 200, review_resp.text
+            descriptions = {f["description"] for f in review_resp.json()["flags"]}
+            assert "Team-wide late push." in descriptions
