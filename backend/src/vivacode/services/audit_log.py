@@ -245,6 +245,7 @@ def _load_names(session: Session, rows: list[AuditLog]) -> Names:
     if ids := (
         {assignment_id for _, assignment_id in [*students, *names.teams.values()]}
         | {viva.assignment_id for viva in names.vivas.values() if viva.assignment_id}
+        | values("assignment_id")
     ):
         for assignment_id, title in session.execute(
             select(Assignment.id, Assignment.title).where(Assignment.id.in_(ids))
@@ -509,6 +510,20 @@ def _ownership(row: AuditLog, names: Names) -> str:
     return f"Ownership moved from {old} to {_person(names, (row.after or {}).get('owner_id'))}"
 
 
+def _record_delete(row: AuditLog, names: Names) -> str:
+    before = row.before or {}
+    title = before.get("title")
+    if row.entity == "Assignment":
+        return f"Assignment deleted: {title}" if title else "Assignment deleted"
+    assignment_id = _id(before.get("assignment_id"))
+    assignment_title = (
+        names.assignments.get(assignment_id) if assignment_id else None
+    ) or before.get("assignment_title")
+    if title and assignment_title:
+        return f"Team deleted: {title} ({assignment_title})"
+    return f"Team deleted: {title}" if title else "Team deleted"
+
+
 # Every (entity, action) pair the code writes: its type and what writes its line. None
 # keeps a pair out of the log. A new write_audit() call needs an entry here: a test fails
 # without one, and until then the row shows as "other".
@@ -547,6 +562,8 @@ AUDIT_PAIRS: dict[tuple[str, str], tuple[AuditType, Callable[[AuditLog, Names], 
     ("Course", "retention_delete"): ("course_data", _data_delete),
     ("Course", "change_retention"): ("course_data", _retention),
     ("Course", "transfer_ownership"): ("course_data", _ownership),
+    ("Assignment", "delete"): ("course_data", _record_delete),
+    ("Team", "delete"): ("course_data", _record_delete),
     # Routine, and already saved on the viva.
     ("VivaSession", "consent"): None,
 }

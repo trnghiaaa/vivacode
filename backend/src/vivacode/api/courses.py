@@ -87,6 +87,23 @@ def update_course(
     return course_service.update_course(session, user, course_id, payload)
 
 
+@router.delete(
+    "/{course_id}",
+    status_code=204,
+    response_class=Response,
+    responses=WRITE_ERRORS,
+)
+def delete_course(
+    course_id: uuid.UUID,
+    user: LecturerUser,
+    session: DbSession,
+) -> Response:
+    """Delete the course and everything in it (L4). Owner only; refused once any
+    student has started a viva in it."""
+    course_service.delete_course(session, user, course_id)
+    return Response(status_code=204)
+
+
 @router.get("/{course_id}/people", response_model=CoursePeople, responses=READ_ERRORS)
 def get_people(course_id: uuid.UUID, user: StaffUser, session: DbSession) -> CoursePeople:
     """Students with their invite status, and staff (L3)."""

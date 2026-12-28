@@ -1,9 +1,16 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
 
-from vivacode.api.deps import READ_ERRORS, WRITE_ERRORS, DbSession, StaffUser, get_app_settings
+from vivacode.api.deps import (
+    READ_ERRORS,
+    WRITE_ERRORS,
+    DbSession,
+    LecturerUser,
+    StaffUser,
+    get_app_settings,
+)
 from vivacode.config import Settings
 from vivacode.schemas.common import Job
 from vivacode.schemas.repositories import SaveRepositoryRequest
@@ -18,6 +25,24 @@ router = APIRouter(prefix="/teams", tags=["teams"])
 def get_team(team_id: uuid.UUID, user: StaffUser, session: DbSession) -> TeamDetail:
     """One team for Team and repo setup (L7)."""
     return team_service.get_team_detail(session, user, team_id)
+
+
+@router.delete(
+    "/{team_id}",
+    status_code=204,
+    response_class=Response,
+    responses=WRITE_ERRORS,
+)
+def delete_team(
+    team_id: uuid.UUID,
+    user: LecturerUser,
+    session: DbSession,
+) -> Response:
+    """Delete the team with its repository and its students' questions and unstarted
+    vivas for the assignment (L7). Owner and co-owners; once any student in the
+    assignment has started a viva, refused unless the team has no members and no repo."""
+    team_service.delete_team(session, user, team_id)
+    return Response(status_code=204)
 
 
 @router.post("/{team_id}/members", status_code=204, responses=WRITE_ERRORS)

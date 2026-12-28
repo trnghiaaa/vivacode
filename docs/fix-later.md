@@ -633,27 +633,16 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 - **Change:** if needed, have the startup recovery (which already fails jobs left `running`) also delete `vivacode-import-*` folders in the temporary directory.
 - **Where:** `backend/src/vivacode/analysis/clone.py` (`import_and_inspect_repo()`), `backend/src/vivacode/jobs/worker.py` (startup recovery).
 
-## Audit log
-
-Added with the audit log route (PBI-36, week 9).
-
-### Deleting an assignment or a team will show as "Other change"
-
-- **Fix when:** the delete course, assignment and team routes are built (PBI-07, Backend core, week 9).
-- **Now:** the audit log gives every (entity, action) pair a type and a line. A pair it doesn't know shows as "Other change (Assignment, delete)", and `test_every_pair_the_code_writes_has_a_type_and_a_case` fails until the pair is added.
-- **Change:** add the new pairs to `AUDIT_PAIRS`, likely as `course_data`, with a line that names what was deleted. Save its title in `before`, because the record is gone when the log is read. Add a `_case` for each route. Deleting a course deletes its audit rows too, so that pair can only show if the delete rules say otherwise.
-- **Where:** `backend/src/vivacode/services/audit_log.py` (`AUDIT_PAIRS`), `backend/tests/integration/test_audit_log.py`.
-
 ## Deleting courses, assignments and teams
 
 Added when the delete tasks went into the plan (PBI-07, week 9).
 
 ### No way to delete a course, an assignment or a team
 
-- **Fix when:** week 9: Backend core's "Delete course, assignment and team routes", then Frontend's "Delete buttons for courses, assignments and teams" (PBI-07).
-- **Now:** no delete route and no button exists for any of the three, so one made by mistake stays until someone removes it in the database. The L4 danger zone deletes only student data and keeps the course, its assignments and its teams. The design doesn't describe these deletes either. The end-to-end tests that create courses leave them behind in the local or CI database on each run: the question review test (PBI-18) makes one, and the two CSV course setup tests (PBI-85) make one each.
-- **Change:** update the design first: the rules and roles in section 5 (M1, M2), the three `DELETE` routes in section 12, and the buttons in section 13 (L4, L6, L7). Then build the routes, and add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7. Once the course route exists, have `courseWithImportedRepo()` and `createCourseAndAssignment()` return the course id and have each test delete its course at the end, like the other tests take out the people they add.
-- **Where:** `docs/design/02-features.md`, `08-api.md` and `09-frontend.md`; `backend/src/vivacode/api/courses.py`, `assignments.py` and `teams.py`; `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`; `frontend/tests/e2e/support/course.ts` (`courseWithImportedRepo()`), `frontend/tests/e2e/question-review.spec.ts` and `frontend/tests/e2e/csv-course-setup.spec.ts` (`createCourseAndAssignment()`).
+- **Fix when:** week 9: Frontend's "Delete buttons for courses, assignments and teams" (PBI-07).
+- **Now:** the agreed delete rules are in the design docs and the three backend `DELETE` routes are implemented (`DELETE /courses/{id}`, `DELETE /assignments/{id}`, `DELETE /teams/{id}`), but no UI buttons exist yet, so one made by mistake still needs the API until Frontend adds them. The end-to-end tests that create courses also leave them behind in the local or CI database on each run: the question review test (PBI-18) makes one, and the two CSV course setup tests (PBI-85) make one each.
+- **Change:** add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7. Have `courseWithImportedRepo()` and `createCourseAndAssignment()` return the course id and have each test delete its course at the end, like the other tests take out the people they add.
+- **Where:** `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`; `frontend/tests/e2e/support/course.ts` (`courseWithImportedRepo()`), `frontend/tests/e2e/question-review.spec.ts` and `frontend/tests/e2e/csv-course-setup.spec.ts` (`createCourseAndAssignment()`).
 
 ## Worth a second look
 

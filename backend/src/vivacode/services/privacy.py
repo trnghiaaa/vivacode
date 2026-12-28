@@ -38,7 +38,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 
-from sqlalchemy import ColumnElement, Delete, Update, delete, func, select, update
+from sqlalchemy import ColumnElement, Delete, Update, delete, select, update
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -62,18 +62,19 @@ from vivacode.models import (
     VivaSession,
 )
 from vivacode.services.course_data import (
+    JOB_STOPPED_ERROR,
     assignment_ids,
     function_ids,
     is_or_was_student,
+    lock_course,
     repository_ids,
+    stop_jobs,
     team_ids,
 )
 from vivacode.services.courses import course_role
 from vivacode.storage import AudioStorage, StorageError
 
 logger = logging.getLogger(__name__)
-
-JOB_STOPPED_ERROR = "This was stopped because data it uses was deleted. Start it again if needed."
 
 
 @dataclass
@@ -103,41 +104,9 @@ def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
 
 
-def _lock_course(session: Session, course_id: uuid.UUID) -> Course | None:
-    """The course row, locked, so two deletes or a delete and a transfer don't overlap.
-
-    FOR NO KEY UPDATE (`key_share=True`), so rows that point to the course can still be
-    added. An answer upload holds its viva while the AI router logs the call to
-    `LLMCall` on another connection: with a full FOR UPDATE that insert would wait for
-    this delete, and this delete for the viva, forever.
-
-    `populate_existing`, so a course this session loaded earlier is read again too.
-    """
-    return session.scalar(
-        select(Course)
-        .where(Course.id == course_id)
-        .with_for_update(key_share=True)
-        .execution_options(populate_existing=True)
-    )
-
-
 def _count(session: Session, statement: Delete | Update) -> int:
     result = session.execute(statement)
     return getattr(result, "rowcount", 0) or 0
-
-
-def _stop_jobs(session: Session, *where: ColumnElement[bool]) -> list[uuid.UUID]:
-    """Mark the matching queued and running jobs failed, before anything is deleted, and
-    return their targets. A running one notices in JobContext.hold_course()."""
-    return list(
-        session.scalars(
-            update(Job)
-            .where(Job.status.in_(("queued", "running")), *where)
-            .values(status="failed", error=JOB_STOPPED_ERROR, finished_at=func.now())
-            .returning(Job.target_id)
-            .execution_options(synchronize_session=False)
-        )
-    )
 
 
 def _delete_vivas(session: Session, *where: ColumnElement[bool]) -> tuple[int, list[str]]:
@@ -193,7 +162,7 @@ def _student_data(
         assignment_ids(course_id)
     )
     # An import maps a Git email that is the student's own again by itself.
-    stopped_imports = _stop_jobs(
+    stopped_imports = stop_jobs(
         session,
         Job.type == "import",
         Job.target_id.in_(
@@ -209,7 +178,7 @@ def _student_data(
         .execution_options(synchronize_session=False)
     )
     # Their own pool (L9). Generation for the whole assignment goes on without them.
-    _stop_jobs(
+    stop_jobs(
         session,
         Job.type == "generate",
         Job.target_id.in_(select(TeamMember.id).where(their_memberships)),
@@ -265,7 +234,7 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
     session.execute(
         assignment_ids(course_id).order_by(Assignment.id).with_for_update(key_share=True)
     )
-    _stop_jobs(session, Job.course_id == course_id)
+    stop_jobs(session, Job.course_id == course_id)
     rows.vivas, keys = _delete_vivas(
         session, VivaSession.assignment_id.in_(assignment_ids(course_id))
     )
@@ -331,7 +300,7 @@ def delete_student_data(
     student a second call finds nothing left and changes nothing but the audit log, and
     for a removed one it answers not_found.
     """
-    course = _lock_course(session, course_id)
+    course = lock_course(session, course_id)
     if course is None or course_role(session, user, course) not in ("owner", "co_owner"):
         raise _not_found()
     if not is_or_was_student(session, course.id, student_id):
@@ -359,7 +328,7 @@ def delete_course_data(
     course_id: uuid.UUID,
 ) -> DeletedRows:
     """DELETE /courses/{id}/data. Owner only; the course itself stays. Safe to repeat."""
-    course = _lock_course(session, course_id)
+    course = lock_course(session, course_id)
     if course is None or course_role(session, user, course) != "owner":
         raise _not_found()
     rows, keys = _course_data(session, course.id)
@@ -390,7 +359,7 @@ def transfer_ownership(
     owner, whatever its state. Naming the current owner is a conflict instead: the
     request is fine, but it already holds. The old owner stays a co-owner.
     """
-    course = _lock_course(session, course_id)
+    course = lock_course(session, course_id)
     if course is None or course_role(session, user, course) != "owner":
         raise _not_found()
     if new_owner_id == course.owner_id:
@@ -461,7 +430,7 @@ def delete_expired_course_data(session: Session, now: datetime, storage: AudioSt
     for course_id in course_ids:
         savepoint = session.begin_nested()
         try:
-            course = _lock_course(session, course_id)
+            course = lock_course(session, course_id)
             # The date is checked again now that it can't change: a lecturer may have
             # moved it later since the list was read.
             if course is None or course.retention_until > today:

@@ -11,7 +11,18 @@ from datetime import UTC, datetime
 from typing import Literal
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import ColumnElement, Select, and_, delete, distinct, exists, func, or_, select
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    delete,
+    distinct,
+    exists,
+    func,
+    or_,
+    select,
+    update,
+)
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -21,6 +32,9 @@ from vivacode.models import (
     Course,
     CourseMember,
     Invite,
+    Job,
+    LLMCall,
+    Question,
     Repository,
     Team,
     TeamMember,
@@ -43,7 +57,7 @@ from vivacode.schemas.courses import (
     RemovedStudent,
     UpdateCourseRequest,
 )
-from vivacode.services.course_data import removed_students
+from vivacode.services.course_data import lock_course, removed_students, stop_jobs
 from vivacode.services.viva_queue import reconcile_queue
 from vivacode.viva import state_machine
 
@@ -750,4 +764,62 @@ def remove_member(
         after=None,
     )
     session.delete(member)
+    session.commit()
+
+
+def delete_course(
+    session: Session,
+    user: User,
+    course_id: uuid.UUID,
+) -> None:
+    """DELETE /courses/{id}. Owner only; refused once any viva has started (M2)."""
+    course = lock_course(session, course_id)
+    if course is None or course_role(session, user, course) != "owner":
+        raise _not_found()
+
+    assignments = list(
+        session.scalars(
+            select(Assignment)
+            .where(Assignment.course_id == course.id)
+            .order_by(Assignment.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    )
+    if any(assignment.settings_locked_at is not None for assignment in assignments):
+        raise AppError(
+            "conflict",
+            "This course cannot be deleted because a student has already started a viva in it.",
+        )
+
+    stop_jobs(session, Job.course_id == course.id)
+    assignment_id_list = [assignment.id for assignment in assignments]
+    if assignment_id_list:
+        viva_ids = select(VivaSession.id).where(VivaSession.assignment_id.in_(assignment_id_list))
+        session.execute(
+            select(VivaSession.id)
+            .where(VivaSession.assignment_id.in_(assignment_id_list))
+            .with_for_update()
+        )
+        session.execute(
+            select(Question.id)
+            .where(Question.assignment_id.in_(assignment_id_list))
+            .with_for_update()
+        )
+        # Clear both FKs before deleting the course: Postgres collides when two
+        # ON DELETE SET NULL triggers fire on the same llm_call row in one DELETE.
+        session.execute(
+            update(LLMCall)
+            .where(LLMCall.session_id.in_(viva_ids))
+            .values(session_id=None)
+            .execution_options(synchronize_session=False)
+        )
+    session.execute(
+        update(LLMCall)
+        .where(LLMCall.course_id == course.id)
+        .values(course_id=None)
+        .execution_options(synchronize_session=False)
+    )
+
+    session.delete(course)
     session.commit()

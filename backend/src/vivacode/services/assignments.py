@@ -9,6 +9,7 @@ from pydantic import ValidationError
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
 
+from vivacode.audit import write_audit
 from vivacode.errors import AppError
 from vivacode.jobs.handlers import GENERIC_JOB_ERROR
 from vivacode.models import (
@@ -18,6 +19,7 @@ from vivacode.models import (
     CourseMember,
     GitAlias,
     Job,
+    Question,
     Repository,
     Team,
     TeamMember,
@@ -45,12 +47,14 @@ from vivacode.schemas.assignments import (
     UpdateAssignmentRequest,
 )
 from vivacode.schemas.common import CourseRole, ProgressCount
+from vivacode.services.course_data import lock_course, stop_jobs
 from vivacode.services.courses import (
     DONE_STATES,
     NOT_OPENED_STATES,
     Access,
     assignment_progress,
     assignment_summaries,
+    course_role,
     get_course,
     require_course_access,
 )
@@ -591,3 +595,68 @@ def add_team(
     session.add(team)
     session.commit()
     return TeamCreated(id=team.id, name=team.name)
+
+
+def delete_assignment(
+    session: Session,
+    user: User,
+    assignment_id: uuid.UUID,
+) -> None:
+    """DELETE /assignments/{id}. Owner and co-owners; refused once any viva has started (M2)."""
+    course_id = session.scalar(select(Assignment.course_id).where(Assignment.id == assignment_id))
+    if course_id is None:
+        raise AppError("not_found", "Not found.")
+
+    course = lock_course(session, course_id)
+    if course is None or course_role(session, user, course) not in ("owner", "co_owner"):
+        raise AppError("not_found", "Not found.")
+
+    assignment = session.scalar(
+        select(Assignment)
+        .where(Assignment.id == assignment_id, Assignment.course_id == course.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+    if assignment is None:
+        raise AppError("not_found", "Not found.")
+    if assignment.settings_locked_at is not None:
+        raise AppError(
+            "conflict",
+            "This assignment cannot be deleted because a student has already started a viva in it.",
+        )
+
+    stop_jobs(
+        session,
+        Job.type == "import",
+        Job.target_id.in_(
+            select(Repository.id)
+            .join(Team, Team.id == Repository.team_id)
+            .where(Team.assignment_id == assignment.id)
+        ),
+    )
+    stop_jobs(
+        session,
+        Job.type == "generate",
+        (Job.target_id == assignment.id)
+        | Job.target_id.in_(select(TeamMember.id).where(TeamMember.assignment_id == assignment.id)),
+    )
+    session.execute(
+        select(VivaSession.id).where(VivaSession.assignment_id == assignment.id).with_for_update()
+    )
+    session.execute(
+        select(Question.id).where(Question.assignment_id == assignment.id).with_for_update()
+    )
+
+    title = assignment.title
+    aid = assignment.id
+    session.delete(assignment)
+    write_audit(
+        session,
+        course_id=course.id,
+        actor_id=user.id,
+        entity="Assignment",
+        entity_id=aid,
+        action="delete",
+        before={"title": title},
+    )
+    session.commit()

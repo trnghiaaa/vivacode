@@ -3,7 +3,7 @@
 import uuid
 from collections.abc import Iterable
 
-from sqlalchemy import exists, func, select, union
+from sqlalchemy import delete, exists, func, select, union
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -34,7 +34,13 @@ from vivacode.schemas.teams import (
     TeamRef,
 )
 from vivacode.services.authorship import recompute_repository_authorship
-from vivacode.services.courses import Access, cancel_open_vivas, require_course_access
+from vivacode.services.course_data import lock_course, stop_jobs
+from vivacode.services.courses import (
+    Access,
+    cancel_open_vivas,
+    course_role,
+    require_course_access,
+)
 from vivacode.services.hotspots import recompute_repository_hotspots
 from vivacode.services.jobs import job_to_schema, latest_jobs_by_target
 from vivacode.services.repositories import has_active_import_job, repository_to_info
@@ -444,4 +450,97 @@ def move_member(
     transfer_member(session, course_id=course.id, actor_id=user.id, member=member, target=target)
     for locked_repo in locked_repos:
         recompute_analysed_team_repo(session, locked_repo, settings=settings)
+    session.commit()
+
+
+def delete_team(
+    session: Session,
+    user: User,
+    team_id: uuid.UUID,
+) -> None:
+    """DELETE /teams/{id}. Owner and co-owners; once a viva has started in the assignment,
+    only a team with no members and no repository can be deleted (M2)."""
+    ids = session.execute(
+        select(Team.assignment_id, Assignment.course_id)
+        .join(Assignment, Assignment.id == Team.assignment_id)
+        .where(Team.id == team_id)
+    ).one_or_none()
+    if ids is None:
+        raise _not_found()
+    assignment_id, course_id = ids
+
+    course = lock_course(session, course_id)
+    if course is None or course_role(session, user, course) not in ("owner", "co_owner"):
+        raise _not_found()
+
+    assignment = session.scalar(
+        select(Assignment)
+        .where(Assignment.id == assignment_id, Assignment.course_id == course.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+    if assignment is None:
+        raise _not_found()
+
+    team = session.scalar(
+        select(Team)
+        .where(Team.id == team_id, Team.assignment_id == assignment.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if team is None:
+        raise _not_found()
+
+    members = session.execute(
+        select(TeamMember.id, TeamMember.user_id).where(TeamMember.team_id == team.id)
+    ).all()
+    member_ids = [row.id for row in members]
+    member_user_ids = [row.user_id for row in members]
+    repo_ids = list(session.scalars(select(Repository.id).where(Repository.team_id == team.id)))
+
+    if assignment.settings_locked_at is not None and (member_ids or repo_ids):
+        raise AppError(
+            "conflict",
+            "This team cannot be deleted because a student in this assignment has already "
+            "started a viva. Only an empty team with no repository can be deleted now.",
+        )
+
+    if repo_ids:
+        stop_jobs(session, Job.type == "import", Job.target_id.in_(repo_ids))
+    if member_ids:
+        stop_jobs(session, Job.type == "generate", Job.target_id.in_(member_ids))
+    if member_ids or repo_ids:
+        stop_jobs(session, Job.type == "generate", Job.target_id == assignment.id)
+
+    if member_user_ids:
+        viva_where = (
+            VivaSession.assignment_id == assignment.id,
+            VivaSession.user_id.in_(member_user_ids),
+        )
+        session.execute(select(VivaSession.id).where(*viva_where).with_for_update())
+        session.execute(delete(VivaSession).where(*viva_where))
+
+        question_where = (
+            Question.assignment_id == assignment.id,
+            Question.user_id.in_(member_user_ids),
+        )
+        session.execute(select(Question.id).where(*question_where).with_for_update())
+        session.execute(delete(Question).where(*question_where))
+
+    team_name = team.name
+    tid = team.id
+    session.delete(team)
+    write_audit(
+        session,
+        course_id=course.id,
+        actor_id=user.id,
+        entity="Team",
+        entity_id=tid,
+        action="delete",
+        before={
+            "title": team_name,
+            "assignment_id": str(assignment.id),
+            "assignment_title": assignment.title,
+        },
+    )
     session.commit()
