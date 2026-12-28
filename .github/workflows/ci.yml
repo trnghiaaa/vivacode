@@ -4,6 +4,10 @@
 #
 # Pushes to dev are left out for now to save Actions minutes, so run it on dev by hand
 # (docs/fix-later.md, "CI and End-to-end don't run after a merge to dev").
+#
+# A pull request into dev that changes only docs/ or the root README.md runs just the
+# hooks job, because no test reads those files. Markdown anywhere else counts as code
+# (backend/prompts/ is what the app sends to the AI). When in doubt, everything runs.
 name: CI
 
 on:
@@ -29,10 +33,29 @@ jobs:
   hooks:
     name: Pre-commit hooks and secret scan
     runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.changes.outputs.docs_only }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # gitleaks scans the whole history
+      - name: Check if only docs changed
+        # Here and not in a job of its own, because every job is billed at least one minute.
+        # A pull request is checked out as its merge commit, so HEAD^1 is the base branch.
+        id: changes
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          docs_only=false
+          if [[ "$EVENT" == "pull_request" && "$BASE" == "dev" ]] && git rev-parse -q --verify HEAD^2 > /dev/null; then
+            files="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+            if [[ -n "$files" ]] && ! grep -qvE '^(docs/|README\.md$)' <<< "$files"; then
+              docs_only=true
+            fi
+          fi
+          echo "docs_only=$docs_only"
+          echo "docs_only=$docs_only" >> "$GITHUB_OUTPUT"
       - uses: astral-sh/setup-uv@v10.4.2 # this action has no floating major tag
         with:
           version: ${{ env.UV_VERSION }}
@@ -49,6 +72,8 @@ jobs:
 
   backend:
     name: Backend (Ruff, pytest, coverage)
+    needs: hooks
+    if: ${{ !cancelled() && needs.hooks.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -102,6 +127,8 @@ jobs:
 
   frontend:
     name: Frontend (lint, types, tests, build)
+    needs: hooks
+    if: ${{ !cancelled() && needs.hooks.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -128,6 +155,8 @@ jobs:
 
   api-types:
     name: API types up to date
+    needs: hooks
+    if: ${{ !cancelled() && needs.hooks.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -165,8 +194,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
+        # A skipped job counts as passed only when the pull request changed nothing but docs.
+        env:
+          DOCS_ONLY: ${{ needs.hooks.outputs.docs_only }}
+          HOOKS: ${{ needs.hooks.result }}
+          BACKEND: ${{ needs.backend.result }}
+          FRONTEND: ${{ needs.frontend.result }}
+          API_TYPES: ${{ needs.api-types.result }}
         run: |
-          echo '${{ toJSON(needs) }}'
-          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') || contains(needs.*.result, 'skipped') }}" == "true" ]]; then
-            exit 1
-          fi
+          expected=success
+          if [[ "$DOCS_ONLY" == "true" ]]; then expected=skipped; fi
+          echo "docs_only=$DOCS_ONLY hooks=$HOOKS backend=$BACKEND frontend=$FRONTEND api-types=$API_TYPES"
+          [[ "$HOOKS" == "success" && "$BACKEND" == "$expected" && "$FRONTEND" == "$expected" && "$API_TYPES" == "$expected" ]]
