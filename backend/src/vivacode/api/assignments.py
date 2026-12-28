@@ -7,6 +7,7 @@ from vivacode.api.deps import (
     READ_ERRORS,
     WRITE_ERRORS,
     DbSession,
+    LecturerUser,
     MailerDep,
     StaffUser,
     get_app_settings,
@@ -85,6 +86,23 @@ def update_assignment(
 ) -> AssignmentDetail:
     """Edit title, dates and settings (L6). Timings lock once a viva has started."""
     return assignment_service.update_assignment(session, user, assignment_id, payload)
+
+
+@router.delete(
+    "/{assignment_id}",
+    status_code=204,
+    response_class=Response,
+    responses=WRITE_ERRORS,
+)
+def delete_assignment(
+    assignment_id: uuid.UUID,
+    user: LecturerUser,
+    session: DbSession,
+) -> Response:
+    """Delete the assignment with its teams, repositories, questions and unstarted
+    vivas (L6). Owner and co-owners; refused once any student has started a viva."""
+    assignment_service.delete_assignment(session, user, assignment_id)
+    return Response(status_code=204)
 
 
 @router.post(
