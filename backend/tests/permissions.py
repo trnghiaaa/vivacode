@@ -502,6 +502,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="DELETE",
+        path="/api/v1/courses/{course_id}",
+        allowed_roles=_LECTURER,
+        setup=_course,
+        member_setup=join_as_owner(),
+    ),
+    RoutePermission(
         method="GET",
         path="/api/v1/courses/{course_id}/people",
         allowed_roles=_STAFF,
@@ -590,6 +597,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         member_setup=join_course(),
     ),
     RoutePermission(
+        method="DELETE",
+        path="/api/v1/assignments/{assignment_id}",
+        allowed_roles=_LECTURER,
+        setup=_assignment,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
         method="POST",
         path="/api/v1/assignments/{assignment_id}/teams",
         allowed_roles=_LECTURER,
@@ -609,6 +623,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         method="GET",
         path="/api/v1/teams/{team_id}",
         allowed_roles=_STAFF,
+        setup=_team,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="DELETE",
+        path="/api/v1/teams/{team_id}",
+        allowed_roles=_LECTURER,
         setup=_team,
         member_setup=join_course(),
     ),
@@ -1071,7 +1092,9 @@ def assert_route_permissions(
             )
             assert resp.json()["error"]["code"] == "not_found"
 
-    for role in USER_ROLES:
+    # Check disallowed roles before allowed ones so a DELETE route does not remove
+    # the resource before another role tries to join it.
+    for role in sorted(USER_ROLES, key=lambda r: r in spec.allowed_roles):
         client.cookies.clear()
         user = create_user(db_session, password=test_password, role=role)
         if spec.member_setup is not None:

@@ -45,6 +45,7 @@ from vivacode.config import Settings
 from vivacode.models import (
     Accommodation,
     AnalysisFlag,
+    Assignment,
     AuditLog,
     Course,
     CourseMember,
@@ -55,6 +56,7 @@ from vivacode.models import (
     Job,
     Question,
     Score,
+    Team,
     TeamMember,
     Turn,
     User,
@@ -706,6 +708,28 @@ def _transfer_ownership(w: World) -> Change:
     )
 
 
+@_case("Assignment", "delete", "course_data")
+def _delete_assignment(w: World) -> Change:
+    return Change(
+        "DELETE",
+        f"/assignments/{w.assignment.id}",
+        state=lambda: w.count(Assignment, Assignment.id == w.assignment.id),
+        summary="Assignment deleted: Assignment 1",
+        actor="co_owner",
+    )
+
+
+@_case("Team", "delete", "course_data")
+def _delete_team(w: World) -> Change:
+    return Change(
+        "DELETE",
+        f"/teams/{w.team.id}",
+        state=lambda: w.count(Team, Team.id == w.team.id),
+        summary="Team deleted: Team 1 (Assignment 1)",
+        actor="co_owner",
+    )
+
+
 def _give_consent(w: World) -> Change:
     """Recorded, but not a case: the log leaves it out, because the viva holds it."""
     viva = w.viva("consent")
@@ -1034,13 +1058,13 @@ def test_giving_consent_is_left_out_of_the_page_the_total_and_the_people(
 
 def test_an_unknown_pair_shows_as_another_change(client: TestClient, world: World) -> None:
     known = _add_row(world, "Question", "drop")
-    unknown = _add_row(world, "Assignment", "delete", before={"title": ["odd"]})
+    unknown = _add_row(world, "Course", "archive", before={"title": ["odd"]})
 
     body = _log(client, world)
 
     assert body["total"] == 2
     [entry] = [item for item in body["items"] if item["id"] == str(unknown.id)]
-    assert (entry["type"], entry["summary"]) == ("other", "Other change (Assignment, delete)")
+    assert (entry["type"], entry["summary"]) == ("other", "Other change (Course, archive)")
     assert _ids(_log(client, world, "?type=other")) == [str(unknown.id)]
     assert _ids(_log(client, world, "?type=question_edit")) == [str(known.id)]
 
