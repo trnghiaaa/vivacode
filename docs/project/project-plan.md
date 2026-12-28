@@ -682,14 +682,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] POST /vivas/{id}/reset with a reason type and a note
   - [x] The old attempt stays read-only; a new attempt with unseen questions only
   - [x] 'Viva reopened' email; write_audit()
-- [ ] **Delete course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M1 and M2; §12 Auth and setup; §15 Privacy controls.
+- [x] **Delete course, assignment and team routes** (PBI-07 Courses, assignments and teams). Read: §5 M1 and M2; §12 Auth and setup; §15 Privacy controls.
   - [x] Agree the rules in #84 first, then add them to §5, §11, §12, §13, §15 and §20: these routes never delete a started viva, so assessment evidence is kept
-  - [ ] DELETE /courses/{id}: owner only; the course with its members, invites, assignments, teams and audit log (DELETE /courses/{id}/data keeps all of these); refused with conflict if any assignment has settings_locked_at set
-  - [ ] DELETE /assignments/{id}: owner and co-owners; the assignment with its teams, repositories, questions and unstarted vivas; refused with conflict if settings_locked_at is set
-  - [ ] DELETE /teams/{id}: owner and co-owners; the team with its members and repository, plus its students' questions and unstarted vivas for that assignment (these belong to the student and assignment, so deleting the team row alone leaves them); once settings_locked_at is set, only a team with no members and no repository
-  - [ ] Lock the course and its assignments before checking, and stop queued and running jobs, like services/privacy.py
-  - [ ] write_audit() on assignment and team deletes, with the title in `before`; add the pairs to AUDIT_PAIRS
-  - [ ] Integration tests: role checks, each refusal (also after all course data was deleted on L4), nothing left behind, other courses, assignments and teams untouched
+  - [x] DELETE /courses/{id}: owner only; the course with its members, invites, assignments, teams and audit log (DELETE /courses/{id}/data keeps all of these); refused with conflict if any assignment has settings_locked_at set
+  - [x] DELETE /assignments/{id}: owner and co-owners; the assignment with its teams, repositories, questions and unstarted vivas; refused with conflict if settings_locked_at is set
+  - [x] DELETE /teams/{id}: owner and co-owners; the team with its members and repository, plus its students' questions and unstarted vivas for that assignment (these belong to the student and assignment, so deleting the team row alone leaves them); once settings_locked_at is set, only a team with no members and no repository
+  - [x] Lock the course and its assignments before checking, and stop queued and running jobs, like services/privacy.py
+  - [x] write_audit() on assignment and team deletes, with the title in `before`; add the pairs to AUDIT_PAIRS
+  - [x] Integration tests: role checks, each refusal (also after all course data was deleted on L4), nothing left behind, other courses, assignments and teams untouched
 - [ ] **Hotfixes from the team test run** (PBI-67 Every Must check). Read: guide 5 Git workflow.
   - [ ] Fix each through a hotfix/ branch on main
   - [ ] Merge main back into dev
