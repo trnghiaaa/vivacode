@@ -17,7 +17,7 @@ import { ApiError } from "@/lib/api/client";
 import { useUpdateCourse } from "@/lib/api/course-settings";
 import type { CourseDetail, DataMode, UpdateCourseRequest } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
-import { vietnamToday } from "@/lib/time";
+import { formatDate, vietnamToday } from "@/lib/time";
 
 /*
  * The first two sections of Course settings (L4): Course (name, code, term)
@@ -26,6 +26,10 @@ import { vietnamToday } from "@/lib/time";
  * Switching a course from Real students to Demo asks first: Demo may send
  * new AI requests to Gemini's free tier, which may keep what it is sent
  * (design section 9). Switching the other way needs no warning.
+ *
+ * Only the owner can move the retention date earlier; the server checks it.
+ * The date is sent only when it was changed here, so a page left open can't
+ * undo a date someone else has saved since.
  */
 
 /** Course.name is 1 to 200 characters, code and term 1 to 50 (design section 11). */
@@ -45,6 +49,9 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
   const [formError, setFormError] = useState<FormError | null>(null);
   const [saved, setSaved] = useState(false);
   const [pendingDemo, setPendingDemo] = useState<UpdateCourseRequest | null>(null);
+  // The date the field was last filled with. `course.retention_until` can move on
+  // while the page is open, so it can't tell whether the date was changed here.
+  const [filledDate, setFilledDate] = useState(course.retention_until);
 
   const schema = useMemo(
     () =>
@@ -70,9 +77,9 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
           .regex(/^\d{4}-\d{2}-\d{2}$/, t("data.retentionRequired"))
           // ISO dates compare correctly as strings. Only a new date must be in
           // the future, so a course already past its date can still be renamed.
-          .refine((value) => value === course.retention_until || value > vietnamToday(), t("data.retentionFuture")),
+          .refine((value) => value === filledDate || value > vietnamToday(), t("data.retentionFuture")),
       }),
-    [t, course.retention_until],
+    [t, filledDate],
   );
   type Values = z.infer<typeof schema>;
 
@@ -98,6 +105,8 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
   // The earliest date the picker offers: the day after today in Vietnam,
   // worked out once when the form opens.
   const [tomorrow] = useState(() => vietnamToday(new Date(Date.now() + 24 * 60 * 60 * 1000)));
+  const isOwner = course.my_role === "owner";
+  const earliest = !isOwner && course.retention_until > tomorrow ? course.retention_until : tomorrow;
 
   /** Resolves once the server has answered; an error is shown here, never thrown. */
   async function save(values: UpdateCourseRequest) {
@@ -112,6 +121,7 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
           data_mode: updated.data_mode,
           retention_until: updated.retention_until,
         });
+        setFilledDate(updated.retention_until);
         setSaved(true);
       },
       onError: (error) => {
@@ -148,9 +158,10 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
     await request.catch(() => {});
   }
 
-  const onSubmit = handleSubmit((values) => {
-    if (course.data_mode === "real" && values.data_mode === "demo") setPendingDemo(values);
-    else void save(values);
+  const onSubmit = handleSubmit(({ retention_until, ...values }) => {
+    const changes = retention_until === filledDate ? values : { ...values, retention_until };
+    if (course.data_mode === "real" && values.data_mode === "demo") setPendingDemo(changes);
+    else void save(changes);
   }, () => setFormError(null));
 
   return (
@@ -185,11 +196,20 @@ export function CourseSettingsForm({ course }: { course: CourseDetail }) {
       <Field
         id="settings-retention"
         label={t("data.retention")}
-        help={t("data.retentionHelp")}
+        help={
+          isOwner ? (
+            t("data.retentionHelp")
+          ) : (
+            <>
+              {t("data.retentionHelp")}{" "}
+              {t("data.retentionOwnerOnly", { date: formatDate(course.retention_until) })}
+            </>
+          )
+        }
         error={errors.retention_until?.message}
         className="mt-4.5 w-[280px]"
       >
-        <Input type="date" min={tomorrow} {...register("retention_until")} />
+        <Input type="date" min={earliest} {...register("retention_until")} />
       </Field>
 
       <div className="mt-5 flex flex-wrap items-center gap-4">

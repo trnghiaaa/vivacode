@@ -1,15 +1,17 @@
 import uuid
-from datetime import UTC, date, datetime, timedelta
+from collections.abc import Callable
+from datetime import date, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine, select
+from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
     add_team_member,
+    cleanup_committed_records,
     create_assignment,
     create_course,
     create_repository,
@@ -17,10 +19,14 @@ from tests.factories import (
     create_user,
     create_viva_session,
     csrf_headers,
+    run_while_locked,
     sign_in,
 )
 
+from vivacode.errors import AppError
 from vivacode.models import AuditLog, Course, CourseMember, TeamMember, User, VivaSession
+from vivacode.schemas.courses import UpdateCourseRequest
+from vivacode.services import courses as course_service
 
 
 def _send(client: TestClient, method: str, path: str, body: Any = None) -> Any:
@@ -230,7 +236,7 @@ def test_patch_course_co_owner_edits_only_fields_sent(
     course = create_course(db_session, name="Old name", term="2026B")
     co_owner = _staff(db_session, course, "lecturer")
     sign_in(client, co_owner)
-    later = (datetime.now(UTC) + timedelta(days=30)).date().isoformat()
+    later = (course.retention_until + timedelta(days=30)).isoformat()
 
     resp = _send(
         client,
@@ -287,6 +293,170 @@ def test_patch_course_past_its_retention_date_still_saves_the_other_fields(
 
     assert resp.status_code == 200
     assert resp.json()["name"] == "New name"
+
+
+def _dated_course(db_session: Session) -> tuple[Course, User, User]:
+    """A course that keeps its data until 31 May 2099, its owner and a co-owner."""
+    owner = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=owner, name="Old name")
+    add_course_member(db_session, course=course, user=owner, role="lecturer")
+    co_owner = _staff(db_session, course, "lecturer")
+    course.retention_until = date(2099, 5, 31)
+    db_session.commit()
+    return course, owner, co_owner
+
+
+def _date_changes(session: Session, course_id: uuid.UUID) -> list[tuple[Any, Any, Any]]:
+    """Who changed the retention date, from what and to what, as the audit log holds it."""
+    rows = session.scalars(
+        select(AuditLog)
+        .where(AuditLog.course_id == course_id, AuditLog.action == "change_retention")
+        .order_by(AuditLog.at)
+    )
+    return [
+        (row.actor_id, (row.before or {})["retention_until"], (row.after or {})["retention_until"])
+        for row in rows
+    ]
+
+
+@pytest.mark.parametrize(
+    ("role", "day"),
+    [("owner", "2098-12-31"), ("owner", "2099-06-30"), ("co_owner", "2099-06-30")],
+)
+def test_patch_course_moves_the_retention_date_and_records_it_once(
+    client: TestClient, db_session: Session, role: str, day: str
+) -> None:
+    course, owner, co_owner = _dated_course(db_session)
+    user = owner if role == "owner" else co_owner
+    sign_in(client, user)
+
+    resp = _send(client, "PATCH", f"/courses/{course.id}", {"retention_until": day})
+
+    assert resp.status_code == 200
+    assert (resp.json()["my_role"], resp.json()["retention_until"]) == (role, day)
+    assert _date_changes(db_session, course.id) == [(user.id, "2099-05-31", day)]
+
+
+def test_patch_course_co_owner_cannot_move_the_retention_date_earlier(
+    client: TestClient, db_session: Session
+) -> None:
+    """Only the owner can delete all course data, and an early date would do the same."""
+    course, _, co_owner = _dated_course(db_session)
+    sign_in(client, co_owner)
+
+    resp = _send(
+        client,
+        "PATCH",
+        f"/courses/{course.id}",
+        {"name": "New name", "retention_until": "2099-05-30"},
+    )
+
+    assert resp.status_code == 422
+    assert resp.json()["error"]["code"] == "validation_error"
+    assert resp.json()["error"]["fields"] == {
+        "retention_until": "Only the course's owner can choose an earlier date."
+    }
+    db_session.refresh(course)
+    assert (course.name, course.retention_until) == ("Old name", date(2099, 5, 31))
+    assert _date_changes(db_session, course.id) == []
+
+
+@pytest.mark.parametrize("body", [{}, {"retention_until": "2099-05-31"}])
+@pytest.mark.parametrize("role", ["owner", "co_owner"])
+def test_patch_course_same_retention_date_is_not_recorded(
+    client: TestClient, db_session: Session, role: str, body: dict[str, str]
+) -> None:
+    course, owner, co_owner = _dated_course(db_session)
+    sign_in(client, owner if role == "owner" else co_owner)
+
+    resp = _send(client, "PATCH", f"/courses/{course.id}", {"name": "New name", **body})
+
+    assert resp.status_code == 200
+    assert (resp.json()["name"], resp.json()["retention_until"]) == ("New name", "2099-05-31")
+    assert _date_changes(db_session, course.id) == []
+
+
+def _save_date(user_id: uuid.UUID, course_id: uuid.UUID, day: date) -> Callable[[Session], None]:
+    """PATCH the date in a session that read the course before it had to wait."""
+
+    def save(session: Session) -> None:
+        # Kept in a variable: the session forgets a course nothing refers to.
+        user, loaded = session.get(User, user_id), session.get(Course, course_id)
+        assert user is not None and loaded is not None
+        course_service.update_course(
+            session, user, course_id, UpdateCourseRequest(retention_until=day)
+        )
+        assert loaded.retention_until == day
+
+    return save
+
+
+def test_two_saves_of_the_retention_date_follow_each_other(db_engine: Engine) -> None:
+    """The second save is checked against, and logs, the date the first one saved."""
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        with factory() as session:
+            course, owner, co_owner = _dated_course(session)
+            tracker["courses"].append(course.id)
+            tracker["users"] += [owner.id, co_owner.id]
+
+        def owner_moves_it_to(day: date) -> Callable[[Session], None]:
+            def move(session: Session) -> None:
+                locked = session.get(Course, course.id, with_for_update={"key_share": True})
+                assert locked is not None
+                locked.retention_until = day
+
+            return move
+
+        # Later than the date the co-owner's page had, but earlier than the new one.
+        refused = run_while_locked(
+            factory,
+            owner_moves_it_to(date(2099, 12, 31)),
+            _save_date(co_owner.id, course.id, date(2099, 8, 31)),
+        )
+        assert isinstance(refused, AppError)
+        assert refused.fields == {
+            "retention_until": "Only the course's owner can choose an earlier date."
+        }
+        with factory() as check:
+            saved = check.get(Course, course.id)
+            assert saved is not None and saved.retention_until == date(2099, 12, 31)
+            assert _date_changes(check, course.id) == []
+
+        raised = run_while_locked(
+            factory,
+            owner_moves_it_to(date(2099, 7, 31)),
+            _save_date(co_owner.id, course.id, date(2099, 8, 31)),
+        )
+        assert raised is None
+        with factory() as check:
+            assert _date_changes(check, course.id) == [(co_owner.id, "2099-07-31", "2099-08-31")]
+
+
+def test_an_owner_who_just_handed_the_course_over_cannot_move_the_date_earlier(
+    db_engine: Engine,
+) -> None:
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        with factory() as session:
+            course, owner, co_owner = _dated_course(session)
+            tracker["courses"].append(course.id)
+            tracker["users"] += [owner.id, co_owner.id]
+
+        def transfer(session: Session) -> None:
+            locked = session.get(Course, course.id, with_for_update={"key_share": True})
+            assert locked is not None
+            locked.owner_id = co_owner.id
+
+        refused = run_while_locked(
+            factory, transfer, _save_date(owner.id, course.id, date(2099, 1, 1))
+        )
+
+        assert isinstance(refused, AppError)
+        assert refused.fields is not None and "retention_until" in refused.fields
+        with factory() as check:
+            saved = check.get(Course, course.id)
+            assert saved is not None and saved.retention_until == date(2099, 5, 31)
 
 
 def test_patch_course_explicit_null_or_unknown_field_returns_validation_error(

@@ -110,9 +110,14 @@ def _lock_course(session: Session, course_id: uuid.UUID) -> Course | None:
     added. An answer upload holds its viva while the AI router logs the call to
     `LLMCall` on another connection: with a full FOR UPDATE that insert would wait for
     this delete, and this delete for the viva, forever.
+
+    `populate_existing`, so a course this session loaded earlier is read again too.
     """
     return session.scalar(
-        select(Course).where(Course.id == course_id).with_for_update(key_share=True)
+        select(Course)
+        .where(Course.id == course_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
 
 
@@ -457,7 +462,9 @@ def delete_expired_course_data(session: Session, now: datetime, storage: AudioSt
         savepoint = session.begin_nested()
         try:
             course = _lock_course(session, course_id)
-            if course is None:
+            # The date is checked again now that it can't change: a lecturer may have
+            # moved it later since the list was read.
+            if course is None or course.retention_until > today:
                 savepoint.rollback()
                 continue
             rows, keys = _course_data(session, course_id)

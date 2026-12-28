@@ -9,6 +9,7 @@ are read, never question text, transcripts, code or staff notes.
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from sqlalchemy import ColumnElement, func, select, tuple_
@@ -487,6 +488,22 @@ def _data_delete(row: AuditLog, names: Names) -> str:
     return f"All course data deleted{when}{detail}"
 
 
+def _date(value: Any) -> date | None:
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+def _retention(row: AuditLog, names: Names) -> str:
+    old = _date((row.before or {}).get("retention_until"))
+    new = _date((row.after or {}).get("retention_until"))
+    if old is None or new is None:
+        return "Retention date changed"
+    change = "earlier" if new < old else "later"
+    return f"Retention date moved {change}: {old.day} {old:%b %Y} → {new.day} {new:%b %Y}"
+
+
 def _ownership(row: AuditLog, names: Names) -> str:
     old = _person(names, (row.before or {}).get("owner_id"))
     return f"Ownership moved from {old} to {_person(names, (row.after or {}).get('owner_id'))}"
@@ -528,6 +545,7 @@ AUDIT_PAIRS: dict[tuple[str, str], tuple[AuditType, Callable[[AuditLog, Names], 
     ("User", "delete_data"): ("course_data", _data_delete),
     ("Course", "delete_data"): ("course_data", _data_delete),
     ("Course", "retention_delete"): ("course_data", _data_delete),
+    ("Course", "change_retention"): ("course_data", _retention),
     ("Course", "transfer_ownership"): ("course_data", _ownership),
     # Routine, and already saved on the viva.
     ("VivaSession", "consent"): None,

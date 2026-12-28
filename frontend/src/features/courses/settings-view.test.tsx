@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -193,7 +193,8 @@ describe("Course and data", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
-    expect(bodyOf("PATCH", "/courses/c1")).toMatchObject({ term: "2026CX", retention_until: "2020-01-01" });
+    expect(bodyOf("PATCH", "/courses/c1")).toMatchObject({ term: "2026CX" });
+    expect(bodyOf("PATCH", "/courses/c1")).not.toHaveProperty("retention_until");
   });
 
   it("asks before switching a real course to Demo", async () => {
@@ -236,6 +237,109 @@ describe("Course and data", () => {
     await user.click(screen.getByRole("button", { name: "Save changes" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("COSC2200 already exists for 2026C.");
+  });
+});
+
+describe("Retention date", () => {
+  const OWNER_ONLY = "Only the course's owner can choose an earlier date.";
+  const refused = () =>
+    jsonResponse(
+      { error: { code: "validation_error", message: "Invalid request.", fields: { retention_until: OWNER_ONLY } } },
+      { status: 422 },
+    );
+  const save = { "PATCH /courses/c1": (_: string, init: RequestInit | undefined) => jsonResponse({ ...COURSE, ...JSON.parse(init!.body as string) }) };
+
+  it("lets the owner choose any date from tomorrow, with no note", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T05:00:00Z") });
+    try {
+      backend({ routes: save });
+      renderWithProviders(<SettingsView courseId="c1" />);
+      const user = userEvent.setup();
+
+      const date = await screen.findByLabelText("Retention date");
+      expect(date).toHaveAttribute("min", "2026-12-28");
+      expect(date).toHaveAccessibleDescription("Audio, transcripts and repository copies are deleted on this date.");
+      fireEvent.input(date, { target: { value: "2027-01-31" } });
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+      expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
+      expect(bodyOf("PATCH", "/courses/c1")).toMatchObject({ retention_until: "2027-01-31" });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("tells a co-owner that only the owner can choose an earlier date, and offers none", async () => {
+    backend({ courses: [{ ...COURSE, my_role: "co_owner" }] });
+    renderWithProviders(<SettingsView courseId="c1" />);
+
+    const date = await screen.findByLabelText("Retention date");
+    expect(date).toHaveAttribute("min", "2099-05-31");
+    expect(date).toHaveAccessibleDescription(/Only the course's owner can choose a date earlier than 31 May 2099\./);
+  });
+
+  it("offers a co-owner dates from tomorrow once the date has passed", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-27T05:00:00Z") });
+    try {
+      backend({ courses: [{ ...COURSE, my_role: "co_owner", retention_until: "2020-01-01" }] });
+      renderWithProviders(<SettingsView courseId="c1" />);
+
+      expect(await screen.findByLabelText("Retention date")).toHaveAttribute("min", "2026-12-28");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("shows the server's refusal on the field, and the date as it is now", async () => {
+    const mine = { ...COURSE, my_role: "co_owner" as const };
+    // The owner moved the date to 2100 after this page was opened.
+    backend({ courses: [mine, { ...mine, retention_until: "2100-05-31" }], routes: { "PATCH /courses/c1": refused } });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const date = await screen.findByLabelText("Retention date");
+    fireEvent.input(date, { target: { value: "2099-06-30" } });
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText(OWNER_ONLY)).toBeInTheDocument();
+    expect(date).toHaveAttribute("aria-invalid", "true");
+    expect(date).toHaveAccessibleDescription(/an earlier date\. .*earlier than 31 May 2100\./);
+    expect(date).toHaveFocus();
+    expect(date).toHaveAttribute("min", "2100-05-31");
+    expect(date).toHaveValue("2099-06-30");
+    expect(screen.queryByText("Changes saved.")).not.toBeInTheDocument();
+  });
+
+  it.each(["owner", "co_owner"] as const)("does not send a date the %s left alone, so a newer one stays", async (my_role) => {
+    const now = { ...COURSE, my_role, retention_until: "2100-05-31" };
+    backend({
+      courses: [{ ...COURSE, my_role }, now],
+      routes: { "PATCH /courses/c1": (_, init) => jsonResponse({ ...now, ...JSON.parse(init!.body as string) }) },
+    });
+    const { queryClient } = renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const name = await screen.findByLabelText("Name");
+    // Someone else moved the date later, and the course is read again behind the form.
+    await act(() => queryClient.invalidateQueries({ queryKey: ["courses", "c1"] }));
+    expect(screen.getByLabelText("Retention date")).toHaveValue("2099-05-31");
+    await user.type(name, " 2");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(await screen.findByText("Changes saved.")).toBeInTheDocument();
+    expect(bodyOf("PATCH", "/courses/c1")).toEqual({
+      name: "Software Engineering Project 2",
+      code: "ISYS2101",
+      term: "2026C",
+      data_mode: "real",
+    });
+    expect(screen.getByLabelText("Retention date")).toHaveValue("2100-05-31");
+
+    // The date it was filled with after the save is the one a later change is told from.
+    await user.type(name, "3");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(calls("PATCH", "/courses/c1")).toHaveLength(2));
+    expect(bodyOf("PATCH", "/courses/c1", 1)).not.toHaveProperty("retention_until");
   });
 });
 

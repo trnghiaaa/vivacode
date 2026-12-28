@@ -508,6 +508,7 @@
       "modeNote": "A change applies to new AI requests only. Vivas already scored keep their results.",
       "retention": "Retention date",
       "retentionHelp": "Audio, transcripts and repository copies are deleted on this date.",
+      "retentionOwnerOnly": "Only the course's owner can choose a date earlier than {date}.",
       "retentionRequired": "Enter the retention date.",
       "retentionFuture": "Choose a date after today."
     },

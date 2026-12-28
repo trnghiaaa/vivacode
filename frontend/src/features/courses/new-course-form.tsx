@@ -24,7 +24,7 @@ import { signInPathFor } from "@/lib/auth/routes";
  * Real students is chosen to start with: a course made for a real class by
  * mistake in Demo mode would send student code to Gemini's free tier, while
  * the other mistake costs nothing. The retention date is not asked here; the
- * server sets it 6 months ahead and it can be changed in Course settings (L4).
+ * server sets it 5 years ahead and it can be changed in Course settings (L4).
  */
 
 /** Course.name is 1 to 200 characters, code and term 1 to 50 (design section 11). */
