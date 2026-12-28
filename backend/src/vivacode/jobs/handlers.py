@@ -75,7 +75,8 @@ class JobDeletedError(Exception):
 
 
 class JobStoppedError(JobDeletedError):
-    """Raised when a privacy delete stopped the job while it ran (services/privacy.py)."""
+    """Raised when a delete stopped the job while it ran (stop_jobs() in
+    services/course_data.py)."""
 
 
 class JobContext:
@@ -103,10 +104,10 @@ class JobContext:
     def hold_course(self, session: Session) -> None:
         """Call in the saving transaction, before the first write of what the job made.
 
-        A privacy delete (services/privacy.py) can run while a job clones or waits for
-        the AI. It locks the course and stops the jobs whose result would bring the
-        deleted data back. This waits for such a delete, keeps the next one out until
-        the caller commits, and raises JobStoppedError if this job was stopped.
+        A delete (of student data, or of a course, assignment or team) can run while a job
+        clones or waits for the AI. It locks the course and stops the jobs whose result
+        would bring the deleted data back. This waits for such a delete, keeps the next
+        one out until the caller commits, and raises JobStoppedError if this job was stopped.
         """
         session.execute(
             select(Course.id).where(Course.id == self.course_id).with_for_update(read=True)

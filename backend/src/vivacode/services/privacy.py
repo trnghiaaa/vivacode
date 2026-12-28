@@ -76,9 +76,6 @@ from vivacode.storage import AudioStorage, StorageError
 
 logger = logging.getLogger(__name__)
 
-_lock_course = lock_course
-_stop_jobs = stop_jobs
-
 
 @dataclass
 class DeletedRows:
@@ -165,7 +162,7 @@ def _student_data(
         assignment_ids(course_id)
     )
     # An import maps a Git email that is the student's own again by itself.
-    stopped_imports = _stop_jobs(
+    stopped_imports = stop_jobs(
         session,
         Job.type == "import",
         Job.target_id.in_(
@@ -181,7 +178,7 @@ def _student_data(
         .execution_options(synchronize_session=False)
     )
     # Their own pool (L9). Generation for the whole assignment goes on without them.
-    _stop_jobs(
+    stop_jobs(
         session,
         Job.type == "generate",
         Job.target_id.in_(select(TeamMember.id).where(their_memberships)),
@@ -237,7 +234,7 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
     session.execute(
         assignment_ids(course_id).order_by(Assignment.id).with_for_update(key_share=True)
     )
-    _stop_jobs(session, Job.course_id == course_id)
+    stop_jobs(session, Job.course_id == course_id)
     rows.vivas, keys = _delete_vivas(
         session, VivaSession.assignment_id.in_(assignment_ids(course_id))
     )
@@ -303,7 +300,7 @@ def delete_student_data(
     student a second call finds nothing left and changes nothing but the audit log, and
     for a removed one it answers not_found.
     """
-    course = _lock_course(session, course_id)
+    course = lock_course(session, course_id)
     if course is None or course_role(session, user, course) not in ("owner", "co_owner"):
         raise _not_found()
     if not is_or_was_student(session, course.id, student_id):
@@ -331,7 +328,7 @@ def delete_course_data(
     course_id: uuid.UUID,
 ) -> DeletedRows:
     """DELETE /courses/{id}/data. Owner only; the course itself stays. Safe to repeat."""
-    course = _lock_course(session, course_id)
+    course = lock_course(session, course_id)
     if course is None or course_role(session, user, course) != "owner":
         raise _not_found()
     rows, keys = _course_data(session, course.id)
@@ -362,7 +359,7 @@ def transfer_ownership(
     owner, whatever its state. Naming the current owner is a conflict instead: the
     request is fine, but it already holds. The old owner stays a co-owner.
     """
-    course = _lock_course(session, course_id)
+    course = lock_course(session, course_id)
     if course is None or course_role(session, user, course) != "owner":
         raise _not_found()
     if new_owner_id == course.owner_id:
@@ -433,7 +430,7 @@ def delete_expired_course_data(session: Session, now: datetime, storage: AudioSt
     for course_id in course_ids:
         savepoint = session.begin_nested()
         try:
-            course = _lock_course(session, course_id)
+            course = lock_course(session, course_id)
             # The date is checked again now that it can't change: a lecturer may have
             # moved it later since the list was read.
             if course is None or course.retention_until > today:

@@ -1,7 +1,10 @@
-"""Which rows hold a course's student data, and whose they are.
+"""Which rows hold a course's student data and whose they are, and what every delete
+does first: lock the course and stop its jobs.
 
-Used by the privacy deletes (services/privacy.py) and by GET /courses/{id}/people,
-which lists the removed students whose data can still be deleted (L4).
+Used by the privacy deletes (services/privacy.py), by the course, assignment and team
+deletes (services/courses.py, assignments.py and teams.py), and by
+GET /courses/{id}/people, which lists the removed students whose data can still be
+deleted (L4).
 """
 
 import uuid
