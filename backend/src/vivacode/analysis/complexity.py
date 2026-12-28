@@ -15,6 +15,7 @@ import lizard
 from vivacode.analysis.blame import CheckoutAnalysis
 from vivacode.analysis.clone import ImportAnalysisError, ImportCheckout, _run_git
 from vivacode.analysis.functions import ExtractedUnit
+from vivacode.analysis.timings import ImportTimings
 
 logger = logging.getLogger(__name__)
 
@@ -217,8 +218,11 @@ def find_late_large_commits(
     *,
     deadline: datetime | None,
     template_commits: set[str] | None = None,
-) -> set[str]:
-    """Return commit SHAs within `[deadline - 48h, deadline]` having >= 100 changed lines."""
+) -> set[str] | None:
+    """Return commit SHAs within `[deadline - 48h, deadline]` having >= 100 changed lines.
+
+    Returns `None` if git fails or times out so callers can fall back to no late commits.
+    """
     if deadline is None:
         return set()
     deadline_utc = _normalize_utc(deadline)
@@ -233,11 +237,11 @@ def find_late_large_commits(
         )
     except ImportAnalysisError:
         logger.warning("Git log --numstat failed or timed out while checking late commits.")
-        return set()
+        return None
 
     if proc.returncode != 0:
         logger.warning("Git log --numstat exited with status %s.", proc.returncode)
-        return set()
+        return None
 
     late_large: set[str] = set()
     current_sha: str | None = None
@@ -450,6 +454,7 @@ def measure_checkout_metrics(
     *,
     deadline: datetime | None,
     template_commits: set[str] | None = None,
+    timings: ImportTimings | None = None,
 ) -> dict[UnitKey, UnitMetrics]:
     """Compute complexity, churn, and late_commit for all statically-eligible units.
 
@@ -457,44 +462,52 @@ def measure_checkout_metrics(
     `complexity=None, churn=0, late_commit=False`. Any failure in lizard or git
     logs a warning and degrades safely instead of failing the import.
     """
+    timings = timings or ImportTimings()
     eligible_units: list[ExtractedUnit] = []
     complexity_by_key: dict[UnitKey, int | None] = {}
 
-    for analysed in analysis.files:
-        if not analysed.units:
-            continue
-        source_lines = analysed.content.split("\n") if analysed.content else []
-        file_eligible = [
-            unit for unit in analysed.units if is_statically_eligible(unit, source_lines)
-        ]
-        if not file_eligible:
-            continue
-        eligible_units.extend(file_eligible)
-        complexity_by_key.update(
-            measure_file_complexity(
-                file_path=analysed.path,
-                content=analysed.content,
-                source_lines=source_lines,
-                units=file_eligible,
+    with timings.measure("complexity"):
+        for analysed in analysis.files:
+            if not analysed.units:
+                continue
+            source_lines = analysed.content.split("\n") if analysed.content else []
+            file_eligible = [
+                unit for unit in analysed.units if is_statically_eligible(unit, source_lines)
+            ]
+            if not file_eligible:
+                continue
+            eligible_units.extend(file_eligible)
+            complexity_by_key.update(
+                measure_file_complexity(
+                    file_path=analysed.path,
+                    content=analysed.content,
+                    source_lines=source_lines,
+                    units=file_eligible,
+                )
             )
-        )
 
-    commits_by_key = collect_unit_commit_history(
-        checkout.path,
-        checkout.commit_sha,
-        eligible_units,
-        template_commits=template_commits,
-    )
-    if commits_by_key is None:
-        late_large_commits: set[str] = set()
-        commits_by_key = {}
-    else:
-        late_large_commits = find_late_large_commits(
+    with timings.measure("history"):
+        commits_by_key = collect_unit_commit_history(
             checkout.path,
             checkout.commit_sha,
-            deadline=deadline,
+            eligible_units,
             template_commits=template_commits,
         )
+        # No change history means no commits to call late, so that check is skipped too.
+        late_large_commits = (
+            find_late_large_commits(
+                checkout.path,
+                checkout.commit_sha,
+                deadline=deadline,
+                template_commits=template_commits,
+            )
+            if commits_by_key is not None
+            else None
+        )
+    timings.history_skipped = commits_by_key is None
+    timings.late_commits_skipped = late_large_commits is None
+    commits_by_key = commits_by_key or {}
+    late_large_commits = late_large_commits or set()
 
     metrics: dict[UnitKey, UnitMetrics] = {}
     for unit in eligible_units:

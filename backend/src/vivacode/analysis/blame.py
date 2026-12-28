@@ -12,6 +12,7 @@ from typing import Any
 
 from vivacode.analysis.clone import ImportAnalysisError, ImportCheckout, SkipReason, _run_git
 from vivacode.analysis.functions import ExtractedUnit, extract_units, normalize_source_lines
+from vivacode.analysis.timings import ImportTimings
 
 OWNERSHIP_THRESHOLD = Decimal("0.6000")
 _SHARE_QUANT = Decimal("0.0001")
@@ -259,14 +260,21 @@ def compute_unit_shares(
     return shares
 
 
-def analyze_checkout(checkout: ImportCheckout) -> CheckoutAnalysis:
+def analyze_checkout(
+    checkout: ImportCheckout,
+    *,
+    timings: ImportTimings | None = None,
+) -> CheckoutAnalysis:
     """Run git blame, function extraction, and author aggregation on a live ImportCheckout."""
-    template_commits = read_template_commits(checkout.path, checkout.template_commit_sha)
-    commit_authors = read_commit_author_counts(
-        checkout.path,
-        checkout.commit_sha,
-        template_commits=template_commits,
-    )
+    timings = timings or ImportTimings()
+
+    with timings.measure("blame"):
+        template_commits = read_template_commits(checkout.path, checkout.template_commit_sha)
+        commit_authors = read_commit_author_counts(
+            checkout.path,
+            checkout.commit_sha,
+            template_commits=template_commits,
+        )
 
     analysed_files: list[AnalysedFile] = []
     line_counts_by_email: Counter[str] = Counter()
@@ -277,20 +285,22 @@ def analyze_checkout(checkout: ImportCheckout) -> CheckoutAnalysis:
         raw_text = disk_path.read_text(encoding="utf-8", errors="replace")
         normalized_text, lines = normalize_source_lines(raw_text)
 
-        line_emails, file_blame_names = blame_file(
-            checkout.path,
-            checkout.commit_sha,
-            source_file.path,
-            template_commits=template_commits,
-            expected_lines=len(lines),
-        )
+        with timings.measure("blame"):
+            line_emails, file_blame_names = blame_file(
+                checkout.path,
+                checkout.commit_sha,
+                source_file.path,
+                template_commits=template_commits,
+                expected_lines=len(lines),
+            )
         for email in line_emails:
             if email is not None:
                 line_counts_by_email[email] += 1
         for email, name in file_blame_names.items():
             blame_names_by_email.setdefault(email, name)
 
-        classification, units = extract_units(source_file.path, normalized_text)
+        with timings.measure("extract"):
+            classification, units = extract_units(source_file.path, normalized_text)
         analysed_files.append(
             AnalysedFile(
                 path=source_file.path,

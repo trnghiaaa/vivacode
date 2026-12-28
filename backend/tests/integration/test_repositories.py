@@ -1,5 +1,6 @@
 """Integration tests for Repository model, routes, token encryption, and real import job."""
 
+import logging
 import subprocess
 import uuid
 from collections.abc import Generator
@@ -26,7 +27,9 @@ from tests.factories import (
 )
 from tests.fixtures.build_repos import BuiltRepo
 
+from vivacode.analysis import blame as blame_mod
 from vivacode.analysis import clone as clone_mod
+from vivacode.analysis import complexity as complexity_mod
 from vivacode.config import Settings
 from vivacode.jobs.worker import JobWorker
 from vivacode.models import Course, Job, Repository, User
@@ -721,3 +724,219 @@ def test_real_import_job_handler_marks_repo_and_job_failed_on_token_decryption_e
             assert failed_repo.error == expected_error
             assert "not-a-valid-fernet-token" not in (failed_job.error or "")
             assert "not-a-valid-fernet-token" not in (failed_repo.error or "")
+
+
+def test_real_import_job_handler_logs_step_timings_without_sensitive_data(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    built = fixture_repos["single_author"]
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = create_user(s, role="lecturer")
+            tracker["users"].append(owner.id)
+            course = create_course(s, owner=owner)
+            tracker["courses"].append(course.id)
+            assignment = create_assignment(s, course=course)
+            team = create_team(s, assignment=assignment)
+            repo = create_repository(
+                s,
+                team=team,
+                url="https://github.com/example-org/secret-student-repo",
+                commit_ref_kind="hash",
+                commit_ref=built.commits[built.expected["assessed_commit"]],
+                status="pending",
+            )
+            job = create_job(s, course=course, job_type="import", target_id=repo.id)
+            job_id = job.id
+
+        worker = JobWorker(
+            session_factory=session_factory,
+            handlers={
+                "import": make_import_job_handler(
+                    test_settings,
+                    _clone_source_resolver=lambda _repo: built.path,
+                )
+            },
+        )
+        with caplog.at_level(logging.INFO, logger="vivacode.services.repositories"):
+            assert worker.run_once() is True
+
+        timing_records = [
+            record for record in caplog.records if record.getMessage().startswith("Import timings ")
+        ]
+        assert len(timing_records) == 1
+        msg = timing_records[0].getMessage()
+        for token in (
+            f"job_id={job_id}",
+            "files=",
+            "lines=",
+            "total_s=",
+            "clone_inspect_s=",
+            "blame_s=",
+            "extract_s=",
+            "complexity_s=",
+            "history_s=",
+            "save_s=",
+            "other_s=",
+            "outcome=done",
+            "failed_step=-",
+            "history_skipped=False",
+            "late_commits_skipped=False",
+        ):
+            assert token in msg, msg
+        assert "_s=-" not in msg, msg
+
+        assert not any(
+            record.getMessage().startswith("Import change history skipped ")
+            for record in caplog.records
+        )
+        # No repo URL, file names, or emails may appear in import logs.
+        all_messages = "\n".join(record.getMessage() for record in caplog.records)
+        assert "github.com" not in all_messages
+        assert "secret-student-repo" not in all_messages
+        assert "@" not in all_messages
+        for fn in built.expected["functions"]:
+            assert fn["file"] not in all_messages
+
+
+def test_real_import_job_handler_logs_warning_when_change_history_is_skipped(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built = fixture_repos["single_author"]
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    monkeypatch.setattr(complexity_mod, "collect_unit_commit_history", lambda *a, **kw: None)
+
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = create_user(s, role="lecturer")
+            tracker["users"].append(owner.id)
+            course = create_course(s, owner=owner)
+            tracker["courses"].append(course.id)
+            assignment = create_assignment(s, course=course)
+            team = create_team(s, assignment=assignment)
+            repo = create_repository(
+                s,
+                team=team,
+                url="https://github.com/example-org/slow-history-repo",
+                commit_ref_kind="hash",
+                commit_ref=built.commits[built.expected["assessed_commit"]],
+                status="pending",
+            )
+            job = create_job(s, course=course, job_type="import", target_id=repo.id)
+            job_id = job.id
+
+        worker = JobWorker(
+            session_factory=session_factory,
+            handlers={
+                "import": make_import_job_handler(
+                    test_settings,
+                    _clone_source_resolver=lambda _repo: built.path,
+                )
+            },
+        )
+        with caplog.at_level(logging.INFO, logger="vivacode.services.repositories"):
+            assert worker.run_once() is True
+
+        with session_factory() as s:
+            finished_job = s.get(Job, job_id)
+            assert finished_job is not None and finished_job.status == "done"
+
+        warning_records = [
+            record
+            for record in caplog.records
+            if record.levelno == logging.WARNING
+            and record.getMessage().startswith("Import change history skipped ")
+        ]
+        assert len(warning_records) == 1
+        assert f"job_id={job_id}" in warning_records[0].getMessage()
+
+        timing_records = [
+            record for record in caplog.records if record.getMessage().startswith("Import timings ")
+        ]
+        assert len(timing_records) == 1
+        assert "history_skipped=True" in timing_records[0].getMessage()
+        all_messages = "\n".join(record.getMessage() for record in caplog.records)
+        assert "slow-history-repo" not in all_messages
+        assert "@" not in all_messages
+
+
+def test_real_import_job_handler_failed_import_logs_steps_so_far(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    caplog: pytest.LogCaptureFixture,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built = fixture_repos["single_author"]
+    session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+    def _blame_times_out(*args: object, **kwargs: object) -> None:
+        raise clone_mod.ImportAnalysisError("Git took too long.", technical_detail="git_timeout")
+
+    monkeypatch.setattr(blame_mod, "blame_file", _blame_times_out)
+
+    with _cleanup_committed_records(db_engine) as tracker:
+        with session_factory() as s:
+            owner = create_user(s, role="lecturer")
+            tracker["users"].append(owner.id)
+            course = create_course(s, owner=owner)
+            tracker["courses"].append(course.id)
+            assignment = create_assignment(s, course=course)
+            team = create_team(s, assignment=assignment)
+            repo = create_repository(
+                s,
+                team=team,
+                url="https://github.com/example-org/slow-blame-repo",
+                commit_ref_kind="hash",
+                commit_ref=built.commits[built.expected["assessed_commit"]],
+                status="pending",
+            )
+            job = create_job(s, course=course, job_type="import", target_id=repo.id)
+            job_id = job.id
+
+        worker = JobWorker(
+            session_factory=session_factory,
+            handlers={
+                "import": make_import_job_handler(
+                    test_settings,
+                    _clone_source_resolver=lambda _repo: built.path,
+                )
+            },
+        )
+        with caplog.at_level(logging.INFO, logger="vivacode.services.repositories"):
+            assert worker.run_once() is True
+
+        with session_factory() as s:
+            failed_job = s.get(Job, job_id)
+            assert failed_job is not None and failed_job.status == "failed"
+
+        timing_messages = [
+            record.getMessage()
+            for record in caplog.records
+            if record.getMessage().startswith("Import timings ")
+        ]
+        assert len(timing_messages) == 1
+        msg = timing_messages[0]
+        for token in (
+            f"job_id={job_id}",
+            "outcome=failed",
+            "failed_step=blame",
+            "complexity_s=-",
+            "history_s=-",
+            "save_s=-",
+            "history_skipped=-",
+        ):
+            assert token in msg, msg
+        for reached in ("files=-", "clone_inspect_s=-", "blame_s=-"):
+            assert reached not in msg, msg
+        assert "slow-blame-repo" not in msg
+        assert "@" not in msg
