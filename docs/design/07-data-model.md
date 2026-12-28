@@ -317,10 +317,13 @@ Unique: (`team_id`, `git_email`).
 | --- | --- | --- | --- | --- |
 | `repository_id` | uuid | no |  | FK `Repository`, on delete cascade |
 | `commit_sha` | text | no |  |  |
-| `author_email` | text | no |  |  |
-| `committer_email` | text | no |  |  |
+| `author_email` | text | no |  | Lowercased Git author email |
+| `committer_email` | text | no |  | Lowercased Git committer email |
+| `committed_at` | timestamptz | no |  | Earliest of the commit's author and committer timestamps (UTC), used for `late_push` checks |
+| `github_author_login` | text | yes |  | GitHub login resolved for the commit author from the GitHub API; empty if unknown |
 | `pusher_login` | text | yes |  | From the GitHub API; empty if unknown |
 | `pushed_at` | timestamptz | yes |  | When GitHub received the push that contained this commit, from the GitHub API; empty if unknown. A commit dated before the deadline with `pushed_at` after it raises a `late_push` flag |
+| `squash_merge` | boolean | no | false | True for a GitHub squash merge (never flagged as a mismatch) |
 | `mismatch` | boolean | no | false | True when author, committer and pusher do not match one person |
 
 Unique: (`repository_id`, `commit_sha`).
