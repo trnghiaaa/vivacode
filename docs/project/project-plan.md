@@ -584,7 +584,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 - [ ] **Time a real import** (PBI-14 Import speed on Render's free tier). Read: §5 M3 (Measure on production); §14 Analysis speed; §18 Deployment flow.
   - [ ] Use the production backend on Render (session pooler connection to Supabase)
-  - [ ] Backend core: log the time of each import step, and when the change history was skipped (#55)
+  - [x] Backend core: log the time of each import step, and when the change history was skipped (#55)
   - [ ] Time a typical student repo and one close to 50,000 lines
   - [ ] If the large one takes over 5 minutes: agree on a larger machine, a lower line limit, or skipping blame for files that cannot become questions
   - [ ] Post the timings and peak memory in #55 and the team chat; note any setup step that was not obvious
