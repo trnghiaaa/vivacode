@@ -1,0 +1,365 @@
+"""Batched read-only GitHub API client for commit integrity checks (M4, PBI-30).
+
+Fetches commit logins, closed pull requests, push events, and repository activity
+in bounded batches so imports never make one API request per commit and never fail
+when GitHub is unreachable or rate-limited.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+import httpx
+
+from vivacode.analysis.clone import GITHUB_HTTPS_URL_RE
+
+logger = logging.getLogger(__name__)
+
+DEFAULT_GITHUB_API_BASE_URL = "https://api.github.com"
+DEFAULT_TIMEOUT_SECONDS = 10.0
+DEFAULT_MAX_PAGES = 5
+MAX_ACTIVITY_PAGES = 3
+PAGE_SIZE = 100
+_PUSH_ACTIVITY_TYPES: frozenset[str] = frozenset({"push", "force_push", "pr_merge"})
+
+
+def parse_github_repo(url: str) -> tuple[str, str] | None:
+    """Return `(owner, repo)` for a GitHub HTTPS URL, or `None` if it does not match."""
+    match = GITHUB_HTTPS_URL_RE.match(url.strip())
+    if match is None:
+        return None
+    return match.group(1), match.group(2)
+
+
+def _parse_iso_utc(raw: Any) -> datetime | None:
+    if not isinstance(raw, str) or not raw.strip():
+        return None
+    normalized = raw.strip()
+    if normalized.endswith("Z"):
+        normalized = f"{normalized[:-1]}+00:00"
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)
+
+
+def _login_from(obj: Any) -> str | None:
+    if isinstance(obj, dict):
+        login = obj.get("login")
+        if isinstance(login, str) and login.strip():
+            return login.strip()
+    return None
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubCommitInfo:
+    """GitHub-resolved account logins for one commit SHA."""
+
+    sha: str
+    author_login: str | None = None
+    committer_login: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubPullInfo:
+    """Closed pull request metadata linked by its merge commit SHA."""
+
+    merge_commit_sha: str
+    author_login: str | None = None
+    merged_at: datetime | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubPushInfo:
+    """Earliest recorded push actor and timestamp for one commit SHA."""
+
+    sha: str
+    pusher_login: str | None = None
+    pushed_at: datetime | None = None
+
+
+@dataclass(slots=True)
+class GitHubRepoMetadata:
+    """Batched GitHub metadata used by the authorship integrity checker."""
+
+    commits: dict[str, GitHubCommitInfo] = field(default_factory=dict)
+    pulls_by_merge_sha: dict[str, GitHubPullInfo] = field(default_factory=dict)
+    pushes_by_sha: dict[str, GitHubPushInfo] = field(default_factory=dict)
+    partial: bool = False
+
+
+class GitHubClient:
+    """Minimal batched GitHub REST client that degrades gracefully on errors."""
+
+    def __init__(
+        self,
+        *,
+        token: str | None = None,
+        base_url: str = DEFAULT_GITHUB_API_BASE_URL,
+        timeout: float = DEFAULT_TIMEOUT_SECONDS,
+        max_pages: int = DEFAULT_MAX_PAGES,
+        client: httpx.Client | None = None,
+    ) -> None:
+        self._token = token.strip() if token else None
+        self._base_url = base_url.rstrip("/")
+        self._timeout = timeout
+        self._max_pages = max(1, max_pages)
+        self._injected_client = client
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+        }
+        if self._token:
+            headers["Authorization"] = f"Bearer {self._token}"
+        return headers
+
+    def _get_json_list(
+        self,
+        client: httpx.Client,
+        path: str,
+        params: dict[str, str | int],
+        *,
+        ignore_statuses: frozenset[int] = frozenset(),
+    ) -> tuple[list[dict[str, Any]] | None, bool]:
+        """Fetch one JSON list page. Returns `(items, had_error)`."""
+        url = f"{self._base_url}{path}"
+        try:
+            response = client.get(
+                url, params=params, headers=self._headers(), timeout=self._timeout
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("GitHub API request failed error_type=%s", type(exc).__name__)
+            return None, True
+
+        if response.status_code in ignore_statuses:
+            return None, False
+
+        if response.status_code >= 400:
+            logger.warning("GitHub API returned status=%s", response.status_code)
+            return None, True
+
+        try:
+            payload = response.json()
+        except ValueError:
+            logger.warning("GitHub API returned invalid JSON")
+            return None, True
+
+        if not isinstance(payload, list):
+            logger.warning("GitHub API returned unexpected payload type")
+            return None, True
+
+        return [item for item in payload if isinstance(item, dict)], False
+
+    @staticmethod
+    def _record_push(
+        pushes: dict[str, GitHubPushInfo],
+        sha: str,
+        pusher_login: str | None,
+        pushed_at: datetime | None,
+    ) -> None:
+        normalized_sha = sha.strip().lower()
+        if not normalized_sha:
+            return
+        existing = pushes.get(normalized_sha)
+        if existing is None:
+            pushes[normalized_sha] = GitHubPushInfo(
+                sha=normalized_sha,
+                pusher_login=pusher_login,
+                pushed_at=pushed_at,
+            )
+            return
+        # Keep the earliest known push timestamp so a later push event never masks an on-time one.
+        if pushed_at is not None and (existing.pushed_at is None or pushed_at < existing.pushed_at):
+            pushes[normalized_sha] = GitHubPushInfo(
+                sha=normalized_sha,
+                pusher_login=pusher_login or existing.pusher_login,
+                pushed_at=pushed_at,
+            )
+        elif existing.pusher_login is None and pusher_login is not None:
+            pushes[normalized_sha] = GitHubPushInfo(
+                sha=normalized_sha,
+                pusher_login=pusher_login,
+                pushed_at=existing.pushed_at,
+            )
+
+    def _fetch_commits(
+        self,
+        client: httpx.Client,
+        owner: str,
+        repo: str,
+        commit_sha: str,
+        meta: GitHubRepoMetadata,
+    ) -> None:
+        path = f"/repos/{owner}/{repo}/commits"
+        for page in range(1, self._max_pages + 1):
+            items, failed = self._get_json_list(
+                client,
+                path,
+                {"sha": commit_sha, "per_page": PAGE_SIZE, "page": page},
+            )
+            if failed:
+                meta.partial = True
+                return
+            if not items:
+                return
+            for item in items:
+                sha = item.get("sha")
+                if not isinstance(sha, str) or not sha.strip():
+                    continue
+                normalized_sha = sha.strip().lower()
+                meta.commits[normalized_sha] = GitHubCommitInfo(
+                    sha=normalized_sha,
+                    author_login=_login_from(item.get("author")),
+                    committer_login=_login_from(item.get("committer")),
+                )
+            if len(items) < PAGE_SIZE:
+                return
+
+    def _fetch_pulls(
+        self,
+        client: httpx.Client,
+        owner: str,
+        repo: str,
+        meta: GitHubRepoMetadata,
+    ) -> None:
+        path = f"/repos/{owner}/{repo}/pulls"
+        for page in range(1, self._max_pages + 1):
+            items, failed = self._get_json_list(
+                client,
+                path,
+                {
+                    "state": "closed",
+                    "sort": "updated",
+                    "direction": "desc",
+                    "per_page": PAGE_SIZE,
+                    "page": page,
+                },
+            )
+            if failed:
+                meta.partial = True
+                return
+            if not items:
+                return
+            for item in items:
+                merge_sha = item.get("merge_commit_sha")
+                if not isinstance(merge_sha, str) or not merge_sha.strip():
+                    continue
+                normalized_sha = merge_sha.strip().lower()
+                meta.pulls_by_merge_sha[normalized_sha] = GitHubPullInfo(
+                    merge_commit_sha=normalized_sha,
+                    author_login=_login_from(item.get("user")),
+                    merged_at=_parse_iso_utc(item.get("merged_at")),
+                )
+            if len(items) < PAGE_SIZE:
+                return
+
+    def _fetch_events(
+        self,
+        client: httpx.Client,
+        owner: str,
+        repo: str,
+        meta: GitHubRepoMetadata,
+    ) -> None:
+        path = f"/repos/{owner}/{repo}/events"
+        pages = min(self._max_pages, MAX_ACTIVITY_PAGES)
+        for page in range(1, pages + 1):
+            items, failed = self._get_json_list(
+                client,
+                path,
+                {"per_page": PAGE_SIZE, "page": page},
+                ignore_statuses=frozenset({422}),
+            )
+            if failed:
+                meta.partial = True
+                return
+            if not items:
+                return
+            for item in items:
+                if item.get("type") != "PushEvent":
+                    continue
+                pusher = _login_from(item.get("actor"))
+                pushed_at = _parse_iso_utc(item.get("created_at"))
+                payload = item.get("payload")
+                if not isinstance(payload, dict):
+                    continue
+                head = payload.get("head")
+                if isinstance(head, str) and head.strip():
+                    self._record_push(meta.pushes_by_sha, head, pusher, pushed_at)
+                commits = payload.get("commits")
+                if isinstance(commits, list):
+                    for commit_item in commits:
+                        if isinstance(commit_item, dict):
+                            c_sha = commit_item.get("sha")
+                            if isinstance(c_sha, str) and c_sha.strip():
+                                self._record_push(meta.pushes_by_sha, c_sha, pusher, pushed_at)
+            if len(items) < PAGE_SIZE:
+                return
+
+    def _fetch_activity(
+        self,
+        client: httpx.Client,
+        owner: str,
+        repo: str,
+        meta: GitHubRepoMetadata,
+    ) -> None:
+        path = f"/repos/{owner}/{repo}/activity"
+        pages = min(self._max_pages, MAX_ACTIVITY_PAGES)
+        for page in range(1, pages + 1):
+            items, failed = self._get_json_list(
+                client,
+                path,
+                {"per_page": PAGE_SIZE, "page": page},
+                ignore_statuses=frozenset({404, 422}),
+            )
+            if failed:
+                meta.partial = True
+                return
+            if not items:
+                return
+            for item in items:
+                activity_type = item.get("activity_type")
+                if activity_type not in _PUSH_ACTIVITY_TYPES:
+                    continue
+                after_sha = item.get("after")
+                if not isinstance(after_sha, str) or not after_sha.strip():
+                    continue
+                self._record_push(
+                    meta.pushes_by_sha,
+                    after_sha,
+                    _login_from(item.get("actor")),
+                    _parse_iso_utc(item.get("timestamp")),
+                )
+            if len(items) < PAGE_SIZE:
+                return
+
+    def fetch_repo_metadata(self, owner: str, repo: str, commit_sha: str) -> GitHubRepoMetadata:
+        """Fetch batched commits, closed PRs, push events, and activity for a repository."""
+        meta = GitHubRepoMetadata()
+        if self._injected_client is not None:
+            self._fetch_all(self._injected_client, owner, repo, commit_sha, meta)
+            return meta
+
+        with httpx.Client() as client:
+            self._fetch_all(client, owner, repo, commit_sha, meta)
+        return meta
+
+    def _fetch_all(
+        self,
+        client: httpx.Client,
+        owner: str,
+        repo: str,
+        commit_sha: str,
+        meta: GitHubRepoMetadata,
+    ) -> None:
+        self._fetch_commits(client, owner, repo, commit_sha, meta)
+        self._fetch_pulls(client, owner, repo, meta)
+        self._fetch_events(client, owner, repo, meta)
+        self._fetch_activity(client, owner, repo, meta)
