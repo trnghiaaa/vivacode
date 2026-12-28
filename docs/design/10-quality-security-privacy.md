@@ -12,7 +12,7 @@
 | Audio safety | An answer's audio is kept in the browser until the server confirms the upload; failed uploads retry 3 times | E2E test with the network cut |
 | Browser support | Latest Chrome, Edge and Firefox on desktop; Safari best effort | Manual test matrix in week 9 |
 | Security | Role checks on every route; secure HTTP-only cookies; GitHub tokens encrypted at rest; secrets only in environment variables | Automated role tests; secret scanner in pre-commit and CI |
-| Privacy | Names and emails never sent to AI; audio and transcripts deleted at course end | Prompt tests; deletion job test |
+| Privacy | Names and emails never sent to AI; audio and transcripts deleted on the course retention date | Prompt tests; deletion job test |
 | Accessibility | WCAG 2.1 AA contrast; full keyboard use; question always shown as text; captions of the student's own transcript | axe checks in Playwright |
 | Maintainability | 80%+ test coverage on analysis, validator and viva state machine code; linting enforced in CI | pytest-cov report; CI |
 | Portability | Whole system starts locally with `docker compose up` | Fresh-laptop test at each end-of-week check |
@@ -21,7 +21,7 @@
 | Concurrency | 4 vivas at once with no AI errors shown to students; anyone beyond the cap waits in a queue | Load test with 20 simulated students |
 | Time zones | All times stored in UTC and shown in Vietnam time (Asia/Ho_Chi_Minh); deadlines and viva windows checked on the server | Unit tests at the edges of each window |
 | Recoverability | Nightly database backup, last 7 kept; a restore tested in week 8 | Restore drill into a scratch database |
-| Capacity | One course at a time of up to 200 students and 50 teams. The 1 GB free storage holds about 350 standard vivas of audio, and the 500 MB free database holds everything else | Seed a 200-student course; S9 monitor and the Supabase dashboard |
+| Capacity | One course at a time of up to 200 students and 50 teams. The 1 GB free storage holds about 350 standard vivas of audio, so it covers the pilot but not 5 years of courses; a real rollout needs paid or university storage. The 500 MB free database holds everything else | Seed a 200-student course; S9 monitor and the Supabase dashboard |
 
 ## 15. Security, privacy and fairness
 
@@ -32,11 +32,11 @@ Voice recordings and student code are personal data, so privacy is designed in r
 | Data | Why we need it | Who sees it | Sent to | Kept until |
 | --- | --- | --- | --- | --- |
 | Name, email, student ID | Accounts and invites | Lecturer, tutors | Resend (email only) | Course end |
-| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course end (stored in `RepositoryFile`; temp clones deleted right after analysis) |
-| Answer audio | Transcription and lecturer review | Lecturer, tutors | Groq Whisper | Course end |
-| Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq, or Vertex AI if enabled (scoring) | Course end |
-| Focus and timing events | Integrity flags | Lecturer, tutors | Nobody | Course end |
-| Appeal notes and survey answers | Appeals (S19) and the fairness survey | Lecturer, tutors | Nobody | Course end |
+| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course retention date (stored in `RepositoryFile`; temp clones deleted right after analysis) |
+| Answer audio | Transcription and lecturer review | Lecturer, tutors | Groq Whisper | Course retention date |
+| Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq, or Vertex AI if enabled (scoring) | Course retention date |
+| Focus and timing events | Integrity flags | Lecturer, tutors | Nobody | Course retention date |
+| Appeal notes and survey answers | Appeals (S19) and the fairness survey | Lecturer, tutors | Nobody | Course retention date |
 
 **Other services that store or see data**
 
@@ -59,14 +59,15 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - A secret scanner removes API keys, passwords and tokens found in student code before it is sent to an AI provider.
 - Groq Zero Data Retention is switched on for the production account.
 - Audio is stored privately and played only through short-lived signed links (5 minutes).
-- On the course's retention date a scheduled job deletes all course data; the owner can also do this at any time from Course settings (L4). This removes every viva with its turns (transcripts), decisions and answer audio, every question, and the stored repository analysis: `RepositoryFile` snapshots, `FunctionUnit` with its `Authorship` and `HotSpot` rows, `AnalysisFlag` and `GitAlias` rows. Each repository keeps its settings (URL, commit choice, exclude patterns) and goes back to `pending`. The course, its members, invites, assignments, teams, accommodations, the audit log and the email log stay.
+- On the course's retention date a scheduled job deletes all course data; the owner can also still delete all course data early on purpose from Course settings (L4). This removes every viva with its turns (transcripts), decisions and answer audio, every question, and the stored repository analysis: `RepositoryFile` snapshots, `FunctionUnit` with its `Authorship` and `HotSpot` rows, `AnalysisFlag` and `GitAlias` rows. Each repository keeps its settings (URL, commit choice, exclude patterns) and goes back to `pending`. The course, its members, invites, assignments, teams, accommodations, the audit log and the email log stay.
 - The owner or a co-owner can delete one student's data on request. This removes that student's vivas (with turns, decisions and audio), questions, `Authorship`, `HotSpot` and `AnalysisFlag` rows, and their `GitAlias` mappings. The team's shared `RepositoryFile` and `FunctionUnit` rows stay, and the student stays in the course and their team. It also works for a student who was removed from the course, for as long as any of these rows are left.
 - Deletes wait for an answer being uploaded, and stop imports and question generation that would save the data again.
+- A course, an assignment or a team can be deleted only under the rules in M2, so these deletes never remove a started viva.
 - Temporary Git clones are deleted immediately after the import job finishes, so no clone is kept to delete later.
 - Real student data never goes to Gemini's free tier.
 - **Privacy notice:** a public page (P4) holds the full privacy text, linked from every invite, the consent page and the footer.
 - **Student data requests (S15):** a student can download their own recordings and transcripts; deletion requests go to the lecturer, who uses Course settings (L4).
-- **Backups expire too:** backups are kept for 7 days, so data deleted at course end, or on request, is gone from every backup within 7 days.
+- **Backups expire too:** backups are kept for 7 days, so database data deleted on the retention date, or on request, is gone from every backup within 7 days. Answer audio is stored in Supabase Storage and is not included in the nightly database backup.
 
 ### Security controls
 
@@ -83,6 +84,8 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - **CSRF protection:** every request that changes data carries a CSRF token that must match a separate cookie (double-submit pattern), and the backend also checks the `Origin` header. This stops other websites from sending requests as a signed-in user.
 - **CORS:** the backend accepts browser requests only from the frontend's own domain.
 - **No public sign-up:** lecturer and tutor accounts exist only through the setup script or an invite (M1). If C8 is built, lecturers can also sign up with a university email address, and still see only the courses they create or are invited to.
+- **Database access:** only the backend and the nightly backup job connect to the production database, with `DATABASE_URL` kept in Render and in the GitHub Actions secrets. Staff see data only through the app's role checks. The audit log is insert-only in the code: no route edits or deletes a row, but the database itself does not enforce it.
+- **Encryption at rest:** on Supabase's managed platform, database volumes, backups and storage objects are encrypted at rest with AES-256 and connections use TLS ([Supabase Security](https://supabase.com/security)).
 
 ### Fairness
 

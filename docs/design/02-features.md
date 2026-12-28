@@ -19,9 +19,10 @@ Each Must feature below lists what it does and when it counts as done. Voice-spe
 | Action | Lecturer (owner or co-owner) | Tutor | Student |
 | --- | --- | --- | --- |
 | Create a course (the creator becomes its owner) | Yes | No | No |
-| Edit course settings, data mode and retention date | Yes | No | No |
+| Edit course settings, data mode and move the retention date later | Yes | No | No |
 | Delete one student's data | Yes | No | No |
-| Delete all course data; transfer ownership | Owner only | No | No |
+| Delete an assignment or a team (rules in M2) | Yes | No | No |
+| Delete the course (rules in M2); delete all course data; move the retention date earlier; transfer ownership | Owner only | No | No |
 | Invite and remove students, tutors and lecturers; set accommodations (S5) | Yes | Read-only | No |
 | Create assignments and edit their settings | Yes | No | No |
 | Add teams and repos, map Git authors, re-import | Yes | Read-only | No |
@@ -35,7 +36,7 @@ Each Must feature below lists what it does and when it counts as done. Voice-spe
 | View the audit log and AI usage (S9) | Yes | No | No |
 | Take their own viva or practice viva, book a slot, claim code, appeal, download their own data | No | No | Yes |
 
-A co-owner is any other lecturer member of the course; they can do everything the owner can except delete all course data and transfer ownership. Every check runs in the backend on each route; the frontend only hides what a role cannot use.
+A co-owner is any other lecturer member of the course; they can do everything the owner can except delete the course, delete all course data, move the retention date earlier and transfer ownership. Every check runs in the backend on each route; the frontend only hides what a role cannot use.
 
 ### M2 · Course, assignment and team setup
 
@@ -45,6 +46,7 @@ A co-owner is any other lecturer member of the course; they can do everything th
 - **Viva window:** every assignment has a viva open and close date and time, and vivas can only start inside it. [Section 10](06-viva-state-machine.md) covers what happens when it closes.
 - **Moving a student:** a student can be moved to another team before questions are generated; their mapped Git emails move with them.
 - **Removing a student:** removing a student from a team unmaps their Git email aliases on that team (and recomputes any analysed repository), so Assignment overview (L5) shows "Authors mapped" as incomplete until the lecturer ignores or remaps those emails.
+- **Deleting a course, an assignment or a team:** for ones made by mistake. A course or an assignment can be deleted only if no student has ever started a viva in it. A team can be deleted until any student in the assignment starts a viva; after that, only if it has no members and no repository. Otherwise the delete is refused with the reason, so assessment evidence is kept until the retention date.
 - **Done when:** a lecturer sets up a course with 3 teams of 4 from a CSV in under 5 minutes.
 
 ### M3 · GitHub repository import
@@ -145,7 +147,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 ### M17 · AI provider layer and M18 · Audit log
 
 - M17 is designed in [section 9](05-ai-design.md).
-- M18 records who, what, old value, new value and when, for: every change to a question, score, decision or author mapping; every viva opened, continued, cancelled or reset, and consent declined; shorter vivas; review marks; people removed or moved; data deletes and ownership transfers. A student giving consent is not listed, because it is saved on the viva. The log cannot be edited from the app.
+- M18 records who, what, old value, new value and when, for: every change to a question, score, decision or author mapping; every viva opened, continued, cancelled or reset, and consent declined; shorter vivas; review marks; people removed or moved; retention date changes, data deletes, deleted assignments and teams, and ownership transfers. A student giving consent is not listed, because it is saved on the viva. The log cannot be edited from the app.
 
 ### M19 · Concurrency cap and waiting room
 

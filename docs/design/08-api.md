@@ -37,7 +37,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed); an account with no password yet gets no email, because it joins through its invite |
 | POST | `/auth/password-reset/confirm` | Set a new password from the link; uses up every open link of the account and ends all its sessions |
 | GET | `/health` | Health check for Render and the uptime monitor |
-| PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date |
+| PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date (only the owner can move the retention date earlier) |
 | DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4), also after they were removed from the course |
 | PATCH | `/assignments/{id}` | Edit assignment settings: timings, capacity, slots, exclude patterns, Safe Exam Browser |
 | POST | `/invites/{id}/resend` | Resend an invite email |
@@ -52,6 +52,9 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/courses/{id}/members` | Add one student; tutors and lecturers join through staff invites |
 | DELETE | `/courses/{id}/members/{userId}` | Remove a person from the course |
 | DELETE | `/courses/{id}/data` | Delete all course data now (L4) |
+| DELETE | `/courses/{id}` | Delete the course and everything in it (L4). Owner only. Refused with conflict once any student has started a viva in it |
+| DELETE | `/assignments/{id}` | Delete the assignment with its teams, repositories, questions and unstarted vivas (L6). Refused with conflict once any student has started a viva |
+| DELETE | `/teams/{id}` | Delete the team with its repository and its students' questions and unstarted vivas for the assignment (L7). Once any student in the assignment has started a viva, refused with conflict unless the team has no members and no repository |
 | GET | `/courses/{id}/audit-log` | Audit log entries, newest first, filterable by `actor` and `type` (M18). Owner and co-owners only. Each has `at`, `actor` (null for the retention task or a deleted account), `automatic`, `type` (`question_edit`, `score_override`, `decision`, `author_mapping`, `viva_reset`, `viva_change`, `people_change`, `review_mark`, `course_data` or `other`) and a `summary` the server writes, never with transcripts, code, question text or notes. Also returns `people`, everyone with an entry, for the person filter |
 | GET | `/assignments/{id}` | Assignment details, settings, the team pipeline (L5) and where each student's questions stand: waiting, generating, needing approval or approved, with how many are selected (L9) |
 | GET | `/assignments/{id}/timing-estimate` | Viva length, slot length, grace period and suggested cap for given timings (L6 live estimate) |

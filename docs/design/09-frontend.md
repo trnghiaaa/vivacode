@@ -155,8 +155,8 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### L4 · Course settings
 
-- **Shows and edits:** name, code, term, data mode, retention date (when audio, transcripts and clones are deleted). A new retention date must be after today (Vietnam time).
-- **Danger zone:** delete one student's data; delete all course data now. Both need typing the course code to confirm. The student list also has students removed from the course, marked "removed", while any of their data is left.
+- **Shows and edits:** name, code, term, data mode, retention date (when audio, transcripts and stored analysis are deleted). A new retention date must be after today (Vietnam time); only the owner can move it earlier, while co-owners can only move it later.
+- **Danger zone:** delete one student's data; delete all course data now; delete the course (owner only, M2). All three need typing the course code to confirm. The student list also has students removed from the course, marked "removed", while any of their data is left.
 - **Transfer ownership:** the owner can make a co-owner the new owner, so the course survives the owner leaving.
 - **Audit log (M18):** a read-only list of every change to questions, scores, decisions, author mappings, vivas, people, review marks and course data, filterable by person and type. The person filter also lists people who left the course and students with an entry. An entry with no person shows "Automatic" or "Deleted account".
 
@@ -179,6 +179,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Reminders (S6):** on or off, and how many hours before the window closes (48 and 24 by default).
 - **Slots (S13):** the generated slot list, where each slot can be moved or cancelled.
 - **Viva window rule:** the window can be extended at any time, but shortened only before any student has started.
+- **Delete assignment (M2):** asks for confirmation; once a student has started a viva it is refused and the page shows why.
 
 #### L7 · Team and repo setup
 
@@ -189,6 +190,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Actions:** re-import at a different commit (warns that existing questions will be replaced; not possible once any team member has started a viva).
 - **Exclude patterns (M3):** the paths the analysis skips, prefilled with the defaults, plus any `.vivaignore` found in the repo.
 - **Move a student (M2):** move a member to another team, with their Git emails, until questions are generated.
+- **Delete team (M2):** asks for confirmation; if the rules in M2 don't allow it, the page shows why.
 
 #### L8 · Authorship map
 
