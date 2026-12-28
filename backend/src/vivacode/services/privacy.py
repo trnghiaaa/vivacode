@@ -38,7 +38,7 @@ import uuid
 from dataclasses import asdict, dataclass
 from datetime import date, datetime
 
-from sqlalchemy import ColumnElement, Delete, Update, delete, func, select, update
+from sqlalchemy import ColumnElement, Delete, Update, delete, select, update
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -62,10 +62,13 @@ from vivacode.models import (
     VivaSession,
 )
 from vivacode.services.course_data import (
+    JOB_STOPPED_ERROR,
     assignment_ids,
     function_ids,
     is_or_was_student,
+    lock_course,
     repository_ids,
+    stop_jobs,
     team_ids,
 )
 from vivacode.services.courses import course_role
@@ -73,7 +76,8 @@ from vivacode.storage import AudioStorage, StorageError
 
 logger = logging.getLogger(__name__)
 
-JOB_STOPPED_ERROR = "This was stopped because data it uses was deleted. Start it again if needed."
+_lock_course = lock_course
+_stop_jobs = stop_jobs
 
 
 @dataclass
@@ -103,41 +107,9 @@ def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
 
 
-def _lock_course(session: Session, course_id: uuid.UUID) -> Course | None:
-    """The course row, locked, so two deletes or a delete and a transfer don't overlap.
-
-    FOR NO KEY UPDATE (`key_share=True`), so rows that point to the course can still be
-    added. An answer upload holds its viva while the AI router logs the call to
-    `LLMCall` on another connection: with a full FOR UPDATE that insert would wait for
-    this delete, and this delete for the viva, forever.
-
-    `populate_existing`, so a course this session loaded earlier is read again too.
-    """
-    return session.scalar(
-        select(Course)
-        .where(Course.id == course_id)
-        .with_for_update(key_share=True)
-        .execution_options(populate_existing=True)
-    )
-
-
 def _count(session: Session, statement: Delete | Update) -> int:
     result = session.execute(statement)
     return getattr(result, "rowcount", 0) or 0
-
-
-def _stop_jobs(session: Session, *where: ColumnElement[bool]) -> list[uuid.UUID]:
-    """Mark the matching queued and running jobs failed, before anything is deleted, and
-    return their targets. A running one notices in JobContext.hold_course()."""
-    return list(
-        session.scalars(
-            update(Job)
-            .where(Job.status.in_(("queued", "running")), *where)
-            .values(status="failed", error=JOB_STOPPED_ERROR, finished_at=func.now())
-            .returning(Job.target_id)
-            .execution_options(synchronize_session=False)
-        )
-    )
 
 
 def _delete_vivas(session: Session, *where: ColumnElement[bool]) -> tuple[int, list[str]]:

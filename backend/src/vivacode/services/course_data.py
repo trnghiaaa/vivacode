@@ -6,23 +6,59 @@ which lists the removed students whose data can still be deleted (L4).
 
 import uuid
 
-from sqlalchemy import ColumnElement, Select, exists, func, select, union
+from sqlalchemy import ColumnElement, Select, exists, func, select, union, update
 from sqlalchemy.orm import Session
 
 from vivacode.models import (
     AnalysisFlag,
     Assignment,
     Authorship,
+    Course,
     CourseMember,
     FunctionUnit,
     GitAlias,
     HotSpot,
+    Job,
     Question,
     Repository,
     Team,
     User,
     VivaSession,
 )
+
+JOB_STOPPED_ERROR = "This was stopped because data it uses was deleted. Start it again if needed."
+
+
+def lock_course(session: Session, course_id: uuid.UUID) -> Course | None:
+    """The course row, locked, so two deletes or a delete and a transfer don't overlap.
+
+    FOR NO KEY UPDATE (`key_share=True`), so rows that point to the course can still be
+    added. An answer upload holds its viva while the AI router logs the call to
+    `LLMCall` on another connection: with a full FOR UPDATE that insert would wait for
+    this delete, and this delete for the viva, forever.
+
+    `populate_existing`, so a course this session loaded earlier is read again too.
+    """
+    return session.scalar(
+        select(Course)
+        .where(Course.id == course_id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
+
+
+def stop_jobs(session: Session, *where: ColumnElement[bool]) -> list[uuid.UUID]:
+    """Mark the matching queued and running jobs failed, before anything is deleted, and
+    return their targets. A running one notices in JobContext.hold_course()."""
+    return list(
+        session.scalars(
+            update(Job)
+            .where(Job.status.in_(("queued", "running")), *where)
+            .values(status="failed", error=JOB_STOPPED_ERROR, finished_at=func.now())
+            .returning(Job.target_id)
+            .execution_options(synchronize_session=False)
+        )
+    )
 
 
 def assignment_ids(course_id: uuid.UUID) -> Select[tuple[uuid.UUID]]:
