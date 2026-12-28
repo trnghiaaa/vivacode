@@ -125,7 +125,7 @@ erDiagram
 - Fixed value lists (role, status, type, state) are text columns with a check constraint, so a new value is one migration.
 - Unique: `User.email`; `Invite.token_hash`; one `Repository` per team; one `RepositoryFile` per (repository, file_path); one `GitAlias` per (team, git_email); one `SlotBooking` per (student, assignment); one `VivaSession` per (student, assignment, attempt).
 - Indexes on every foreign key, plus `VivaSession(assignment_id, state)` for the vivas list and queue, and `LLMCall(provider, created_at)` for the usage monitor.
-- Deletes cascade from Course down. Course-end deletion removes vivas, audio, questions and repository analysis; the course, its people and the audit log stay. `AuditLog` keeps only IDs and short labels, never transcripts or code.
+- Deletes cascade from Course down. Retention-date deletion removes vivas, audio, questions and repository analysis; the course, its people and the audit log stay. `AuditLog` keeps only IDs and short labels, never transcripts or code. Deleting a course also deletes its audit log, which is allowed only if no viva has ever started in it (M2).
 
 ### Column reference
 
@@ -196,7 +196,7 @@ How to read the tables:
 | `term` | text | no |  | 1–50 characters, for example `2026B` |
 | `owner_id` | uuid | no |  | FK `User`, on delete restrict. Ownership moves to a co-owner before the owner's account can go |
 | `data_mode` | text | no | `demo` | Check: `demo`, `real`. Drives AI routing ([section 9](05-ai-design.md)) |
-| `retention_until` | date | no |  | Audio, transcripts and clones are deleted on this date. Defaults to 6 months after the course is created. A new retention date must be after today (Vietnam time) |
+| `retention_until` | date | no |  | Audio, transcripts and stored analysis are deleted on this date. Defaults to 5 years after the course is created (existing courses keep their date, because students were shown it when they consented). A new retention date must be after today (Vietnam time); only the owner can move it earlier |
 
 **`CourseMember`**
 
@@ -220,7 +220,7 @@ Unique: (`course_id`, `user_id`).
 | `viva_closes_at` | timestamptz | no |  | Started vivas may run on for the grace period |
 | `vivas_opened_at` | timestamptz | yes |  | Set when the lecturer presses Open vivas; sends the "Vivas are open" email |
 | `settings` | jsonb | no | defaults below | Timings, limits, slots, rubric and more. Shape in "JSON shapes" below |
-| `settings_locked_at` | timestamptz | yes |  | Set when the first student starts a viva; timing changes are refused after it |
+| `settings_locked_at` | timestamptz | yes |  | Set when the first student starts a viva; timing changes are refused after it. Never cleared, because the delete rules in M2 rely on it |
 
 **`Team`**
 

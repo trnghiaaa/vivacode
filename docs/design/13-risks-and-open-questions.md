@@ -47,6 +47,8 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [ ] Should resets be limited (for example, one per student), or left to the lecturer?
 - [x] Do we buy a domain for email (about US$10 a year), or use another free sender? Neither: the free domain from the GitHub Student Developer Pack, verified in Resend ([section 18](12-deployment.md))
 - [ ] Which university email domains count for lecturer sign-up (C8)?
+- [ ] Is documenting access control and encryption at rest enough, or is column-level encryption expected?
+- [ ] Should names, emails and student IDs ever be deleted after the retention date? Today accounts and course members stay, and a course can't be deleted once a viva has started in it (M2).
 
 ### Glossary
 
@@ -78,7 +80,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Server deadline | When a turn must end, set by the server when the question is shown; a reload never moves it |
 | Best effort (language) | A language the analysis reads but our fixture repos do not test; labelled in the UI |
 | Accommodation | A recorded adjustment for one student: extra time, a later deadline or text mode (S5) |
-| Co-owner | Another lecturer in a course, with the owner's rights except deleting all data and transferring ownership (M1) |
+| Co-owner | Another lecturer in a course, with the owner's rights except deleting the course, deleting all course data, moving the retention date earlier and transferring ownership (M1) |
 | Read-aloud allowance | Time added to a turn's server deadline for the browser to read the question aloud: 0.4 seconds per word, 3 to 30 seconds |
 | Slot | A bookable time in the viva window that holds as many students as the concurrency cap (S13) |
 | Tab token | The token that marks the one browser tab allowed to run a viva |

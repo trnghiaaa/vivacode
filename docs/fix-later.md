@@ -157,6 +157,13 @@ Added after the backend went live on Render (PBI-42, week 8).
 - **Change:** add an UptimeRobot monitor that calls `/api/v1/health` every 5 minutes and emails the team when it fails. Keep it on for demo and pilot days only: a server that is always awake uses about 720 to 744 of Render's 750 free hours a month.
 - **Where:** the UptimeRobot dashboard; design section 18.
 
+### SSL enforcement on the production database has not been checked
+
+- **Fix when:** before the first real-data course, as part of "Production setup" (PBI-42, Testing and ops). Turn it on when no viva is running, because it can restart the database.
+- **Now:** nobody has checked whether SSL enforcement is on in the production Supabase project. It is off by default, so the database also accepts connections without SSL. Our code doesn't set `sslmode`, so unless `DATABASE_URL` does, our own connections use SSL when the server offers it but don't require it.
+- **Change:** check SSL enforcement in the project's database settings on Supabase ([how to](https://supabase.com/docs/guides/platform/ssl-enforcement)) and turn it on. Then check that both connections still work: `GET /api/v1/health` on the live site and signing in, and a manual run of the Backup workflow from the Actions tab (it only tests the connection once its secrets are set). Update "Encryption at rest" in design section 15 to say it is on.
+- **Where:** Supabase project settings; `docs/design/10-quality-security-privacy.md` (Security controls). If a connection fails, look at `DATABASE_URL` on Render and in the GitHub Actions secrets.
+
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
