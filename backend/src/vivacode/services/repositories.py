@@ -1,5 +1,7 @@
 """Repository setup, token encryption, lookup, and import job handler (M3, PBI-08)."""
 
+import logging
+import time
 import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -10,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
-from vivacode.analysis.complexity import measure_checkout_metrics
+from vivacode.analysis.complexity import MetricsTimings, measure_checkout_metrics
 from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.jobs.handlers import (
@@ -37,6 +39,7 @@ from vivacode.services.hotspots import recompute_repository_hotspots
 from vivacode.services.jobs import enqueue_job, job_to_schema
 
 CloneSourceResolver = Callable[[Repository], Path | None]
+logger = logging.getLogger(__name__)
 
 
 def _not_found() -> AppError:
@@ -272,6 +275,8 @@ def make_import_job_handler(
 
         try:
             ctx.set_step("cloning", 10, "Cloning repository and checking commit.")
+            total_started = time.perf_counter()
+            metrics_timings = MetricsTimings()
             with import_and_inspect_repo(
                 url=url,
                 commit_ref_kind=commit_ref_kind,
@@ -283,17 +288,17 @@ def make_import_job_handler(
                 access_token=access_token,
                 clone_source=clone_source,
             ) as checkout:
+                clone_inspect_s = time.perf_counter() - total_started
                 commit_sha = checkout.commit_sha
                 committed_at = checkout.committed_at
                 template_commit_sha = checkout.template_commit_sha
                 vivaignore_patterns = list(checkout.vivaignore_patterns)
+                file_count = len(checkout.source_files)
+                total_lines = checkout.total_lines
 
                 ctx.set_progress(
                     50,
-                    (
-                        f"Inspected {len(checkout.source_files)} source files "
-                        f"({checkout.total_lines} lines)."
-                    ),
+                    f"Inspected {file_count} source files ({total_lines} lines).",
                 )
 
                 ctx.set_step("mapping", 60, "Mapping authorship.")
@@ -312,8 +317,10 @@ def make_import_job_handler(
                     analysis,
                     deadline=deadline,
                     template_commits=template_commits,
+                    timings=metrics_timings,
                 )
 
+            save_started = time.perf_counter()
             with ctx.open_session() as session:
                 ctx.hold_course(session)
                 repo = session.get(Repository, ctx.target_id)
@@ -340,6 +347,33 @@ def make_import_job_handler(
                 repo.analysed_at = datetime.now(UTC)
                 repo.error = None
                 session.commit()
+            save_s = time.perf_counter() - save_started
+            total_s = time.perf_counter() - total_started
+
+            if metrics_timings.history_skipped:
+                logger.warning(
+                    "Import change history skipped job_id=%s files=%s lines=%s history_s=%.2f",
+                    ctx.job_id,
+                    file_count,
+                    total_lines,
+                    metrics_timings.history_seconds,
+                )
+            logger.info(
+                "Import timings job_id=%s files=%s lines=%s total_s=%.2f "
+                "clone_inspect_s=%.2f blame_s=%.2f extract_s=%.2f "
+                "complexity_s=%.2f history_s=%.2f save_s=%.2f history_skipped=%s",
+                ctx.job_id,
+                file_count,
+                total_lines,
+                total_s,
+                clone_inspect_s,
+                analysis.blame_seconds,
+                analysis.extract_seconds,
+                metrics_timings.complexity_seconds,
+                metrics_timings.history_seconds,
+                save_s,
+                metrics_timings.history_skipped,
+            )
         except ImportAnalysisError as exc:
             _mark_repo_failed(ctx, exc.user_message)
             raise JobFailure(exc.user_message, exc.technical_detail) from exc

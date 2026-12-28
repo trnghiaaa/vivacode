@@ -9,10 +9,12 @@ from pathlib import Path
 import pytest
 from tests.fixtures.build_repos import BuiltRepo, git
 
+from vivacode.analysis import complexity as complexity_mod
 from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.analysis.complexity import (
     CHURN_GIT_TIMEOUT_SECONDS,
+    MetricsTimings,
     is_simple_getter,
     is_statically_eligible,
     is_test_file,
@@ -497,3 +499,38 @@ def test_metrics_match_fixture_expected_yaml(
             assert by_ref[ref].churn == fn["churn"], ref
         if "late_commit" in fn:
             assert by_ref[ref].late_commit is fn["late_commit"], ref
+
+
+def test_measure_checkout_metrics_records_timings_and_history_skipped_flag(
+    fixture_repos: dict[str, BuiltRepo],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    built = fixture_repos["single_author"]
+    deadline = datetime.now(UTC) + timedelta(days=30)
+
+    with import_and_inspect_repo(
+        url="https://github.com/example-org/single-author",
+        commit_ref_kind="hash",
+        commit_ref=built.commits[built.expected["assessed_commit"]],
+        deadline=deadline,
+        clone_source=built.path,
+    ) as checkout:
+        analysis = analyze_checkout(checkout)
+        assert analysis.blame_seconds >= 0.0
+        assert analysis.extract_seconds >= 0.0
+
+        ok_timings = MetricsTimings()
+        measure_checkout_metrics(checkout, analysis, deadline=deadline, timings=ok_timings)
+        assert ok_timings.complexity_seconds >= 0.0
+        assert ok_timings.history_seconds >= 0.0
+        assert ok_timings.history_skipped is False
+
+        monkeypatch.setattr(complexity_mod, "collect_unit_commit_history", lambda *a, **kw: None)
+        skipped_timings = MetricsTimings()
+        metrics = measure_checkout_metrics(
+            checkout, analysis, deadline=deadline, timings=skipped_timings
+        )
+        assert skipped_timings.complexity_seconds >= 0.0
+        assert skipped_timings.history_seconds >= 0.0
+        assert skipped_timings.history_skipped is True
+        assert metrics and all(m.churn == 0 and m.late_commit is False for m in metrics.values())

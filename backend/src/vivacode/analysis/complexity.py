@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections import defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -71,6 +72,15 @@ class UnitMetrics:
     complexity: int | None
     churn: int
     late_commit: bool
+
+
+@dataclass(slots=True)
+class MetricsTimings:
+    """Elapsed seconds and fallback status for `measure_checkout_metrics()`."""
+
+    complexity_seconds: float = 0.0
+    history_seconds: float = 0.0
+    history_skipped: bool = False
 
 
 def unit_key(unit: ExtractedUnit) -> UnitKey:
@@ -450,6 +460,7 @@ def measure_checkout_metrics(
     *,
     deadline: datetime | None,
     template_commits: set[str] | None = None,
+    timings: MetricsTimings | None = None,
 ) -> dict[UnitKey, UnitMetrics]:
     """Compute complexity, churn, and late_commit for all statically-eligible units.
 
@@ -460,6 +471,7 @@ def measure_checkout_metrics(
     eligible_units: list[ExtractedUnit] = []
     complexity_by_key: dict[UnitKey, int | None] = {}
 
+    complexity_started = time.perf_counter()
     for analysed in analysis.files:
         if not analysed.units:
             continue
@@ -478,13 +490,16 @@ def measure_checkout_metrics(
                 units=file_eligible,
             )
         )
+    complexity_seconds = time.perf_counter() - complexity_started
 
+    history_started = time.perf_counter()
     commits_by_key = collect_unit_commit_history(
         checkout.path,
         checkout.commit_sha,
         eligible_units,
         template_commits=template_commits,
     )
+    history_skipped = commits_by_key is None
     if commits_by_key is None:
         late_large_commits: set[str] = set()
         commits_by_key = {}
@@ -495,6 +510,12 @@ def measure_checkout_metrics(
             deadline=deadline,
             template_commits=template_commits,
         )
+    history_seconds = time.perf_counter() - history_started
+
+    if timings is not None:
+        timings.complexity_seconds = complexity_seconds
+        timings.history_seconds = history_seconds
+        timings.history_skipped = history_skipped
 
     metrics: dict[UnitKey, UnitMetrics] = {}
     for unit in eligible_units:
