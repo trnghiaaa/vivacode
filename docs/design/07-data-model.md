@@ -35,7 +35,7 @@ All data lives in PostgreSQL, except audio files, which live in object storage a
 | `AuditLog` | actor_id, entity, entity_id, action, before (JSON), after (JSON), at | Insert-only |
 | `VivaSlot` | assignment_id, starts_at, ends_at, capacity | S13; times stored in UTC |
 | `SlotBooking` | slot_id, user_id, booked_at | One booking per student per assignment |
-| `CommitCheck` | repository_id, commit_sha, author_email, committer_email, pusher_login, pushed_at, mismatch | Authorship integrity flags (M4) |
+| `CommitCheck` | repository_id, commit_sha, author_email, committer_email, committed_at, github_author_login, pr_author_login, pusher_login, pushed_at, squash_merge, mismatch | Authorship integrity flags (M4) |
 | `ClaimRequest` | user_id, repository_id, file_path, start_line, end_line, reason, status (pending, approved, rejected), reviewed_by | Shared-code claims (S4) |
 | `SurveyResponse` | session_id, answers (JSON), comment, submitted_at | Pilot fairness survey (O7) |
 | `PasswordResetToken` | user_id, token_hash, expires_at, used_at | Reset password (P3); expires after 1 hour |
@@ -321,6 +321,7 @@ Unique: (`team_id`, `git_email`).
 | `committer_email` | text | no |  | Lowercased Git committer email |
 | `committed_at` | timestamptz | no |  | Earliest of the commit's author and committer timestamps (UTC), used for `late_push` checks |
 | `github_author_login` | text | yes |  | GitHub login resolved for the commit author from the GitHub API; empty if unknown |
+| `pr_author_login` | text | yes |  | GitHub login of the user who opened the merged pull request; empty if unknown |
 | `pusher_login` | text | yes |  | From the GitHub API; empty if unknown |
 | `pushed_at` | timestamptz | yes |  | When GitHub received the push that contained this commit, from the GitHub API; empty if unknown. A commit dated before the deadline with `pushed_at` after it raises a `late_push` flag |
 | `squash_merge` | boolean | no | false | True for a GitHub squash merge (never flagged as a mismatch) |
