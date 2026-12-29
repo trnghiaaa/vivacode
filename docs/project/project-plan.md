@@ -722,11 +722,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] A full viva on all 4 laptops with real microphones
   - [ ] The full flow on Chrome, Edge, Firefox and Safari
   - [ ] Log what fails as Jira Bugs
-- [ ] **Locust run** (PBI-55 Load test). Read: §5 M19; §14 Concurrency.
+- [x] **Locust run** (PBI-55 Load test). Read: §5 M19; §14 Concurrency.
   - [x] load-tests/locustfile.py with 20 simulated students
   - [x] A fake provider with a per-minute token limit
   - [x] Check the cap, queue and scoring queue; post the result
-  - [ ] Also seed a course of 200 students and 50 teams and check the pages stay usable (capacity, §14)
+  - [x] Also seed a course of 200 students and 50 teams and check the pages stay usable (capacity, §14)
 - [ ] **Review time (O6)** (PBI-70 Measure the objectives). Read: §2; §17.
   - [ ] A tutor reviews 10 vivas while being timed
 

@@ -96,6 +96,14 @@ This adds a separate course, `LOAD101`, with 20 students (`loadtest01@vivacode.t
 - It only runs on a laptop or in CI with `LLM_PROVIDER_OVERRIDE=fake`.
 - Set `COOKIE_SECURE=false` for the load test. The script calls the backend over plain `http`, and Python clients don't send secure cookies there.
 
+## Large course
+
+```bash
+docker compose exec backend python -m vivacode.seed --large-course
+```
+
+This adds a separate course, `LARGE101`, with 200 students (`large001@vivacode.test` to `large200@vivacode.test`, same password) in 50 teams: the largest course the design allows. In each team, two students have a submitted viva, one has questions waiting for review, and one never committed. It takes one to two minutes; wait for it to finish before you sign in. A second run changes nothing, and the limits are the same as for the load test.
+
 ## Change the demo data
 
 | To change | Edit |
@@ -106,6 +114,7 @@ This adds a separate course, `LOAD101`, with 20 students (`loadtest01@vivacode.t
 | Student 1's answers and scores | `backend/seed/viva.json`: each quote must be copied exactly from one of that question's answers |
 | Who starts where | `add_starting_points()` in `backend/src/vivacode/seed_content.py` |
 | Load test | `backend/src/vivacode/seed_load_test.py` |
+| Large course | `backend/src/vivacode/seed_large_course.py` |
 
 - The questions were generated once with Groq and then checked by a person. The seed never calls an AI.
 - Every question goes through the validator again when the seed runs. If you change code that a question quotes, update its lines and snippet too, or the seed stops with a message that names the question.
