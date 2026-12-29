@@ -215,7 +215,7 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
               : needPoolsCount > 0
                 ? t.rich("needPools", {
                     count: needPoolsCount,
-                    link: (chunks) => <Link href={`/assignments/${assignment.id}/questions`}>{chunks}</Link>,
+                    link: (chunks) => <Link href={`/assignments/${assignment.id}/questions`} className="underline">{chunks}</Link>,
                   })
                 : t("readyNone")}
         </span>
