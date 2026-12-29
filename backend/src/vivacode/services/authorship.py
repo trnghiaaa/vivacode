@@ -22,7 +22,12 @@ from vivacode.analysis.blame import (
 )
 from vivacode.analysis.comments import scan_files_for_instruction_comments
 from vivacode.analysis.complexity import UnitKey, UnitMetrics, unit_key
-from vivacode.analysis.github_api import GitHubRepoMetadata
+from vivacode.analysis.github_api import (
+    GitHubCommitInfo,
+    GitHubPullInfo,
+    GitHubPushInfo,
+    GitHubRepoMetadata,
+)
 from vivacode.analysis.integrity import (
     CommitCheckSnapshot,
     LocalCommit,
@@ -275,6 +280,58 @@ def persist_authorship_analysis(
             )
 
 
+def _merge_saved_github_metadata(
+    existing_checks: Sequence[CommitCheck],
+    new_meta: GitHubRepoMetadata | None,
+) -> GitHubRepoMetadata | None:
+    """Keep previously saved GitHub push/login data when a re-import returns empty values."""
+    if not existing_checks:
+        return new_meta
+
+    merged = GitHubRepoMetadata(
+        commits=dict(new_meta.commits) if new_meta else {},
+        pulls_by_merge_sha=dict(new_meta.pulls_by_merge_sha) if new_meta else {},
+        pushes_by_sha=dict(new_meta.pushes_by_sha) if new_meta else {},
+        push_ranges=list(new_meta.push_ranges) if new_meta else [],
+        partial=new_meta.partial if new_meta else False,
+    )
+    for saved in existing_checks:
+        sha = saved.commit_sha
+        if saved.github_author_login and sha not in merged.commits:
+            merged.commits[sha] = GitHubCommitInfo(
+                sha=sha,
+                author_login=saved.github_author_login,
+                committer_login=None,
+            )
+        if saved.pr_author_login and sha not in merged.pulls_by_merge_sha:
+            merged.pulls_by_merge_sha[sha] = GitHubPullInfo(
+                merge_commit_sha=sha,
+                author_login=saved.pr_author_login,
+                merged_at=saved.pushed_at,
+            )
+        if saved.pushed_at is not None or saved.pusher_login is not None:
+            current = merged.pushes_by_sha.get(sha)
+            if current is None:
+                merged.pushes_by_sha[sha] = GitHubPushInfo(
+                    sha=sha,
+                    pusher_login=saved.pusher_login,
+                    pushed_at=saved.pushed_at,
+                )
+            else:
+                kept_time = current.pushed_at
+                if saved.pushed_at is not None and (
+                    kept_time is None or saved.pushed_at < kept_time
+                ):
+                    kept_time = saved.pushed_at
+                merged.pushes_by_sha[sha] = GitHubPushInfo(
+                    sha=sha,
+                    pusher_login=current.pusher_login or saved.pusher_login,
+                    pushed_at=kept_time,
+                )
+
+    return merged if merged.has_data() else None
+
+
 def persist_integrity_and_comment_flags(
     session: Session,
     *,
@@ -289,10 +346,15 @@ def persist_integrity_and_comment_flags(
     email_to_user = _active_email_map(session, team_id)
     analysed_paths = {file_item.path for file_item in analysis.files}
 
+    existing_checks = list(
+        session.scalars(select(CommitCheck).where(CommitCheck.repository_id == repository_id)).all()
+    )
+    merged_github = _merge_saved_github_metadata(existing_checks, github_meta)
+
     evaluated, integrity_flags = evaluate_commits(
         commits,
         deadline=deadline,
-        github=github_meta,
+        github=merged_github,
         email_to_user=email_to_user,
         analysed_paths=analysed_paths,
     )
@@ -320,6 +382,7 @@ def persist_integrity_and_comment_flags(
                 committer_email=commit.committer_email,
                 committed_at=commit.committed_at,
                 github_author_login=commit.github_author_login,
+                pr_author_login=commit.pr_author_login,
                 pusher_login=commit.pusher_login,
                 pushed_at=commit.pushed_at,
                 squash_merge=commit.squash_merge,
@@ -395,6 +458,7 @@ def recompute_repository_integrity_flags(
                 committer_email=c.committer_email,
                 committed_at=c.committed_at,
                 github_author_login=c.github_author_login,
+                pr_author_login=c.pr_author_login,
                 pusher_login=c.pusher_login,
                 pushed_at=c.pushed_at,
                 squash_merge=c.squash_merge,

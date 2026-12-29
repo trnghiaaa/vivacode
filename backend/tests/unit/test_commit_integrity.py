@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import subprocess
 import uuid
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from tests.fixtures.build_repos import BuiltRepo
@@ -12,12 +14,14 @@ from vivacode.analysis.github_api import (
     GitHubCommitInfo,
     GitHubPullInfo,
     GitHubPushInfo,
+    GitHubPushRange,
     GitHubRepoMetadata,
 )
 from vivacode.analysis.integrity import (
     CommitCheckSnapshot,
     LocalCommit,
     evaluate_commits,
+    expand_push_ranges,
     flags_from_commit_checks,
     read_repo_commits,
 )
@@ -43,6 +47,37 @@ def _commit(
         parent_shas=parents,
         touched_files=files,
     )
+
+
+def _git_commit(
+    repo_dir: Path,
+    filename: str,
+    content: str,
+    *,
+    author_name: str = "Student",
+    author_email: str = "student@example.test",
+    when: str = "2026-10-05T10:00:00+00:00",
+    message: str = "update",
+) -> str:
+    file_path = repo_dir / filename
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    file_path.write_text(content, encoding="utf-8")
+    env = {
+        "GIT_AUTHOR_NAME": author_name,
+        "GIT_AUTHOR_EMAIL": author_email,
+        "GIT_AUTHOR_DATE": when,
+        "GIT_COMMITTER_NAME": author_name,
+        "GIT_COMMITTER_EMAIL": author_email,
+        "GIT_COMMITTER_DATE": when,
+        "HOME": str(repo_dir),
+    }
+    subprocess.run(["git", "add", filename], cwd=repo_dir, env=env, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", message], cwd=repo_dir, env=env, check=True)
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo_dir, text=True).strip()
+
+
+def _init_repo(repo_dir: Path) -> None:
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo_dir, check=True)
 
 
 def test_even_split_fixture_flags_forged_author_c5(fixture_repos: dict[str, BuiltRepo]) -> None:
@@ -84,6 +119,119 @@ def test_squashed_merge_fixture_labels_c3_without_flagging(
     assert by_sha[repo.commits["c3"]].squash_merge is True
     assert by_sha[repo.commits["c3"]].mismatch is False
     assert flags == []
+
+
+def test_spoofed_noreply_committer_is_flagged_when_github_data_present() -> None:
+    """Author Chi + spoofed committer noreply@github.com + pusher Binh with no PR -> flagged."""
+    sha = "1" * 40
+    meta = GitHubRepoMetadata(
+        commits={sha: GitHubCommitInfo(sha=sha, author_login="chi", committer_login="binh")},
+        pushes_by_sha={
+            sha: GitHubPushInfo(
+                sha=sha,
+                pusher_login="binh",
+                pushed_at=datetime(2026, 10, 5, 11, 0, tzinfo=UTC),
+            )
+        },
+    )
+    c = _commit(sha, author="chi@example.test", committer="noreply@github.com")
+    evaluated, flags = evaluate_commits(
+        [c],
+        deadline=datetime(2026, 10, 20, 0, 0, tzinfo=UTC),
+        github=meta,
+    )
+    assert evaluated[0].squash_merge is False
+    assert evaluated[0].mismatch is True
+    assert [f.type for f in flags] == ["commit_mismatch"]
+
+
+def test_expand_push_ranges_flags_all_five_commits_and_new_branch_pushes(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "multi_push"
+    repo_dir.mkdir()
+    _init_repo(repo_dir)
+    deadline = datetime(2026, 10, 10, 17, 0, tzinfo=UTC)
+    late_push_time = deadline + timedelta(hours=3)
+    on_time_push = deadline - timedelta(hours=1)
+
+    base = _git_commit(repo_dir, "a.js", "const a = 0;\n", when="2026-10-01T10:00:00+00:00")
+    shas = [
+        _git_commit(repo_dir, "a.js", f"const a = {i};\n", when=f"2026-10-09T1{i}:00:00+00:00")
+        for i in range(1, 6)
+    ]
+
+    # Case A: 5 back-dated commits pushed late together via before..head (no `commits` list).
+    meta = GitHubRepoMetadata(
+        push_ranges=[
+            GitHubPushRange(
+                before_sha=base,
+                after_sha=shas[-1],
+                pusher_login="alice",
+                pushed_at=late_push_time,
+            )
+        ]
+    )
+    expand_push_ranges(repo_dir, meta)
+    local_commits = read_repo_commits(repo_dir, shas[-1])
+    evaluated, flags = evaluate_commits(local_commits, deadline=deadline, github=meta)
+    late_shas = {c.sha for c in evaluated if c.late_push}
+    assert late_shas == set(shas)
+    assert base not in late_shas
+    assert len([f for f in flags if f.type == "late_push"]) == 5
+
+    # Case B: branch_creation (before_sha=None) stamps every commit on the new branch.
+    meta_branch = GitHubRepoMetadata(
+        push_ranges=[
+            GitHubPushRange(
+                before_sha=None,
+                after_sha=shas[-1],
+                pusher_login="alice",
+                pushed_at=late_push_time,
+            )
+        ]
+    )
+    expand_push_ranges(repo_dir, meta_branch)
+    _, branch_flags = evaluate_commits(local_commits, deadline=deadline, github=meta_branch)
+    assert len([f for f in branch_flags if f.type == "late_push"]) == 6
+
+    # Case C: pushed on time on a branch, fast-forwarded to main after deadline -> NOT late.
+    meta_ff = GitHubRepoMetadata(
+        push_ranges=[
+            GitHubPushRange(
+                before_sha=base,
+                after_sha=shas[-1],
+                pusher_login="alice",
+                pushed_at=late_push_time,
+            ),
+            GitHubPushRange(
+                before_sha=None,
+                after_sha=shas[-1],
+                pusher_login="alice",
+                pushed_at=on_time_push,
+            ),
+        ]
+    )
+    expand_push_ranges(repo_dir, meta_ff)
+    _, ff_flags = evaluate_commits(local_commits, deadline=deadline, github=meta_ff)
+    assert [f for f in ff_flags if f.type == "late_push"] == []
+
+
+def test_read_repo_commits_preserves_vietnamese_filenames(tmp_path: Path) -> None:
+    repo_dir = tmp_path / "vn_repo"
+    repo_dir.mkdir()
+    _init_repo(repo_dir)
+    vn_path = "src/Giỏ_hàng.js"
+    sha = _git_commit(repo_dir, vn_path, "export function total() { return 0; }\n")
+
+    commits = read_repo_commits(repo_dir, sha)
+    assert len(commits) == 1
+    assert commits[0].touched_files == (vn_path,)
+
+    evaluated, _ = evaluate_commits(
+        commits,
+        deadline=datetime(2026, 10, 20, 0, 0, tzinfo=UTC),
+        analysed_paths={vn_path},
+    )
+    assert evaluated[0].file_path == vn_path
 
 
 def test_template_commits_are_skipped(fixture_repos: dict[str, BuiltRepo]) -> None:
@@ -144,6 +292,7 @@ def test_pr_author_matching_github_author_is_squash_merge_not_flagged() -> None:
     )
     assert evaluated[0].squash_merge is True
     assert evaluated[0].mismatch is False
+    assert evaluated[0].pr_author_login == "alice"
     assert evaluated[0].pusher_login == "teamlead"
     assert flags == []
 
@@ -220,6 +369,7 @@ def test_flags_from_commit_checks_updates_mismatch_on_remap(same_owner: bool) ->
         committer_email="alice.alt@uni.edu",
         committed_at=deadline - timedelta(hours=5),
         github_author_login=None,
+        pr_author_login=None,
         pusher_login=None,
         pushed_at=deadline + timedelta(hours=1),
         squash_merge=False,
@@ -235,3 +385,27 @@ def test_flags_from_commit_checks_updates_mismatch_on_remap(same_owner: bool) ->
     assert "late_push" in flag_types
     assert ("commit_mismatch" in flag_types) is (not same_owner)
     assert all(f.file_path == "src/Order.java" for f in flags)
+
+
+def test_flags_from_commit_checks_preserves_pr_author_mismatch() -> None:
+    alice_id = uuid.uuid4()
+    deadline = datetime(2026, 10, 10, 17, 0, tzinfo=UTC)
+    snapshot = CommitCheckSnapshot(
+        commit_sha="f" * 40,
+        author_email="alice@uni.edu",
+        committer_email="alice@uni.edu",
+        committed_at=deadline - timedelta(hours=5),
+        github_author_login="alice",
+        pr_author_login="bob",
+        pusher_login="alice",
+        pushed_at=deadline - timedelta(hours=4),
+        squash_merge=False,
+    )
+    mismatches, flags = flags_from_commit_checks(
+        [snapshot],
+        deadline=deadline,
+        email_to_user={"alice@uni.edu": alice_id},
+    )
+    assert mismatches["f" * 40] is True
+    assert [f.type for f in flags] == ["commit_mismatch"]
+    assert "different GitHub account" in flags[0].detail

@@ -26,7 +26,7 @@ def test_parse_github_repo(url: str, expected: tuple[str, str] | None) -> None:
     assert parse_github_repo(url) == expected
 
 
-def test_fetch_repo_metadata_batches_commits_pulls_events_and_activity() -> None:
+def test_fetch_repo_metadata_batches_real_push_events_and_branch_creation() -> None:
     seen_auth: list[str | None] = []
     seen_paths: list[str] = []
 
@@ -63,6 +63,7 @@ def test_fetch_repo_metadata_batches_commits_pulls_events_and_activity() -> None
                 ],
             )
         if request.url.path == "/repos/acme/shop/events":
+            # Real GitHub PushEvent payload has only `before` and `head`, no `commits` array.
             return httpx.Response(
                 200,
                 json=[
@@ -75,13 +76,13 @@ def test_fetch_repo_metadata_batches_commits_pulls_events_and_activity() -> None
                         "type": "PushEvent",
                         "actor": {"login": "lead"},
                         "created_at": "2026-10-05T15:00:00Z",
-                        "payload": {"head": "bbb222", "commits": [{"sha": "bbb222"}]},
+                        "payload": {"before": "aaa111", "head": "bbb222"},
                     },
                     {
                         "type": "PushEvent",
                         "actor": {"login": "bob"},
                         "created_at": "2026-10-05T14:00:00Z",
-                        "payload": {"head": "bbb222", "commits": [{"sha": "ccc333"}]},
+                        "payload": {"before": "0" * 40, "head": "bbb222"},
                     },
                 ],
             )
@@ -91,12 +92,14 @@ def test_fetch_repo_metadata_batches_commits_pulls_events_and_activity() -> None
                 json=[
                     {
                         "activity_type": "branch_creation",
-                        "after": "ignored",
-                        "actor": {"login": "bob"},
+                        "before": "0" * 40,
+                        "after": "ccc333",
+                        "actor": {"login": "carol"},
                         "timestamp": "2026-10-05T10:00:00Z",
                     },
                     {
                         "activity_type": "push",
+                        "before": "ccc333",
                         "after": "ddd444",
                         "actor": {"login": "dana"},
                         "timestamp": "2026-10-06T08:30:00Z",
@@ -111,6 +114,7 @@ def test_fetch_repo_metadata_batches_commits_pulls_events_and_activity() -> None
         )
 
     assert meta.partial is False
+    assert meta.has_data() is True
     assert all(header == "Bearer ghp_secret_token" for header in seen_auth)
     assert seen_paths == [
         "/repos/acme/shop/commits",
@@ -125,25 +129,46 @@ def test_fetch_repo_metadata_batches_commits_pulls_events_and_activity() -> None
     # Earlier push timestamp wins for bbb222.
     assert meta.pushes_by_sha["bbb222"].pusher_login == "bob"
     assert meta.pushes_by_sha["bbb222"].pushed_at == datetime(2026, 10, 5, 14, 0, tzinfo=UTC)
-    assert meta.pushes_by_sha["ccc333"].pusher_login == "bob"
+    # branch_creation is recorded as a push range with before_sha=None.
+    assert meta.pushes_by_sha["ccc333"].pusher_login == "carol"
     assert meta.pushes_by_sha["ddd444"].pusher_login == "dana"
+    assert any(r.before_sha is None and r.after_sha == "ccc333" for r in meta.push_ranges)
+    assert any(r.before_sha == "aaa111" and r.after_sha == "bbb222" for r in meta.push_ranges)
 
 
-def test_fetch_repo_metadata_paginates_up_to_max_pages() -> None:
+def test_fetch_repo_metadata_follows_redirects_for_renamed_repos() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/repos/old-org/old-repo/"):
+            new_path = request.url.path.replace("/repos/old-org/old-repo/", "/repos/new-org/new/")
+            return httpx.Response(301, headers={"Location": f"https://api.github.com{new_path}"})
+        if request.url.path == "/repos/new-org/new/commits":
+            return httpx.Response(
+                200,
+                json=[{"sha": "abc123", "author": {"login": "alice"}}],
+            )
+        return httpx.Response(200, json=[])
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        meta = GitHubClient(client=http_client).fetch_repo_metadata("old-org", "old-repo", "abc123")
+
+    assert meta.partial is False
+    assert meta.commits["abc123"].author_login == "alice"
+
+
+def test_fetch_repo_metadata_marks_partial_when_page_limit_is_reached() -> None:
     pages_called: list[str] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         page = request.url.params.get("page", "1")
         pages_called.append(f"{request.url.path}?page={page}")
         if request.url.path.endswith("/commits"):
-            if page == "1":
-                return httpx.Response(
-                    200,
-                    json=[{"sha": f"sha{i:03d}", "author": {"login": "a"}} for i in range(100)],
-                )
+            start = 0 if page == "1" else 100
             return httpx.Response(
                 200,
-                json=[{"sha": f"sha{i:03d}", "author": {"login": "a"}} for i in range(100, 150)],
+                json=[
+                    {"sha": f"sha{i:03d}", "author": {"login": "a"}}
+                    for i in range(start, start + 100)
+                ],
             )
         return httpx.Response(200, json=[])
 
@@ -152,8 +177,8 @@ def test_fetch_repo_metadata_paginates_up_to_max_pages() -> None:
             "acme", "shop", "head"
         )
 
-    assert len(meta.commits) == 150
-    assert meta.partial is False
+    assert len(meta.commits) == 200
+    assert meta.partial is True
     assert "/repos/acme/shop/commits?page=1" in pages_called
     assert "/repos/acme/shop/commits?page=2" in pages_called
 
@@ -176,7 +201,7 @@ def test_fetch_repo_metadata_degrades_gracefully_on_http_errors(
         )
 
     assert meta.partial is True
-    assert meta.commits == {}
+    assert meta.has_data() is False
     assert "secret-should-not-log" not in caplog.text
     assert "private-org" not in caplog.text
     assert "secret-repo" not in caplog.text

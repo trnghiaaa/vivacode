@@ -26,6 +26,7 @@ def upgrade() -> None:
         sa.Column("committer_email", sa.Text(), nullable=False),
         sa.Column("committed_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("github_author_login", sa.Text(), nullable=True),
+        sa.Column("pr_author_login", sa.Text(), nullable=True),
         sa.Column("pusher_login", sa.Text(), nullable=True),
         sa.Column("pushed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("squash_merge", sa.Boolean(), server_default=sa.text("false"), nullable=False),

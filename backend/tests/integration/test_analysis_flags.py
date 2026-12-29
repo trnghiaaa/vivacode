@@ -11,6 +11,7 @@ from sqlalchemy.orm import sessionmaker
 from tests.factories import (
     add_course_member,
     cleanup_committed_records,
+    create_job,
     create_user,
     csrf_headers,
     setup_committed_repo,
@@ -27,6 +28,7 @@ from vivacode.models import (
     Assignment,
     CommitCheck,
     Course,
+    Job,
     User,
     VivaSession,
 )
@@ -215,6 +217,7 @@ def test_import_with_github_metadata_flags_late_push_and_review_shows_repo_flags
                 ],
             )
         if request.url.path.endswith("/events"):
+            # Real PushEvent payload without `commits`.
             return httpx.Response(
                 200,
                 json=[
@@ -222,7 +225,7 @@ def test_import_with_github_metadata_flags_late_push_and_review_shows_repo_flags
                         "type": "PushEvent",
                         "actor": {"login": "other-account"},
                         "created_at": pushed_late.isoformat().replace("+00:00", "Z"),
-                        "payload": {"head": c1_sha, "commits": [{"sha": c1_sha}]},
+                        "payload": {"before": "0" * 40, "head": c1_sha},
                     }
                 ],
             )
@@ -300,3 +303,102 @@ def test_import_with_github_metadata_flags_late_push_and_review_shows_repo_flags
             assert review_resp.status_code == 200, review_resp.text
             descriptions = {f["description"] for f in review_resp.json()["flags"]}
             assert "Team-wide late push." in descriptions
+
+
+def test_reimport_preserves_saved_push_evidence_and_logs_incomplete_check(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+) -> None:
+    fixture = fixture_repos["single_author"]
+    deadline = datetime(2026, 10, 20, 0, 0, tzinfo=UTC)
+    c1_sha = fixture.commits["c1"]
+    pushed_late = deadline + timedelta(days=2)
+
+    def ok_gh(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/commits"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"sha": c1_sha, "author": {"login": "alice"}, "committer": {"login": "alice"}}
+                ],
+            )
+        if request.url.path.endswith("/pulls"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "merge_commit_sha": c1_sha,
+                        "user": {"login": "bob"},
+                        "merged_at": pushed_late.isoformat().replace("+00:00", "Z"),
+                    }
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    def failing_gh(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"message": "GitHub down"})
+
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("An Nguyen", "an.nguyen@example.test")],
+            commit_ref_kind="hash",
+            commit_ref=c1_sha,
+            deadline=deadline,
+        )
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+        # First import saves pushed_at, pusher_login, and pr_author_login.
+        first_handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: fixture.path,
+            _github_client_factory=lambda _t: GitHubClient(
+                client=httpx.Client(transport=httpx.MockTransport(ok_gh))
+            ),
+        )
+        worker1 = JobWorker(session_factory=session_factory, handlers={"import": first_handler})
+        assert worker1.run_once() is True
+
+        # Second import hits GitHub 500: saved evidence must survive and job log notes incomplete.
+        with session_factory() as s:
+            course = s.get(Course, setup.course_id)
+            assert course is not None
+            job2 = create_job(s, course=course, job_type="import", target_id=setup.repo_id)
+            job2_id = job2.id
+
+        second_handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: fixture.path,
+            _github_client_factory=lambda _t: GitHubClient(
+                client=httpx.Client(transport=httpx.MockTransport(failing_gh))
+            ),
+        )
+        worker2 = JobWorker(session_factory=session_factory, handlers={"import": second_handler})
+        assert worker2.run_once() is True
+
+        with session_factory() as s:
+            c1 = s.scalar(
+                select(CommitCheck).where(
+                    CommitCheck.repository_id == setup.repo_id,
+                    CommitCheck.commit_sha == c1_sha,
+                )
+            )
+            assert c1 is not None
+            assert c1.pushed_at == pushed_late
+            assert c1.pusher_login == "bob"
+            assert c1.pr_author_login == "bob"
+            assert c1.mismatch is True
+
+            job2_after = s.get(Job, job2_id)
+            assert job2_after is not None
+            assert "incomplete" in job2_after.log.lower()
+
+            flag_types = {
+                f.type
+                for f in s.scalars(
+                    select(AnalysisFlag).where(AnalysisFlag.repository_id == setup.repo_id)
+                )
+            }
+            assert {"late_push", "commit_mismatch"}.issubset(flag_types)

@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from vivacode.analysis.clone import ImportAnalysisError, _run_git
-from vivacode.analysis.github_api import GitHubRepoMetadata
+from vivacode.analysis.github_api import GitHubClient, GitHubRepoMetadata
 
 GITHUB_COMMITTER_EMAILS: frozenset[str] = frozenset({"noreply@github.com"})
 GITHUB_BOT_LOGINS: frozenset[str] = frozenset({"web-flow"})
@@ -61,6 +61,7 @@ class EvaluatedCommit:
     committer_email: str
     committed_at: datetime
     github_author_login: str | None
+    pr_author_login: str | None
     pusher_login: str | None
     pushed_at: datetime | None
     squash_merge: bool
@@ -79,6 +80,7 @@ class CommitCheckSnapshot:
     committer_email: str
     committed_at: datetime
     github_author_login: str | None
+    pr_author_login: str | None
     pusher_login: str | None
     pushed_at: datetime | None
     squash_merge: bool
@@ -96,6 +98,46 @@ class IntegrityFlag:
     detail: str
 
 
+def _commit_exists(repo_dir: Path, sha: str) -> bool:
+    proc = _run_git(["cat-file", "-e", f"{sha}^{{commit}}"], cwd=repo_dir)
+    return proc.returncode == 0
+
+
+def expand_push_ranges(repo_dir: Path, github: GitHubRepoMetadata) -> None:
+    """Assign each push range's timestamp and actor to every commit it brought in.
+
+    Real GitHub PushEvent and Activity API payloads omit the commit list, giving only
+    `before` and `after` (`head`). Expanding against local Git history preserves the
+    earliest push time for every commit, including initial pushes of new branches.
+    """
+    for rng in github.push_ranges:
+        if not _commit_exists(repo_dir, rng.after_sha):
+            continue
+        if rng.before_sha and _commit_exists(repo_dir, rng.before_sha):
+            proc = _run_git(
+                ["rev-list", f"{rng.before_sha}..{rng.after_sha}"],
+                cwd=repo_dir,
+            )
+            shas = (
+                [line.strip().lower() for line in proc.stdout.splitlines() if line.strip()]
+                if proc.returncode == 0
+                else [rng.after_sha]
+            )
+        elif rng.before_sha is None:
+            proc = _run_git(["rev-list", rng.after_sha], cwd=repo_dir)
+            shas = (
+                [line.strip().lower() for line in proc.stdout.splitlines() if line.strip()]
+                if proc.returncode == 0
+                else [rng.after_sha]
+            )
+        else:
+            # Non-zero before_sha is missing locally (e.g. force-push); stamp only the tip.
+            shas = [rng.after_sha]
+
+        for sha in shas:
+            GitHubClient._record_push(github.pushes_by_sha, sha, rng.pusher_login, rng.pushed_at)
+
+
 def read_repo_commits(
     repo_dir: Path,
     commit_sha: str,
@@ -104,7 +146,7 @@ def read_repo_commits(
 ) -> list[LocalCommit]:
     """Read commits reachable from `commit_sha`, skipping any starter template commits."""
     proc = _run_git(
-        ["log", f"--format={_LOG_FORMAT}", "--name-only", commit_sha],
+        ["-c", "core.quotePath=false", "log", f"--format={_LOG_FORMAT}", "--name-only", commit_sha],
         cwd=repo_dir,
     )
     if proc.returncode != 0:
@@ -171,6 +213,7 @@ def evaluate_mismatch(
     pr_author_login: str | None,
     pusher_login: str | None,
     email_to_user: Mapping[str, uuid.UUID],
+    is_verified_github_web_commit: bool = False,
 ) -> tuple[bool, MismatchReason | None]:
     """Return `(mismatch, reason)` for one commit, treating squash merges as non-mismatched."""
     if squash_merge or is_github_merge:
@@ -179,7 +222,8 @@ def evaluate_mismatch(
     if author_email != committer_email:
         author_uid = email_to_user.get(author_email)
         committer_uid = email_to_user.get(committer_email)
-        if not (author_uid is not None and author_uid == committer_uid):
+        same_student = author_uid is not None and author_uid == committer_uid
+        if not same_student and not is_verified_github_web_commit:
             return True, "author_committer"
 
     if github_author_login:
@@ -236,6 +280,7 @@ def evaluate_commits(
     """Evaluate local commits against deadline and optional GitHub metadata."""
     deadline_utc = _to_utc(deadline)
     mapping = email_to_user or {}
+    has_github_data = github is not None and github.has_data()
     evaluated: list[EvaluatedCommit] = []
     flags: list[IntegrityFlag] = []
 
@@ -264,14 +309,32 @@ def evaluate_commits(
 
         is_github_committer = commit.committer_email in GITHUB_COMMITTER_EMAILS
         is_merge_commit = len(commit.parent_shas) >= 2
-        squash_merge = (is_github_committer and not is_merge_commit) or (
-            gh_pull is not None
-            and not is_merge_commit
-            and github_author_login is not None
-            and pr_author_login is not None
-            and pr_author_login.lower() == github_author_login.lower()
+        is_verified_github_web_commit = (
+            gh_commit is not None
+            and gh_commit.committer_login is not None
+            and gh_commit.committer_login.lower() in GITHUB_BOT_LOGINS
         )
-        is_github_merge = is_github_committer and is_merge_commit
+
+        if has_github_data:
+            # Do not trust a spoofed noreply@github.com committer email when GitHub data
+            # is available: require a matching merged PR to label a squash merge.
+            squash_merge = (
+                gh_pull is not None
+                and not is_merge_commit
+                and (
+                    github_author_login is None
+                    or (
+                        pr_author_login is not None
+                        and pr_author_login.lower() == github_author_login.lower()
+                    )
+                )
+            )
+            is_github_merge = is_merge_commit and (
+                gh_pull is not None or is_verified_github_web_commit
+            )
+        else:
+            squash_merge = is_github_committer and not is_merge_commit
+            is_github_merge = is_github_committer and is_merge_commit
 
         mismatch, mismatch_reason = evaluate_mismatch(
             author_email=commit.author_email,
@@ -282,6 +345,7 @@ def evaluate_commits(
             pr_author_login=pr_author_login,
             pusher_login=pusher_login,
             email_to_user=mapping,
+            is_verified_github_web_commit=is_verified_github_web_commit,
         )
 
         late_push = (
@@ -299,6 +363,7 @@ def evaluate_commits(
                 committer_email=commit.committer_email,
                 committed_at=effective_committed_at,
                 github_author_login=github_author_login,
+                pr_author_login=pr_author_login,
                 pusher_login=pusher_login,
                 pushed_at=_to_utc(pushed_at) if pushed_at is not None else None,
                 squash_merge=squash_merge,
@@ -349,8 +414,13 @@ def flags_from_commit_checks(
     flags: list[IntegrityFlag] = []
 
     for check in checks:
+        has_row_github = bool(
+            check.github_author_login or check.pr_author_login or check.pusher_login
+        )
         is_github_merge = (
-            not check.squash_merge and check.committer_email in GITHUB_COMMITTER_EMAILS
+            not check.squash_merge
+            and not has_row_github
+            and check.committer_email in GITHUB_COMMITTER_EMAILS
         )
         mismatch, mismatch_reason = evaluate_mismatch(
             author_email=check.author_email,
@@ -358,7 +428,7 @@ def flags_from_commit_checks(
             squash_merge=check.squash_merge,
             is_github_merge=is_github_merge,
             github_author_login=check.github_author_login,
-            pr_author_login=None,
+            pr_author_login=check.pr_author_login,
             pusher_login=check.pusher_login,
             email_to_user=email_to_user,
         )

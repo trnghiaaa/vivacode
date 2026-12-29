@@ -333,6 +333,7 @@ class CommitCheck(Base):
     committer_email: Mapped[str] = mapped_column(Text, nullable=False)
     committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     github_author_login: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pr_author_login: Mapped[str | None] = mapped_column(Text, nullable=True)
     pusher_login: Mapped[str | None] = mapped_column(Text, nullable=True)
     pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     squash_merge: Mapped[bool] = mapped_column(

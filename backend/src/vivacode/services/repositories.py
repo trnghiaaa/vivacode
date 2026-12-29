@@ -14,7 +14,7 @@ from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.analysis.complexity import measure_checkout_metrics
 from vivacode.analysis.github_api import GitHubClient, parse_github_repo
-from vivacode.analysis.integrity import read_repo_commits
+from vivacode.analysis.integrity import expand_push_ranges, read_repo_commits
 from vivacode.analysis.timings import ImportStep, ImportTimings
 from vivacode.config import Settings
 from vivacode.errors import AppError
@@ -390,17 +390,27 @@ def make_import_job_handler(
                     timings=timings,
                 )
 
-            github_meta = None
-            gh_repo = parse_github_repo(url)
-            effective_token = access_token or settings.github_api_token.get_secret_value() or None
-            if gh_repo is not None:
-                gh_client: GitHubClient | None = None
-                if _github_client_factory is not None:
-                    gh_client = _github_client_factory(effective_token)
-                elif clone_source is None:
-                    gh_client = GitHubClient(token=effective_token)
-                if gh_client is not None:
-                    github_meta = gh_client.fetch_repo_metadata(gh_repo[0], gh_repo[1], commit_sha)
+                github_meta = None
+                gh_repo = parse_github_repo(url)
+                effective_token = (
+                    access_token or settings.github_api_token.get_secret_value() or None
+                )
+                if gh_repo is not None:
+                    gh_client: GitHubClient | None = None
+                    if _github_client_factory is not None:
+                        gh_client = _github_client_factory(effective_token)
+                    elif clone_source is None:
+                        gh_client = GitHubClient(token=effective_token)
+                    if gh_client is not None:
+                        github_meta = gh_client.fetch_repo_metadata(
+                            gh_repo[0], gh_repo[1], commit_sha
+                        )
+                        expand_push_ranges(checkout.path, github_meta)
+                        if github_meta.partial:
+                            ctx.append_log(
+                                "GitHub commit and push check was incomplete; "
+                                "some push-timing or account checks may be missing."
+                            )
 
             with timings.measure("save"), ctx.open_session() as session:
                 ctx.hold_course(session)
