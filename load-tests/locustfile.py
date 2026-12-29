@@ -9,6 +9,7 @@ Multiply FAKE_TOKENS_PER_MINUTE by the same number. Bursts are then easier on th
 than in real time, so the result that counts comes from a run at speed 1.
 """
 
+import logging
 import os
 import random
 import time
@@ -18,6 +19,8 @@ from itertools import count
 from gevent.lock import Semaphore
 from locust import HttpUser, constant, events, task
 from locust.exception import StopUser
+
+logger = logging.getLogger(__name__)
 
 API = "/api/v1"
 PASSWORD = "VivaCode-Demo-2026"
@@ -117,7 +120,8 @@ class Student(ApiUser):
         except StopUser:
             raise
         except Exception as error:
-            # Locust would run the task again and again.
+            # Not raised: Locust would run the task again and again.
+            logger.exception("Student %s stopped", self.number)
             progress.problems.append(f"Student {self.number}: {error!r}")
         raise StopUser
 
@@ -130,7 +134,9 @@ class Student(ApiUser):
         )
         pause(random.uniform(5, 30))
         self.on_viva(
-            "POST", "/mic-check", files={"file": ("check.webm", ANSWER_AUDIO[:20_000], "audio/webm")}
+            "POST",
+            "/mic-check",
+            files={"file": ("check.webm", ANSWER_AUDIO[:20_000], "audio/webm")},
         )
         self.on_viva("POST", "/mic-check/confirm")
         self.tab = {"X-Viva-Tab": self.on_viva("POST", "/attach")["tab_token"]}
@@ -141,13 +147,17 @@ class Student(ApiUser):
         while (following := self.on_viva("GET", "/next", headers=self.tab))["turn"]:
             self.answer(following["turn"]["id"])
         if following["state"] != "deciding":
-            progress.problems.append(f"A viva ended in {following['state']}, not after its last question.")
+            progress.problems.append(
+                f"A viva ended in {following['state']}, not after its last question."
+            )
             raise StopUser
         self.on_viva("POST", "/finish", headers=self.tab)
         progress.submitted += 1
 
     def on_viva(self, method: str, rest: str, **kwargs):
-        return self.send(method, f"/vivas/{self.viva}{rest}", name=f"/vivas/[id]{rest}", **kwargs)
+        return self.send(
+            method, f"/vivas/{self.viva}{rest}", name=f"/vivas/[id]{rest}", **kwargs
+        )
 
     def wait_for_a_place(self) -> None:
         progress.queued.add(self.number)
@@ -185,19 +195,25 @@ class Lecturer(ApiUser):
         courses = self.send("GET", "/courses")["items"]
         course = next((c for c in courses if c["code"] == COURSE_CODE), None)
         if course is None:
-            progress.problems.append(f"No course {COURSE_CODE}: run python -m vivacode.seed --load-test.")
+            progress.problems.append(
+                f"No course {COURSE_CODE}: run python -m vivacode.seed --load-test."
+            )
             self.environment.runner.quit()
             raise StopUser
         details = self.send("GET", f"/courses/{course['id']}", name="/courses/[id]")
         self.assignment = details["assignments"][0]["id"]
-        details = self.send("GET", f"/assignments/{self.assignment}", name="/assignments/[id]")
+        details = self.send(
+            "GET", f"/assignments/{self.assignment}", name="/assignments/[id]"
+        )
         progress.cap = details["settings"]["concurrency_cap"]
         self.students_done_at: float | None = None
 
     @task
     def watch(self) -> None:
         listed = self.send(
-            "GET", f"/assignments/{self.assignment}/vivas", name="/assignments/[id]/vivas"
+            "GET",
+            f"/assignments/{self.assignment}/vivas",
+            name="/assignments/[id]/vivas",
         )
         live = listed["live"]
         progress.most_in_progress = max(progress.most_in_progress, live["in_progress"])
@@ -220,7 +236,9 @@ def check_users(environment, **_kwargs) -> None:
     """Without -u, Locust starts one student and no lecturer, and never ends."""
     options = environment.parsed_options
     if options and options.headless and options.num_users != STUDENTS + 1:
-        raise SystemExit(f"Run with -u {STUDENTS + 1}: {STUDENTS} students and the lecturer.")
+        raise SystemExit(
+            f"Run with -u {STUDENTS + 1}: {STUDENTS} students and the lecturer."
+        )
 
 
 @events.quitting.add_listener
@@ -229,14 +247,22 @@ def check(environment, **_kwargs) -> None:
     checks = {
         "no student or lecturer got an error": not progress.problems,
         f"all {STUDENTS} vivas were submitted": progress.submitted == STUDENTS,
-        f"at most {progress.cap} vivas ran at once": 0 < progress.most_in_progress <= progress.cap,
-        "the others waited in the queue": len(progress.queued) >= STUDENTS - progress.cap > 0,
+        f"at most {progress.cap} vivas ran at once": 0
+        < progress.most_in_progress
+        <= progress.cap,
+        "the others waited in the queue": len(progress.queued)
+        >= STUDENTS - progress.cap
+        > 0,
         "every viva was scored": progress.lecturer_done and progress.scored == STUDENTS,
     }
     print(f"\nLoad test at speed {SPEED:g}")
     print(f"  Most vivas at once: {progress.most_in_progress} (cap {progress.cap})")
-    print(f"  Queued: {len(progress.queued)} students, at most {progress.most_waiting} at a time")
-    print(f"  Longest wait for a place: {progress.longest_wait * SPEED / 60:.0f} minutes")
+    print(
+        f"  Queued: {len(progress.queued)} students, at most {progress.most_waiting} at a time"
+    )
+    print(
+        f"  Longest wait for a place: {progress.longest_wait * SPEED / 60:.0f} minutes"
+    )
     for name, passed in checks.items():
         print(f"  {'PASS' if passed else 'FAIL'}  {name}")
     for problem in progress.problems[:10]:
