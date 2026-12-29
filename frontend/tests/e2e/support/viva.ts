@@ -55,6 +55,21 @@ export async function prepareViva(page: Page, { student }: Pick<VivaCourse, "stu
   await expect(page.getByRole("heading", { level: 1, name: "Ready when you are" })).toBeVisible();
 }
 
+/** The page is back after a reload or in a new tab, with its Continue viva button. */
+export async function expectContinue(page: Page): Promise<void> {
+  await expect(page.getByRole("heading", { level: 1, name: "Continue your viva" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue viva" })).toBeEnabled();
+}
+
+/** A question's clock, as the server sends it. */
+export type Clock = { answer_deadline: string; seconds_left: number };
+
+/** The clock of the next question the page asks for. Call it before the step that asks. */
+export async function nextClock(page: Page): Promise<Clock> {
+  const next = await page.waitForResponse((response) => /\/vivas\/[^/]+\/next$/.test(new URL(response.url()).pathname));
+  return ((await next.json()) as { timing: Clock }).timing;
+}
+
 /** Question `index` is on screen (ST4). */
 export async function expectQuestion(page: Page, index: number): Promise<void> {
   await expect(page.getByText(`Question ${index} of ${QUESTIONS}`, { exact: true }).first()).toBeVisible();

@@ -1,9 +1,17 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./support/axe";
 import { signIn } from "./support/sign-in";
 import { silenceSpeech } from "./support/speech";
-import { answerQuestion, courseWithOpenViva, expectQuestion, finishAnswer, prepareViva } from "./support/viva";
+import {
+  answerQuestion,
+  courseWithOpenViva,
+  expectContinue,
+  expectQuestion,
+  finishAnswer,
+  nextClock,
+  prepareViva,
+} from "./support/viva";
 
 /*
  * What keeps a viva in one place (PBI-33, design sections 6 and 10): leaving
@@ -14,11 +22,6 @@ import { answerQuestion, courseWithOpenViva, expectQuestion, finishAnswer, prepa
 
 /** Two attaches less than 5 seconds apart count as one: a retry, not a second reload. */
 const BETWEEN_RELOADS = 5_500;
-
-/** The page is back after a reload, with its Continue viva button. */
-async function expectContinue(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1, name: "Continue your viva" })).toBeVisible();
-}
 
 test("leaving fullscreen is logged and the page asks the student to go back", async ({ page }) => {
   test.setTimeout(120_000);
@@ -72,8 +75,11 @@ test("a 4th interruption pauses the viva until the lecturer continues it", async
   const course = await courseWithOpenViva();
   await prepareViva(page, course);
   await page.getByRole("button", { name: "Start viva" }).click();
+  await expectQuestion(page, 1);
+  const asked = nextClock(page);
   await answerQuestion(page, 1);
   await expectQuestion(page, 2);
+  const before = await asked;
 
   await test.step("three reloads are allowed", async () => {
     for (let reload = 1; reload <= 3; reload++) {
@@ -83,10 +89,14 @@ test("a 4th interruption pauses the viva until the lecturer continues it", async
     }
   });
 
+  // The pause as the test sees it: the server's own is between the shortest and the longest.
+  const pause = { reloadedAt: 0, shownAt: 0, shortest: 0, longest: 0 };
   await test.step("the fourth pauses the viva", async () => {
     await page.waitForTimeout(BETWEEN_RELOADS);
+    pause.reloadedAt = Date.now();
     await page.reload();
     await expect(page.getByRole("heading", { name: "Your viva is paused" })).toBeVisible();
+    pause.shownAt = Date.now();
     await expectNoAxeViolations(page, "ST4 Paused");
   });
 
@@ -96,15 +106,21 @@ test("a 4th interruption pauses the viva until the lecturer continues it", async
     await expect(staff).toHaveURL("/courses");
     await staff.goto(`/assignments/${course.assignmentId}/vivas`);
     await expect(staff.getByText("Paused after 3 interruptions at Q2")).toBeVisible();
+    pause.shortest = Date.now() - pause.shownAt;
     await staff.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(staff.getByText(`${course.student.name}'s viva can go on`)).toBeVisible();
+    pause.longest = Date.now() - pause.reloadedAt;
     await staff.context().close();
   });
 
-  await test.step("the student's page notices, and the viva goes on at the same question", async () => {
+  await test.step("the student's page notices, and the same question goes on with the time it had left", async () => {
     await expect(page.getByRole("button", { name: "Continue viva" })).toBeVisible({ timeout: 30_000 });
+    const resumed = nextClock(page);
     await page.getByRole("button", { name: "Continue viva" }).click();
     await expectQuestion(page, 2);
+    const moved = Date.parse((await resumed).answer_deadline) - Date.parse(before.answer_deadline);
+    expect(moved, "the pause took none of the student's time").toBeGreaterThanOrEqual(pause.shortest);
+    expect(moved, "and gave no extra time").toBeLessThanOrEqual(pause.longest);
     await finishAnswer(page);
     await expectQuestion(page, 3);
   });

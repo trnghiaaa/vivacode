@@ -2,7 +2,16 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { signIn } from "./support/sign-in";
 import { spokenTexts } from "./support/speech";
-import { answerQuestion, courseWithOpenViva, expectQuestion, finishAnswer, prepareViva } from "./support/viva";
+import {
+  answerQuestion,
+  type Clock,
+  courseWithOpenViva,
+  expectContinue,
+  expectQuestion,
+  finishAnswer,
+  nextClock,
+  prepareViva,
+} from "./support/viva";
 
 /*
  * A viva that is interrupted keeps its clock (PBI-31, design section 10): a
@@ -13,19 +22,11 @@ import { answerQuestion, courseWithOpenViva, expectQuestion, finishAnswer, prepa
  */
 const TIMINGS = { thinking_seconds: 5, answer_seconds: 45 };
 
-type Clock = { answer_deadline: string; seconds_left: number };
-
 /** Presses a button that asks for the next question, and returns that question's clock from the server. */
 async function clockAfter(page: Page, button: string): Promise<Clock> {
-  const next = page.waitForResponse((response) => /\/vivas\/[^/]+\/next$/.test(new URL(response.url()).pathname));
+  const next = nextClock(page);
   await page.getByRole("button", { name: button }).click();
-  return ((await (await next).json()) as { timing: Clock }).timing;
-}
-
-/** Comes back to the viva after a reload, up to its Continue viva button. */
-async function expectContinue(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { level: 1, name: "Continue your viva" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue viva" })).toBeEnabled();
+  return next;
 }
 
 /** The seconds left on the answer clock on the page, once it is recording. */
