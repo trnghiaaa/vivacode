@@ -1,0 +1,3 @@
+# Findings that are not secrets, by fingerprint (commit:file:rule:line).
+# Text about AI usage limits in a test, not a key.
+8240d35afc11634442c9f8eea88b780d102bf610:frontend/src/components/staff-shell.test.tsx:generic-api-key:57
