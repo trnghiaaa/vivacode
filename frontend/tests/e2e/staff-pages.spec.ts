@@ -21,17 +21,17 @@ function courseTab(course: string, tab: string, table: string): (page: Page) => 
   };
 }
 
+/** Opens L5 from L2. Both have a Settings tab, so the wait for L5's own table matters. */
+async function openAssignment(page: Page, course: string): Promise<void> {
+  await page.goto(`/courses/${course}`);
+  await page.getByRole("table", { name: "Assignments" }).getByRole("link", { name: "Team project" }).click();
+  await expect(page.getByRole("table", { name: "Teams" })).toBeVisible();
+}
+
 /** The pages of the demo assignment and its first team, opened the way a person gets there. */
 function assignmentChecks(course: string): Check[] {
   return [
-    {
-      name: "L5 Assignment overview",
-      open: async (page) => {
-        await page.goto(`/courses/${course}`);
-        await page.getByRole("table", { name: "Assignments" }).getByRole("link", { name: "Team project" }).click();
-        await expect(page.getByRole("table", { name: "Teams" })).toBeVisible();
-      },
-    },
+    { name: "L5 Assignment overview", open: (page) => openAssignment(page, course) },
     {
       name: "L7 Team setup",
       open: async (page) => {
@@ -85,8 +85,7 @@ test("the lecturer's course, assignment and team pages pass axe", async ({ page 
     {
       name: "L6 Assignment settings",
       open: async (page) => {
-        await page.goto(`/courses/${course}`);
-        await page.getByRole("table", { name: "Assignments" }).getByRole("link", { name: "Team project" }).click();
+        await openAssignment(page, course);
         await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "Settings" }).click();
         await expect(page.getByRole("heading", { level: 2, name: "Rubric" })).toBeVisible();
       },
