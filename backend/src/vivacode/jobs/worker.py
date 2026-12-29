@@ -28,6 +28,7 @@ from vivacode.jobs.handlers import (
 )
 from vivacode.models.ops import Job
 from vivacode.models.repos import Repository
+from vivacode.services.scoring_room import LONGEST_WAIT, room_for_scoring
 
 logger = logging.getLogger(__name__)
 
@@ -100,16 +101,26 @@ class JobWorker:
             return len(stale_jobs)
 
     def claim_next_job(self) -> tuple[uuid.UUID, str, uuid.UUID, uuid.UUID | None] | None:
-        """Claim the oldest queued job with FOR UPDATE SKIP LOCKED and mark it running."""
+        """Claim the oldest queued job with FOR UPDATE SKIP LOCKED and mark it running.
+
+        A score job stays queued while live vivas need the AI's tokens (M19); the jobs
+        behind it go first.
+        """
         session_factory = self._resolve_session_factory()
         with session_factory() as session:
-            job = session.scalar(
+            oldest = (
                 select(Job)
                 .where(Job.status == "queued")
                 .order_by(Job.created_at.asc(), Job.id.asc())
                 .limit(1)
                 .with_for_update(skip_locked=True)
             )
+            job = session.scalar(oldest)
+            if job is not None and job.type == "score":
+                now = datetime.now(UTC)
+                waited_long = job.created_at <= now - LONGEST_WAIT
+                if not waited_long and not room_for_scoring(session, now):
+                    job = session.scalar(oldest.where(Job.type != "score"))
             if job is None:
                 return None
 
