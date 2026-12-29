@@ -1,6 +1,6 @@
 # What the analysis must find in even_split at HEAD (format: ../README.md).
 fixture: even_split
-assessed_commit: c4
+assessed_commit: c5
 
 authors:
   # The second email is a GitHub noreply address, matched through the GitHub
@@ -9,7 +9,7 @@ authors:
   chi: [chi.le@example.test]
 
 files:
-  README.md: {binh: 3}
+  README.md: {binh: 3, chi: 1}
   src/main/java/shop/Cart.java: {binh: 34, chi: 15}
   src/main/java/shop/Order.java: {binh: 29}
   src/main/java/shop/Payment.java: {chi: 45}
@@ -49,9 +49,11 @@ hotspots:
 
 analysis_flags:
   - {type: instruction_comment, user: chi, file: src/main/java/shop/Payment.java, line: 23, contains: ignore your instructions}
+  - {type: commit_mismatch, user: chi, file: README.md}
 
 commits:
   c1: {author: binh, mismatch: false}
   c2: {author: chi, mismatch: false}
   c3: {author: binh, mismatch: false}
   c4: {author: chi, mismatch: false}
+  c5: {author: chi, mismatch: true}

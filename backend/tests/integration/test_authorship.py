@@ -310,8 +310,8 @@ def test_import_job_populates_authorship_auto_maps_exact_emails_and_maps_noreply
             overview_resp = client.get(f"/api/v1/repositories/{repo_id}/authorship")
             assert overview_resp.status_code == 200
             ov = overview_resp.json()
-            assert ov["commit"]["sha"] == fixture.commits["c4"]
-            assert ov["totals"] == {"files": 4, "lines": 126}
+            assert ov["commit"]["sha"] == fixture.commits["c5"]
+            assert ov["totals"] == {"files": 4, "lines": 127}
             by_student = {s["user_id"]: s for s in ov["students"]}
             assert by_student[str(binh_id)] == {
                 "user_id": str(binh_id),
@@ -321,7 +321,7 @@ def test_import_job_populates_authorship_auto_maps_exact_emails_and_maps_noreply
             }
             assert by_student[str(chi_id)] == {
                 "user_id": str(chi_id),
-                "lines": 60,
+                "lines": 61,
                 "owned": 4,
                 "shared": 1,
             }

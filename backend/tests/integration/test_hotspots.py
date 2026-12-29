@@ -290,16 +290,28 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
         worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
         assert worker.run_once() is True
 
-        # Seed a non-low_contribution flag (commit_mismatch) to verify it survives recompute.
+        # Mark a synthetic CommitCheck mismatch so the commit_mismatch flag survives recompute.
         with session_factory() as s:
+            from vivacode.models import CommitCheck
+
+            s.add(
+                CommitCheck(
+                    repository_id=repo_id,
+                    commit_sha="f" * 40,
+                    author_email="other-a@example.test",
+                    committer_email="other-b@example.test",
+                    committed_at=datetime(2026, 10, 1, 10, 0, tzinfo=UTC),
+                    mismatch=True,
+                )
+            )
             s.add(
                 AnalysisFlag(
                     repository_id=repo_id,
                     user_id=chi_id,
                     type="commit_mismatch",
                     file_path="src/main/java/shop/Payment.java",
-                    line=22,
-                    detail="Commit author differs from committer.",
+                    line=None,
+                    detail="Commit fffffff has different Git author and committer addresses.",
                 )
             )
             s.commit()
@@ -326,6 +338,7 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
             flags_after_ignore = client.get(f"/api/v1/repositories/{repo_id}/flags").json()
             assert sorted(f["type"] for f in flags_after_ignore) == [
                 "commit_mismatch",
+                "instruction_comment",
                 "low_contribution",
             ]
             assert next(f for f in flags_after_ignore if f["type"] == "low_contribution")[
@@ -333,7 +346,7 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
             ] == str(binh_id)
 
             # Now map both Binh emails -> recomputed purely from DB, low_contribution clears,
-            # commit_mismatch stays intact, and Binh gets all 4 expected hot spots!
+            # commit_mismatch and instruction_comment stay intact, and Binh gets all 4 hot spots!
             resp_map = client.put(
                 f"/api/v1/repositories/{repo_id}/authors",
                 json={
@@ -347,7 +360,10 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
             assert resp_map.status_code == 200
 
             flags_after_map = client.get(f"/api/v1/repositories/{repo_id}/flags").json()
-            assert [f["type"] for f in flags_after_map] == ["commit_mismatch"]
+            assert sorted(f["type"] for f in flags_after_map) == [
+                "commit_mismatch",
+                "instruction_comment",
+            ]
 
             hs_after_map = client.get(f"/api/v1/repositories/{repo_id}/hotspots").json()
             binh_refs = {
@@ -386,7 +402,7 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
                             select(AnalysisFlag).where(AnalysisFlag.repository_id == repo_id)
                         ).all()
                     )
-                    == 1
+                    == 2
                 )
                 assert (
                     len(

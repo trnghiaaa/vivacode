@@ -60,8 +60,21 @@ def test_fixture_commits_follow_the_script(fixture_repos: dict[str, BuiltRepo], 
         assert author_email in repo.expected["authors"][expected["author"]]
         is_github_squash = committer_email == "noreply@github.com"
         assert bool(expected.get("squash_merge")) == is_github_squash
+        if expected.get("mismatch"):
+            assert author_email != committer_email
+            assert committer_email != "noreply@github.com"
         assert datetime.fromisoformat(author_date) == datetime.fromisoformat(step["date"])
     assert git(repo.path, "status", "--porcelain") == ""
+
+
+def test_fixture_has_forged_author_commit(fixture_repos: dict[str, BuiltRepo]) -> None:
+    mismatched = [
+        (name, commit_id)
+        for name in FIXTURES
+        for commit_id, commit in fixture_repos[name].expected["commits"].items()
+        if commit.get("mismatch")
+    ]
+    assert mismatched == [("even_split", "c5")]
 
 
 @pytest.mark.parametrize("name", FIXTURES)

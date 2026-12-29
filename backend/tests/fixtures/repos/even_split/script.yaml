@@ -320,3 +320,17 @@ commits:
                 return gateway.test(receipt, amount);
             }
         }
+
+  # Forged --author commit: authored by Chi, committed locally by Binh (not GitHub).
+  # Touches only README.md so Java function boundaries and hot spots stay unchanged.
+  - id: c5
+    author: chi
+    committer: binh
+    date: "2026-10-10T11:00:00+07:00"
+    message: Update project overview
+    files:
+      README.md: |
+        # Web shop backend
+
+        Team project for the software engineering course.
+        Updated overview after payment integration.

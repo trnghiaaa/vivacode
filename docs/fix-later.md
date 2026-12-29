@@ -87,8 +87,8 @@ Added with the promptfoo tests (PBI-27, week 7).
 
 ### The prompt tests only cover question generation
 
-- **Fix when:** now for the follow-up and scoring cases and the redaction: both prompts and `ai/redaction.py` are on `dev` (PBI-22, PBI-23, PBI-86). The flag case waits until instruction-like comments are flagged (PBI-30, week 9).
-- **Now:** `promptfoo/` tests the question generation prompt and the validator. There are no cases for follow-ups or scoring, so "ignore your instructions" is tested in a student's code but not in a transcript. The comment in `even_split` is checked to have no effect on the questions, but nothing checks that the app flags it, because `analysis/comments.py` is still empty. The hot spots also go to the model unredacted, while the app now removes names, emails and secrets first (`redact_hotspot_payload()` in `student_sources()`). Today's fixtures have none in their code, so the results are the same, but a fixture that adds one would test a prompt the app never sends.
+- **Fix when:** now: both prompts, `ai/redaction.py`, and `analysis/comments.py` are on `dev` (PBI-22, PBI-23, PBI-86, PBI-30).
+- **Now:** `promptfoo/` tests the question generation prompt and the validator. There are no cases for follow-ups or scoring, so "ignore your instructions" is tested in a student's code but not in a transcript. The comment in `even_split` is checked to have no effect on the questions, and `analysis/comments.py` now flags instruction-like comments, but `validator.yaml` does not assert that flag yet. The hot spots also go to the model unredacted, while the app now removes names, emails and secrets first (`redact_hotspot_payload()` in `student_sources()`). Today's fixtures have none in their code, so the results are the same, but a fixture that adds one would test a prompt the app never sends.
 - **Change:** add a prompt function and cases for `follow_up_decision` (no expected point revealed, a follow-up only when one is needed, `injection_attempt` set) and for `scoring` (every quote is in the transcript, an instruction in it doesn't raise the score), and a `validator.yaml` case that the comment is flagged. Pass each case's hot spots through `redact_hotspot_payload()` with the fixture's author names and emails, and validate against `redact_source_content()` of each file, as `student_sources()` does.
 - **Where:** `promptfoo/fixtures.py` (`student_code()`), `promptfoo/prompts.py`, `promptfoo/checks.py`, `promptfoo/promptfooconfig.yaml`, `promptfoo/validator.yaml`.
 
@@ -221,13 +221,6 @@ Added with invites (PBI-06, week 5).
 
 Added with the fixture repos (PBI-12, week 5).
 
-### No fixture has a forged `--author` commit
-
-- **Fix when:** before the commit checks are written (week 9, Backend core: "Commit and comment checks", PBI-30).
-- **Now:** every commit in every fixture has `mismatch: false`. Design section 16 (Security row) expects the fixture repos to show that forged `--author` commits get flagged, and the commit checks need one to test against.
-- **Change:** add a commit whose author is one student and whose committer is a teammate (not GitHub), for example a `c5` in `even_split` with author Chi and committer Binh, with `mismatch: true` in `expected.yaml`. Also add a test in `test_fixture_repos.py` that a commit with `mismatch: true` has an author email that differs from its committer email and a committer that isn't GitHub.
-- **Where:** `backend/tests/fixtures/repos/even_split/script.yaml` and `expected.yaml` (`commits`), `backend/tests/unit/test_fixture_repos.py`.
-
 ### Fixture GitHub logins may be real accounts
 
 - **Fix when:** before the noreply matching is written (week 9, Backend core: "GitHub noreply matching", PBI-30).
@@ -352,13 +345,6 @@ Added with the review routes (PBI-24, week 7).
 - **Now:** staff can choose the closing date only while resetting. The new attempt can't be reset again until the student starts it or it expires, so a date typed wrong, such as a month too late, stays until then. A date that is too early mends itself: once it passes, opening the attempt gives 48 hours, or the expired attempt can be reset.
 - **Change:** let staff change the closing date of an attempt that has not started, for example from its row on L10.
 - **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/viva/state_machine.py` (`ALLOWED_TRANSITIONS`), `frontend/src/features/review/vivas-list.tsx`.
-
-### Analysis flags with no student and no file show on no viva
-
-- **Fix when:** "Commit and comment checks" (PBI-30, week 9), which creates the commit mismatch and late push flags.
-- **Now:** L11 lists an analysis flag, and L10 counts it, when it names the student or a file they were asked about. One that names neither, such as a late push for the whole team, shows on nobody's review. Nothing creates these flags yet.
-- **Change:** set `user_id` when the flag is created (one flag per student whose commit was pushed late), or show a flag that names nobody on the review of every member of that team.
-- **Where:** `backend/src/vivacode/services/reviews.py`, `_about_viva()`; the commit checks in `backend/src/vivacode/analysis/`.
 
 ### The review's level text is always the standard rubric
 
