@@ -91,7 +91,9 @@ test("a question whose time ran out while the student was away closes as no answ
     await staff.goto(`/vivas/${viva.split("/").at(-1)}/review`);
     await expect(staff.getByText("Question 1 ·")).toBeVisible();
     const transcript = staff.getByRole("region", { name: "Transcript" });
-    await expect(transcript).toContainText(/No answer was recorded|No transcript for this answer/);
+    // A silent answer has the same text, but also its recording to play.
+    await expect(transcript).toContainText("No transcript for this answer");
+    await expect(transcript.getByRole("button", { name: /^Play answer audio/ })).toHaveCount(0);
     await staff.context().close();
   });
 });

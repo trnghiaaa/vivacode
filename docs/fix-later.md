@@ -81,6 +81,13 @@ Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
 - **Change:** push one fixture (`single_author`, built by `backend/tests/fixtures/build_repos.py`) to a small public repo the team owns, then add `frontend/tests/e2e/repo-import.spec.ts`: import it on L7 at its last commit and check the authorship on L8 against its `expected.yaml`. Leave the clone rules as they are: an offline switch would loosen a security check in Backend core's code for the sake of a test.
 - **Where:** `frontend/tests/e2e/`, `docs/project/project-plan.md` (week 6, PBI-13).
 
+### The "no answer" test can't check the "No answer" flag yet
+
+- **Fix when:** "Integrity flags" (week 8, Backend AI, PBI-32).
+- **Now:** the review page (L11) shows "(No transcript for this answer.)" both when a student never answered and when the recording was silent. The end-to-end test tells them apart only by there being no recording to play.
+- **Change:** also check that L11 shows the "No answer" flag for question 1.
+- **Where:** `frontend/tests/e2e/viva-deadlines.spec.ts`, "a question whose time ran out while the student was away closes as no answer".
+
 ## Prompt tests
 
 Added with the promptfoo tests (PBI-27, week 7).
@@ -651,9 +658,9 @@ Added when the delete tasks went into the plan (PBI-07, week 9).
 ### No way to delete a course, an assignment or a team
 
 - **Fix when:** week 9: Frontend's "Delete buttons for courses, assignments and teams" (PBI-07).
-- **Now:** the agreed delete rules are in the design docs and the three backend `DELETE` routes are implemented (`DELETE /courses/{id}`, `DELETE /assignments/{id}`, `DELETE /teams/{id}`), but no UI buttons exist yet, so one made by mistake still needs the API until Frontend adds them. The end-to-end tests that create courses also leave them behind in the local or CI database on each run: the question review test (PBI-18) makes one, and the two CSV course setup tests (PBI-85) make one each.
+- **Now:** the agreed delete rules are in the design docs and the three backend `DELETE` routes are implemented (`DELETE /courses/{id}`, `DELETE /assignments/{id}`, `DELETE /teams/{id}`), but no UI buttons exist yet, so one made by mistake still needs the API until Frontend adds them. The end-to-end tests that create courses also leave them behind in the local or CI database on each run: the question review test (PBI-18) makes one, and the two core gate tests (PBI-26), the two CSV course setup tests (PBI-85) and the three viva deadline tests (PBI-31) make one each.
 - **Change:** add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7. Have `courseWithImportedRepo()` and `createCourseAndAssignment()` return the course id and have each test delete its course at the end, like the other tests take out the people they add.
-- **Where:** `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`; `frontend/tests/e2e/support/course.ts` (`courseWithImportedRepo()`), `frontend/tests/e2e/question-review.spec.ts` and `frontend/tests/e2e/csv-course-setup.spec.ts` (`createCourseAndAssignment()`).
+- **Where:** `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`; `frontend/tests/e2e/support/course.ts` (`courseWithImportedRepo()`), `frontend/tests/e2e/support/viva.ts` (`courseWithOpenViva()`), `frontend/tests/e2e/question-review.spec.ts`, `frontend/tests/e2e/core-gate.spec.ts`, `frontend/tests/e2e/viva-deadlines.spec.ts` and `frontend/tests/e2e/csv-course-setup.spec.ts` (`createCourseAndAssignment()`).
 
 ## Worth a second look
 
