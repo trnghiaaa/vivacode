@@ -13,6 +13,13 @@ const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
 
 export type CourseStudent = { id: string; email: string };
 
+/** The viva settings a test can change from the defaults (L6). */
+export type VivaSettings = {
+  thinking_seconds?: number;
+  answer_seconds?: number;
+  concurrency_cap?: number;
+};
+
 export class AppApi {
   private constructor(private readonly api: APIRequestContext) {}
 
@@ -102,6 +109,13 @@ export class AppApi {
       viva_closes_at: vivaClosesAt.toISOString(),
     });
     return ((await response.json()) as { id: string }).id;
+  }
+
+  /** Changes the viva settings (L6); the timings lock once a viva has started. */
+  async changeVivaSettings(assignmentId: string, settings: VivaSettings): Promise<void> {
+    await this.ok(
+      await this.api.patch(`/api/v1/assignments/${assignmentId}`, { data: { settings }, headers: await this.csrf() }),
+    );
   }
 
   /** Adds a team to the assignment (L5) and returns its id. */

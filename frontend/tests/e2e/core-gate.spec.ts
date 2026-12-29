@@ -1,10 +1,10 @@
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-import { AppApi } from "./support/api";
 import { expectNoAxeViolations } from "./support/axe";
-import { courseWithImportedRepo, type VivaCourse } from "./support/course";
+import type { VivaCourse } from "./support/course";
 import { signIn } from "./support/sign-in";
-import { sayInNextAnswer, silenceSpeech, spokenTexts } from "./support/speech";
+import { spokenTexts } from "./support/speech";
+import { answerQuestion, courseWithOpenViva, FAKE_ANSWER, prepareViva, QUESTIONS } from "./support/viva";
 
 /*
  * The core gate (PBI-26, design section 16): a fixture repo is imported and its
@@ -14,60 +14,6 @@ import { sayInNextAnswer, silenceSpeech, spokenTexts } from "./support/speech";
  * they are approved through the API. The fake AI provider gives every answer
  * 2 of 3 on each criterion and quotes the answer as its evidence.
  */
-const QUESTIONS = 8;
-const FAKE_ANSWER = "Fake transcript.";
-
-/** A new course whose one student has 8 approved questions and an open viva. */
-async function courseWithOpenViva(): Promise<VivaCourse> {
-  const course = await courseWithImportedRepo();
-  const api = await AppApi.signIn(course.lecturer.email, course.lecturer.password);
-  try {
-    await api.generateQuestions(course.assignmentId);
-    await api.approveAndOpenViva(course.assignmentId, course.student.id);
-  } finally {
-    await api.dispose();
-  }
-  return course;
-}
-
-/** The student signs in, consents and checks the microphone, up to "Ready when you are". */
-async function prepareViva(page: Page, { student }: VivaCourse): Promise<void> {
-  await silenceSpeech(page);
-  await signIn(page, student.email, student.password);
-  await expect(page).toHaveURL("/home");
-  await page.getByRole("link", { name: "Start viva" }).or(page.getByRole("button", { name: "Start viva" })).click();
-
-  await test.step("consent (ST2)", async () => {
-    await expect(page.getByRole("heading", { level: 1, name: "What happens to your answers" })).toBeVisible();
-    await expectNoAxeViolations(page, "ST2 Consent");
-    await page.getByLabel("I understand what is recorded and I consent.").check();
-    await page.getByRole("button", { name: "Continue" }).click();
-  });
-
-  await test.step("microphone check (ST3)", async () => {
-    await expect(page.getByRole("heading", { level: 1, name: "Check your microphone" })).toBeVisible();
-    await page.getByRole("button", { name: "Start recording" }).click();
-    await page.waitForTimeout(2_500); // Speak for a moment: the fake microphone plays answer.wav.
-    await page.getByRole("button", { name: "Stop", exact: true }).click();
-    await page.getByRole("button", { name: "Looks right" }).click();
-    await expect(page.getByText("Confirmed")).toBeVisible();
-    await expectNoAxeViolations(page, "ST3 Microphone check");
-    await page.getByRole("button", { name: "Continue to the viva" }).click();
-  });
-  await expect(page.getByRole("heading", { level: 1, name: "Ready when you are" })).toBeVisible();
-}
-
-/** Answers one question aloud. `says` replaces what the fake AI hears. */
-async function answerQuestion(page: Page, index: number, says?: string): Promise<void> {
-  await expect(page.getByText(`Question ${index} of ${QUESTIONS}`, { exact: true }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Start answering now" }).click({ timeout: 30_000 });
-  if (index === 1) await expectNoAxeViolations(page, "ST4 Recording an answer");
-  if (says) await sayInNextAnswer(page, says);
-  await page.waitForTimeout(1_500);
-  await page.getByRole("button", { name: "Done", exact: true }).click();
-  await expect(page.getByText("What we heard")).toBeVisible();
-  await expect(page.getByText(says ?? FAKE_ANSWER)).toBeVisible();
-}
 
 /** Opens the viva from L10 as the lecturer, in a browser of their own, once the AI has scored it. */
 async function openScoredReview(browser: Browser, course: VivaCourse): Promise<Page> {
