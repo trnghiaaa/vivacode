@@ -59,6 +59,11 @@ def test_fetch_repo_metadata_batches_real_push_events_and_branch_creation() -> N
                         "user": {"login": "alice"},
                         "merged_at": "2026-10-05T12:00:00Z",
                     },
+                    {
+                        "merge_commit_sha": "eee555",
+                        "user": {"login": "carol"},
+                        "merged_at": None,
+                    },
                     {"merge_commit_sha": None, "user": {"login": "carol"}},
                 ],
             )
@@ -104,6 +109,20 @@ def test_fetch_repo_metadata_batches_real_push_events_and_branch_creation() -> N
                         "actor": {"login": "dana"},
                         "timestamp": "2026-10-06T08:30:00Z",
                     },
+                    {
+                        "activity_type": "force_push",
+                        "before": "deadbeef",
+                        "after": "fff666",
+                        "actor": {"login": "eve"},
+                        "timestamp": "2026-10-07T08:30:00Z",
+                    },
+                    {
+                        "activity_type": "pr_merge",
+                        "before": "ddd444",
+                        "after": "111999",
+                        "actor": {"login": "lead"},
+                        "timestamp": "2026-10-08T08:30:00Z",
+                    },
                 ],
             )
         return httpx.Response(404)
@@ -126,14 +145,29 @@ def test_fetch_repo_metadata_batches_real_push_events_and_branch_creation() -> N
     assert meta.commits["aaa111"].committer_login == "web-flow"
     assert meta.pulls_by_merge_sha["aaa111"].author_login == "alice"
     assert meta.pulls_by_merge_sha["aaa111"].merged_at == datetime(2026, 10, 5, 12, 0, tzinfo=UTC)
+    assert "eee555" not in meta.pulls_by_merge_sha
     # Earlier push timestamp wins for bbb222.
     assert meta.pushes_by_sha["bbb222"].pusher_login == "bob"
     assert meta.pushes_by_sha["bbb222"].pushed_at == datetime(2026, 10, 5, 14, 0, tzinfo=UTC)
-    # branch_creation is recorded as a push range with before_sha=None.
+    # Activity types are preserved on push ranges.
     assert meta.pushes_by_sha["ccc333"].pusher_login == "carol"
     assert meta.pushes_by_sha["ddd444"].pusher_login == "dana"
-    assert any(r.before_sha is None and r.after_sha == "ccc333" for r in meta.push_ranges)
-    assert any(r.before_sha == "aaa111" and r.after_sha == "bbb222" for r in meta.push_ranges)
+    assert any(
+        r.before_sha is None and r.after_sha == "ccc333" and r.activity_type == "branch_creation"
+        for r in meta.push_ranges
+    )
+    assert any(
+        r.before_sha == "aaa111" and r.after_sha == "bbb222" and r.activity_type == "push"
+        for r in meta.push_ranges
+    )
+    assert any(
+        r.before_sha == "deadbeef" and r.after_sha == "fff666" and r.activity_type == "force_push"
+        for r in meta.push_ranges
+    )
+    assert any(
+        r.before_sha == "ddd444" and r.after_sha == "111999" and r.activity_type == "pr_merge"
+        for r in meta.push_ranges
+    )
 
 
 def test_fetch_repo_metadata_follows_redirects_for_renamed_repos() -> None:

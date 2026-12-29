@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import subprocess
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import httpx
 from fastapi.testclient import TestClient
@@ -402,3 +404,293 @@ def test_reimport_preserves_saved_push_evidence_and_logs_incomplete_check(
                 )
             }
             assert {"late_push", "commit_mismatch"}.issubset(flag_types)
+
+
+def _git_run(
+    args: list[str], cwd: Path, *, author: str, email: str, committer: str, cemail: str, when: str
+) -> str:
+    env = {
+        "GIT_AUTHOR_NAME": author,
+        "GIT_AUTHOR_EMAIL": email,
+        "GIT_AUTHOR_DATE": when,
+        "GIT_COMMITTER_NAME": committer,
+        "GIT_COMMITTER_EMAIL": cemail,
+        "GIT_COMMITTER_DATE": when,
+        "HOME": str(cwd),
+    }
+    subprocess.run(["git", *args], cwd=cwd, env=env, check=True)
+    if args and args[0] in {"commit", "merge"}:
+        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=cwd, text=True).strip()
+    return ""
+
+
+def test_combined_truncated_history_branch_pr_merge_and_l7_save_has_no_false_flags(
+    db_engine: Engine,
+    test_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    deadline = datetime(2026, 10, 20, 0, 0, tzinfo=UTC)
+    repo_dir = tmp_path / "combined_repo"
+    repo_dir.mkdir()
+    subprocess.run(["git", "init", "-q", "-b", "main"], cwd=repo_dir, check=True)
+
+    alice_email = "alice@example.test"
+    bob_email = "bob@example.test"
+    noreply = "noreply@github.com"
+
+    (repo_dir / "app.py").write_text("def base():\n    return 1\n", encoding="utf-8")
+    _git_run(
+        ["add", "app.py"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="Alice",
+        cemail=alice_email,
+        when="2026-10-10T10:00:00+00:00",
+    )
+    old1 = _git_run(
+        ["commit", "-q", "-m", "old1"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="Alice",
+        cemail=alice_email,
+        when="2026-10-10T10:00:00+00:00",
+    )
+
+    (repo_dir / "app.py").write_text("def base():\n    return 2\n", encoding="utf-8")
+    _git_run(
+        ["add", "app.py"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="Alice",
+        cemail=alice_email,
+        when="2026-10-11T10:00:00+00:00",
+    )
+    old2 = _git_run(
+        ["commit", "-q", "-m", "old2"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="Alice",
+        cemail=alice_email,
+        when="2026-10-11T10:00:00+00:00",
+    )
+
+    subprocess.run(["git", "checkout", "-q", "-b", "feat/bob"], cwd=repo_dir, check=True)
+    (repo_dir / "bob.py").write_text("def bob_fn():\n    return 3\n", encoding="utf-8")
+    _git_run(
+        ["add", "bob.py"],
+        repo_dir,
+        author="Bob",
+        email=bob_email,
+        committer="Bob",
+        cemail=bob_email,
+        when="2026-10-15T10:00:00+00:00",
+    )
+    bob_c = _git_run(
+        ["commit", "-q", "-m", "bob feature"],
+        repo_dir,
+        author="Bob",
+        email=bob_email,
+        committer="Bob",
+        cemail=bob_email,
+        when="2026-10-15T10:00:00+00:00",
+    )
+
+    subprocess.run(["git", "checkout", "-q", "main"], cwd=repo_dir, check=True)
+    merge_c = _git_run(
+        ["merge", "-q", "--no-ff", "feat/bob", "-m", "Merge pull request #1 from bob"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="GitHub",
+        cemail=noreply,
+        when="2026-10-16T10:00:00+00:00",
+    )
+
+    (repo_dir / "README.md").write_text("# Demo\n", encoding="utf-8")
+    _git_run(
+        ["add", "README.md"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="GitHub",
+        cemail=noreply,
+        when="2026-10-17T10:00:00+00:00",
+    )
+    web_c = _git_run(
+        ["commit", "-q", "-m", "Update README on web"],
+        repo_dir,
+        author="Alice",
+        email=alice_email,
+        committer="GitHub",
+        cemail=noreply,
+        when="2026-10-17T10:00:00+00:00",
+    )
+
+    merged_at_iso = "2026-10-16T10:00:00Z"
+    late_branch_iso = "2026-10-22T10:00:00Z"
+
+    def gh_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/commits"):
+            return httpx.Response(
+                200,
+                json=[
+                    {"sha": old1, "author": {"login": "alice"}, "committer": {"login": "alice"}},
+                    {"sha": old2, "author": {"login": "alice"}, "committer": {"login": "alice"}},
+                    {"sha": bob_c, "author": {"login": "bob"}, "committer": {"login": "bob"}},
+                    {
+                        "sha": merge_c,
+                        "author": {"login": "alice"},
+                        "committer": {"login": "web-flow"},
+                    },
+                    {
+                        "sha": web_c,
+                        "author": {"login": "alice"},
+                        "committer": {"login": "web-flow"},
+                    },
+                ],
+            )
+        if request.url.path.endswith("/pulls"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "merge_commit_sha": merge_c,
+                        "user": {"login": "bob"},
+                        "merged_at": merged_at_iso,
+                    }
+                ],
+            )
+        if request.url.path.endswith("/activity"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "activity_type": "pr_merge",
+                        "before": old2,
+                        "after": merge_c,
+                        "actor": {"login": "alice"},
+                        "timestamp": merged_at_iso,
+                    },
+                    {
+                        "activity_type": "push",
+                        "before": merge_c,
+                        "after": web_c,
+                        "actor": {"login": "alice"},
+                        "timestamp": "2026-10-17T10:00:00Z",
+                    },
+                    {
+                        "activity_type": "branch_creation",
+                        "before": "0" * 40,
+                        "after": web_c,
+                        "actor": {"login": "bob"},
+                        "timestamp": late_branch_iso,
+                    },
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    def failing_gh(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(500, json={"message": "down"})
+
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("Alice", alice_email), ("Bob", bob_email)],
+            commit_ref_kind="hash",
+            commit_ref=web_c,
+            deadline=deadline,
+        )
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+
+        handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: repo_dir,
+            _github_client_factory=lambda _t: GitHubClient(
+                client=httpx.Client(transport=httpx.MockTransport(gh_handler))
+            ),
+        )
+        worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
+        assert worker.run_once() is True
+
+        with session_factory() as s:
+            checks = {
+                c.commit_sha: c
+                for c in s.scalars(
+                    select(CommitCheck).where(CommitCheck.repository_id == setup.repo_id)
+                )
+            }
+            assert checks[merge_c].verified_github_web is True
+            assert checks[merge_c].github_merge is True
+            assert checks[web_c].verified_github_web is True
+            assert checks[web_c].github_merge is False
+            assert checks[old1].pushed_at is None
+            assert checks[bob_c].pushed_at is None
+            assert checks[bob_c].pusher_login != "alice"
+            assert not any(c.mismatch for c in checks.values())
+
+        app = _create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with session_factory() as s:
+                lecturer = s.get(User, setup.lecturer_id)
+                assert lecturer is not None
+                sign_in(client, lecturer)
+
+            flags = client.get(f"/api/v1/repositories/{setup.repo_id}/flags").json()
+            assert [f for f in flags if f["type"] in {"commit_mismatch", "late_push"}] == []
+
+            # Saving author mappings on L7 must not introduce false mismatch flags.
+            authors = client.get(f"/api/v1/repositories/{setup.repo_id}/authors").json()
+            alice_alias = next(a for a in authors if a["email"] == alice_email)
+            bob_alias = next(a for a in authors if a["email"] == bob_email)
+            remap = client.put(
+                f"/api/v1/repositories/{setup.repo_id}/authors",
+                json={
+                    "authors": [
+                        {
+                            "id": alice_alias["id"],
+                            "user_id": str(setup.student_ids[alice_email]),
+                            "ignored": False,
+                        },
+                        {
+                            "id": bob_alias["id"],
+                            "user_id": str(setup.student_ids[bob_email]),
+                            "ignored": False,
+                        },
+                    ]
+                },
+                headers=csrf_headers(client),
+            )
+            assert remap.status_code == 200
+            after_flags = client.get(f"/api/v1/repositories/{setup.repo_id}/flags").json()
+            assert [f for f in after_flags if f["type"] in {"commit_mismatch", "late_push"}] == []
+
+        # A re-import when GitHub is down must keep verified_github_web and zero false flags.
+        with session_factory() as s:
+            course = s.get(Course, setup.course_id)
+            assert course is not None
+            create_job(s, course=course, job_type="import", target_id=setup.repo_id)
+
+        handler2 = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: repo_dir,
+            _github_client_factory=lambda _t: GitHubClient(
+                client=httpx.Client(transport=httpx.MockTransport(failing_gh))
+            ),
+        )
+        worker2 = JobWorker(session_factory=session_factory, handlers={"import": handler2})
+        assert worker2.run_once() is True
+
+        with session_factory() as s:
+            checks2 = {
+                c.commit_sha: c
+                for c in s.scalars(
+                    select(CommitCheck).where(CommitCheck.repository_id == setup.repo_id)
+                )
+            }
+            assert checks2[web_c].verified_github_web is True
+            assert not any(c.mismatch for c in checks2.values())
