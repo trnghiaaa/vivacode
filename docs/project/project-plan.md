@@ -801,7 +801,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] Close each one in Jira
 - [ ] **Final browser and accessibility pass** (PBI-71 Sprint 3 release (v0.3.0, feature complete)). Read: §14 Browser support, Accessibility.
   - [ ] The browser matrix again
-  - [ ] axe checks on every page
+  - [x] axe checks on every page
   - [ ] A fresh laptop starts the whole system with docker compose up
 - [ ] **Full run on main** (PBI-71 Sprint 3 release (v0.3.0, feature complete)). Read: guide 5.4; §16.
   - [ ] All end-to-end tests against main after the merge
