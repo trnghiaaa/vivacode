@@ -8,7 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 from tests.factories import csrf_headers
 
-from vivacode import seed, seed_content, seed_load_test
+from vivacode import seed, seed_content, seed_large_course, seed_load_test
 from vivacode.ai.provider import LLMProvider
 from vivacode.config import Settings
 from vivacode.models import (
@@ -437,20 +437,56 @@ def test_the_load_test_has_its_own_course_and_starts_over_on_a_second_run(
     assert seed.seed_demo_data(db_session).course.id == result.course.id
 
 
+@pytest.mark.usefixtures("no_ai")
+def test_the_large_course_has_students_at_every_step_and_is_added_once(
+    monkeypatch: pytest.MonkeyPatch,
+    client: TestClient,
+    db_session: Session,
+    test_settings: Settings,
+) -> None:
+    monkeypatch.setattr(seed_large_course, "LARGE_COURSE_TEAMS", 2)
+    lecturer = seed.seed_demo_data(db_session).users[seed.DEMO_LECTURER.email]
+
+    def run() -> list[str]:
+        return seed_large_course.seed_large_course(
+            db_session, test_settings, lecturer=lecturer, password=seed.DEMO_PASSWORD
+        )
+
+    assert "8 students in 2 teams" in run()[0]
+    assignment = db_session.scalar(select(Assignment).join(Course).where(Course.code == "LARGE101"))
+    assert assignment is not None
+    _sign_in(client, seed.DEMO_LECTURER.email)
+    page = client.get(f"/api/v1/assignments/{assignment.id}/vivas")
+    assert page.status_code == 200
+    states = db_session.scalars(
+        select(VivaSession.state).where(VivaSession.assignment_id == assignment.id)
+    ).all()
+    assert sorted(states) == ["ready"] * 2 + ["submitted"] * 4
+    _sign_in(client, seed_large_course.large_course_email(8))
+    assert client.get("/api/v1/me").status_code == 200
+
+    tables = (Course, Team, Repository, Question, User, VivaSession)
+    counts = _counts(db_session, tables)
+    assert "already there" in run()[0]
+    assert _counts(db_session, tables) == counts
+
+
+@pytest.mark.parametrize("flag", ["--load-test", "--large-course"])
 @pytest.mark.parametrize(
     "changes",
     [{"llm_provider_override": ""}, {"frontend_url": "https://vivacode.vercel.app"}],
 )
-def test_the_load_test_is_refused_with_real_ai_or_outside_a_laptop(
+def test_the_test_courses_are_refused_with_real_ai_or_outside_a_laptop(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     db_session: Session,
     test_settings: Settings,
     changes: dict[str, str],
+    flag: str,
 ) -> None:
     settings = test_settings.model_copy(update=changes)
     monkeypatch.setattr(seed, "get_settings", lambda: settings)
 
-    assert seed.main(["--load-test"], session=db_session) == 1
+    assert seed.main([flag], session=db_session) == 1
     assert "LLM_PROVIDER_OVERRIDE=fake" in capsys.readouterr().err
     assert _counts(db_session, (User,)) == {"User": 0}

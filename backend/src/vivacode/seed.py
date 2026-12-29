@@ -18,7 +18,8 @@ It works in two steps, each saved on its own:
    demo's own. After that they belong to whoever uses the demo: a later run never
    changes, repairs or adds to them.
 
-`--load-test` also adds a separate course for the load test (seed_load_test.py).
+`--load-test` also adds a separate course for the load test (seed_load_test.py), and
+`--large-course` one with 200 students (seed_large_course.py).
 
 With --on-start (the backend container's start command) the seed never stops the server
 from starting: outside a local setup, or when seeding fails, it prints a warning and
@@ -53,6 +54,7 @@ from vivacode.models import (
 )
 from vivacode.repo_builder import Identity
 from vivacode.seed_content import Timeline, add_starting_points
+from vivacode.seed_large_course import seed_large_course
 from vivacode.seed_load_test import seed_load_test
 from vivacode.seed_repos import LIBRARY_LOANS, STUDY_PLANNER, DemoRepo, import_demo_repo
 from vivacode.services.passwords import hash_password, normalize_email, validate_password_error
@@ -376,12 +378,17 @@ def seed_demo_content(
 
 
 def _seed_all(
-    session: Session, settings: Settings, password: str, *, load_test: bool
+    session: Session, settings: Settings, password: str, *, load_test: bool, large_course: bool
 ) -> SeedResult:
     result = seed_demo_data(session, password=password)
     seed_demo_content(session, settings, result)
     if load_test:
         lines = seed_load_test(
+            session, settings, lecturer=result.users[DEMO_LECTURER.email], password=password
+        )
+        result.notes.extend(lines)
+    if large_course:
+        lines = seed_large_course(
             session, settings, lecturer=result.users[DEMO_LECTURER.email], password=password
         )
         result.notes.extend(lines)
@@ -441,15 +448,23 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
         help="Also add a separate course with 20 students and open vivas for the load "
         "test, or reset it. Only on a laptop or CI, with LLM_PROVIDER_OVERRIDE=fake.",
     )
+    parser.add_argument(
+        "--large-course",
+        action="store_true",
+        help="Also add a separate course with 200 students in 50 teams, to check the staff "
+        "pages with a full course. Same limits as --load-test.",
+    )
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     settings = get_settings()
     local = _is_local(settings.frontend_url)
-    if args.load_test and not (local and settings.llm_provider_override == "fake"):
+    if (args.load_test or args.large_course) and not (
+        local and settings.llm_provider_override == "fake"
+    ):
         print(
-            "Error: --load-test only runs on a laptop or CI (FRONTEND_URL on this machine) "
-            "with LLM_PROVIDER_OVERRIDE=fake, so it can never reach real students or a "
-            "real AI provider. Nothing was created.",
+            "Error: --load-test and --large-course only run on a laptop or CI (FRONTEND_URL "
+            "on this machine) with LLM_PROVIDER_OVERRIDE=fake, so they can never reach real "
+            "students or a real AI provider. Nothing was created.",
             file=sys.stderr,
         )
         return 1
@@ -478,7 +493,9 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
         return 1
 
     try:
-        result = _run_seed(session, settings, password, load_test=args.load_test)
+        result = _run_seed(
+            session, settings, password, load_test=args.load_test, large_course=args.large_course
+        )
     except Exception:
         if not args.on_start:
             raise
@@ -496,14 +513,23 @@ def main(argv: Sequence[str] | None = None, *, session: Session | None = None) -
 
 
 def _run_seed(
-    session: Session | None, settings: Settings, password: str, *, load_test: bool
+    session: Session | None,
+    settings: Settings,
+    password: str,
+    *,
+    load_test: bool,
+    large_course: bool,
 ) -> SeedResult:
     if session is not None:
-        return _seed_all(session, settings, password, load_test=load_test)
+        return _seed_all(
+            session, settings, password, load_test=load_test, large_course=large_course
+        )
     configure_database(settings.database_url)
     db_session = get_session_factory()()
     try:
-        return _seed_all(db_session, settings, password, load_test=load_test)
+        return _seed_all(
+            db_session, settings, password, load_test=load_test, large_course=large_course
+        )
     except Exception:
         db_session.rollback()
         raise
