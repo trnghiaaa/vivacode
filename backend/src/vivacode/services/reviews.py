@@ -662,9 +662,13 @@ def _questions(
 
 
 def _about_viva(flag: AnalysisFlag, student_id: uuid.UUID, paths: set[str]) -> bool:
-    """Whether a flag of the student's own repository is on their work or the code
-    they were asked about."""
-    return flag.user_id == student_id or flag.file_path in paths
+    """Whether a flag of the student's own repository is on their work, the code
+    they were asked about, or the repository as a whole."""
+    return (
+        flag.user_id == student_id
+        or flag.file_path in paths
+        or (flag.user_id is None and flag.file_path is None)
+    )
 
 
 def _analysis_flag_rows(session: Session, repository_ids: list[uuid.UUID]) -> list[AnalysisFlag]:

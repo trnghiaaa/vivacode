@@ -316,3 +316,47 @@ class AnalysisFlag(Base):
         default="analysis",
         server_default=text("'analysis'"),
     )
+
+
+class CommitCheck(Base):
+    """Per-commit authorship integrity and push-timing record (M4, PBI-30)."""
+
+    __tablename__ = "commit_check"
+    __table_args__ = (UniqueConstraint("repository_id", "commit_sha"),)
+
+    repository_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("repository.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    commit_sha: Mapped[str] = mapped_column(Text, nullable=False)
+    author_email: Mapped[str] = mapped_column(Text, nullable=False)
+    committer_email: Mapped[str] = mapped_column(Text, nullable=False)
+    committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    github_author_login: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pr_author_login: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pusher_login: Mapped[str | None] = mapped_column(Text, nullable=True)
+    pushed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    squash_merge: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    verified_github_web: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    github_merge: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    mismatch: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )

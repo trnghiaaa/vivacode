@@ -47,6 +47,7 @@ from vivacode.models import (
     AnalysisFlag,
     Assignment,
     Authorship,
+    CommitCheck,
     Course,
     CourseMember,
     FunctionUnit,
@@ -89,6 +90,7 @@ class DeletedRows:
     authorship: int = 0
     hot_spots: int = 0
     analysis_flags: int = 0
+    commit_checks: int = 0
     git_aliases: int = 0
     repositories_reset: int = 0
 
@@ -252,6 +254,9 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
     )
     rows.analysis_flags = _count(
         session, delete(AnalysisFlag).where(AnalysisFlag.repository_id.in_(repositories))
+    )
+    rows.commit_checks = _count(
+        session, delete(CommitCheck).where(CommitCheck.repository_id.in_(repositories))
     )
     rows.git_aliases = _count(
         session, delete(GitAlias).where(GitAlias.team_id.in_(team_ids(course_id)))

@@ -589,14 +589,14 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] If the large one takes over 5 minutes: agree on a larger machine, a lower line limit, or skipping blame for files that cannot become questions
   - [ ] Post the timings and peak memory in #55 and the team chat; note any setup step that was not obvious
 - [ ] **End-to-end tests: deadlines** (PBI-31 Interruptions and session expiry). Read: §10 Page refresh; §16 End to end.
-  - [ ] A reload brings back only the remaining time
-  - [ ] A turn past its deadline closes as 'no answer'
-  - [ ] A network cut during upload, then the saved recording uploads first
+  - [x] A reload brings back only the remaining time
+  - [x] A turn past its deadline closes as 'no answer'
+  - [x] A network cut during upload, then the saved recording uploads first
   - [ ] 2 reloads raise the 'repeated reloads' flag; the 4th interruption pauses the viva
-- [ ] **End-to-end tests: fullscreen, second tab, pause** (PBI-33 One tab, pause and continue). Read: §16 End to end.
-  - [ ] Leaving fullscreen is logged and prompts to go back
-  - [ ] A second tab stops the older one
-  - [ ] The pause after 3 interruptions, then Continue
+- [x] **End-to-end tests: fullscreen, second tab, pause** (PBI-33 One tab, pause and continue). Read: §16 End to end.
+  - [x] Leaving fullscreen is logged and prompts to go back
+  - [x] A second tab stops the older one
+  - [x] The pause after 3 interruptions, then Continue
 - [x] **End-to-end test: waiting room** (PBI-34 Concurrency cap and waiting room). Read: §16 End to end.
   - [x] Cap of 1, two students: the second waits, then starts by itself
 - [ ] **Restore drill** (PBI-42 Production, backups and scheduled tasks). Read: §18 Backups; §14 Recoverability.
@@ -669,12 +669,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Backend core
 
-- [ ] **Commit and comment checks** (PBI-30 Authorship integrity checks). Read: §5 M4; §9 (instruction-like comments); §11 CommitCheck, AnalysisFlag.
-  - [ ] Compare author, committer and the GitHub account that pushed or opened the pull request for each commit (CommitCheck)
-  - [ ] Label squash merges by a team lead instead of flagging them
-  - [ ] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
-  - [ ] Detect comments that look like instructions to an AI
-  - [ ] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
+- [x] **Commit and comment checks** (PBI-30 Authorship integrity checks). Read: §5 M4; §9 (instruction-like comments); §11 CommitCheck, AnalysisFlag.
+  - [x] Compare author, committer and the GitHub account that pushed or opened the pull request for each commit (CommitCheck)
+  - [x] Label squash merges by a team lead instead of flagging them
+  - [x] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
+  - [x] Detect comments that look like instructions to an AI
+  - [x] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
 - [ ] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
   - [ ] Match GitHub noreply emails to students through the API (team token, batched calls)
   - [ ] Until this lands, lecturers map noreply emails by hand on L7

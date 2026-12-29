@@ -33,7 +33,10 @@ from vivacode.schemas.teams import (
     TeamMemberOut,
     TeamRef,
 )
-from vivacode.services.authorship import recompute_repository_authorship
+from vivacode.services.authorship import (
+    recompute_repository_authorship,
+    recompute_repository_integrity_flags,
+)
 from vivacode.services.course_data import lock_course, stop_jobs
 from vivacode.services.courses import (
     Access,
@@ -211,11 +214,20 @@ def recompute_analysed_team_repo(
     *,
     settings: Settings,
 ) -> None:
-    """Bring an analysed repository's authorship and hot spots in line with its
+    """Bring an analysed repository's authorship, flags and hot spots in line with its
     team's members and mapped emails. Does not commit."""
     if repo is None or repo.analysed_at is None:
         return
     recompute_repository_authorship(session, repository_id=repo.id, team_id=repo.team_id)
+    team = session.get(Team, repo.team_id)
+    assignment = session.get(Assignment, team.assignment_id) if team is not None else None
+    if assignment is not None:
+        recompute_repository_integrity_flags(
+            session,
+            repository_id=repo.id,
+            team_id=repo.team_id,
+            deadline=assignment.deadline,
+        )
     recompute_repository_hotspots(
         session,
         repository_id=repo.id,
