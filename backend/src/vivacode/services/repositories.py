@@ -405,7 +405,7 @@ def make_import_job_handler(
                         github_meta = gh_client.fetch_repo_metadata(
                             gh_repo[0], gh_repo[1], commit_sha
                         )
-                        expand_push_ranges(checkout.path, github_meta)
+                        expand_push_ranges(local_commits, github_meta)
                         if github_meta.partial:
                             ctx.append_log(
                                 "GitHub commit and push check was incomplete; "

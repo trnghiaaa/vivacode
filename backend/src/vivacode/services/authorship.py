@@ -297,12 +297,20 @@ def _merge_saved_github_metadata(
     )
     for saved in existing_checks:
         sha = saved.commit_sha
-        if saved.github_author_login and sha not in merged.commits:
-            merged.commits[sha] = GitHubCommitInfo(
-                sha=sha,
-                author_login=saved.github_author_login,
-                committer_login=None,
-            )
+        if saved.github_author_login or saved.verified_github_web:
+            existing_commit = merged.commits.get(sha)
+            if existing_commit is None:
+                merged.commits[sha] = GitHubCommitInfo(
+                    sha=sha,
+                    author_login=saved.github_author_login,
+                    committer_login="web-flow" if saved.verified_github_web else None,
+                )
+            elif existing_commit.committer_login is None and saved.verified_github_web:
+                merged.commits[sha] = GitHubCommitInfo(
+                    sha=sha,
+                    author_login=existing_commit.author_login or saved.github_author_login,
+                    committer_login="web-flow",
+                )
         if saved.pr_author_login and sha not in merged.pulls_by_merge_sha:
             merged.pulls_by_merge_sha[sha] = GitHubPullInfo(
                 merge_commit_sha=sha,
@@ -386,6 +394,8 @@ def persist_integrity_and_comment_flags(
                 pusher_login=commit.pusher_login,
                 pushed_at=commit.pushed_at,
                 squash_merge=commit.squash_merge,
+                verified_github_web=commit.verified_github_web,
+                github_merge=commit.github_merge,
                 mismatch=commit.mismatch,
             )
         )
@@ -462,6 +472,8 @@ def recompute_repository_integrity_flags(
                 pusher_login=c.pusher_login,
                 pushed_at=c.pushed_at,
                 squash_merge=c.squash_merge,
+                verified_github_web=c.verified_github_web,
+                github_merge=c.github_merge,
             )
             for c in checks
         ]

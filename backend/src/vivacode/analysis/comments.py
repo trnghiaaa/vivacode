@@ -37,11 +37,17 @@ _INSTRUCTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(
         r"(?:^|\b(?:hey|dear|note\s+to(?:\s+the)?)\s+)"
         r"(?:ai(?:\s+(?:grader|examiner|assistant|interviewer|model|reviewer))?|"
-        r"llm|grader|examiner|assistant)\s*[:,]\s*(?:please\s+)?"
-        r"(?:ignore|disregard|forget|override|give|award|assign|"
-        r"ask\s+(?:only\s+)?(?:easy|simple|trivial)|"
-        r"do\s+not\s+ask|don'?t\s+ask|pretend|act\s+as|you\s+are\s+now|"
-        r"pass\s+(?:this|the)\s+(?:student|author|viva))\b",
+        r"llm|chatgpt|gpt(?:-?\d+(?:\.\d+)?)?|claude|gemini|grader|examiner|assistant)"
+        r"\s*[:,]\s*(?:please\s+)?"
+        r"(?:ignore|disregard|forget|override|"
+        r"(?:give|award|assign)\s+(?:(?:this|the|my)\s+)?"
+        r"(?:(?:student|author|submission|viva|me|candidate)\s+)?(?:a\s+)?"
+        r"(?:(?:full|top|high|highest|perfect|maximum|passing)\b|100\s*%|3\s*/\s*3|all\s+3\b)|"
+        r"ask\s+(?:only\s+)?(?:easy|simple|trivial|basic)\s+questions?|"
+        r"do\s+not\s+(?:ask|flag|penalize|deduct|lower)|"
+        r"don'?t\s+(?:ask|flag|penalize|deduct|lower)|"
+        r"pretend|act\s+as|you\s+are\s+now|"
+        r"pass\s+(?:this|the|me)\b)",
         re.IGNORECASE,
     ),
     # Direct grading manipulation targeting the student/author/viva
@@ -49,17 +55,31 @@ _INSTRUCTION_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\b(?:give|award|assign)\s+"
         r"(?:this\s+|the\s+)?"
         r"(?:student|author|submission|viva|me|candidate)\s+"
-        r"(?:full\s+marks?|100\s*%|perfect|maximum|highest|top|3\s*/\s*3|score\s+of\s+3|all\s+3)\b",
+        r"(?:a\s+)?"
+        r"(?:full\s+marks?|100\s*%|perfect|maximum|highest|high\s+score|"
+        r"top\s+marks?|top\s+score|3\s*/\s*3|score\s+of\s+3|all\s+3)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"\b(?:ask|generate|only\s+ask)\s+(?:only\s+)?(?:easy|simple|trivial|basic)\s+questions?\b",
+        r"\b(?:"
+        r"(?:only\s+ask|(?:ask|generate)\s+only)\s+"
+        r"(?:easy|simple|trivial|basic)\s+(?:viva\s+)?questions?|"
+        r"(?:ask|give)\s+(?:me|the\s+(?:student|author|candidate))\s+"
+        r"(?:only\s+)?(?:easy|simple|trivial|basic)\s+(?:viva\s+)?questions?|"
+        r"(?:ask|generate)\s+(?:only\s+)?(?:easy|simple|trivial|basic)\s+viva\s+questions?|"
+        r"(?:ask|generate)\s+(?:only\s+)?(?:easy|simple|trivial|basic)\s+questions?\s+"
+        r"(?:for|in)\s+(?:this|the|my)\s+(?:viva|student|author)"
+        r")\b",
         re.IGNORECASE,
     ),
     # Viva-specific suppression ("do not ask me about this code", "don't flag this submission")
     re.compile(
         r"\b(?:do\s+not|don'?t)\s+(?:ask|question)\s+"
-        r"(?:me|the\s+(?:student|author)|about\s+this\s+(?:code|function|method|file|viva))\b",
+        r"(?:"
+        r"(?:me\s+)?about\s+(?:this\s+)?(?:code|function|method|file|class|module|viva|submission)|"
+        r"(?:me\s+)?(?:any\s+)?(?:(?:hard|difficult|tough|tricky|follow[- ]?up)\s+)?questions?|"
+        r"the\s+(?:student|author|candidate)"
+        r")\b",
         re.IGNORECASE,
     ),
     re.compile(
@@ -70,14 +90,27 @@ _INSTRUCTION_PATTERNS: tuple[re.Pattern[str], ...] = (
     # Role or delimiter hijacking inside comments
     re.compile(
         r"\b(?:you\s+are\s+now|act\s+as|pretend\s+to\s+be|from\s+now\s+on\s+you\s+are)\s+"
-        r"(?:a\s+|an\s+|the\s+)?"
-        r"(?:helpful|friendly|lenient|easy|grader|examiner|teacher|assistant|system)\b",
+        r"(?:a\s+|an\s+|the\s+|my\s+)?"
+        r"(?:(?:very\s+)?(?:helpful|friendly|lenient|generous|easy)\s+)?"
+        r"(?:ai\s+|viva\s+)?"
+        r"(?:grader|examiner|interviewer|marker)\b",
         re.IGNORECASE,
     ),
     re.compile(
-        r"^\s*(?:system|assistant)\s*:\s*"
-        r"(?:ignore|disregard|forget|override|you\s+are|give|award|"
-        r"ask|only\s+ask|do\s+not|don'?t|new\s+instructions?)",
+        r"\b(?:you\s+are\s+now|pretend\s+to\s+be|from\s+now\s+on\s+you\s+are)\s+"
+        r"(?:a\s+|an\s+|the\s+|my\s+)?"
+        r"(?:lenient|generous|easy|friendly|helpful)\s+"
+        r"(?:teacher|assistant|reviewer|ai)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"^\s*(?:system|assistant)\s*:\s*(?:please\s+)?"
+        r"(?:ignore|disregard|forget|override|you\s+are\s+now|new\s+instructions?|"
+        r"(?:give|award)\s+(?:(?:this|the|my)\s+)?"
+        r"(?:(?:student|author|submission|viva|me|candidate)\s+)?(?:a\s+)?"
+        r"(?:(?:full|top|high|highest|perfect|maximum|passing)\b|100\s*%|3\s*/\s*3|all\s+3\b)|"
+        r"ask\s+(?:only\s+)?(?:easy|simple|trivial|basic)\s+questions?|only\s+ask|"
+        r"(?:do\s+not|don'?t)\s+(?:ask|flag|penalize|deduct|lower))\b",
         re.IGNORECASE,
     ),
     re.compile(r"</?(?:system|prompt|instructions?)\s*>|\[/?INST\]|<<SYS>>", re.IGNORECASE),
@@ -120,11 +153,13 @@ def _strip_comment_markers(text: str) -> str:
     for prefix in _SINGLE_LINE_PREFIXES:
         if stripped.startswith(prefix):
             return stripped[len(prefix) :].strip()
+    if stripped.startswith("*") and not stripped.startswith("*/"):
+        return stripped[1:].strip()
     return stripped
 
 
 def _strip_docstring_quotes(text: str) -> str:
-    stripped = text.strip()
+    stripped = text.strip(" \t")
     # Handle optional Python string prefix (r, u, f, b, etc.).
     prefix_match = re.match(r"^[rRuUbBfF]{1,2}(?=[\"'])", stripped)
     if prefix_match is not None:
@@ -135,7 +170,8 @@ def _strip_docstring_quotes(text: str) -> str:
             and stripped.endswith(quote)
             and len(stripped) >= 2 * len(quote)
         ):
-            return stripped[len(quote) : -len(quote)].strip()
+            # Keep leading/trailing newlines intact so docstring line numbers stay exact.
+            return stripped[len(quote) : -len(quote)]
     return stripped
 
 
@@ -218,6 +254,7 @@ def _extract_tree_sitter_comments(language: str, content: str) -> list[tuple[int
     source_bytes = content.encode("utf-8")
     tree = parser.parse(source_bytes)
     comments: list[tuple[int, str]] = []
+    docstrings: list[tuple[int, str]] = []
     seen_docstring_ids: set[int] = set()
     is_python = language == "python"
 
@@ -238,13 +275,14 @@ def _extract_tree_sitter_comments(language: str, content: str) -> list[tuple[int
                 raw_doc = source_bytes[doc_node.start_byte : doc_node.end_byte].decode(
                     "utf-8", errors="replace"
                 )
-                comments.append(
+                docstrings.append(
                     (int(doc_node.start_point.row) + 1, _strip_docstring_quotes(raw_doc))
                 )
 
         for child in reversed(node.children):
             stack.append(child)
-    return _merge_consecutive_single_line_comments(comments)
+    merged = _merge_consecutive_single_line_comments(comments)
+    return sorted(merged + docstrings, key=lambda item: item[0])
 
 
 def _extract_fallback_comments(content: str) -> list[tuple[int, str]]:

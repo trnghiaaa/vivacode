@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, Literal
 
 import httpx
 
@@ -27,6 +27,7 @@ _ZERO_SHA = "0" * 40
 _PUSH_ACTIVITY_TYPES: frozenset[str] = frozenset(
     {"push", "force_push", "pr_merge", "branch_creation"}
 )
+PushActivityType = Literal["push", "force_push", "pr_merge", "branch_creation"]
 
 
 def parse_github_repo(url: str) -> tuple[str, str] | None:
@@ -104,6 +105,7 @@ class GitHubPushRange:
     after_sha: str
     pusher_login: str | None = None
     pushed_at: datetime | None = None
+    activity_type: PushActivityType = "push"
 
 
 @dataclass(slots=True)
@@ -282,13 +284,16 @@ class GitHubClient:
             if not items:
                 return
             for item in items:
+                merged_at = _parse_iso_utc(item.get("merged_at"))
+                if merged_at is None:
+                    continue
                 normalized_sha = _normalize_sha(item.get("merge_commit_sha"))
                 if not normalized_sha:
                     continue
                 meta.pulls_by_merge_sha[normalized_sha] = GitHubPullInfo(
                     merge_commit_sha=normalized_sha,
                     author_login=_login_from(item.get("user")),
-                    merged_at=_parse_iso_utc(item.get("merged_at")),
+                    merged_at=merged_at,
                 )
             if len(items) < PAGE_SIZE:
                 return
@@ -333,6 +338,7 @@ class GitHubClient:
                             after_sha=head_sha,
                             pusher_login=pusher,
                             pushed_at=pushed_at,
+                            activity_type="branch_creation" if before_sha is None else "push",
                         )
                     )
                 commits = payload.get("commits")
@@ -384,6 +390,7 @@ class GitHubClient:
                         after_sha=after_sha,
                         pusher_login=actor,
                         pushed_at=timestamp,
+                        activity_type=activity_type,  # type: ignore[arg-type]
                     )
                 )
             if len(items) < PAGE_SIZE:

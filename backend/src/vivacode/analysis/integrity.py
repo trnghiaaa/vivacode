@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from vivacode.analysis.clone import ImportAnalysisError, _run_git
-from vivacode.analysis.github_api import GitHubClient, GitHubRepoMetadata
+from vivacode.analysis.github_api import GitHubClient, GitHubPushRange, GitHubRepoMetadata
 
 GITHUB_COMMITTER_EMAILS: frozenset[str] = frozenset({"noreply@github.com"})
 GITHUB_BOT_LOGINS: frozenset[str] = frozenset({"web-flow"})
@@ -69,6 +69,8 @@ class EvaluatedCommit:
     late_push: bool
     mismatch_reason: MismatchReason | None
     file_path: str | None
+    verified_github_web: bool = False
+    github_merge: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +86,8 @@ class CommitCheckSnapshot:
     pusher_login: str | None
     pushed_at: datetime | None
     squash_merge: bool
+    verified_github_web: bool = False
+    github_merge: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,44 +102,152 @@ class IntegrityFlag:
     detail: str
 
 
-def _commit_exists(repo_dir: Path, sha: str) -> bool:
-    proc = _run_git(["cat-file", "-e", f"{sha}^{{commit}}"], cwd=repo_dir)
-    return proc.returncode == 0
-
-
-def expand_push_ranges(repo_dir: Path, github: GitHubRepoMetadata) -> None:
-    """Assign each push range's timestamp and actor to every commit it brought in.
-
-    Real GitHub PushEvent and Activity API payloads omit the commit list, giving only
-    `before` and `after` (`head`). Expanding against local Git history preserves the
-    earliest push time for every commit, including initial pushes of new branches.
-    """
-    for rng in github.push_ranges:
-        if not _commit_exists(repo_dir, rng.after_sha):
+def _collect_new_ancestors(
+    start_sha: str,
+    parents_by_sha: Mapping[str, tuple[str, ...]],
+    stop_at: set[str],
+) -> set[str]:
+    """Return ancestors of `start_sha` present in `parents_by_sha` that are not in `stop_at`."""
+    if start_sha not in parents_by_sha or start_sha in stop_at:
+        return set()
+    visited: set[str] = set()
+    stack = [start_sha]
+    while stack:
+        sha = stack.pop()
+        if sha in visited or sha in stop_at or sha not in parents_by_sha:
             continue
-        if rng.before_sha and _commit_exists(repo_dir, rng.before_sha):
-            proc = _run_git(
-                ["rev-list", f"{rng.before_sha}..{rng.after_sha}"],
-                cwd=repo_dir,
-            )
-            shas = (
-                [line.strip().lower() for line in proc.stdout.splitlines() if line.strip()]
-                if proc.returncode == 0
-                else [rng.after_sha]
-            )
-        elif rng.before_sha is None:
-            proc = _run_git(["rev-list", rng.after_sha], cwd=repo_dir)
-            shas = (
-                [line.strip().lower() for line in proc.stdout.splitlines() if line.strip()]
-                if proc.returncode == 0
-                else [rng.after_sha]
-            )
-        else:
-            # Non-zero before_sha is missing locally (e.g. force-push); stamp only the tip.
-            shas = [rng.after_sha]
+        visited.add(sha)
+        for parent in parents_by_sha[sha]:
+            if parent not in visited and parent not in stop_at and parent in parents_by_sha:
+                stack.append(parent)
+    return visited
 
-        for sha in shas:
+
+def expand_push_ranges(commits: Sequence[LocalCommit], github: GitHubRepoMetadata) -> None:
+    """Assign push timestamps and actors to newly introduced commits using in-memory history.
+
+    Walks GitHub push events and merged PRs from oldest to newest while tracking commits
+    already known to be on GitHub, so:
+    - `branch_creation` never restamps older history from before the event window;
+    - `pr_merge` stamps only the merge commit itself, never attributing inner PR commits to
+      the person who clicked merge;
+    - `force_push` with a missing `before_sha` stamps every commit not already on GitHub;
+    - zero Git subprocesses are spawned per push.
+    """
+    if not github.push_ranges and not github.pulls_by_merge_sha:
+        return
+
+    parents_by_sha: dict[str, tuple[str, ...]] = {c.sha: c.parent_shas for c in commits}
+    if not parents_by_sha:
+        return
+
+    pr_merge_shas: set[str] = set(github.pulls_by_merge_sha) | {
+        rng.after_sha for rng in github.push_ranges if rng.activity_type == "pr_merge"
+    }
+
+    # Tuple layout: (sort_key, kind, rng_or_none, merge_sha_or_none, is_pr_merge)
+    timeline: list[
+        tuple[
+            tuple[bool, datetime, int, int],
+            str,
+            GitHubPushRange | None,
+            str | None,
+            bool,
+        ]
+    ] = []
+    max_utc = datetime.max.replace(tzinfo=UTC)
+
+    for idx, rng in enumerate(github.push_ranges):
+        is_pr_merge = (rng.activity_type == "pr_merge") or (rng.after_sha in pr_merge_shas)
+        if is_pr_merge:
+            priority = 3
+        elif rng.activity_type in ("push", "force_push"):
+            priority = 1
+        else:
+            priority = 2
+        event_time = _to_utc(rng.pushed_at) if rng.pushed_at is not None else max_utc
+        timeline.append(
+            ((rng.pushed_at is None, event_time, priority, idx), "range", rng, None, is_pr_merge)
+        )
+
+    offset = len(github.push_ranges)
+    for idx, pull in enumerate(github.pulls_by_merge_sha.values()):
+        if pull.merged_at is None:
+            continue
+        event_time = _to_utc(pull.merged_at)
+        timeline.append(
+            ((False, event_time, 4, offset + idx), "pull", None, pull.merge_commit_sha, True)
+        )
+
+    timeline.sort(key=lambda entry: entry[0])
+
+    # Pass 1: seed commits that were already on GitHub before our earliest event window.
+    pre_window_known: set[str] = set()
+    earlier_after_shas: set[str] = set()
+    earlier_bounded_introduced: set[str] = set()
+
+    for _, kind, rng, merge_sha, is_pr_merge in timeline:
+        if kind == "pull":
+            if merge_sha is not None and merge_sha in parents_by_sha:
+                earlier_after_shas.add(merge_sha)
+            continue
+        assert rng is not None
+        if (
+            rng.before_sha is not None
+            and rng.before_sha in parents_by_sha
+            and rng.before_sha not in earlier_after_shas
+            and rng.before_sha not in earlier_bounded_introduced
+            and rng.before_sha not in pre_window_known
+        ):
+            pre_window_known.update(
+                _collect_new_ancestors(
+                    rng.before_sha,
+                    parents_by_sha,
+                    pre_window_known | earlier_bounded_introduced,
+                )
+            )
+        if rng.after_sha in parents_by_sha:
+            earlier_after_shas.add(rng.after_sha)
+            if not is_pr_merge and rng.before_sha is not None and rng.before_sha in parents_by_sha:
+                stop = pre_window_known | earlier_bounded_introduced | {rng.before_sha}
+                earlier_bounded_introduced.update(
+                    _collect_new_ancestors(rng.after_sha, parents_by_sha, stop)
+                )
+
+    # Pass 2: walk oldest-to-newest and stamp only newly introduced commits.
+    if github.push_ranges:
+        github.pushes_by_sha.clear()
+    known_on_github: set[str] = set(pre_window_known)
+
+    for _, kind, rng, merge_sha, is_pr_merge in timeline:
+        if kind == "pull":
+            if merge_sha is not None and merge_sha in parents_by_sha:
+                known_on_github.update(
+                    _collect_new_ancestors(merge_sha, parents_by_sha, known_on_github)
+                )
+            continue
+        assert rng is not None
+        if rng.before_sha is not None and rng.before_sha in parents_by_sha:
+            known_on_github.update(
+                _collect_new_ancestors(rng.before_sha, parents_by_sha, known_on_github)
+            )
+        if rng.after_sha not in parents_by_sha:
+            continue
+
+        if is_pr_merge:
+            if rng.after_sha not in known_on_github:
+                GitHubClient._record_push(
+                    github.pushes_by_sha, rng.after_sha, rng.pusher_login, rng.pushed_at
+                )
+            known_on_github.update(
+                _collect_new_ancestors(rng.after_sha, parents_by_sha, known_on_github)
+            )
+            continue
+
+        new_shas = _collect_new_ancestors(rng.after_sha, parents_by_sha, known_on_github)
+        for sha in new_shas:
             GitHubClient._record_push(github.pushes_by_sha, sha, rng.pusher_login, rng.pushed_at)
+        known_on_github.update(new_shas)
 
 
 def read_repo_commits(
@@ -371,6 +483,8 @@ def evaluate_commits(
                 late_push=late_push,
                 mismatch_reason=mismatch_reason,
                 file_path=file_path,
+                verified_github_web=is_verified_github_web_commit,
+                github_merge=is_github_merge,
             )
         )
 
@@ -414,23 +528,16 @@ def flags_from_commit_checks(
     flags: list[IntegrityFlag] = []
 
     for check in checks:
-        has_row_github = bool(
-            check.github_author_login or check.pr_author_login or check.pusher_login
-        )
-        is_github_merge = (
-            not check.squash_merge
-            and not has_row_github
-            and check.committer_email in GITHUB_COMMITTER_EMAILS
-        )
         mismatch, mismatch_reason = evaluate_mismatch(
             author_email=check.author_email,
             committer_email=check.committer_email,
             squash_merge=check.squash_merge,
-            is_github_merge=is_github_merge,
+            is_github_merge=check.github_merge,
             github_author_login=check.github_author_login,
             pr_author_login=check.pr_author_login,
             pusher_login=check.pusher_login,
             email_to_user=email_to_user,
+            is_verified_github_web_commit=check.verified_github_web,
         )
         mismatches[check.commit_sha] = mismatch
         committed_at = _to_utc(check.committed_at)

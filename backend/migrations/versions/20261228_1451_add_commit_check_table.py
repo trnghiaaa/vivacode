@@ -30,6 +30,18 @@ def upgrade() -> None:
         sa.Column("pusher_login", sa.Text(), nullable=True),
         sa.Column("pushed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("squash_merge", sa.Boolean(), server_default=sa.text("false"), nullable=False),
+        sa.Column(
+            "verified_github_web",
+            sa.Boolean(),
+            server_default=sa.text("false"),
+            nullable=False,
+        ),
+        sa.Column(
+            "github_merge",
+            sa.Boolean(),
+            server_default=sa.text("false"),
+            nullable=False,
+        ),
         sa.Column("mismatch", sa.Boolean(), server_default=sa.text("false"), nullable=False),
         sa.Column("id", sa.Uuid(), server_default=sa.text("gen_random_uuid()"), nullable=False),
         sa.Column(

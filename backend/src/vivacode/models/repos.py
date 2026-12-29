@@ -342,6 +342,18 @@ class CommitCheck(Base):
         default=False,
         server_default=text("false"),
     )
+    verified_github_web: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
+    github_merge: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        default=False,
+        server_default=text("false"),
+    )
     mismatch: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
