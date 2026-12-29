@@ -593,10 +593,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] A turn past its deadline closes as 'no answer'
   - [x] A network cut during upload, then the saved recording uploads first
   - [ ] 2 reloads raise the 'repeated reloads' flag; the 4th interruption pauses the viva
-- [ ] **End-to-end tests: fullscreen, second tab, pause** (PBI-33 One tab, pause and continue). Read: §16 End to end.
-  - [ ] Leaving fullscreen is logged and prompts to go back
-  - [ ] A second tab stops the older one
-  - [ ] The pause after 3 interruptions, then Continue
+- [x] **End-to-end tests: fullscreen, second tab, pause** (PBI-33 One tab, pause and continue). Read: §16 End to end.
+  - [x] Leaving fullscreen is logged and prompts to go back
+  - [x] A second tab stops the older one
+  - [x] The pause after 3 interruptions, then Continue
 - [ ] **End-to-end test: waiting room** (PBI-34 Concurrency cap and waiting room). Read: §16 End to end.
   - [ ] Cap of 1, two students: the second waits, then starts by itself
 - [ ] **Restore drill** (PBI-42 Production, backups and scheduled tasks). Read: §18 Backups; §14 Recoverability.
