@@ -461,7 +461,7 @@ def test_the_large_course_has_students_at_every_step_and_is_added_once(
     states = db_session.scalars(
         select(VivaSession.state).where(VivaSession.assignment_id == assignment.id)
     ).all()
-    assert sorted(states) == ["ready"] * 2 + ["submitted"] * 4
+    assert states == ["submitted"] * 4
     _sign_in(client, seed_large_course.large_course_email(8))
     assert client.get("/api/v1/me").status_code == 200
 

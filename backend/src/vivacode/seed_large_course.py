@@ -7,7 +7,7 @@ run changes nothing.
 Each team of 4 has a copy of the library-loans repo, and its members are at different steps:
 
 1 and 2: viva submitted and scored.
-3: viva open.
+3: questions waiting for review.
 4: no commits, so no questions.
 """
 
@@ -135,14 +135,15 @@ def seed_large_course(
                 session, assignment, student, written_for=name, at=timeline.generated
             )
             total += len(questions)
+            if name not in _FINISHED:
+                continue
             approve_questions(
                 session, assignment, student, questions, lecturer=lecturer, at=timeline.approved
             )
             viva = open_viva(session, assignment, student, lecturer=lecturer, at=timeline.opened)
-            if name in _FINISHED:
-                add_finished_viva(
-                    session, assignment, viva, questions, started_at=timeline.viva_started
-                )
+            add_finished_viva(
+                session, assignment, viva, questions, started_at=timeline.viva_started
+            )
     add_generation_job(session, assignment, at=timeline.generated, questions=total)
     session.commit()
     return [
