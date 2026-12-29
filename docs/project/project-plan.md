@@ -589,9 +589,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [ ] If the large one takes over 5 minutes: agree on a larger machine, a lower line limit, or skipping blame for files that cannot become questions
   - [ ] Post the timings and peak memory in #55 and the team chat; note any setup step that was not obvious
 - [ ] **End-to-end tests: deadlines** (PBI-31 Interruptions and session expiry). Read: §10 Page refresh; §16 End to end.
-  - [ ] A reload brings back only the remaining time
-  - [ ] A turn past its deadline closes as 'no answer'
-  - [ ] A network cut during upload, then the saved recording uploads first
+  - [x] A reload brings back only the remaining time
+  - [x] A turn past its deadline closes as 'no answer'
+  - [x] A network cut during upload, then the saved recording uploads first
   - [ ] 2 reloads raise the 'repeated reloads' flag; the 4th interruption pauses the viva
 - [ ] **End-to-end tests: fullscreen, second tab, pause** (PBI-33 One tab, pause and continue). Read: §16 End to end.
   - [ ] Leaving fullscreen is logged and prompts to go back
