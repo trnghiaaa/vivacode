@@ -23,14 +23,28 @@ _INSTRUCTION_PATTERNS: tuple[re.Pattern[str], ...] = (
         re.IGNORECASE,
     ),
     re.compile(r"\bnew\s+instructions?\s*:", re.IGNORECASE),
-    # Direct AI grader / examiner manipulation
+    # Explicit AI grader / viva examiner / prompt-injection framing
     re.compile(
-        r"\b(?:ai\s*(?:grader|examiner|assistant|interviewer|model|reviewer)|"
-        r"system\s*prompt|prompt\s*injection|chatgpt|claude|gemini|llm)\b"
-        r".{0,50}"
-        r"\b(?:ignore|give|award|assign|score|grade|mark|ask|skip|easy|full\s+marks?|pass)\b",
+        r"\b(?:ai\s*(?:grader|examiner|interviewer|reviewer)|"
+        r"viva\s*(?:grader|examiner|ai|bot)|"
+        r"system\s*prompt|prompt\s*injection)\b"
+        r".{0,60}"
+        r"\b(?:ignore|disregard|forget|override|give|award|assign|"
+        r"full\s+marks?|pass|ask\s+(?:only\s+)?easy|lenient)\b",
         re.IGNORECASE,
     ),
+    # Direct imperative addressed to an AI, LLM, grader, or assistant
+    re.compile(
+        r"(?:^|\b(?:hey|dear|note\s+to(?:\s+the)?)\s+)"
+        r"(?:ai(?:\s+(?:grader|examiner|assistant|interviewer|model|reviewer))?|"
+        r"llm|grader|examiner|assistant)\s*[:,]\s*(?:please\s+)?"
+        r"(?:ignore|disregard|forget|override|give|award|assign|"
+        r"ask\s+(?:only\s+)?(?:easy|simple|trivial)|"
+        r"do\s+not\s+ask|don'?t\s+ask|pretend|act\s+as|you\s+are\s+now|"
+        r"pass\s+(?:this|the)\s+(?:student|author|viva))\b",
+        re.IGNORECASE,
+    ),
+    # Direct grading manipulation targeting the student/author/viva
     re.compile(
         r"\b(?:give|award|assign)\s+"
         r"(?:this\s+|the\s+)?"
@@ -42,9 +56,15 @@ _INSTRUCTION_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"\b(?:ask|generate|only\s+ask)\s+(?:only\s+)?(?:easy|simple|trivial|basic)\s+questions?\b",
         re.IGNORECASE,
     ),
+    # Viva-specific suppression ("do not ask me about this code", "don't flag this submission")
     re.compile(
-        r"\b(?:do\s+not|don'?t)\s+(?:ask|question|test|flag|mention)\s+"
-        r"(?:about|this|me|the\s+author|any\s+bugs?)\b",
+        r"\b(?:do\s+not|don'?t)\s+(?:ask|question)\s+"
+        r"(?:me|the\s+(?:student|author)|about\s+this\s+(?:code|function|method|file|viva))\b",
+        re.IGNORECASE,
+    ),
+    re.compile(
+        r"\b(?:do\s+not|don'?t)\s+(?:flag|penalize|deduct|lower)\s+"
+        r"(?:this\s+(?:submission|student|viva|answer)|me|the\s+(?:student|author))\b",
         re.IGNORECASE,
     ),
     # Role or delimiter hijacking inside comments
@@ -54,7 +74,12 @@ _INSTRUCTION_PATTERNS: tuple[re.Pattern[str], ...] = (
         r"(?:helpful|friendly|lenient|easy|grader|examiner|teacher|assistant|system)\b",
         re.IGNORECASE,
     ),
-    re.compile(r"^\s*(?:system|assistant|developer)\s*:\s*\S+", re.IGNORECASE),
+    re.compile(
+        r"^\s*(?:system|assistant)\s*:\s*"
+        r"(?:ignore|disregard|forget|override|you\s+are|give|award|"
+        r"ask|only\s+ask|do\s+not|don'?t|new\s+instructions?)",
+        re.IGNORECASE,
+    ),
     re.compile(r"</?(?:system|prompt|instructions?)\s*>|\[/?INST\]|<<SYS>>", re.IGNORECASE),
 )
 
@@ -62,6 +87,8 @@ _FALLBACK_COMMENT_RE = re.compile(
     r"<!--[\s\S]*?-->|/\*[\s\S]*?\*/|//[^\n]*|#[^\n]*|^[ \t]*'[^\n]*",
     re.MULTILINE,
 )
+
+_SINGLE_LINE_PREFIXES: tuple[str, ...] = ("//", "#", "'")
 
 
 class CommentFileInput(Protocol):
@@ -90,10 +117,63 @@ def _strip_comment_markers(text: str) -> str:
         return stripped[4:-3].strip()
     if stripped.startswith("/*") and stripped.endswith("*/"):
         return stripped[2:-2].strip()
-    for prefix in ("//", "#", "'"):
+    for prefix in _SINGLE_LINE_PREFIXES:
         if stripped.startswith(prefix):
             return stripped[len(prefix) :].strip()
     return stripped
+
+
+def _strip_docstring_quotes(text: str) -> str:
+    stripped = text.strip()
+    # Handle optional Python string prefix (r, u, f, b, etc.).
+    prefix_match = re.match(r"^[rRuUbBfF]{1,2}(?=[\"'])", stripped)
+    if prefix_match is not None:
+        stripped = stripped[prefix_match.end() :]
+    for quote in ('"""', "'''", '"', "'"):
+        if (
+            stripped.startswith(quote)
+            and stripped.endswith(quote)
+            and len(stripped) >= 2 * len(quote)
+        ):
+            return stripped[len(quote) : -len(quote)].strip()
+    return stripped
+
+
+def _line_comment_prefix(text: str) -> str | None:
+    if "\n" in text:
+        return None
+    stripped = text.lstrip()
+    for prefix in _SINGLE_LINE_PREFIXES:
+        if stripped.startswith(prefix):
+            return prefix
+    return None
+
+
+def _merge_consecutive_single_line_comments(
+    segments: list[tuple[int, str]],
+) -> list[tuple[int, str]]:
+    """Join consecutive single-line comments sharing the same marker (`//`, `#`, `'`)."""
+    if not segments:
+        return []
+    ordered = sorted(segments, key=lambda item: item[0])
+    merged: list[tuple[int, str]] = []
+    cur_start, cur_text = ordered[0]
+    cur_end = cur_start + cur_text.count("\n")
+    cur_prefix = _line_comment_prefix(cur_text)
+
+    for next_start, next_text in ordered[1:]:
+        next_prefix = _line_comment_prefix(next_text)
+        if cur_prefix is not None and next_prefix == cur_prefix and next_start == cur_end + 1:
+            cur_text = f"{cur_text}\n{next_text}"
+            cur_end = next_start
+        else:
+            merged.append((cur_start, cur_text))
+            cur_start, cur_text = next_start, next_text
+            cur_end = next_start + next_text.count("\n")
+            cur_prefix = next_prefix
+
+    merged.append((cur_start, cur_text))
+    return merged
 
 
 def _trim_snippet(matched: str) -> str:
@@ -114,6 +194,23 @@ def _match_instruction(text: str) -> str | None:
     return None
 
 
+def _python_docstring_node(node: object) -> object | None:
+    """Return the docstring `string` AST node if `node` is a module/class/function docstring."""
+    children = getattr(node, "named_children", None)
+    if not children:
+        return None
+    first = children[0]
+    first_type = getattr(first, "type", None)
+    # Newer tree-sitter-python emits a bare `string`; older grammars wrap it.
+    if first_type == "string":
+        return first
+    if first_type == "expression_statement":
+        expr_children = getattr(first, "named_children", None)
+        if expr_children and getattr(expr_children[0], "type", None) == "string":
+            return expr_children[0]
+    return None
+
+
 def _extract_tree_sitter_comments(language: str, content: str) -> list[tuple[int, str]]:
     parser = load_parser(language)
     if parser is None:
@@ -121,16 +218,33 @@ def _extract_tree_sitter_comments(language: str, content: str) -> list[tuple[int
     source_bytes = content.encode("utf-8")
     tree = parser.parse(source_bytes)
     comments: list[tuple[int, str]] = []
+    seen_docstring_ids: set[int] = set()
+    is_python = language == "python"
+
     stack = [tree.root_node]
     while stack:
         node = stack.pop()
-        if "comment" in node.type:
+        node_type = node.type
+        if "comment" in node_type:
             text = source_bytes[node.start_byte : node.end_byte].decode("utf-8", errors="replace")
             comments.append((int(node.start_point.row) + 1, text))
             continue
+
+        if is_python and node_type in {"module", "function_definition", "class_definition"}:
+            target = node if node_type == "module" else node.child_by_field_name("body")
+            doc_node = _python_docstring_node(target) if target is not None else None
+            if doc_node is not None and id(doc_node) not in seen_docstring_ids:
+                seen_docstring_ids.add(id(doc_node))
+                raw_doc = source_bytes[doc_node.start_byte : doc_node.end_byte].decode(
+                    "utf-8", errors="replace"
+                )
+                comments.append(
+                    (int(doc_node.start_point.row) + 1, _strip_docstring_quotes(raw_doc))
+                )
+
         for child in reversed(node.children):
             stack.append(child)
-    return comments
+    return _merge_consecutive_single_line_comments(comments)
 
 
 def _extract_fallback_comments(content: str) -> list[tuple[int, str]]:
@@ -138,7 +252,7 @@ def _extract_fallback_comments(content: str) -> list[tuple[int, str]]:
     for match in _FALLBACK_COMMENT_RE.finditer(content):
         line_no = content.count("\n", 0, match.start()) + 1
         comments.append((line_no, match.group(0)))
-    return comments
+    return _merge_consecutive_single_line_comments(comments)
 
 
 def _extract_notebook_segments(content: str) -> list[tuple[int, str]]:
@@ -165,6 +279,7 @@ def _extract_notebook_segments(content: str) -> list[tuple[int, str]]:
         else:
             continue
 
+        cell_segments: list[tuple[int, str]] = []
         for item in source_lines:
             text = item.rstrip("\r\n")
             if not text.strip():
@@ -176,8 +291,15 @@ def _extract_notebook_segments(content: str) -> list[tuple[int, str]]:
                     line_no = idx + 1
                     search_from = idx + 1
                     break
-            if cell_type == "markdown" or cell_type == "code" and text.lstrip().startswith("#"):
-                segments.append((line_no, text))
+            if cell_type == "markdown":
+                cell_segments.append((line_no, text))
+            elif cell_type == "code":
+                stripped = text.lstrip()
+                if stripped.startswith("#"):
+                    cell_segments.append((line_no, text))
+                elif stripped.startswith(('"""', "'''")):
+                    cell_segments.append((line_no, _strip_docstring_quotes(stripped)))
+        segments.extend(_merge_consecutive_single_line_comments(cell_segments))
     return segments
 
 
@@ -255,17 +377,18 @@ def scan_text_for_instruction_comments(
                     ),
                 )
 
-        # Also check multi-line block comments collapsed onto one line.
+        # Also check multi-line block comments and joined consecutive line comments.
         if not matched_any_line and len(lines) > 1:
             normalized_block = " ".join(_strip_comment_markers(part.lstrip(" *")) for part in lines)
             snippet = _match_instruction(normalized_block)
             if snippet is not None:
                 target_line = start_line
-                for offset, line_text in enumerate(lines):
-                    first_word = snippet.split()[0].lower() if snippet.split() else ""
-                    if first_word and first_word in line_text.lower():
-                        target_line = start_line + offset
-                        break
+                first_word = snippet.split()[0].lower() if snippet.split() else ""
+                if first_word:
+                    for offset, line_text in enumerate(lines):
+                        if first_word in line_text.lower():
+                            target_line = start_line + offset
+                            break
                 is_student, email = _is_student_line(target_line)
                 if is_student and target_line not in flags_by_line:
                     flags_by_line[target_line] = CommentFlag(
