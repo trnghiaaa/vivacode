@@ -42,14 +42,6 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Fix:** decide with "Rows the privacy deletes keep" in [fix-later.md](fix-later.md) whether a course delete gives the assignments a fresh start. If so, clear only `vivas_opened_at` in the course delete (`settings_locked_at` must stay, because the delete rules in M2 rely on it), and either delete the course's `generate` jobs or start a new job when the last one is done and no questions are left. The timing then stays locked, so also change the L6 message for when no started vivas are left: it must not say "0 students have started a viva".
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_course_data()`), `backend/src/vivacode/services/questions.py` (`enqueue_question_generation()`), `frontend/src/features/assignments/assignment-settings.tsx` and `timing.locked` in `frontend/messages/en.json` (the L6 message).
 
-### Two links inside a sentence are not underlined
-
-- **Found:** running axe on L4 for a course with no co-owner, PBI-36, week 9.
-- **What happens:** axe reports `link-in-text-block` (serious) on "People" in "To hand the course over, first invite another lecturer as a co-owner on People." The link looks almost the same as the text around it. L5 has the same kind of link in the line that says how many students still need a pool; that one was found by reading the code, not with axe.
-- **Why:** links have no underline by default. `Notice` adds one to the links inside it, but these two sentences are not in a `Notice`.
-- **Fix:** add `[&_a]:underline` to both sentences, as `Notice` does, and check both pages with axe.
-- **Where:** `frontend/src/features/courses/settings-view.tsx` (`noCoOwners`), `frontend/src/features/assignments/assignment-overview.tsx` (`needPools`).
-
 ### The production image can't find the AI prompts
 
 - **Found:** installing the backend the way the production image does, PBI-43, week 9. Reproduced on Windows with `uv sync --frozen --no-dev --no-editable`, not in Docker or on the live site.

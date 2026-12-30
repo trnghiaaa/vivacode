@@ -47,6 +47,15 @@ function assignmentChecks(course: string): Check[] {
         await expect(page.getByRole("heading", { level: 2, name: "Students" })).toBeVisible();
       },
     },
+    {
+      // L8 opens on README.md, which has no code colours.
+      name: "L8 Authorship map, a Java file",
+      open: async (page) => {
+        await page.getByRole("navigation", { name: "Files" }).getByRole("link", { name: /^LoanService\.java/ }).click();
+        const code = page.getByRole("group", { name: /^Code of LoanService\.java/ });
+        await expect(code.locator('[style*="--color-syntax"]').first()).toBeVisible();
+      },
+    },
   ];
 }
 
@@ -80,7 +89,14 @@ test("the lecturer's course, assignment and team pages pass axe", async ({ page 
     },
     { name: "L2 Course overview", open: courseTab(course, "", "Assignments") },
     { name: "L3 People", open: courseTab(course, "/people", "Students") },
-    { name: "L4 Course settings", open: courseTab(course, "/settings", "Audit log") },
+    {
+      name: "L4 Course settings",
+      open: async (page) => {
+        await courseTab(course, "/settings", "Audit log")(page);
+        // Only shows while the course has no co-owner: a link inside a sentence, which axe must see.
+        await expect(page.getByText("To hand the course over").getByRole("link", { name: "People" })).toBeVisible();
+      },
+    },
     ...assignmentChecks(course),
     {
       name: "L6 Assignment settings",

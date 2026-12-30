@@ -88,6 +88,13 @@ Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
 - **Change:** also check on L11 that the "No answer" flag shows for question 1, the "Left fullscreen" flag after leaving fullscreen, and the "Second tab or device" flag after opening a second tab.
 - **Where:** `frontend/tests/e2e/viva-deadlines.spec.ts`, "a question whose time ran out while the student was away closes as no answer"; `frontend/tests/e2e/viva-one-tab.spec.ts`, the fullscreen and second-tab tests.
 
+### The L5 link to Questions has no axe check
+
+- **Fix when:** an end-to-end test first has a team with a student without questions after the questions were generated, for example a test that adds a student late.
+- **Now:** the line "1 team has students without questions. Build their pools with Generate pool on Questions." only shows in that state, which the demo course never has, so `staff-pages.spec.ts` checks L5 without it. The link is underlined, and L5 with the line passed axe when checked by hand on the 200-student course (PBI-71).
+- **Change:** in that test, wait for the line on L5, then call `expectNoAxeViolations()`.
+- **Where:** `frontend/tests/e2e/`; the line is `needPools` in `frontend/src/features/assignments/assignment-overview.tsx`.
+
 ## Prompt tests
 
 Added with the promptfoo tests (PBI-27, week 7).
