@@ -675,9 +675,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Record when GitHub received each commit's push (CommitCheck.pushed_at) and flag commits dated before the deadline but pushed after it (late_push); run it soon after the deadline, while GitHub still has the push history
   - [x] Detect comments that look like instructions to an AI
   - [x] Save all of them as AnalysisFlag rows; GET /repositories/{id}/flags
-- [ ] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
-  - [ ] Match GitHub noreply emails to students through the API (team token, batched calls)
-  - [ ] Until this lands, lecturers map noreply emails by hand on L7
+- [x] **GitHub noreply matching** (PBI-30 Authorship integrity checks). Read: §5 M4; §11 GitAlias.
+  - [x] Match GitHub noreply emails to students through the API (team token, batched calls)
+  - [x] Until this lands, lecturers map noreply emails by hand on L7
 - [x] **Reset route** (PBI-35 Viva reset). Read: §5 M20; §10 Lecturer resets the viva.
   - [x] POST /vivas/{id}/reset with a reason type and a note
   - [x] The old attempt stays read-only; a new attempt with unseen questions only
