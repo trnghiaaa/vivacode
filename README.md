@@ -4,6 +4,8 @@ VivaCode is a web app that reads a team's Git history, maps who wrote each funct
 
 **Live preview:** <https://vivacode.vercel.app/>
 
+The live site runs the latest release from `main`, so it can be behind what this README describes. After a quiet period the server needs about a minute to wake up, so reload if the first request fails. The demo password below is for local use only.
+
 ## How it works
 
 1. **Course, team and viva setup:** Lecturers create a course and assignment, then add tutors, students and teams through email invites, shareable links or CSV imports. Before vivas open, they configure the viva window, concurrency cap and time limits (10 s thinking, 90 s answer by default).
@@ -16,7 +18,7 @@ VivaCode is a web app that reads a team's Git history, maps who wrote each funct
 
 5. **Spoken viva with safeguards:** Vivas run fullscreen in a single browser tab on laptops or desktops. Each question appears alongside its code snippet and is read aloud. After the thinking countdown, the student answers by voice under a server-enforced deadline. Answers are transcribed automatically, with up to 2 AI follow-ups per question (6 per viva). VivaCode tracks reloads (pausing after repeated interruptions until staff resume it) and logs flags for slow starts, long pauses, tab or fullscreen exits, second tabs, silent audio and prompt injection attempts.
 
-6. **Scoring, review and administration:** After submission, VivaCode scores **Understanding**, **Reasoning** and **Ownership**, backing each score with a transcript quote. Lecturers can list the class with flagged vivas first, play back audio, inspect transcripts and flags, override scores with a note and record the final decision. They can also reset a viva to a new attempt with unseen questions or export results to CSV. Every sensitive action is recorded in an append-only audit log, alongside daily AI usage monitoring and data deletion or retention controls.
+6. **Scoring, review and administration:** After submission, VivaCode scores **Understanding**, **Reasoning** and **Ownership**, backing each score with a transcript quote and flagging any score above 0 that has none. Lecturers can list the class with flagged vivas first, play back audio, inspect transcripts and flags, override scores with a note and record the final decision. They can also reset a viva to a new attempt with unseen questions or export results to CSV. Every sensitive action is recorded in an audit log, alongside daily AI usage monitoring and data deletion or retention controls.
 
 **Stack:** Next.js 16 / TypeScript (`frontend/`), FastAPI / Python 3.12 / SQLAlchemy 2.0 (`backend/`), PostgreSQL 17, Mailpit and Docker Compose.
 
@@ -24,7 +26,7 @@ VivaCode is a web app that reads a team's Git history, maps who wrote each funct
 
 ### Prerequisites
 
-- **Docker Desktop** (on Windows, turn on WSL 2 and clone the repo inside WSL or a non-synced folder)
+- **Docker Desktop** (on Windows, turn on WSL 2 and clone the repo inside WSL, not under `C:\`, or file watching and Git line endings cause problems)
 - Optional on the host: **Node.js 26 LTS**, **Python 3.12**, and **uv** (for frontend unit/end-to-end tests, API type generation and pre-commit hooks)
 
 ### 1. Create `.env`
@@ -50,6 +52,8 @@ docker compose run --rm --no-deps backend python -c "import base64, os; print(ba
 If host port `5432` is already in use, override the Postgres host port by setting `DB_PORT` (for example `DB_PORT=5433`) in `.env` (it is Compose-only and intentionally omitted from `.env.example`).
 
 ### 3. Start everything
+
+If you will run the frontend or end-to-end tests, install their packages first: `cd frontend && npm ci && cd ..`. On Linux and WSL, starting Docker first can create `frontend/node_modules` owned by root, and `npm ci` then fails.
 
 ```bash
 docker compose up --build -d
@@ -104,8 +108,11 @@ docker compose exec backend coverage report --fail-under=80 \
 
 ### Frontend (unit tests, lint and typecheck)
 
+These run on your machine, not in Docker, so they need Node.js 26:
+
 ```bash
 cd frontend
+npm ci                            # once, and after package-lock.json changes
 npm test
 npm run lint
 npm run typecheck
@@ -113,12 +120,15 @@ npm run typecheck
 
 `npm run lint` runs ESLint and the design-token check (`npm run lint:tokens`).
 
+If `npm ci` fails with a permission error on Linux or WSL, Docker created the folder first. From the repo root, run `sudo chown -R "$USER" frontend/node_modules` and try again.
+
 ### End-to-end tests (Playwright with fake microphone)
 
 Keep the stack running with `docker compose up -d`, then:
 
 ```bash
 cd frontend
+npm ci                            # once, if you haven't already
 npx playwright install chromium   # once
 npm run test:e2e
 npm run test:e2e:report           # open the HTML report
