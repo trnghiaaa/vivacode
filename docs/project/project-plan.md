@@ -693,10 +693,10 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Hotfixes from the team test run** (PBI-67 Every Must check). Read: guide 5 Git workflow.
   - [ ] Fix each through a hotfix/ branch on main
   - [ ] Merge main back into dev
-- [ ] **README draft** (PBI-72 README draft). Read: guide 1 Quick start.
-  - [ ] What VivaCode is
-  - [ ] How to run it with one command
-  - [ ] How to run the tests
+- [x] **README draft** (PBI-72 README draft). Read: guide 1 Quick start.
+  - [x] What VivaCode is
+  - [x] How to run it with one command
+  - [x] How to run the tests
 
 #### Backend AI
 
