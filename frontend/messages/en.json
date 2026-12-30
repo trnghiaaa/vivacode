@@ -1037,14 +1037,18 @@
     },
     "flags": {
       "title": "Flags",
+      "pending": "The code is not checked for flags yet.",
       "types": {
         "commit_mismatch": "Commit mismatch",
+        "late_push": "Late push",
         "instruction_comment": "Instruction-like comment",
         "low_contribution": "Low contribution"
       },
       "where": "{file}, line {line}",
       "instructionNote": "Shown so you can check it; it is never sent to the AI as an instruction.",
-      "showLine": "Show line"
+      "showLine": "Show line",
+      "showFile": "Show file",
+      "more": "{type}: {count} more"
     }
   },
   "studentHome": {

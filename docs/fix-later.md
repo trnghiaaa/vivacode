@@ -302,16 +302,16 @@ Added with the commit and comment checks (PBI-30, week 9).
 - **Change:** adjust the patterns and add each example to the tests.
 - **Where:** `backend/src/vivacode/analysis/comments.py`, `_INSTRUCTION_PATTERNS`; `backend/tests/unit/test_comment_checks.py`.
 
+### Late push reasons give their times in UTC
+
+- **Fix when:** decide before the pilot.
+- **Now:** the reason of a `late_push` flag is saved as text with both times in UTC ("dated 2026-10-15 03:05 UTC (before the deadline) but was pushed at 2026-10-21 02:00 UTC"). L8 and L11 show it as it is, while every other time on those pages is Vietnam time and the footer says "All times are Vietnam time". The text does say UTC, so it isn't wrong, but a lecturer has to add 7 hours to compare it with the deadline.
+- **Change:** write the times in `Asia/Ho_Chi_Minh` in the same style as the pages, or send them as fields and let the pages write the sentence. Flags already saved keep the old text until the next import or author change.
+- **Where:** `backend/src/vivacode/analysis/integrity.py`, `_format_utc()` and `_late_push_detail()`.
+
 ## Authorship map
 
 Added with the authorship analysis (PBI-15, week 6).
-
-### L8 shows no flags until their route exists
-
-- **Fix when:** "Connect the L8 flags" (week 9, Frontend, PBI-30), once `GET /repositories/{id}/flags` is on dev.
-- **Now:** L8 doesn't call `GET /repositories/{id}/flags` and passes `flags={[]}`, so no flags show. `AnalysisFlag` in `types.ts` is still hand-written.
-- **Change:** load the flags with the overview, pass them to `AuthorshipMap`, and switch `AnalysisFlag` to the generated type.
-- **Where:** `frontend/src/app/(staff)/teams/[teamId]/authorship/page.tsx`, `AuthorshipContent()`; `frontend/src/lib/api/types.ts`, `AnalysisFlag`.
 
 ### No fixture has an annotated Java method
 

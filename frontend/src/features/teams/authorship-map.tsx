@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 
@@ -34,8 +35,9 @@ import { cn } from "@/lib/utils";
  * - Centre: the file's code, each line marked with its author (none for
  *   template code or an unmapped or ignored Git email), each function,
  *   notebook cell or 30-line block outlined with its owner; under it,
- *   the analysis flags (commit mismatches, instruction-like comments, low
- *   contribution), each linked to its line.
+ *   the analysis flags (commit mismatches, late pushes, instruction-like
+ *   comments, low contribution), each linked to its line, or to its file when
+ *   it is about a whole commit.
  * - Right: the chosen student's lines, owned and shared functions, and hot
  *   spots with their signals; with no student chosen, every student.
  * Not here: approving claimed code (S4), beyond the 20 core features.
@@ -48,11 +50,16 @@ export type AuthorshipSelection = { student: string | null; file: string | null;
 
 type Person = { name: string; initial: string; index: number };
 
+/** Also the order they show in: what to review first, and late pushes next to commit mismatches. */
 const FLAG_KIND: Record<AnalysisFlag["type"], FlagKind> = {
-  commit_mismatch: "review",
   low_contribution: "review",
+  commit_mismatch: "review",
+  late_push: "info",
   instruction_comment: "info",
 };
+const FLAG_TYPES = Object.keys(FLAG_KIND) as AnalysisFlag["type"][];
+/** How many flags of one type show before the rest are folded away. */
+const FLAGS_SHOWN = 3;
 
 /** The address of this page with a new selection; a jump to a line goes to its anchor. */
 export function authorshipHref(teamId: string, selection: Partial<AuthorshipSelection>) {
@@ -83,7 +90,8 @@ export function AuthorshipMap({
   lines: CodeLine[];
   /** Every student's hot spots (GET /repositories/{id}/hotspots); null while none are picked (not analysed yet). */
   hotSpots: HotSpot[] | null;
-  flags: AnalysisFlag[];
+  /** The analysis flags (GET /repositories/{id}/flags); null while the code is not analysed yet. */
+  flags: AnalysisFlag[] | null;
   selection: AuthorshipSelection;
 }) {
   const t = useTranslations("authorship");
@@ -271,39 +279,79 @@ export function initialOf(name: string): string {
   return last.charAt(0).toUpperCase() || "?";
 }
 
+/*
+ * The flags under the code, by type: a team that pushed everything late has one
+ * flag per commit, so each type shows its first few and folds the rest away.
+ */
 function Flags({
   flags,
   teamId,
   student,
   person,
 }: {
-  flags: AnalysisFlag[];
+  flags: AnalysisFlag[] | null;
   teamId: string;
   student: string | null;
   person: (id: string) => Person;
 }) {
   const t = useTranslations("authorship.flags");
+  if (flags === null) return <p className="m-0 mt-4 text-ink-muted">{t("pending")}</p>;
   const shown = student ? flags.filter((f) => f.user_id === null || f.user_id === student) : flags;
   if (shown.length === 0) return null;
+  const note = (flag: AnalysisFlag) => <FlagNote key={flag.id} flag={flag} teamId={teamId} student={student} person={person} />;
   return (
     <section aria-label={t("title")} className="mt-4 flex flex-col gap-2">
-      {shown.map((flag) => (
-        <p key={flag.id} className="m-0 bg-sunken px-3 py-2.5 text-ink-soft">
-          <FlagBadge kind={FLAG_KIND[flag.type]} /> · <strong className="font-semibold text-ink">{t(`types.${flag.type}`)}</strong>
-          {flag.user_id ? <> · {person(flag.user_id).name}</> : null}. {flag.detail}
-          {flag.file_path && flag.line ? <> ({t("where", { file: baseOf(flag.file_path), line: flag.line })})</> : null}
-          {flag.type === "instruction_comment" ? <> {t("instructionNote")}</> : null}
-          {flag.file_path && flag.line ? (
-            <>
-              {" "}
-              <Link href={authorshipHref(teamId, { student, file: flag.file_path, lines: { start: flag.line, end: flag.line } })}>
-                {t("showLine")}
-              </Link>
-            </>
-          ) : null}
-        </p>
-      ))}
+      {FLAG_TYPES.map((type) => {
+        const ofType = shown.filter((f) => f.type === type);
+        const more = ofType.slice(FLAGS_SHOWN);
+        return (
+          <Fragment key={type}>
+            {ofType.slice(0, FLAGS_SHOWN).map(note)}
+            {more.length > 0 ? (
+              <details>
+                <summary className="w-fit cursor-pointer">{t("more", { type: t(`types.${type}`), count: more.length })}</summary>
+                <div className="mt-2 flex flex-col gap-2">{more.map(note)}</div>
+              </details>
+            ) : null}
+          </Fragment>
+        );
+      })}
     </section>
+  );
+}
+
+function FlagNote({
+  flag,
+  teamId,
+  student,
+  person,
+}: {
+  flag: AnalysisFlag;
+  teamId: string;
+  student: string | null;
+  person: (id: string) => Person;
+}) {
+  const t = useTranslations("authorship.flags");
+  const { file_path: file, line } = flag;
+  return (
+    <p className="m-0 bg-sunken px-3 py-2.5 text-ink-soft">
+      <FlagBadge kind={FLAG_KIND[flag.type]} /> · <strong className="font-semibold text-ink">{t(`types.${flag.type}`)}</strong>
+      {flag.user_id ? <> · {person(flag.user_id).name}</> : null}. {flag.detail}
+      {file ? <> ({line ? t("where", { file: baseOf(file), line }) : baseOf(file)})</> : null}
+      {flag.type === "instruction_comment" ? <> {t("instructionNote")}</> : null}
+      {/* A commit flag has a file but no line: it is about a whole commit. */}
+      {file ? (
+        <>
+          {" "}
+          <Link
+            href={authorshipHref(teamId, { student, file, lines: line ? { start: line, end: line } : null })}
+            className="underline"
+          >
+            {t(line ? "showLine" : "showFile")}
+          </Link>
+        </>
+      ) : null}
+    </p>
   );
 }
 

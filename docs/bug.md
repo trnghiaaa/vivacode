@@ -73,3 +73,11 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** follow-ups and scoring use the same Groq model first, so they share its limit. The job worker scores a submitted viva at once, in one call of about 2,500 tokens in the load test, and nothing checks whether live vivas need the tokens. A refused call is tried once more, after at most 1 second for a follow-up and 5 for scoring, which is often too soon.
 - **Fix:** make scoring wait until live vivas leave room in the limit, as design section 9 says ("scoring waits in a background queue until there is room"), and don't fail the job on a rate limit. Then run the load test at speed 1: a faster run doesn't show the problem. A fix is under way (PBI-23).
 - **Where:** `backend/src/vivacode/services/scoring.py` (`run_scoring_job`), `backend/src/vivacode/ai/router.py` (`ROUTING_TABLE`, `_retry_delay`), `backend/src/vivacode/jobs/worker.py`.
+
+### A commit flag loses its file when a Git author is mapped wrongly and corrected
+
+- **Found:** checking the L8 flags against the `even_split` fixture, PBI-30, week 9.
+- **What happens:** on L7, map a Git email so that a commit mismatch goes away (its author and committer become the same student), then map it back. The flag returns, but without its file: L8 has no "Show file" link for it. L11 no longer ties it to a question, or shows it to a teammate who was asked about that file. The same goes for a commit that is first flagged after an author change. Importing the repository again brings the file back.
+- **Why:** `CommitCheck` doesn't store the commit's file. `recompute_repository_integrity_flags()` reads it from the flags that exist before the change, so once a flag is gone its file is lost.
+- **Fix:** store the file on `CommitCheck` at import (a migration) and use it when the flags are worked out again. Add a test that maps an author wrongly and back.
+- **Where:** `backend/src/vivacode/services/authorship.py` (`recompute_repository_integrity_flags()`), `backend/src/vivacode/models/repos.py` (`CommitCheck`).
