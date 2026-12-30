@@ -40,13 +40,13 @@
   --color-danger: #b3261e;        /* errors, failed steps, "Recording" label */
   --color-record: #d93025;        /* the recording dot only */
 
-  /* Code (One Light, as drawn) */
+  /* Code (One Light; type, function and constant are darker than drawn, for 4.5:1 on the highlight) */
   --color-code: #383a42;
   --color-syntax-keyword: #a626a4;
-  --color-syntax-type: #986801;
-  --color-syntax-function: #4078f2;
-  --color-syntax-constant: #0184bc;
-  /* Not drawn in the design; chosen to pass 4.5:1 on white. */
+  --color-syntax-type: #926401;
+  --color-syntax-function: #2061f0;
+  --color-syntax-constant: #0174a6;
+  /* Not drawn in the design; chosen to pass 4.5:1 on white and on the highlight. */
   --color-syntax-string: #387a32;
   --color-syntax-comment: #6f6a62;
 
