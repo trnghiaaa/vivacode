@@ -636,12 +636,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Frontend
 
-- [ ] **Connect the L8 flags** (PBI-30 Authorship integrity checks). Read: guide 6.4.
-  - [ ] Add the commit-mismatch flags for the code in this viva to GET /vivas/{id}/review
-  - [ ] Generated types for flags
-  - [ ] Check each flag and its reason on L8 against the fixture repos
-  - [ ] Show the commit-mismatch flags on L11 too
-  - [ ] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
+- [x] **Connect the L8 flags** (PBI-30 Authorship integrity checks). Read: guide 6.4.
+  - [x] Add the commit-mismatch flags for the code in this viva to GET /vivas/{id}/review
+  - [x] Generated types for flags
+  - [x] Check each flag and its reason on L8 against the fixture repos
+  - [x] Show the commit-mismatch flags on L11 too
+  - [x] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
 - [x] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
   - [x] Check reset from L10 and L11, a tab per attempt, and the ST1 banner
 - [ ] **Delete buttons for courses, assignments and teams** (PBI-07 Courses, assignments and teams). Read: §13 L4, L6 and L7; guide 6.4. Needs Backend core's delete routes (this week).

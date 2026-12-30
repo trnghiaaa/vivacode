@@ -334,16 +334,13 @@ export type FileFunction = Schemas["FileFunctionAuthorship"];
  */
 export type HotSpot = Schemas["HotSpot"];
 
-/** An analysis flag (GET /repositories/{id}/flags): a reason to look, linked to the code it is about. */
-export type AnalysisFlag = {
-  id: string;
-  type: "commit_mismatch" | "instruction_comment" | "low_contribution";
-  user_id: string | null;
-  file_path: string | null;
-  line: number | null;
-  /** A short safe description written by the server. */
-  detail: string;
-};
+/**
+ * An analysis flag (GET /repositories/{id}/flags): a reason to look, linked to
+ * the code it is about. `detail` is a short safe description written by the
+ * server. A commit flag (`commit_mismatch`, `late_push`) names a file at most,
+ * never a line; `user_id` is null when the commit's Git email is not mapped.
+ */
+export type AnalysisFlag = Schemas["AnalysisFlag"];
 
 /**
  * One assignment's viva on Student home (GET /me/vivas). Never scores or

@@ -161,6 +161,16 @@ const HOT_SPOTS: HotSpot[] = [
   },
 ];
 
+// As GET /repositories/{id}/flags sends them: a commit flag names a file at most, never a line.
+const LATE_PUSH: AnalysisFlag = {
+  id: "f3",
+  type: "late_push",
+  user_id: "sD",
+  file_path: "src/main/java/shop/Money.java",
+  line: null,
+  detail: "Commit 8a97f3a is dated 2026-10-09 07:40 UTC (before the deadline) but was pushed at 2026-10-21 02:00 UTC (after the deadline).",
+};
+
 const FLAGS: AnalysisFlag[] = [
   { id: "f1", type: "instruction_comment", user_id: null, file_path: "src/main/java/shop/CouponService.java", line: 12, detail: "A comment reads like an instruction to the AI." },
   { id: "f2", type: "commit_mismatch", user_id: "sB", file_path: null, line: null, detail: "3 commits were pushed by another member's account." },
@@ -168,7 +178,7 @@ const FLAGS: AnalysisFlag[] = [
 
 function render(
   selection: Partial<AuthorshipSelection> = {},
-  props: { file?: FileAuthorship; lines?: CodeLine[]; hotSpots?: HotSpot[] | null; team?: TeamDetail } = {},
+  props: { file?: FileAuthorship; lines?: CodeLine[]; hotSpots?: HotSpot[] | null; flags?: AnalysisFlag[] | null; team?: TeamDetail } = {},
 ) {
   const file = props.file ?? FILE;
   return renderWithProviders(
@@ -178,7 +188,7 @@ function render(
       file={file}
       lines={props.lines ?? LINES}
       hotSpots={props.hotSpots === undefined ? HOT_SPOTS : props.hotSpots}
-      flags={FLAGS}
+      flags={props.flags === undefined ? FLAGS : props.flags}
       selection={{ student: null, file: file.path, lines: null, ...selection }}
     />,
   );
@@ -268,6 +278,61 @@ describe("AuthorshipMap", () => {
     const flags = screen.getByRole("region", { name: "Flags" });
     expect(flags).not.toHaveTextContent("Commit mismatch");
     expect(flags).toHaveTextContent("Instruction-like comment");
+  });
+
+  it("shows a late push as an info flag, with its reason and a link to its file", () => {
+    render({}, { flags: [LATE_PUSH] });
+    const flags = screen.getByRole("region", { name: "Flags" });
+    expect(flags).toHaveTextContent(`○ Info · Late push · Student D. ${LATE_PUSH.detail} (Money.java) Show file`);
+    expect(within(flags).getByRole("link", { name: "Show file" })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?file=src%2Fmain%2Fjava%2Fshop%2FMoney.java",
+    );
+  });
+
+  it("links a late push to its line when the server sends one", () => {
+    render({ student: "sD" }, { flags: [{ ...LATE_PUSH, line: 7 }] });
+    const flags = screen.getByRole("region", { name: "Flags" });
+    expect(flags).toHaveTextContent("(Money.java, line 7)");
+    expect(within(flags).getByRole("link", { name: "Show line" })).toHaveAttribute(
+      "href",
+      "/teams/t2/authorship?student=sD&file=src%2Fmain%2Fjava%2Fshop%2FMoney.java&lines=7-7#L7",
+    );
+  });
+
+  it("filters late pushes by student, keeping the ones about nobody", () => {
+    const flags = [LATE_PUSH, { ...LATE_PUSH, id: "f4", user_id: null, file_path: null, detail: "Pushed by an unmapped author." }];
+    const { unmount } = render({ student: "sD" }, { flags });
+    expect(screen.getByRole("region", { name: "Flags" })).toHaveTextContent("Late push · Student D. Commit 8a97f3a");
+    unmount();
+
+    render({ student: "sA" }, { flags });
+    const forA = screen.getByRole("region", { name: "Flags" });
+    expect(forA).not.toHaveTextContent("Student D");
+    expect(forA).toHaveTextContent("Late push. Pushed by an unmapped author.");
+    expect(within(forA).queryByRole("link")).not.toBeInTheDocument();
+  });
+
+  it("shows three flags of a type, folds the rest, and never hides another type behind them", () => {
+    const late = Array.from({ length: 40 }, (_, i) => ({ ...LATE_PUSH, id: `late${i}`, detail: `Late commit ${i}.` }));
+    const low: AnalysisFlag = { id: "low", type: "low_contribution", user_id: "sB", file_path: null, line: null, detail: "Too little code." };
+    render({}, { flags: [FLAGS[1]!, ...late, low] });
+
+    const flags = screen.getByRole("region", { name: "Flags" });
+    expect(within(flags).getByText("Late commit 2.", { exact: false })).toBeVisible();
+    expect(within(flags).getByText("Late commit 3.", { exact: false })).not.toBeVisible();
+    expect(within(flags).getByText("Late push: 37 more")).toBeVisible();
+    // What to review comes first.
+    expect(flags).toHaveTextContent(/^◆ Review · Low contribution · Student B.*◆ Review · Commit mismatch · Student B.*○ Info · Late push/);
+  });
+
+  it("says the code is not checked for flags yet, and shows no section when there are none", () => {
+    const { unmount } = render({}, { flags: null });
+    expect(screen.getByText("The code is not checked for flags yet.")).toBeInTheDocument();
+    unmount();
+    render({}, { flags: [] });
+    expect(screen.queryByText("The code is not checked for flags yet.")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Flags" })).not.toBeInTheDocument();
   });
 
   it("shows a shared hot spot with a late commit, the student's smaller share rounded, linked to its own file", () => {
