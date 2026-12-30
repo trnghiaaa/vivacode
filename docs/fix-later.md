@@ -269,9 +269,9 @@ Added with the repository import job (PBI-08, week 6).
 
 ### Suggested cap uses estimated token numbers
 
-- **Fix when:** after the load test (week 9, Testing and ops: "Locust run", PBI-55), or once real vivas have logged enough follow-up calls in `LLMCall`.
+- **Fix when:** once vivas with the real AI (the team test run or the pilot) have logged enough follow-up calls in `LLMCall`. The load test (PBI-55) can't give these numbers: its 700 tokens per follow-up call come from the fake AI's short answers.
 - **Now:** the suggested cap assumes an 8,000 tokens-per-minute limit (the low end in design M19), about 1,875 tokens per follow-up call (15,000 tokens over 8 calls, design section 9), one call per turn, and uses half the limit as headroom. Those numbers give 4 with the default timings, as the design says, but nobody has measured them.
-- **Change:** set `PROVIDER_TOKENS_PER_MINUTE`, `TOKENS_PER_FOLLOW_UP_CALL` and the headroom share from the load test, or from the `follow_up_decision` rows in `LLMCall` (`tokens_in` plus `tokens_out`; the AI usage page shows tokens per model, not per kind of call), and update the expected caps in `tests/unit/test_timing.py`. If the cap should follow the provider in use (Vertex AI allows far more), read the limit from config instead.
+- **Change:** set `PROVIDER_TOKENS_PER_MINUTE`, `TOKENS_PER_FOLLOW_UP_CALL` and the headroom share from the `follow_up_decision` rows in `LLMCall` (`tokens_in` plus `tokens_out`; the AI usage page shows tokens per model, not per kind of call), and update the expected caps in `tests/unit/test_timing.py`. If the cap should follow the provider in use (Vertex AI allows far more), read the limit from config instead.
 - **Where:** `backend/src/vivacode/viva/timing.py`, the constants above `suggested_cap()`.
 
 ### Per-type timings (S16) are not in the estimate

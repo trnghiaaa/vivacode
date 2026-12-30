@@ -16,6 +16,7 @@ import time
 from datetime import UTC, datetime
 from itertools import count
 
+import gevent
 from gevent.lock import Semaphore
 from locust import HttpUser, constant, events, task
 from locust.exception import StopUser
@@ -94,9 +95,13 @@ class ApiUser(HttpUser):
             catch_response=True,
             **kwargs,
         ) as response:
-            if response.ok:
+            # 0: no answer at all. `ok` would raise then, and Locust would run the task again.
+            if response.status_code == 0:
+                error = f"no answer ({response.error})"
+            elif response.ok:
                 return response.json() if response.content else None
-            error = f"{response.status_code} {response.text[:200]}"
+            else:
+                error = f"{response.status_code} {response.text[:200]}"
             response.failure(error)
         progress.problems.append(f"{method} {name or path}: {error}")
         raise StopUser
@@ -190,6 +195,18 @@ class Lecturer(ApiUser):
 
     fixed_count = 1
 
+    def send(self, *args, **kwargs):
+        """An error for the lecturer ends the run: nobody else can end it or see the scores."""
+        try:
+            return super().send(*args, **kwargs)
+        except StopUser:
+            self.end_run()
+            raise
+
+    def end_run(self) -> None:
+        """In the background: `quit` stops this user too, and would never get to its end."""
+        gevent.spawn(self.environment.runner.quit)
+
     def on_start(self) -> None:
         self.sign_in(LECTURER)
         courses = self.send("GET", "/courses")["items"]
@@ -198,7 +215,7 @@ class Lecturer(ApiUser):
             progress.problems.append(
                 f"No course {COURSE_CODE}: run python -m vivacode.seed --load-test."
             )
-            self.environment.runner.quit()
+            self.end_run()
             raise StopUser
         details = self.send("GET", f"/courses/{course['id']}", name="/courses/[id]")
         self.assignment = details["assignments"][0]["id"]
@@ -226,7 +243,7 @@ class Lecturer(ApiUser):
             waited = time.monotonic() - self.students_done_at
             if progress.scored >= progress.submitted or waited > SCORING_WAIT:
                 progress.lecturer_done = True
-                self.environment.runner.quit()
+                self.end_run()
                 raise StopUser
         time.sleep(WATCH_EVERY)
 
