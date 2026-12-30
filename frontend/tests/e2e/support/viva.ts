@@ -62,7 +62,13 @@ export async function expectContinue(page: Page): Promise<void> {
 }
 
 /** A question's clock, as the server sends it. */
-export type Clock = { answer_deadline: string; seconds_left: number };
+export type Clock = {
+  read_aloud_seconds: number;
+  thinking_seconds: number;
+  answer_seconds: number;
+  answer_deadline: string;
+  seconds_left: number;
+};
 
 /** The clock of the next question the page asks for. Call it before the step that asks. */
 export async function nextClock(page: Page): Promise<Clock> {

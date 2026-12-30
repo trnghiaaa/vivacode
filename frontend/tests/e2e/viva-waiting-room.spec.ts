@@ -1,11 +1,19 @@
 import { expect, test } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./support/axe";
-import { answerQuestion, courseWithOpenViva, expectQuestion, prepareViva, QUESTIONS } from "./support/viva";
+import {
+  answerQuestion,
+  courseWithOpenViva,
+  expectQuestion,
+  nextClock,
+  prepareViva,
+  QUESTIONS,
+} from "./support/viva";
 
 /*
  * The waiting room (M19, PBI-34): with room for one viva at a time, a second
- * student waits, and their viva starts by itself when the first one ends.
+ * student waits, and their viva starts by itself when the first one ends, with
+ * the full time for question 1.
  */
 test("with a cap of 1, the second student waits and then starts by themselves", async ({ page: first, browser }) => {
   test.setTimeout(300_000);
@@ -24,6 +32,8 @@ test("with a cap of 1, the second student waits and then starts by themselves", 
     await expectNoAxeViolations(second, "ST4 Waiting room");
   });
 
+  // The page asks for question 1 only once a place opens.
+  const opened = nextClock(second);
   await test.step("they keep waiting while the first viva runs", async () => {
     for (let index = 1; index <= QUESTIONS; index++) {
       await expect(second.getByRole("heading", { level: 1, name: "Waiting for a place" })).toBeVisible();
@@ -35,6 +45,10 @@ test("with a cap of 1, the second student waits and then starts by themselves", 
   await test.step("their viva starts without a click when the place opens", async () => {
     await expectQuestion(second, 1);
     await expect(second.getByRole("status").filter({ hasText: "A place opened. Your viva has started" })).toBeAttached();
+    const clock = await opened;
+    expect(clock.seconds_left, "the wait took none of the time for question 1").toBe(
+      clock.read_aloud_seconds + clock.thinking_seconds + clock.answer_seconds,
+    );
     await answerQuestion(second, 1);
     await expectQuestion(second, 2);
   });
