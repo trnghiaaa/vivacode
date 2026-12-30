@@ -17,7 +17,8 @@ from vivacode.analysis.integrity import GITHUB_BOT_LOGINS, LocalCommit
 
 NOREPLY_DOMAIN_SUFFIX = "@users.noreply.github.com"
 _GITHUB_LOGIN_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$")
-_ASCII_DIGITS_RE = re.compile(r"^[0-9]+$")
+# Capped because int() raises on more than 4,300 digits, which would fail the import.
+_GITHUB_ID_RE = re.compile(r"^[0-9]{1,20}$")
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +55,7 @@ def parse_github_noreply_email(email: str) -> ParsedNoreplyEmail | None:
         if len(parts) != 2:
             return None
         id_part, login = parts
-        if not _ASCII_DIGITS_RE.match(id_part):
+        if not _GITHUB_ID_RE.match(id_part):
             return None
         parsed_id = int(id_part)
         if parsed_id <= 0:
@@ -122,6 +123,11 @@ def resolve_noreply_emails(
             users_by_github_login[member.github_login.strip().lower()].add(member.user_id)
 
     gh_commits = github_meta.commits if github_meta is not None else {}
+    github_ids_by_login: dict[str, set[int]] = defaultdict(set)
+    for info in gh_commits.values():
+        if info.author_id is not None and info.author_login:
+            github_ids_by_login[info.author_login.strip().lower()].add(info.author_id)
+
     commits_by_email: dict[str, list[LocalCommit]] = defaultdict(list)
 
     for commit in commits:
@@ -200,6 +206,12 @@ def resolve_noreply_emails(
             if uid is not None:
                 matched[email] = uid
             # Ambiguous ID mapping stops here so Stage 2 cannot guess.
+            continue
+
+        login_ids = github_ids_by_login.get(effective_login)
+        if effective_id is not None and login_ids and effective_id not in login_ids:
+            # GitHub shows this login under another account ID, so the address is not theirs.
+            # Needed when the commit is missing from GitHub's capped list.
             continue
 
         if effective_login in users_by_github_login:

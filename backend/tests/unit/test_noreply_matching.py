@@ -63,6 +63,7 @@ def _commit(sha: str, author_email: str) -> LocalCommit:
         ("0+fixture-binh@users.noreply.github.com", None),
         ("abc+fixture-binh@users.noreply.github.com", None),
         ("1+2+fixture-binh@users.noreply.github.com", None),
+        ("9" * 5000 + "+fixture-binh@users.noreply.github.com", None),
         ("-bad@users.noreply.github.com", None),
         ("bad-@users.noreply.github.com", None),
         ("fixture-binh@example.test", None),
@@ -219,6 +220,35 @@ def test_stage1_rejects_spoofed_null_author_bot_commit_and_id_mismatch() -> None
     )
 
     assert matched == {}
+    assert unresolved == []
+
+
+def test_stage1_rejects_id_mismatch_when_commit_is_missing_from_github_list() -> None:
+    binh_id = uuid.uuid4()
+    mismatch_email = "9000000003+fixture-binh@users.noreply.github.com"
+    legacy_email = "fixture-binh@users.noreply.github.com"
+
+    # Neither noreply commit is in GitHub's list, which stops at the newest commits.
+    meta = GitHubRepoMetadata(
+        commits={
+            "c1": GitHubCommitInfo(sha="c1", author_login="fixture-binh", author_id=9000000099),
+        },
+        partial=True,
+    )
+    matched, unresolved = resolve_noreply_emails(
+        [mismatch_email, legacy_email],
+        team_members=[TeamMemberIdentity(user_id=binh_id, email="binh@example.test")],
+        known_email_to_user={"binh@example.test": binh_id},
+        commits=[
+            _commit("c1", "binh@example.test"),
+            _commit("c2", mismatch_email),
+            _commit("c3", legacy_email),
+        ],
+        github_meta=meta,
+    )
+
+    # The address without an ID has nothing to contradict it, so it still matches by login.
+    assert matched == {legacy_email: binh_id}
     assert unresolved == []
 
 
