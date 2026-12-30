@@ -42,13 +42,13 @@ export class AppApi {
     return app;
   }
 
-  /** The id of the demo course: the one the demo lecturer owns. */
+  /** The id of the demo course. The demo lecturer also owns LOAD101 once the load test was set up. */
   async demoCourseId(): Promise<string> {
     const response = await this.ok(await this.api.get("/api/v1/courses"));
-    const { items } = (await response.json()) as { items: { id: string; my_role: string }[] };
-    const owned = items.find((course) => course.my_role === "owner");
-    if (!owned) throw new Error("The demo lecturer owns no course: is the stack seeded?");
-    return owned.id;
+    const { items } = (await response.json()) as { items: { id: string; code: string }[] };
+    const demo = items.find((course) => course.code === "DEMO101");
+    if (!demo) throw new Error("There is no DEMO101 course: is the stack seeded?");
+    return demo.id;
   }
 
   /** Adds a student to the course without emailing them (L3, Add a student). */

@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 from cryptography.fernet import Fernet
-from pydantic import SecretStr, ValidationError, field_validator, model_validator
+from pydantic import Field, SecretStr, ValidationError, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 _SECRET_ENV_VARS = frozenset({"SESSION_SECRET", "TOKEN_ENCRYPTION_KEY", "CRON_SECRET"})
@@ -117,6 +117,8 @@ class Settings(BaseSettings):
     gemini_api_key: SecretStr = SecretStr("")
     gemini_model: str = ""
     llm_provider_override: str = ""
+    # A tokens-per-minute limit for the fake provider, for the load test. 0: no limit.
+    fake_tokens_per_minute: int = Field(default=0, ge=0)
     # Daily limits per model for the AI usage page and its warning (S9). NoDecode: the
     # validator below reads the JSON, so a bad value gets a clear startup error.
     ai_daily_budgets: Annotated[DailyBudgets, NoDecode] = {}

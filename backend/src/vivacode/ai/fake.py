@@ -1,10 +1,15 @@
 import json
+import math
 import re
-from collections.abc import Mapping
+import threading
+import time
+from collections import deque
+from collections.abc import Callable, Mapping
+from functools import lru_cache
 
 from pydantic import BaseModel
 
-from vivacode.ai.provider import LLMResult, Message, Task, Transcript
+from vivacode.ai.provider import LLMResult, Message, ProviderError, Task, Transcript
 
 FIXED_ANSWERS: dict[str, str] = {
     "question_generation": json.dumps(
@@ -58,6 +63,54 @@ _INJECTION_RE = re.compile(
 )
 
 
+class TokenLimit:
+    """A tokens-per-minute limit like a real provider's, for the load test (M19).
+
+    Counts what was used in the last 60 seconds. A call that doesn't fit fails with 429
+    and the seconds until it would, and uses nothing.
+    """
+
+    def __init__(
+        self, tokens_per_minute: int, *, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.tokens_per_minute = tokens_per_minute
+        self._clock = clock
+        self._lock = threading.Lock()
+        self._used: deque[tuple[float, int]] = deque()
+
+    def take(self, tokens: int) -> None:
+        with self._lock:
+            now = self._clock()
+            while self._used and self._used[0][0] <= now - 60:
+                self._used.popleft()
+            over = sum(used for _, used in self._used) + tokens - self.tokens_per_minute
+            if over <= 0:
+                self._used.append((now, tokens))
+                return
+            retry_after = 60.0
+            for at, used in self._used:
+                over -= used
+                if over <= 0:
+                    retry_after = at + 60 - now
+                    break
+        raise ProviderError(
+            "The fake provider's tokens-per-minute limit is reached.",
+            status_code=429,
+            retry_after=retry_after,
+        )
+
+
+@lru_cache
+def shared_token_limit(tokens_per_minute: int) -> TokenLimit | None:
+    """One limit for the whole process, as every request builds a provider of its own."""
+    return TokenLimit(tokens_per_minute) if tokens_per_minute > 0 else None
+
+
+def _estimated_tokens(text: str) -> int:
+    """About 4 characters a token, the usual rule of thumb for English and code."""
+    return math.ceil(len(text) / 4)
+
+
 def _hotspot_code(hotspot: Mapping[str, object]) -> str:
     """A hot spot's code: its numbered `lines` joined, or a plain `snippet`."""
     lines = hotspot.get("lines")
@@ -77,11 +130,13 @@ class FakeProvider:
         *,
         model: str = "fake",
         transcript: str = "Fake transcript.",
+        token_limit: TokenLimit | None = None,
     ) -> None:
         self.answers = {**FIXED_ANSWERS, **(answers or {})}
         self._custom_answers = set(answers or {})
         self.model = model
         self.transcript = transcript
+        self.token_limit = token_limit
         self.calls: list[tuple[Task, list[Message], str]] = []
 
     def complete(
@@ -102,7 +157,18 @@ class FakeProvider:
         if task == "follow_up_decision" and task not in self._custom_answers:
             content = self._fake_follow_up_decision(messages)
         parsed = schema.model_validate_json(content) if schema is not None else None
-        return LLMResult(content=content, model=selected_model, parsed=parsed)
+        if self.token_limit is None:
+            return LLMResult(content=content, model=selected_model, parsed=parsed)
+        tokens_in = sum(_estimated_tokens(message["content"]) for message in messages)
+        tokens_out = _estimated_tokens(content)
+        self.token_limit.take(tokens_in + tokens_out)
+        return LLMResult(
+            content=content,
+            model=selected_model,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+            parsed=parsed,
+        )
 
     @staticmethod
     def _fake_question_generation(

@@ -10,7 +10,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.engine import Connection
 from sqlalchemy.orm import Session
 
-from vivacode.ai.fake import FakeProvider
+from vivacode.ai.fake import FakeProvider, shared_token_limit
 from vivacode.ai.openai_compatible import OpenAICompatibleProvider
 from vivacode.ai.provider import LLMProvider, LLMResult, Message, ProviderError, Task, Transcript
 from vivacode.ai.vertex import VertexProvider
@@ -372,7 +372,7 @@ def get_router(session: Session, settings: Settings | None = None) -> LLMRouter:
     settings = settings or get_settings()
     if settings.llm_provider_override == "fake":
         return LLMRouter(
-            {"fake": FakeProvider()},
+            {"fake": FakeProvider(token_limit=shared_token_limit(settings.fake_tokens_per_minute))},
             session=session,
             settings=settings,
         )
