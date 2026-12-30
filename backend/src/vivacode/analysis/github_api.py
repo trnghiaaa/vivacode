@@ -8,6 +8,8 @@ when GitHub is unreachable or rate-limited.
 from __future__ import annotations
 
 import logging
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -22,8 +24,10 @@ DEFAULT_GITHUB_API_BASE_URL = "https://api.github.com"
 DEFAULT_TIMEOUT_SECONDS = 10.0
 DEFAULT_MAX_PAGES = 5
 MAX_ACTIVITY_PAGES = 3
+MAX_USER_LOOKUPS = 20
 PAGE_SIZE = 100
 _ZERO_SHA = "0" * 40
+_GITHUB_LOGIN_PATH_RE = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$")
 _PUSH_ACTIVITY_TYPES: frozenset[str] = frozenset(
     {"push", "force_push", "pr_merge", "branch_creation"}
 )
@@ -70,6 +74,25 @@ def _login_from(obj: Any) -> str | None:
     return None
 
 
+def _positive_int(raw: Any) -> int | None:
+    if isinstance(raw, bool) or not isinstance(raw, int):
+        return None
+    return raw if raw > 0 else None
+
+
+def _is_bot_user(obj: Any) -> bool:
+    if not isinstance(obj, dict):
+        return False
+    user_type = obj.get("type")
+    if isinstance(user_type, str) and user_type.strip().lower() == "bot":
+        return True
+    login = _login_from(obj)
+    if login is None:
+        return False
+    lowered = login.lower()
+    return lowered == "web-flow" or lowered.endswith("[bot]")
+
+
 @dataclass(frozen=True, slots=True)
 class GitHubCommitInfo:
     """GitHub-resolved account logins for one commit SHA."""
@@ -77,6 +100,36 @@ class GitHubCommitInfo:
     sha: str
     author_login: str | None = None
     committer_login: str | None = None
+    author_id: int | None = None
+    author_is_bot: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubUserLookup:
+    """One deduplicated GitHub user profile lookup target."""
+
+    github_id: int | None = None
+    login: str | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class GitHubUserInfo:
+    """Public GitHub account profile fields returned by the REST API."""
+
+    login: str
+    database_id: int | None = None
+    email: str | None = None
+    name: str | None = None
+    is_bot: bool = False
+
+
+@dataclass(slots=True)
+class GitHubUserBatch:
+    """Batch result for GitHub user profile lookups."""
+
+    by_id: dict[int, GitHubUserInfo] = field(default_factory=dict)
+    by_login: dict[str, GitHubUserInfo] = field(default_factory=dict)
+    partial: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -193,6 +246,46 @@ class GitHubClient:
 
         return [item for item in payload if isinstance(item, dict)], False
 
+    def _get_json_object(
+        self,
+        client: httpx.Client,
+        path: str,
+        *,
+        ignore_statuses: frozenset[int] = frozenset(),
+    ) -> tuple[dict[str, Any] | None, int | None, bool]:
+        """Fetch one JSON object. Returns `(payload, status_code, had_error)`."""
+        url = f"{self._base_url}{path}"
+        try:
+            response = client.get(
+                url,
+                headers=self._headers(),
+                timeout=self._timeout,
+                follow_redirects=True,
+            )
+        except httpx.HTTPError as exc:
+            logger.warning("GitHub API request failed error_type=%s", type(exc).__name__)
+            return None, None, True
+
+        status = response.status_code
+        if status in ignore_statuses:
+            return None, status, False
+
+        if status >= 400:
+            logger.warning("GitHub API returned status=%s", status)
+            return None, status, True
+
+        try:
+            payload = response.json()
+        except ValueError:
+            logger.warning("GitHub API returned invalid JSON")
+            return None, status, True
+
+        if not isinstance(payload, dict):
+            logger.warning("GitHub API returned unexpected payload type")
+            return None, status, True
+
+        return payload, status, False
+
     @staticmethod
     def _record_push(
         pushes: dict[str, GitHubPushInfo],
@@ -249,10 +342,16 @@ class GitHubClient:
                 normalized_sha = _normalize_sha(item.get("sha"))
                 if not normalized_sha:
                     continue
+                author_obj = item.get("author")
+                author_id = (
+                    _positive_int(author_obj.get("id")) if isinstance(author_obj, dict) else None
+                )
                 meta.commits[normalized_sha] = GitHubCommitInfo(
                     sha=normalized_sha,
-                    author_login=_login_from(item.get("author")),
+                    author_login=_login_from(author_obj),
                     committer_login=_login_from(item.get("committer")),
+                    author_id=author_id,
+                    author_is_bot=_is_bot_user(author_obj),
                 )
             if len(items) < PAGE_SIZE:
                 return
@@ -420,3 +519,99 @@ class GitHubClient:
         self._fetch_pulls(client, owner, repo, meta)
         self._fetch_events(client, owner, repo, meta)
         self._fetch_activity(client, owner, repo, meta)
+
+    def fetch_users(
+        self,
+        lookups: Sequence[GitHubUserLookup],
+        *,
+        max_lookups: int = MAX_USER_LOOKUPS,
+    ) -> GitHubUserBatch:
+        """Fetch public GitHub user profiles for unresolved noreply accounts.
+
+        Deduplicates requests and caps total calls at `max_lookups`. Never falls back
+        from `/user/{id}` to `/users/{login}` on 404 so a forged wrong-ID noreply email
+        cannot resolve to a different account.
+        """
+        batch = GitHubUserBatch()
+        limit = max(0, max_lookups)
+        deduped: list[GitHubUserLookup] = []
+        seen: set[tuple[str, int | str]] = set()
+
+        for lookup in lookups:
+            github_id = _positive_int(lookup.github_id)
+            raw_login = lookup.login.strip() if isinstance(lookup.login, str) else ""
+            if github_id is not None:
+                key: tuple[str, int | str] = ("id", github_id)
+                normalized = GitHubUserLookup(github_id=github_id, login=None)
+            elif raw_login and _GITHUB_LOGIN_PATH_RE.match(raw_login):
+                key = ("login", raw_login.lower())
+                normalized = GitHubUserLookup(github_id=None, login=raw_login)
+            else:
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            deduped.append(normalized)
+
+        if len(deduped) > limit:
+            batch.partial = True
+            deduped = deduped[:limit]
+
+        if not deduped:
+            return batch
+
+        if self._injected_client is not None:
+            self._fetch_users_with_client(self._injected_client, deduped, batch)
+            return batch
+
+        with httpx.Client(follow_redirects=True) as client:
+            self._fetch_users_with_client(client, deduped, batch)
+        return batch
+
+    def _fetch_users_with_client(
+        self,
+        client: httpx.Client,
+        lookups: Sequence[GitHubUserLookup],
+        batch: GitHubUserBatch,
+    ) -> None:
+        for lookup in lookups:
+            if lookup.github_id is not None:
+                path = f"/user/{lookup.github_id}"
+            elif lookup.login is not None:
+                path = f"/users/{lookup.login}"
+            else:
+                continue
+
+            payload, status, failed = self._get_json_object(
+                client,
+                path,
+                ignore_statuses=frozenset({404}),
+            )
+            if failed:
+                batch.partial = True
+                if status in (401, 403, 429):
+                    return
+                continue
+            if payload is None:
+                continue
+
+            login = _login_from(payload)
+            if login is None:
+                continue
+            raw_email = payload.get("email")
+            email = raw_email.strip().lower() if isinstance(raw_email, str) else ""
+            raw_name = payload.get("name")
+            name = raw_name.strip() if isinstance(raw_name, str) else ""
+            database_id = _positive_int(payload.get("id"))
+            info = GitHubUserInfo(
+                login=login,
+                database_id=database_id,
+                email=email or None,
+                name=name or None,
+                is_bot=_is_bot_user(payload),
+            )
+            batch.by_login[info.login.lower()] = info
+            if lookup.login is not None:
+                batch.by_login[lookup.login.lower()] = info
+            if database_id is not None:
+                batch.by_id[database_id] = info
