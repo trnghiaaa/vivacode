@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,6 +6,9 @@ import { AssignmentSettingsView } from "@/features/assignments/assignment-settin
 import type { AssignmentDetail, TimingEstimate } from "@/lib/api/types";
 import { assignmentSettings } from "@/test/assignment-settings";
 import { jsonResponse, renderWithProviders } from "@/test/render";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -16,6 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  router.replace.mockReset();
 });
 
 const A2: AssignmentDetail = {
@@ -65,11 +69,24 @@ function estimateFor(params: URLSearchParams): TimingEstimate {
 
 type Handler = (init: RequestInit | undefined) => Response | Promise<Response>;
 
-function backend({ assignment = A2, patch }: { assignment?: AssignmentDetail; patch?: Handler }) {
+function backend({
+  assignment = A2,
+  patch,
+  remove,
+}: {
+  /** What GET answers. A function is asked every time, so a test can change what the server holds. */
+  assignment?: AssignmentDetail | (() => AssignmentDetail | null);
+  patch?: Handler;
+  remove?: Handler;
+}) {
   fetchMock.mockImplementation(async (input, init) => {
     const url = String(input).replace(/^\/api\/v1/, "");
     const method = init?.method ?? "GET";
-    if (method === "GET" && url === "/assignments/a2") return jsonResponse(assignment);
+    if (method === "GET" && url === "/assignments/a2") {
+      const now = typeof assignment === "function" ? assignment() : assignment;
+      return now ? jsonResponse(now) : jsonResponse({ error: { code: "not_found", message: "Not found." } }, { status: 404 });
+    }
+    if (method === "DELETE" && url === "/assignments/a2" && remove) return remove(init);
     if (method === "GET" && url.startsWith("/assignments/a2/timing-estimate?")) {
       return jsonResponse(estimateFor(new URLSearchParams(url.split("?")[1])));
     }
@@ -308,6 +325,126 @@ describe("Once a viva has started", () => {
   });
 });
 
+describe("Delete assignment", () => {
+  const deletes = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "DELETE");
+  const reads = () => fetchMock.mock.calls.filter(([url, init]) => url === "/api/v1/assignments/a2" && (init?.method ?? "GET") === "GET");
+
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Delete assignment" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Assignment 2?" });
+    return { dialog, confirm: within(dialog).getByRole("button", { name: "Delete assignment" }) };
+  }
+
+  it("asks a co-owner first, and deletes nothing when cancelled", async () => {
+    backend({ assignment: { ...A2, my_role: "co_owner" } });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user);
+    expect(dialog).toHaveAccessibleDescription(
+      "This deletes the assignment with its teams, repositories, questions and unstarted vivas. The students stay in the course. It cannot be undone.",
+    );
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    expect(confirm).toBeEnabled();
+    await user.keyboard("{Escape}");
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete assignment" })).toHaveFocus();
+    expect(deletes()).toHaveLength(0);
+  });
+
+  it("deletes it once, goes to the course without it, and drops it from the cache", async () => {
+    let answer: (response: Response) => void = () => {};
+    backend({ remove: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const { queryClient, unmount } = renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+    queryClient.setQueryData(["courses", "c1"], { id: "c1", assignments: [{ id: "a1" }, { id: "a2" }] });
+    queryClient.setQueryData(["courses", "c1", "people"], { students: [] });
+    queryClient.setQueryData(["teams", "t1"], { id: "t1" });
+
+    const { confirm } = await openDialog(user);
+    await user.dblClick(confirm);
+    const readsBefore = reads().length;
+    await act(async () => answer(new Response(null, { status: 204 })));
+
+    expect(await screen.findByText("Assignment 2 is deleted. Opening the course…")).toBeInTheDocument();
+    expect(deletes()).toHaveLength(1);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/courses/c1");
+    expect(queryClient.getQueryData(["courses", "c1"])).toEqual({ id: "c1", assignments: [{ id: "a1" }] });
+    expect(queryClient.getQueryState(["courses", "c1"])?.isInvalidated).toBe(true);
+    expect(reads()).toHaveLength(readsBefore);
+
+    unmount(); // The course opens.
+    for (const key of [["assignments", "a2"], ["teams", "t1"], ["courses", "c1", "people"]]) {
+      expect(queryClient.getQueryData(key)).toBeUndefined();
+    }
+    expect(queryClient.getQueryData(["courses", "c1"])).toBeDefined();
+  });
+
+  it("does not show the assignment as not found when a reload finds it gone before the delete answers", async () => {
+    let held: AssignmentDetail | null = A2;
+    let answer: (response: Response) => void = () => {};
+    backend({ assignment: () => held, remove: () => new Promise<Response>((resolve) => (answer = resolve)) });
+    const { queryClient } = renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user);
+    await user.click(confirm);
+    held = null;
+    await act(() => queryClient.refetchQueries({ queryKey: ["assignments", "a2"], exact: true }));
+    expect(queryClient.getQueryState(["assignments", "a2"])?.status).toBe("error");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20))); // The page hears of it a moment later.
+    expect(dialog).toBeInTheDocument();
+    await act(async () => answer(new Response(null, { status: 204 })));
+
+    expect(await screen.findByText("Assignment 2 is deleted. Opening the course…")).toBeInTheDocument();
+  });
+
+  it("shows the server's reason when it is refused, with the timing locked by now", async () => {
+    const refused = "This assignment cannot be deleted because a student has already started a viva in it.";
+    let held = A2;
+    backend({
+      assignment: () => held,
+      remove: () => {
+        held = LOCKED;
+        return jsonResponse({ error: { code: "conflict", message: refused } }, { status: 409 });
+      },
+    });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user);
+    await user.click(confirm);
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(refused);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Timing is locked.")).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("says when VivaCode could not be reached, and can be tried again", async () => {
+    let online = false;
+    backend({
+      remove: () => {
+        if (!online) throw new TypeError("Failed to fetch");
+        return new Response(null, { status: 204 });
+      },
+    });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user);
+    await user.click(confirm);
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("Could not reach VivaCode.");
+    expect(router.replace).not.toHaveBeenCalled();
+
+    online = true;
+    await user.click(confirm);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/courses/c1"));
+  });
+});
+
 describe("A lecturer who is a tutor in this course", () => {
   it("sees why there is nothing to change", async () => {
     backend({ assignment: { ...A2, my_role: "tutor" } });
@@ -316,5 +453,6 @@ describe("A lecturer who is a tutor in this course", () => {
     expect(await screen.findByRole("heading", { name: "Assignment settings are for the course's lecturers" })).toBeInTheDocument();
     expect(within(screen.getByRole("link", { name: "Back to the assignment" })).getByText("Back to the assignment")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Save settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete assignment" })).not.toBeInTheDocument();
   });
 });

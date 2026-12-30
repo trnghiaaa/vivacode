@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Breadcrumbs, PageHeader } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/page-states";
 import { useTeam } from "@/lib/api/teams";
+import { useIsDeleting } from "@/lib/api/deleted";
 import type { TeamDetail } from "@/lib/api/types";
 
 /*
@@ -31,8 +32,12 @@ export function TeamFrame({
   const t = useTranslations("team");
   const tErrors = useTranslations("apiErrors");
   const team = useTeam(teamId);
+  const deleting = useIsDeleting(teamId);
 
-  if (team.isPending || (team.isError && team.isFetching)) {
+  // While it is being deleted, a reload can already find it gone: what is shown stays until the delete answers.
+  const failed = team.isError && (team.data === undefined || !deleting);
+
+  if (team.isPending || (failed && team.isFetching)) {
     return (
       <LoadingState label={t("loading")} className="mt-0">
         <div aria-hidden="true">
@@ -44,7 +49,7 @@ export function TeamFrame({
     );
   }
 
-  if (team.isError) {
+  if (failed) {
     // 404 also stands in for "not yours" (design section 12).
     if (team.error.code === "not_found") {
       return (

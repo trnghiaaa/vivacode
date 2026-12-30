@@ -1,10 +1,13 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TeamSetup } from "@/features/teams/team-setup";
 import type { GitAuthor, Job, TeamDetail } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
+
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -15,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  router.replace.mockReset();
 });
 
 const member = (letter: string, n: number) => ({ id: `s${letter}`, name: `Student ${letter}`, student_id: `s39000${n}` });
@@ -558,5 +562,114 @@ describe("Author mapping", () => {
         { id: "g5", user_id: null, ignored: true },
       ],
     });
+  });
+});
+
+describe("Delete team", () => {
+  const DELETE = "DELETE /teams/t6";
+
+  async function openDialog(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Delete team" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete Team 6?" });
+    return { dialog, confirm: within(dialog).getByRole("button", { name: "Delete team" }) };
+  }
+
+  it("is not offered to a tutor", async () => {
+    backend({ team: { ...TEAM, my_role: "tutor" } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    await membersTable();
+    expect(screen.queryByRole("button", { name: "Delete team" })).not.toBeInTheDocument();
+  });
+
+  it("asks a co-owner first, and deletes nothing when cancelled", async () => {
+    backend({ team: { ...TEAM, my_role: "co_owner" } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    const { dialog } = await openDialog(user);
+    expect(dialog).toHaveAccessibleDescription(
+      "This deletes the team with its repository, and its students' questions and unstarted vivas for Assignment 2. The students stay in the course. It cannot be undone.",
+    );
+    expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete team" })).toHaveFocus();
+    expect(callsTo("DELETE", "/teams/t6")).toHaveLength(0);
+  });
+
+  it("deletes it once, goes to the assignment without it, and drops it from the cache", async () => {
+    let answer: (response: Response) => void = () => {};
+    backend({ routes: { [DELETE]: () => new Promise<Response>((resolve) => (answer = resolve)) } });
+    const { queryClient, unmount } = renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+    const teams = [{ id: "t1", name: "Team 1" }, { id: "t6", name: "Team 6" }];
+    const students = [{ id: "sU", team: "Team 6" }, { id: "sA", team: "Team 1" }];
+    queryClient.setQueryData(["assignments", "a2"], { id: "a2", teams, students });
+    queryClient.setQueryData(["assignments", "a2", "vivas"], []);
+    queryClient.setQueryData(["teams", "t1"], { other_teams: [{ id: "t6", name: "Team 6" }] });
+
+    const { confirm } = await openDialog(user);
+    await user.dblClick(confirm);
+    const readsBefore = callsTo("GET", "/teams/t6").length;
+    await act(async () => answer(new Response(null, { status: 204 })));
+
+    expect(await screen.findByText("Team 6 is deleted. Opening the assignment…")).toBeInTheDocument();
+    expect(callsTo("DELETE", "/teams/t6")).toHaveLength(1);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/assignments/a2");
+    expect(callsTo("GET", "/teams/t6")).toHaveLength(readsBefore);
+    expect(queryClient.getQueryState(["assignments", "a2"])?.isInvalidated).toBe(true);
+
+    unmount(); // The assignment opens.
+    expect(queryClient.getQueryData(["assignments", "a2"])).toEqual({
+      id: "a2",
+      teams: [{ id: "t1", name: "Team 1" }],
+      students: [{ id: "sU", team: null }, { id: "sA", team: "Team 1" }],
+    });
+    for (const key of [["teams", "t6"], ["teams", "t1"], ["assignments", "a2", "vivas"]]) {
+      expect(queryClient.getQueryData(key)).toBeUndefined();
+    }
+  });
+
+  it("shows the server's reason when it is refused, and can be closed", async () => {
+    const refused =
+      "This team cannot be deleted because a student in this assignment has already started a viva. Only an empty team with no repository can be deleted now.";
+    backend({
+      routes: { [DELETE]: () => jsonResponse({ error: { code: "conflict", message: refused } }, { status: 409 }) },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user);
+    await user.click(confirm);
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(refused);
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete team" })).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("gives the reference of an unexpected error", async () => {
+    backend({
+      routes: {
+        [DELETE]: () =>
+          jsonResponse(
+            { error: { code: "internal_error", message: "Something went wrong on our side." } },
+            { status: 500, headers: { "X-Request-ID": "req-9" } },
+          ),
+      },
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user);
+    await user.click(confirm);
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong on our side.");
+    expect(alert).toHaveTextContent("req-9");
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });

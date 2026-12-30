@@ -3,11 +3,13 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { apiRequest, fileForm, type ApiError } from "@/lib/api/client";
-import { coursesQueryKey } from "@/lib/api/courses";
+import { courseQueryKey, coursesQueryKey } from "@/lib/api/courses";
+import { deleteMutationKey } from "@/lib/api/deleted";
 import { POLL_MS } from "@/lib/api/jobs";
 import type {
   AddTeamRequest,
   AssignmentDetail,
+  CourseDetail,
   Job,
   OpenVivasRequest,
   OpenVivasResponse,
@@ -125,6 +127,30 @@ export function useUpdateAssignment(assignmentId: string) {
   return useMutation<AssignmentDetail, ApiError, UpdateAssignmentRequest>({
     mutationFn: (body) => apiRequest<AssignmentDetail>(assignmentPath(assignmentId), { method: "PATCH", body }),
     onSuccess: refresh,
+  });
+}
+
+/**
+ * DELETE /assignments/{id}: the assignment with its teams, repositories,
+ * questions and unstarted vivas (M2). Owner and co-owners; refused once a
+ * student has started a viva in it. The course drops it at once, then reloads.
+ * The page then leaves with useLeaveDeleted.
+ */
+export function useDeleteAssignment(assignment: { id: string; courseId: string }) {
+  const queryClient = useQueryClient();
+  const refresh = useRefreshAssignment(assignment.id);
+  return useMutation<void, ApiError, void>({
+    mutationKey: deleteMutationKey(assignment.id),
+    mutationFn: () => apiRequest<void>(assignmentPath(assignment.id), { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.setQueryData<CourseDetail>(
+        courseQueryKey(assignment.courseId),
+        (course) => course && { ...course, assignments: course.assignments.filter((a) => a.id !== assignment.id) },
+      );
+      void queryClient.invalidateQueries({ queryKey: coursesQueryKey });
+    },
+    // It changed while this page was open: a viva has started, or it is gone or no longer theirs.
+    onError: (error) => (error.code === "conflict" || error.code === "not_found" ? refresh() : undefined),
   });
 }
 

@@ -6,11 +6,12 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { DeleteButton } from "@/components/delete-button";
 import { Field } from "@/components/form-field";
 import { Notice } from "@/components/notice";
 import { SectionHeading } from "@/components/section-heading";
 import { ApiError } from "@/lib/api/client";
-import { useDeleteCourseData, useDeleteStudentData } from "@/lib/api/course-settings";
+import { useDeleteCourse, useDeleteCourseData, useDeleteStudentData } from "@/lib/api/course-settings";
 import { usePeople } from "@/lib/api/people";
 import type { CourseDetail } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
@@ -20,11 +21,14 @@ import { signInPathFor } from "@/lib/auth/routes";
  * a removed student's), and all course data now (owner only). Both cannot be undone, so each
  * button stays disabled until the course code is typed, as drawn, in place
  * of a separate dialog.
+ *
+ * Under them, the course itself (M2, owner only), which the other two keep.
+ * It asks for the code in a dialog that lists what goes with the course.
  */
 
 type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
 
-export function DeleteData({ course }: { course: CourseDetail }) {
+export function DeleteData({ course, onDeleted }: { course: CourseDetail; onDeleted: () => void }) {
   const t = useTranslations("settings.delete");
   const isOwner = course.my_role === "owner";
 
@@ -44,7 +48,37 @@ export function DeleteData({ course }: { course: CourseDetail }) {
           </div>
         )}
       </div>
+      <div className="mt-8 flex flex-col gap-3 border-t border-line pt-6">
+        <span className="font-semibold">{t("courseTitle")}</span>
+        {isOwner ? (
+          <DeleteCourse course={course} onDeleted={onDeleted} />
+        ) : (
+          <span className="text-ink-soft">{t("courseOwnerOnly")}</span>
+        )}
+      </div>
     </section>
+  );
+}
+
+function DeleteCourse({ course, onDeleted }: { course: CourseDetail; onDeleted: () => void }) {
+  const t = useTranslations("settings.delete");
+  const deleteCourse = useDeleteCourse(course.id);
+  return (
+    <>
+      <span className="text-ink-soft">{t("courseBody")}</span>
+      <div>
+        <DeleteButton
+          label={t("courseSubmit")}
+          title={t("courseConfirmTitle", { code: course.code, name: course.name })}
+          description={t("courseConfirmBody")}
+          confirmText={course.code}
+          onDelete={async () => {
+            await deleteCourse.mutateAsync();
+            onDeleted();
+          }}
+        />
+      </div>
+    </>
   );
 }
 

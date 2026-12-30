@@ -8,6 +8,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Breadcrumbs, PageHeader, SectionTabs } from "@/components/page-header";
 import { EmptyState, ErrorState, LoadingState } from "@/components/page-states";
 import { useAssignment } from "@/lib/api/assignments";
+import { useIsDeleting } from "@/lib/api/deleted";
 import type { AssignmentDetail } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/time";
 
@@ -41,8 +42,12 @@ export function AssignmentFrame({
   const t = useTranslations("assignment");
   const tErrors = useTranslations("apiErrors");
   const assignment = useAssignment(assignmentId);
+  const deleting = useIsDeleting(assignmentId);
 
-  if (assignment.isPending || (assignment.isError && assignment.isFetching)) {
+  // While it is being deleted, a reload can already find it gone: what is shown stays until the delete answers.
+  const failed = assignment.isError && (assignment.data === undefined || !deleting);
+
+  if (assignment.isPending || (failed && assignment.isFetching)) {
     return (
       <LoadingState label={t("loading")} className="mt-0">
         <div aria-hidden="true">
@@ -57,7 +62,7 @@ export function AssignmentFrame({
     );
   }
 
-  if (assignment.isError) {
+  if (failed) {
     // 404 also stands in for "not yours" (design section 12).
     if (assignment.error.code === "not_found") {
       return (

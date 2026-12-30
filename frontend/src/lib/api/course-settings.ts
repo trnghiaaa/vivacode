@@ -4,17 +4,20 @@ import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-q
 
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { courseQueryKey, coursesQueryKey } from "@/lib/api/courses";
+import { COURSE_WORK_KEYS, deleteMutationKey } from "@/lib/api/deleted";
 import type {
   AuditLogPage,
   AuditType,
   CourseDetail,
+  CourseList,
   TransferOwnershipRequest,
   UpdateCourseRequest,
 } from "@/lib/api/types";
 
 /*
  * Course settings hooks (L4, design section 12). Lecturers only (M1); the
- * owner alone can transfer ownership and delete all course data.
+ * owner alone can transfer ownership, delete all course data and delete the
+ * course.
  */
 
 const coursePath = (courseId: string) => `/courses/${encodeURIComponent(courseId)}`;
@@ -39,7 +42,7 @@ function useForgetDeletedData(courseId: string) {
   const queryClient = useQueryClient();
   const refresh = useRefreshCourse(courseId);
   return () => {
-    for (const area of ["assignments", "teams", "vivas", "jobs"]) queryClient.removeQueries({ queryKey: [area] });
+    for (const area of COURSE_WORK_KEYS) queryClient.removeQueries({ queryKey: [area] });
     return refresh();
   };
 }
@@ -99,6 +102,28 @@ export function useDeleteCourseData(courseId: string) {
   return useMutation<void, ApiError, void>({
     mutationFn: () => apiRequest<void>(`${coursePath(courseId)}/data`, { method: "DELETE" }),
     onSuccess: forget,
+    onError: refreshWhenStale,
+  });
+}
+
+/**
+ * DELETE /courses/{id}: the course and everything in it (M2). Owner only;
+ * refused once a student has started a viva in it. The course list drops it at
+ * once, then reloads. The page then leaves with useLeaveDeleted.
+ */
+export function useDeleteCourse(courseId: string) {
+  const queryClient = useQueryClient();
+  const refreshWhenStale = useRefreshWhenStale(courseId);
+  return useMutation<void, ApiError, void>({
+    mutationKey: deleteMutationKey(courseId),
+    mutationFn: () => apiRequest<void>(coursePath(courseId), { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.setQueryData<CourseList>(coursesQueryKey, (list) => {
+        const items = list?.items.filter((course) => course.id !== courseId);
+        return list && items && { ...list, items, total: list.total - (list.items.length - items.length) };
+      });
+      void queryClient.invalidateQueries({ queryKey: coursesQueryKey, exact: true });
+    },
     onError: refreshWhenStale,
   });
 }

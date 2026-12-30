@@ -5,8 +5,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignmentQueryKey } from "@/lib/api/assignments";
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
+import { deleteMutationKey } from "@/lib/api/deleted";
 import type {
   AddTeamMemberRequest,
+  AssignmentDetail,
   GitAuthor,
   Job,
   MoveTeamMemberRequest,
@@ -80,6 +82,41 @@ export function useMoveMember(team: TeamRef) {
         body: { team_id: teamId } satisfies MoveTeamMemberRequest,
       }),
     onSuccess: refresh,
+  });
+}
+
+/**
+ * DELETE /teams/{id}: the team with its repository, and its students'
+ * questions and unstarted vivas for the assignment (M2). Owner and co-owners;
+ * once a viva has started in the assignment, only a team with no members and no
+ * repository. The assignment drops it at once, then reloads. The page then
+ * leaves with useLeaveDeleted.
+ */
+export function useDeleteTeam(team: TeamRef) {
+  const queryClient = useQueryClient();
+  const refresh = useRefreshTeam(team);
+  return useMutation<void, ApiError, void>({
+    mutationKey: deleteMutationKey(team.id),
+    mutationFn: () => apiRequest<void>(teamPath(team.id), { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.setQueryData<AssignmentDetail>(
+        assignmentQueryKey(team.assignmentId),
+        (assignment) => {
+          const deleted = assignment?.teams.find((t) => t.id === team.id);
+          if (!assignment || !deleted) return assignment;
+          return {
+            ...assignment,
+            teams: assignment.teams.filter((t) => t !== deleted),
+            // A student names their team, and names are unique in an assignment.
+            students: assignment.students.map((s) => (s.team === deleted.name ? { ...s, team: null } : s)),
+          };
+        },
+      );
+      void queryClient.invalidateQueries({ queryKey: assignmentQueryKey(team.assignmentId) });
+      void queryClient.invalidateQueries({ queryKey: coursesQueryKey });
+    },
+    // It changed while this page was open: a viva has started, or it is gone or no longer theirs.
+    onError: (error) => (error.code === "conflict" || error.code === "not_found" ? refresh() : undefined),
   });
 }
 

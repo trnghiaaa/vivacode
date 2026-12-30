@@ -3,15 +3,19 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 
-import { SkeletonLines } from "@/components/page-states";
+import { DeleteButton } from "@/components/delete-button";
+import { LoadingState, SkeletonLines } from "@/components/page-states";
 import { SectionHeading } from "@/components/section-heading";
 import { TeamAuthors } from "@/features/teams/team-authors";
 import { TeamFrame } from "@/features/teams/team-frame";
 import { TeamMembers } from "@/features/teams/team-members";
 import { TeamRepository } from "@/features/teams/team-repository";
+import { assignmentQueryKey } from "@/lib/api/assignments";
 import { ApiError } from "@/lib/api/client";
+import { useLeaveDeleted } from "@/lib/api/deleted";
 import { useJob } from "@/lib/api/jobs";
-import { teamQueryKey, useAuthors, useRetryImport } from "@/lib/api/teams";
+import { peopleQueryKey } from "@/lib/api/people";
+import { teamQueryKey, useAuthors, useDeleteTeam, useRetryImport } from "@/lib/api/teams";
 import type { Job, TeamDetail } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 
@@ -20,14 +24,34 @@ import { signInPathFor } from "@/lib/auth/routes";
  * lecturer's page for one team; tutors see it read-only (M1).
  *
  * 1 · Members, 2 · Repository, 3 · Import, 4 · Author mapping, then the
- * paths the analysis skips for this team. The page follows the team's
- * import job; the Git authors show once an import has succeeded (an import
- * saves them only at its end).
+ * paths the analysis skips for this team and, for lecturers, Delete team (M2).
+ * The page follows the team's import job; the Git authors show once an import
+ * has succeeded (an import saves them only at its end). Once the team is
+ * deleted, back to the assignment (L5).
  */
 export function TeamSetup({ teamId }: { teamId: string }) {
+  const t = useTranslations("team.delete");
+  const { leaving, leave } = useLeaveDeleted();
+  if (leaving) {
+    return (
+      <LoadingState label={leaving.message} className="mt-0">
+        <SkeletonLines lines={8} />
+      </LoadingState>
+    );
+  }
+
+  const deleted = ({ name, course, assignment }: TeamDetail) =>
+    leave({
+      href: `/assignments/${assignment.id}`,
+      message: t("done", { team: name }),
+      keep: assignmentQueryKey(assignment.id),
+      // The people list (L3) names each student's teams.
+      forget: peopleQueryKey(course.id),
+    });
+
   return (
     <TeamFrame teamId={teamId} skeleton={<SkeletonLines lines={8} />}>
-      {(team) => <Setup key={team.id} team={team} />}
+      {(team) => <Setup key={team.id} team={team} onDeleted={() => deleted(team)} />}
     </TeamFrame>
   );
 }
@@ -42,7 +66,7 @@ const authorsReady = (team: TeamDetail, job: Job | null) =>
 /** The server refuses to save a mapping while an import is queued or running (409). */
 const importing = (job: Job | null) => job?.status === "queued" || job?.status === "running";
 
-function Setup({ team }: { team: TeamDetail }) {
+function Setup({ team, onDeleted }: { team: TeamDetail; onDeleted: () => void }) {
   const [jobId, setJobId] = useState<string | undefined>(team.import_job?.id);
   const job = useJob(jobId, teamQueryKey(team.id));
   const retry = useRetryImport({ id: team.id, assignmentId: team.assignment.id });
@@ -75,6 +99,7 @@ function Setup({ team }: { team: TeamDetail }) {
       />
       <TeamAuthors team={team} authors={authors} importing={importing(currentJob)} />
       <ExcludedPaths team={team} />
+      {team.my_role === "tutor" ? null : <DeleteTeam team={team} onDeleted={onDeleted} />}
     </>
   );
 }
@@ -101,6 +126,28 @@ function ExcludedPaths({ team }: { team: TeamDetail }) {
         <span id="exclude-title">{t("title")}</span>
       </SectionHeading>
       <p className="m-0 mt-3 font-mono text-13 text-ink-soft">{parts.length > 0 ? parts.join(" · ") : t("none")}</p>
+    </section>
+  );
+}
+
+function DeleteTeam({ team, onDeleted }: { team: TeamDetail; onDeleted: () => void }) {
+  const t = useTranslations("team.delete");
+  const deleteTeam = useDeleteTeam({ id: team.id, assignmentId: team.assignment.id });
+  return (
+    <section aria-labelledby="delete-team-title">
+      <SectionHeading>
+        <span id="delete-team-title">{t("title")}</span>
+      </SectionHeading>
+      <p className="m-0 mt-4 mb-3 text-ink-soft">{t("body")}</p>
+      <DeleteButton
+        label={t("submit")}
+        title={t("confirmTitle", { team: team.name })}
+        description={t("confirmBody", { assignment: team.assignment.title })}
+        onDelete={async () => {
+          await deleteTeam.mutateAsync();
+          onDeleted();
+        }}
+      />
     </section>
   );
 }

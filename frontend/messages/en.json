@@ -12,7 +12,8 @@
     "signOut": "Sign out",
     "userMenu": "Menu for {name}",
     "courseSwitcher": "Switch course, current: {code}",
-    "allCourses": "All courses"
+    "allCourses": "All courses",
+    "deleting": "Deleting…"
   },
   "nav": {
     "main": "Main",
@@ -528,7 +529,7 @@
       "submit": "Transfer",
       "noCoOwners": "To hand the course over, first invite another lecturer as a co-owner on <link>People</link>.",
       "confirmTitle": "Make {name} the owner of {code}?",
-      "confirmBody": "They can then delete all course data and transfer ownership again. You stay a co-owner and lose those two powers.",
+      "confirmBody": "They can then delete all course data or the whole course, and transfer ownership again. You stay a co-owner and lose those powers.",
       "confirm": "Transfer ownership",
       "done": "{name} is now the owner. You stay a co-owner."
     },
@@ -579,14 +580,21 @@
       "typeCode": "Type {code} to confirm",
       "studentSubmit": "Delete this student's data",
       "allTitle": "All course data, now",
-      "allBody": "Deletes every recording, transcript and repository copy before the retention date. Cannot be undone.",
+      "allBody": "Deletes every recording, transcript and repository copy before the retention date. The course, its people and its teams stay. Cannot be undone.",
       "allSubmit": "Delete all course data",
       "allOwnerOnly": "Only the course's owner can delete all course data.",
       "deleting": "Deleting…",
       "studentDone": "{name}'s recordings, transcripts and scores are deleted.",
       "removedStudent": "{name} ({email}, removed)",
       "studentGone": "{name} has no data in this course any more. Nothing was deleted.",
-      "allDone": "Every recording, transcript and repository copy in {code} is deleted."
+      "allDone": "Every recording, transcript and repository copy in {code} is deleted.",
+      "courseTitle": "The course itself",
+      "courseBody": "For a course made by mistake. Unlike \"Delete all course data\", which keeps the course, this deletes the course and everything in it. Not possible once a student has started a viva in it.",
+      "courseSubmit": "Delete course",
+      "courseOwnerOnly": "Only the course's owner can delete the course.",
+      "courseConfirmTitle": "Delete {code} {name}?",
+      "courseConfirmBody": "This deletes the course and everything in it: its people list and invites, assignments, teams, repositories, questions, unstarted vivas and audit log. People keep their VivaCode accounts. It cannot be undone.",
+      "courseDone": "{code} is deleted. Opening your courses…"
     },
     "form": {
       "nameRequired": "Enter the course name.",
@@ -834,6 +842,14 @@
       "note": "Longest: 8 questions and {followUps, plural, one {# follow-up} other {# follow-ups}}, about {seconds} s each.",
       "waiting": "Shown once every timing is in range.",
       "error": "The estimate could not be worked out. It updates when a timing changes."
+    },
+    "delete": {
+      "title": "Delete assignment",
+      "body": "For an assignment made by mistake. Not possible once a student has started a viva in it.",
+      "submit": "Delete assignment",
+      "confirmTitle": "Delete {title}?",
+      "confirmBody": "This deletes the assignment with its teams, repositories, questions and unstarted vivas. The students stay in the course. It cannot be undone.",
+      "done": "{title} is deleted. Opening the course…"
     }
   },
   "team": {
@@ -977,6 +993,14 @@
       "title": "Excluded paths for this team",
       "vivaignore": "from .vivaignore: {paths}",
       "none": "None"
+    },
+    "delete": {
+      "title": "Delete team",
+      "body": "For a team made by mistake. Once a student in this assignment has started a viva, only a team with no members and no repository can be deleted.",
+      "submit": "Delete team",
+      "confirmTitle": "Delete {team}?",
+      "confirmBody": "This deletes the team with its repository, and its students' questions and unstarted vivas for {assignment}. The students stay in the course. It cannot be undone.",
+      "done": "{team} is deleted. Opening the assignment…"
     }
   },
   "authorship": {
