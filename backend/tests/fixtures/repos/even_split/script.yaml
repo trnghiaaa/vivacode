@@ -11,12 +11,12 @@ language: java
 authors:
   binh:
     name: Binh Tran
-    emails: [binh.tran@example.test, 81234567+binhtran@users.noreply.github.com]
-    github_login: binhtran
+    emails: [binh.tran@example.test, 9000000001+fixture-binh@users.noreply.github.com]
+    github_login: fixture-binh
   chi:
     name: Chi Le
     emails: [chi.le@example.test]
-    github_login: chile-dev
+    github_login: fixture-chi
 
 commits:
   - id: c1
@@ -184,7 +184,7 @@ commits:
   - id: c3
     author:
       name: Binh Tran
-      email: 81234567+binhtran@users.noreply.github.com
+      email: 9000000001+fixture-binh@users.noreply.github.com
     date: "2026-10-07T22:45:00+07:00"
     message: Let customers cancel placed orders
     files:

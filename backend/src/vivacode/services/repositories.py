@@ -13,8 +13,9 @@ from sqlalchemy.orm import Session
 from vivacode.analysis.blame import analyze_checkout, read_template_commits
 from vivacode.analysis.clone import ImportAnalysisError, import_and_inspect_repo
 from vivacode.analysis.complexity import measure_checkout_metrics
-from vivacode.analysis.github_api import GitHubClient, parse_github_repo
+from vivacode.analysis.github_api import GitHubClient, GitHubUserBatch, parse_github_repo
 from vivacode.analysis.integrity import expand_push_ranges, read_repo_commits
+from vivacode.analysis.noreply import resolve_noreply_emails
 from vivacode.analysis.timings import ImportStep, ImportTimings
 from vivacode.config import Settings
 from vivacode.errors import AppError
@@ -36,6 +37,7 @@ from vivacode.schemas.repositories import (
     SaveRepositoryRequest,
 )
 from vivacode.services.authorship import (
+    load_team_identity_snapshot,
     persist_authorship_analysis,
     persist_integrity_and_comment_flags,
 )
@@ -302,6 +304,7 @@ def make_import_job_handler(
                 return
 
             url = repo.url
+            team_id = team.id
             commit_ref_kind = repo.commit_ref_kind
             commit_ref = repo.commit_ref
             deadline = assignment.deadline
@@ -391,6 +394,7 @@ def make_import_job_handler(
                 )
 
                 github_meta = None
+                github_users: GitHubUserBatch | None = None
                 gh_repo = parse_github_repo(url)
                 effective_token = (
                     access_token or settings.github_api_token.get_secret_value() or None
@@ -412,6 +416,31 @@ def make_import_job_handler(
                                 "some push-timing or account checks may be missing."
                             )
 
+                        # Read team identities outside the save lock before any HTTP lookups.
+                        with ctx.open_session() as read_session:
+                            team_members, known_mapped_emails, locked_emails = (
+                                load_team_identity_snapshot(read_session, team_id)
+                            )
+                        candidate_emails = [
+                            author.email
+                            for author in analysis.authors
+                            if author.email.strip().lower() not in locked_emails
+                        ]
+                        _, unresolved_lookups = resolve_noreply_emails(
+                            candidate_emails,
+                            team_members=team_members,
+                            known_email_to_user=known_mapped_emails,
+                            commits=local_commits,
+                            github_meta=github_meta,
+                        )
+                        if unresolved_lookups:
+                            github_users = gh_client.fetch_users(unresolved_lookups)
+                            if github_users.partial:
+                                ctx.append_log(
+                                    "GitHub noreply profile lookup was incomplete; "
+                                    "remaining noreply emails can be mapped manually."
+                                )
+
             with timings.measure("save"), ctx.open_session() as session:
                 ctx.hold_course(session)
                 repo = session.get(Repository, ctx.target_id)
@@ -423,6 +452,9 @@ def make_import_job_handler(
                     team_id=repo.team_id,
                     analysis=analysis,
                     unit_metrics=unit_metrics,
+                    commits=local_commits,
+                    github_meta=github_meta,
+                    github_users=github_users,
                 )
                 persist_integrity_and_comment_flags(
                     session,

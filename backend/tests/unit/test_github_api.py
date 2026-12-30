@@ -8,7 +8,12 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
-from vivacode.analysis.github_api import GitHubClient, parse_github_repo
+from vivacode.analysis.github_api import (
+    MAX_USER_LOOKUPS,
+    GitHubClient,
+    GitHubUserLookup,
+    parse_github_repo,
+)
 
 
 @pytest.mark.parametrize(
@@ -239,6 +244,168 @@ def test_fetch_repo_metadata_degrades_gracefully_on_http_errors(
     assert "secret-should-not-log" not in caplog.text
     assert "private-org" not in caplog.text
     assert "secret-repo" not in caplog.text
+
+
+def test_fetch_repo_metadata_parses_author_id_and_bot_flag() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/repos/acme/shop/commits":
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "sha": "aaa111",
+                        "author": {"login": "fixture-alice", "id": 9001001, "type": "User"},
+                        "committer": {"login": "fixture-alice", "id": 9001001, "type": "User"},
+                    },
+                    {
+                        "sha": "bbb222",
+                        "author": {"login": "dependabot[bot]", "id": 49699333, "type": "Bot"},
+                        "committer": {"login": "web-flow", "id": 19864447, "type": "User"},
+                    },
+                    {
+                        "sha": "ccc333",
+                        "author": {"login": "some-helper", "id": True, "type": "User"},
+                        "committer": None,
+                    },
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        meta = GitHubClient(client=http_client).fetch_repo_metadata("acme", "shop", "aaa111")
+
+    assert meta.commits["aaa111"].author_id == 9001001
+    assert meta.commits["aaa111"].author_is_bot is False
+    assert meta.commits["bbb222"].author_id == 49699333
+    assert meta.commits["bbb222"].author_is_bot is True
+    assert meta.commits["ccc333"].author_id is None
+    assert meta.commits["ccc333"].author_is_bot is False
+
+
+def test_fetch_users_uses_id_and_login_endpoints_deduplicates_and_caps() -> None:
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path == "/user/9000000001":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 9000000001,
+                    "login": "fixture-binh-new",
+                    "email": "Binh.Public@Example.Test",
+                    "name": "Binh Tran",
+                    "type": "User",
+                },
+            )
+        if request.url.path == "/users/fixture-legacy":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 9000000002,
+                    "login": "fixture-legacy-renamed",
+                    "email": None,
+                    "name": "Legacy Student",
+                    "type": "User",
+                },
+            )
+        if request.url.path == "/user/9000000003":
+            # Must NOT fall back to /users/{login} on 404 when a numeric ID was supplied.
+            return httpx.Response(404, json={"message": "Not Found"})
+        return httpx.Response(
+            200,
+            json={"id": 999, "login": "bot-user", "type": "Bot", "email": None},
+        )
+
+    lookups = [
+        GitHubUserLookup(github_id=9000000001, login="fixture-binh-old"),
+        GitHubUserLookup(github_id=9000000001, login="fixture-binh-dup"),
+        GitHubUserLookup(github_id=None, login="fixture-legacy"),
+        GitHubUserLookup(github_id=None, login="FIXTURE-LEGACY"),
+        GitHubUserLookup(github_id=9000000003, login="fixture-victim"),
+        GitHubUserLookup(github_id=None, login="bad/login"),
+        GitHubUserLookup(github_id=None, login=None),
+    ]
+
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        batch = GitHubClient(token="ghp_secret", client=http_client).fetch_users(lookups)
+
+    assert batch.partial is False
+    assert seen_paths == ["/user/9000000001", "/users/fixture-legacy", "/user/9000000003"]
+    assert batch.by_id[9000000001].login == "fixture-binh-new"
+    assert batch.by_id[9000000001].email == "binh.public@example.test"
+    assert batch.by_id[9000000001].is_bot is False
+    assert batch.by_login["fixture-legacy"].login == "fixture-legacy-renamed"
+    assert batch.by_login["fixture-legacy-renamed"].login == "fixture-legacy-renamed"
+    assert batch.by_login["fixture-legacy"].database_id == 9000000002
+    assert batch.by_login["fixture-legacy"].email is None
+    assert 9000000003 not in batch.by_id
+    assert "fixture-victim" not in batch.by_login
+
+
+def test_fetch_users_caps_requests_and_marks_partial() -> None:
+    seen_paths: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        uid = int(request.url.path.rsplit("/", 1)[1])
+        return httpx.Response(200, json={"id": uid, "login": f"fixture-u{uid}", "type": "User"})
+
+    lookups = [GitHubUserLookup(github_id=9000 + i) for i in range(MAX_USER_LOOKUPS + 5)]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        batch = GitHubClient(client=http_client).fetch_users(lookups)
+
+    assert len(seen_paths) == MAX_USER_LOOKUPS
+    assert batch.partial is True
+
+
+@pytest.mark.parametrize("status_code", [401, 403, 429])
+def test_fetch_users_stops_early_on_auth_or_rate_limit_without_logging_pii(
+    status_code: int,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    calls = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(status_code, json={"message": "limit"})
+
+    lookups = [
+        GitHubUserLookup(github_id=None, login="fixture-secret-login"),
+        GitHubUserLookup(github_id=9000000099, login="fixture-second"),
+    ]
+    with (
+        caplog.at_level(logging.WARNING),
+        httpx.Client(transport=httpx.MockTransport(handler)) as http_client,
+    ):
+        batch = GitHubClient(token="ghp_top_secret", client=http_client).fetch_users(lookups)
+
+    assert calls == 1
+    assert batch.partial is True
+    assert batch.by_id == {}
+    assert batch.by_login == {}
+    assert "fixture-secret-login" not in caplog.text
+    assert "ghp_top_secret" not in caplog.text
+
+
+def test_fetch_users_handles_timeout_bad_json_and_non_dict_payload() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/user/1":
+            raise httpx.ReadTimeout("timed out")
+        if request.url.path == "/user/2":
+            return httpx.Response(200, text="not-json")
+        if request.url.path == "/user/3":
+            return httpx.Response(200, json=["unexpected"])
+        return httpx.Response(500)
+
+    lookups = [GitHubUserLookup(github_id=i) for i in (1, 2, 3, 4)]
+    with httpx.Client(transport=httpx.MockTransport(handler)) as http_client:
+        batch = GitHubClient(client=http_client).fetch_users(lookups)
+
+    assert batch.partial is True
+    assert batch.by_id == {}
+    assert batch.by_login == {}
 
 
 def test_fetch_repo_metadata_handles_timeout_and_bad_json() -> None:

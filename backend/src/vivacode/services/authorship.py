@@ -27,6 +27,7 @@ from vivacode.analysis.github_api import (
     GitHubPullInfo,
     GitHubPushInfo,
     GitHubRepoMetadata,
+    GitHubUserBatch,
 )
 from vivacode.analysis.integrity import (
     CommitCheckSnapshot,
@@ -34,6 +35,7 @@ from vivacode.analysis.integrity import (
     evaluate_commits,
     flags_from_commit_checks,
 )
+from vivacode.analysis.noreply import TeamMemberIdentity, resolve_noreply_emails
 from vivacode.audit import write_audit
 from vivacode.config import Settings
 from vivacode.errors import AppError
@@ -136,6 +138,41 @@ def _sorted_ownership_parts(parts: list[OwnershipPart]) -> list[OwnershipPart]:
     return sorted(parts, key=lambda part: (-part.percent, str(part.user_id)))
 
 
+def load_team_identity_snapshot(
+    session: Session,
+    team_id: uuid.UUID,
+) -> tuple[list[TeamMemberIdentity], dict[str, uuid.UUID], set[str]]:
+    """Read team member identities, active mapped emails, and locked alias emails."""
+    member_rows = session.execute(
+        select(User.id, User.email, User.github_login)
+        .join(TeamMember, TeamMember.user_id == User.id)
+        .where(TeamMember.team_id == team_id)
+    ).all()
+    team_members = [
+        TeamMemberIdentity(
+            user_id=user_id,
+            email=email.strip().lower(),
+            github_login=github_login,
+        )
+        for user_id, email, github_login in member_rows
+    ]
+    member_ids = {member.user_id for member in team_members}
+    alias_rows = session.execute(
+        select(GitAlias.git_email, GitAlias.user_id, GitAlias.ignored).where(
+            GitAlias.team_id == team_id
+        )
+    ).all()
+    known_mapped_emails: dict[str, uuid.UUID] = {}
+    locked_emails: set[str] = set()
+    for git_email, user_id, ignored in alias_rows:
+        normalized_email = git_email.strip().lower()
+        if user_id is not None or ignored:
+            locked_emails.add(normalized_email)
+        if user_id is not None and not ignored and user_id in member_ids:
+            known_mapped_emails[normalized_email] = user_id
+    return team_members, known_mapped_emails, locked_emails
+
+
 def persist_authorship_analysis(
     session: Session,
     *,
@@ -143,6 +180,9 @@ def persist_authorship_analysis(
     team_id: uuid.UUID,
     analysis: CheckoutAnalysis,
     unit_metrics: Mapping[UnitKey, UnitMetrics] | None = None,
+    commits: Sequence[LocalCommit] = (),
+    github_meta: GitHubRepoMetadata | None = None,
+    github_users: GitHubUserBatch | None = None,
 ) -> None:
     """Replace RepositoryFile, FunctionUnit, and Authorship rows and upsert GitAliases.
 
@@ -155,11 +195,46 @@ def persist_authorship_analysis(
     by_email = {alias.git_email: alias for alias in existing_aliases}
 
     member_rows = session.execute(
-        select(User.id, User.email)
+        select(User.id, User.email, User.github_login)
         .join(TeamMember, TeamMember.user_id == User.id)
         .where(TeamMember.team_id == team_id)
     ).all()
-    member_by_email = {email.strip().lower(): user_id for user_id, email in member_rows}
+    team_members = [
+        TeamMemberIdentity(
+            user_id=user_id,
+            email=email.strip().lower(),
+            github_login=github_login,
+        )
+        for user_id, email, github_login in member_rows
+    ]
+    member_ids = {member.user_id for member in team_members}
+    member_by_email = {member.email: member.user_id for member in team_members}
+
+    known_email_to_user = dict(member_by_email)
+    for existing in existing_aliases:
+        if existing.user_id is not None and not existing.ignored and existing.user_id in member_ids:
+            known_email_to_user[existing.git_email] = existing.user_id
+
+    candidate_noreply_emails = [
+        discovered.email
+        for discovered in analysis.authors
+        if (
+            (existing := by_email.get(discovered.email)) is None
+            or (existing.user_id is None and not existing.ignored)
+        )
+    ]
+    noreply_matches, _ = (
+        resolve_noreply_emails(
+            candidate_noreply_emails,
+            team_members=team_members,
+            known_email_to_user=known_email_to_user,
+            commits=commits,
+            github_meta=github_meta,
+            github_users=github_users,
+        )
+        if candidate_noreply_emails and (github_meta is not None or github_users is not None)
+        else ({}, [])
+    )
 
     seen_emails: set[str] = set()
     active_aliases: list[GitAlias] = []
@@ -173,14 +248,19 @@ def persist_authorship_analysis(
             existing.commits = discovered.commits
             existing.lines = discovered.lines
             if existing.user_id is None and not existing.ignored:
-                matched_user_id = member_by_email.get(discovered.email)
+                matched_user_id = member_by_email.get(discovered.email) or noreply_matches.get(
+                    discovered.email
+                )
                 if matched_user_id is not None:
                     existing.user_id = matched_user_id
             active_aliases.append(existing)
         else:
-            # Auto-match newly discovered emails that exactly match a team member's email.
+            # Auto-match newly discovered emails that exactly match a team member's email
+            # or an unambiguous GitHub noreply account.
             # Auto-matching does not write an AuditLog row (AuditLog records manual edits).
-            mapped_user_id = member_by_email.get(discovered.email)
+            mapped_user_id = member_by_email.get(discovered.email) or noreply_matches.get(
+                discovered.email
+            )
             new_alias = GitAlias(
                 team_id=team_id,
                 user_id=mapped_user_id,

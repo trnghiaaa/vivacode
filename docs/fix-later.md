@@ -231,17 +231,6 @@ Added with invites (PBI-06, week 5).
 - **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
 - **Where:** `backend/src/vivacode/services/courses.py`, `add_student()`; `backend/src/vivacode/services/csv_import.py`, `import_students()` (adds every existing account in the file the same way); `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
 
-## Fixture repos
-
-Added with the fixture repos (PBI-12, week 5).
-
-### Fixture GitHub logins may be real accounts
-
-- **Fix when:** before the noreply matching is written (week 9, Backend core: "GitHub noreply matching", PBI-30).
-- **Now:** the scripts use plain logins (`binhtran`, `chile-dev`, `giangho`, `hoadang`, `khanhbui` and others) and the noreply ID `81234567`, which may belong to real GitHub users. Nothing calls the GitHub API with them yet.
-- **Change:** rename them to logins that are clearly fake, such as `fixture-binh`, and update the matching noreply email (`<id>+<login>@users.noreply.github.com`) in both `script.yaml` and `expected.yaml`. The noreply matching tests must mock the GitHub API and never call it with fixture data.
-- **Where:** `backend/tests/fixtures/repos/*/script.yaml` (`authors`), `backend/tests/fixtures/repos/even_split/expected.yaml` (`authors.binh`).
-
 ## Repository import
 
 Added with the repository import job (PBI-08, week 6).

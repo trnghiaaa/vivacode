@@ -40,7 +40,7 @@ authors:
   binh:                                   # student key used everywhere else
     name: Binh Tran
     emails: [binh.tran@example.test, ...] # the first is used by default
-    github_login: binhtran                # optional
+    github_login: fixture-binh            # optional
 commits:
   - id: c1                                # referenced from expected.yaml
     author: binh                          # a key, or inline {name, email}
