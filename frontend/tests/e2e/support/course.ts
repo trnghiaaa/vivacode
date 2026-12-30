@@ -9,8 +9,9 @@ import { Inbox } from "./mailpit";
  * lecturer and one student (or more), each in a team of their own with the
  * single_author fixture repo imported and its Git author mapped to them. The
  * demo course stays as the seed made it, so the other tests and the demo data
- * are never affected. A course can't be deleted yet, so each run leaves this
- * one behind in the local database, where only its own lecturer sees it.
+ * are never affected. A test that starts no viva deletes the course at the end
+ * (deleteCoursesOf). Once a viva has started the course can't be deleted, so
+ * those tests leave it behind, where only its own lecturer sees it.
  */
 export type VivaStudent = { id: string; email: string; name: string; password: string };
 

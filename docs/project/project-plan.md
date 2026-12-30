@@ -644,12 +644,12 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Show late-push flags (late_push) with their reason on L8 and L11, next to the commit-mismatch flags
 - [x] **Connect the reset dialog and the reopened banner** (PBI-35 Viva reset). Read: guide 6.4.
   - [x] Check reset from L10 and L11, a tab per attempt, and the ST1 banner
-- [ ] **Delete buttons for courses, assignments and teams** (PBI-07 Courses, assignments and teams). Read: §13 L4, L6 and L7; guide 6.4. Needs Backend core's delete routes (this week).
-  - [ ] Build the three buttons in §13 (Backend core adds them there with the rules from #84): delete course in the L4 danger zone, delete assignment on L6, delete team on L7
-  - [ ] Each one opens a confirmation that says what is deleted and that it cannot be undone; a course needs its code typed, like the other L4 deletes
-  - [ ] Show each button only to the roles the route allows, and show the route's reason when a delete is refused
-  - [ ] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
-  - [ ] Unit tests for the dialogs; check all three deletes against the real backend
+- [x] **Delete buttons for courses, assignments and teams** (PBI-07 Courses, assignments and teams). Read: §13 L4, L6 and L7; guide 6.4. Needs Backend core's delete routes (this week).
+  - [x] Build the three buttons in §13 (Backend core adds them there with the rules from #84): delete course in the L4 danger zone, delete assignment on L6, delete team on L7
+  - [x] Each one opens a confirmation that says what is deleted and that it cannot be undone; a course needs its code typed, like the other L4 deletes
+  - [x] Show each button only to the roles the route allows, and show the route's reason when a delete is refused
+  - [x] Generated types; after a delete, go back to the parent page (L1, L2 or L5) with its list refreshed
+  - [x] Unit tests for the dialogs; check all three deletes against the real backend
 - [x] **Five-year retention and logged date changes** (PBI-37 Course settings, data deletion and retention). Read: §5 M1 and M18; §11 Course; §13 L4; §15 Privacy controls. Needs the docs change from #84.
   - [x] Migration: new courses keep their data for 5 years by default; existing courses keep their date, because students were shown it when they consented
   - [x] PATCH /courses/{id}: only the owner can move the retention date earlier; co-owners can only move it later, so they cannot get round the owner-only "Delete all course data"

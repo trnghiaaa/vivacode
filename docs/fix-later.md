@@ -651,12 +651,12 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 
 Added when the delete tasks went into the plan (PBI-07, week 9).
 
-### No way to delete a course, an assignment or a team
+### End-to-end tests that start a viva leave their course behind
 
-- **Fix when:** week 9: Frontend's "Delete buttons for courses, assignments and teams" (PBI-07).
-- **Now:** the agreed delete rules are in the design docs and the three backend `DELETE` routes are implemented (`DELETE /courses/{id}`, `DELETE /assignments/{id}`, `DELETE /teams/{id}`), but no UI buttons exist yet, so one made by mistake still needs the API until Frontend adds them. The end-to-end tests that create courses also leave them behind in the local or CI database on each run: the question review test (PBI-18) makes one, and the two core gate tests (PBI-26), the two CSV course setup tests (PBI-85), the three viva deadline tests (PBI-31), the three one-tab tests (PBI-33) and the waiting room test (PBI-34) make one each.
-- **Change:** add the buttons with a confirmation dialog: delete course in the L4 danger zone (type the course code to confirm), delete assignment on L6, delete team on L7. Have `courseWithImportedRepo()` and `createCourseAndAssignment()` return the course id and have each test delete its course at the end, like the other tests take out the people they add.
-- **Where:** `frontend/src/features/courses/settings-view.tsx`, `frontend/src/features/assignments/assignment-settings.tsx` and `frontend/src/features/teams/team-setup.tsx`; `frontend/tests/e2e/support/course.ts` (`courseWithImportedRepo()`), `frontend/tests/e2e/support/viva.ts` (`courseWithOpenViva()`), `frontend/tests/e2e/question-review.spec.ts`, `frontend/tests/e2e/core-gate.spec.ts`, `frontend/tests/e2e/viva-deadlines.spec.ts`, `frontend/tests/e2e/viva-one-tab.spec.ts`, `frontend/tests/e2e/viva-waiting-room.spec.ts` and `frontend/tests/e2e/csv-course-setup.spec.ts` (`createCourseAndAssignment()`).
+- **Fix when:** only if the leftovers get in the way, for example when a local database is kept for long.
+- **Now:** a course can't be deleted once a student has started a viva in it (M2), so nine tests leave one course each in the local or CI database on every run: the two core gate tests (PBI-26), the three viva deadline tests (PBI-31), the three one-tab tests (PBI-33) and the waiting room test (PBI-34). Only the test's own lecturer sees it. The question review test (PBI-18) and the two CSV course setup tests (PBI-85) start no viva and delete their course at the end (`deleteCoursesOf()`).
+- **Change:** if needed, delete these courses straight from the database with a local-only script run in the backend container, like `import_into_stack.py`. Never loosen the rule in `DELETE /courses/{id}` for the tests. `docker compose down -v` also clears them, with everything else in the local database.
+- **Where:** `frontend/tests/e2e/support/viva.ts` (`courseWithOpenViva()`), `frontend/tests/e2e/core-gate.spec.ts`, `frontend/tests/e2e/viva-deadlines.spec.ts`, `frontend/tests/e2e/viva-one-tab.spec.ts` and `frontend/tests/e2e/viva-waiting-room.spec.ts`.
 
 ## Worth a second look
 

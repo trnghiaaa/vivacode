@@ -2,6 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./support/axe";
 import { courseWithImportedRepo } from "./support/course";
+import { deleteCoursesOf } from "./support/lecturer";
 import { Inbox } from "./support/mailpit";
 import { signIn } from "./support/sign-in";
 
@@ -115,5 +116,6 @@ test("a lecturer reviews a student's questions, approves 8 and opens the viva", 
     });
   } finally {
     await inbox.dispose();
+    await deleteCoursesOf(lecturer);
   }
 });
