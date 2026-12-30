@@ -148,7 +148,7 @@ function TransferOwnership({
       ) : null}
       {coOwners.length === 0 ? (
         <p className="m-0 mt-4 text-ink-soft">
-          {t.rich("noCoOwners", { link: (chunks) => <Link href={`/courses/${course.id}/people`}>{chunks}</Link> })}
+          {t.rich("noCoOwners", { link: (chunks) => <Link href={`/courses/${course.id}/people`} className="underline">{chunks}</Link> })}
         </p>
       ) : (
         <div className="mt-4 flex flex-wrap items-start gap-3">
