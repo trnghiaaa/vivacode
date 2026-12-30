@@ -40,16 +40,6 @@
   --color-danger: #b3261e;        /* errors, failed steps, "Recording" label */
   --color-record: #d93025;        /* the recording dot only */
 
-  /* Code (One Light; type, function and constant are darker than drawn, for 4.5:1 on the highlight) */
-  --color-code: #383a42;
-  --color-syntax-keyword: #a626a4;
-  --color-syntax-type: #926401;
-  --color-syntax-function: #2061f0;
-  --color-syntax-constant: #0174a6;
-  /* Not drawn in the design; chosen to pass 4.5:1 on white and on the highlight. */
-  --color-syntax-string: #387a32;
-  --color-syntax-comment: #6f6a62;
-
   /* Authorship: one colour per team member, in roster order */
   --color-author-1: #2a78d6;
   --color-author-2: #eb6834;
@@ -140,6 +130,22 @@
   --shadow-*: initial;
   --shadow-tab: inset 0 -2px 0 var(--color-ink);      /* active code tab */
   --shadow-selected: inset 3px 0 0 var(--color-ink);  /* selected list row */
+}
+
+/*
+ * Code (One Light; type, function and constant are darker than drawn, for 4.5:1
+ * on the highlight). `static`, because lib/code/highlight.ts builds these names:
+ * Tailwind can't see that they are used, and would leave them out of the CSS.
+ */
+@theme static {
+  --color-code: #383a42;
+  --color-syntax-keyword: #a626a4;
+  --color-syntax-type: #926401;
+  --color-syntax-function: #2061f0;
+  --color-syntax-constant: #0174a6;
+  /* Not drawn in the design; chosen to pass 4.5:1 on white and on the highlight. */
+  --color-syntax-string: #387a32;
+  --color-syntax-comment: #6f6a62;
 }
 
 /* Fonts come from next/font (src/app/layout.tsx) as CSS variables. */
