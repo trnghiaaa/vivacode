@@ -265,7 +265,7 @@ def test_put_authors_recomputes_without_clone_preserves_other_flags_and_failed_r
 ) -> None:
     fixture = fixture_repos["even_split"]
     binh_email = "binh.tran@example.test"
-    binh_noreply = "81234567+binhtran@users.noreply.github.com"
+    binh_noreply = "9000000001+fixture-binh@users.noreply.github.com"
     chi_email = "chi.le@example.test"
 
     with cleanup_committed_records(db_engine) as tracker:

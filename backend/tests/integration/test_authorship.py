@@ -8,6 +8,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, delete, select
@@ -31,6 +32,7 @@ from tests.factories import (
 )
 from tests.fixtures.build_repos import BuiltRepo, git
 
+from vivacode.analysis.github_api import GitHubClient
 from vivacode.config import Settings
 from vivacode.jobs.worker import JobWorker
 from vivacode.models import (
@@ -195,7 +197,7 @@ def test_import_job_populates_authorship_auto_maps_exact_emails_and_maps_noreply
 ) -> None:
     fixture = fixture_repos["even_split"]
     binh_email = "binh.tran@example.test"
-    binh_noreply = "81234567+binhtran@users.noreply.github.com"
+    binh_noreply = "9000000001+fixture-binh@users.noreply.github.com"
     chi_email = "chi.le@example.test"
 
     with _cleanup_committed_records(db_engine) as tracker:
@@ -1089,3 +1091,384 @@ def test_reimport_auto_matches_newly_joined_member_and_preserves_manual_choices(
                 params={"file": "Helper.java"},
             ).json()
             assert helper["functions"][0]["owner"] == str(binh_id)
+
+
+def test_import_job_auto_matches_noreply_via_stage1_commit_linkage_without_user_calls(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+) -> None:
+    fixture = fixture_repos["even_split"]
+    binh_email = "binh.tran@example.test"
+    binh_noreply = "9000000001+fixture-binh@users.noreply.github.com"
+    chi_email = "chi.le@example.test"
+    seen_paths: list[str] = []
+
+    def github_handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path.endswith("/commits"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "sha": fixture.commits["c1"],
+                        "author": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                        "committer": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                    },
+                    {
+                        "sha": fixture.commits["c2"],
+                        "author": {"login": "fixture-chi", "id": 9000000002, "type": "User"},
+                        "committer": {"login": "fixture-chi", "id": 9000000002, "type": "User"},
+                    },
+                    {
+                        "sha": fixture.commits["c3"],
+                        "author": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                        "committer": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                    },
+                    {
+                        "sha": fixture.commits["c4"],
+                        "author": {"login": "fixture-chi", "id": 9000000002, "type": "User"},
+                        "committer": {"login": "fixture-chi", "id": 9000000002, "type": "User"},
+                    },
+                    {
+                        "sha": fixture.commits["c5"],
+                        # Real GitHub resolves `author` from the author email (Chi's on forged c5)
+                        # and `committer` from the committer email (Binh's).
+                        "author": {"login": "fixture-chi", "id": 9000000002, "type": "User"},
+                        "committer": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                    },
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    with (
+        _cleanup_committed_records(db_engine) as tracker,
+        httpx.Client(transport=httpx.MockTransport(github_handler)) as http_client,
+    ):
+        course_id, assignment_id, team_id, repo_id, student_ids = _setup_committed_team_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", binh_email), ("Chi Le", chi_email)],
+            commit_ref_kind="hash",
+            commit_ref=fixture.commits["c5"],
+        )
+        binh_id = student_ids[binh_email]
+        handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: fixture.path,
+            _github_client_factory=lambda token: GitHubClient(token=token, client=http_client),
+        )
+        worker = JobWorker(
+            session_factory=sessionmaker(bind=db_engine, expire_on_commit=False),
+            handlers={"import": handler},
+        )
+        assert worker.run_once() is True
+
+        # Stage 1 resolved Binh's noreply alias from the batched /commits call alone.
+        assert not any(path.startswith("/user") for path in seen_paths)
+
+        with sessionmaker(bind=db_engine, expire_on_commit=False)() as s:
+            aliases = {
+                a.git_email: a
+                for a in s.scalars(select(GitAlias).where(GitAlias.team_id == team_id)).all()
+            }
+            assert aliases[binh_noreply].user_id == binh_id
+            assert aliases[binh_noreply].ignored is False
+            assert s.scalars(select(AuditLog).where(AuditLog.course_id == course_id)).all() == []
+
+        app = create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with sessionmaker(bind=db_engine, expire_on_commit=False)() as s:
+                lecturer = s.get(User, tracker["users"][0])
+                assert lecturer is not None
+                sign_in(client, lecturer)
+
+            asg = client.get(f"/api/v1/assignments/{assignment_id}").json()
+            assert asg["teams"][0]["steps"]["authors_mapped"] == "done"
+            assert asg["teams"][0]["unmapped_authors"] == 0
+
+            order_file = client.get(
+                f"/api/v1/repositories/{repo_id}/authorship",
+                params={"file": "src/main/java/shop/Order.java"},
+            ).json()
+            cancel_fn = next(f for f in order_file["functions"] if f["name"] == "cancel")
+            assert cancel_fn["owner"] == str(binh_id)
+
+            hotspots = client.get(f"/api/v1/repositories/{repo_id}/hotspots").json()
+            binh_refs = {
+                f"{h['file_path']}#{h['name']}" for h in hotspots if h["user_id"] == str(binh_id)
+            }
+            assert binh_refs == set(fixture.expected["hotspots"]["binh"]["required"])
+
+
+def test_import_job_stage2_matches_noreply_only_student_via_user_api_and_keeps_private_unmapped(
+    db_engine: Engine,
+    test_settings: Settings,
+    tmp_path: Path,
+) -> None:
+    repo_dir = tmp_path / "stage2-repo"
+    repo_dir.mkdir()
+    git(repo_dir, "init", "-b", "main")
+    git(repo_dir, "config", "core.autocrlf", "false")
+
+    pub_email = "public.stu@example.test"
+    pub_noreply = "9000000011+fixture-pub@users.noreply.github.com"
+    priv_email = "private.stu@example.test"
+    priv_noreply = "9000000012+fixture-priv@users.noreply.github.com"
+
+    (repo_dir / "Public.java").write_text(
+        "class Public {\n"
+        "    int compute(int x) {\n"
+        "        int y = x + 1;\n"
+        "        if (y > 5) {\n"
+        "            return y * 2;\n"
+        "        }\n"
+        "        return y;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    git(repo_dir, "add", "Public.java")
+    git(
+        repo_dir,
+        "-c",
+        "user.name=Public Student",
+        "-c",
+        f"user.email={pub_noreply}",
+        "commit",
+        "-m",
+        "Add public student code",
+        env={
+            "GIT_AUTHOR_DATE": "2026-10-01T10:00:00+00:00",
+            "GIT_COMMITTER_DATE": "2026-10-01T10:00:00+00:00",
+        },
+    )
+    sha_pub = git(repo_dir, "rev-parse", "HEAD").strip()
+
+    (repo_dir / "Private.java").write_text(
+        "class Private {\n"
+        "    int helper(int x) {\n"
+        "        int y = x + 2;\n"
+        "        if (y > 3) {\n"
+        "            return y + 10;\n"
+        "        }\n"
+        "        return y;\n"
+        "    }\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    git(repo_dir, "add", "Private.java")
+    git(
+        repo_dir,
+        "-c",
+        "user.name=Private Student",
+        "-c",
+        f"user.email={priv_noreply}",
+        "commit",
+        "-m",
+        "Add private student code",
+        env={
+            "GIT_AUTHOR_DATE": "2026-10-02T10:00:00+00:00",
+            "GIT_COMMITTER_DATE": "2026-10-02T10:00:00+00:00",
+        },
+    )
+    sha_priv = git(repo_dir, "rev-parse", "HEAD").strip()
+
+    seen_paths: list[str] = []
+
+    def github_handler(request: httpx.Request) -> httpx.Response:
+        seen_paths.append(request.url.path)
+        if request.url.path.endswith("/commits"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "sha": sha_pub,
+                        "author": {"login": "fixture-pub", "id": 9000000011, "type": "User"},
+                        "committer": {"login": "fixture-pub", "id": 9000000011, "type": "User"},
+                    },
+                    {
+                        "sha": sha_priv,
+                        "author": {"login": "fixture-priv", "id": 9000000012, "type": "User"},
+                        "committer": {"login": "fixture-priv", "id": 9000000012, "type": "User"},
+                    },
+                ],
+            )
+        if request.url.path == "/user/9000000011":
+            return httpx.Response(
+                200,
+                json={
+                    "id": 9000000011,
+                    "login": "fixture-pub",
+                    "email": pub_email,
+                    "name": "Public Student",
+                    "type": "User",
+                },
+            )
+        if request.url.path == "/user/9000000012":
+            # Private email: even when profile name matches display_name, stay unmapped.
+            return httpx.Response(
+                200,
+                json={
+                    "id": 9000000012,
+                    "login": "fixture-priv",
+                    "email": None,
+                    "name": "Private Student",
+                    "type": "User",
+                },
+            )
+        return httpx.Response(200, json=[])
+
+    with (
+        _cleanup_committed_records(db_engine) as tracker,
+        httpx.Client(transport=httpx.MockTransport(github_handler)) as http_client,
+    ):
+        course_id, _, team_id, _, student_ids = _setup_committed_team_repo(
+            db_engine,
+            tracker,
+            students=[("Public Student", pub_email), ("Private Student", priv_email)],
+            deadline=datetime(2026, 10, 10, 0, 0, tzinfo=UTC),
+        )
+        handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: repo_dir,
+            _github_client_factory=lambda token: GitHubClient(token=token, client=http_client),
+        )
+        worker = JobWorker(
+            session_factory=sessionmaker(bind=db_engine, expire_on_commit=False),
+            handlers={"import": handler},
+        )
+        assert worker.run_once() is True
+
+        assert "/user/9000000011" in seen_paths
+        assert "/user/9000000012" in seen_paths
+
+        with sessionmaker(bind=db_engine, expire_on_commit=False)() as s:
+            aliases = {
+                a.git_email: a
+                for a in s.scalars(select(GitAlias).where(GitAlias.team_id == team_id)).all()
+            }
+            assert aliases[pub_noreply].user_id == student_ids[pub_email]
+            assert aliases[priv_noreply].user_id is None
+            assert aliases[priv_noreply].ignored is False
+            assert s.scalars(select(AuditLog).where(AuditLog.course_id == course_id)).all() == []
+
+
+def test_reimport_preserves_manual_ignore_and_auto_matches_after_github_recovers(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+) -> None:
+    fixture = fixture_repos["even_split"]
+    binh_email = "binh.tran@example.test"
+    binh_noreply = "9000000001+fixture-binh@users.noreply.github.com"
+    chi_email = "chi.le@example.test"
+    github_up = False
+    user_calls = 0
+
+    def github_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal user_calls
+        if request.url.path.startswith("/user"):
+            user_calls += 1
+        if not github_up:
+            return httpx.Response(503, json={"message": "unavailable"})
+        if request.url.path.endswith("/commits"):
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "sha": fixture.commits["c1"],
+                        "author": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                        "committer": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                    },
+                    {
+                        "sha": fixture.commits["c3"],
+                        "author": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                        "committer": {"login": "fixture-binh", "id": 9000000001, "type": "User"},
+                    },
+                ],
+            )
+        return httpx.Response(200, json=[])
+
+    with (
+        _cleanup_committed_records(db_engine) as tracker,
+        httpx.Client(transport=httpx.MockTransport(github_handler)) as http_client,
+    ):
+        _, _, team_id, repo_id, student_ids = _setup_committed_team_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", binh_email), ("Chi Le", chi_email)],
+            commit_ref_kind="hash",
+            commit_ref=fixture.commits["c5"],
+        )
+        binh_id = student_ids[binh_email]
+        handler = make_import_job_handler(
+            test_settings,
+            _clone_source_resolver=lambda _r: fixture.path,
+            _github_client_factory=lambda token: GitHubClient(token=token, client=http_client),
+        )
+        session_factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+        worker = JobWorker(session_factory=session_factory, handlers={"import": handler})
+
+        # Import 1: GitHub is down -> noreply stays unmapped.
+        assert worker.run_once() is True
+        with session_factory() as s:
+            alias = s.scalar(
+                select(GitAlias).where(
+                    GitAlias.team_id == team_id,
+                    GitAlias.git_email == binh_noreply,
+                )
+            )
+            assert alias is not None and alias.user_id is None and alias.ignored is False
+
+        app = create_app_for_committed_test(test_settings, db_engine)
+        with TestClient(app, base_url="https://testserver") as client:
+            with session_factory() as s:
+                lecturer = s.get(User, tracker["users"][0])
+                assert lecturer is not None
+                sign_in(client, lecturer)
+
+            # Import 2: GitHub recovers -> unmapped noreply auto-matches Binh.
+            github_up = True
+            resp = client.post(
+                f"/api/v1/teams/{team_id}/repository",
+                json={
+                    "url": "https://github.com/example-org/fixture-repo",
+                    "commit": {"kind": "hash", "value": fixture.commits["c5"]},
+                    "exclude_patterns": [],
+                },
+                headers=csrf_headers(client),
+            )
+            assert resp.status_code == 202
+            assert worker.run_once() is True
+            authors = {
+                a["email"]: a for a in client.get(f"/api/v1/repositories/{repo_id}/authors").json()
+            }
+            assert authors[binh_noreply]["user_id"] == str(binh_id)
+
+            # Lecturer manually ignores the noreply alias; Import 3 must preserve ignore
+            # and skip /user lookups for it.
+            put = client.put(
+                f"/api/v1/repositories/{repo_id}/authors",
+                json={"authors": [{"id": authors[binh_noreply]["id"], "ignored": True}]},
+                headers=csrf_headers(client),
+            )
+            assert put.status_code == 200
+            user_calls_before = user_calls
+            resp2 = client.post(
+                f"/api/v1/teams/{team_id}/repository",
+                json={
+                    "url": "https://github.com/example-org/fixture-repo",
+                    "commit": {"kind": "hash", "value": fixture.commits["c5"]},
+                    "exclude_patterns": [],
+                },
+                headers=csrf_headers(client),
+            )
+            assert resp2.status_code == 202
+            assert worker.run_once() is True
+            authors_after = {
+                a["email"]: a for a in client.get(f"/api/v1/repositories/{repo_id}/authors").json()
+            }
+            assert authors_after[binh_noreply]["user_id"] is None
+            assert authors_after[binh_noreply]["ignored"] is True
+            assert user_calls == user_calls_before

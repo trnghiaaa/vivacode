@@ -11,15 +11,15 @@ authors:
   giang:
     name: Giang Ho
     emails: [giang.ho@example.test]
-    github_login: giangho
+    github_login: fixture-giang
   hoa:
     name: Hoa Dang
     emails: [hoa.dang@example.test]
-    github_login: hoadang
+    github_login: fixture-hoa
   khanh:
     name: Khanh Bui
     emails: [khanh.bui@example.test]
-    github_login: khanhbui
+    github_login: fixture-khanh
 
 commits:
   - id: c1

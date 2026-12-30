@@ -44,7 +44,7 @@ def test_import_even_split_persists_commit_checks_and_flags_and_serves_api(
 ) -> None:
     fixture = fixture_repos["even_split"]
     binh_email = "binh.tran@example.test"
-    binh_noreply = "81234567+binhtran@users.noreply.github.com"
+    binh_noreply = "9000000001+fixture-binh@users.noreply.github.com"
     chi_email = "chi.le@example.test"
 
     with cleanup_committed_records(db_engine) as tracker:

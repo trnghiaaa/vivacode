@@ -4,8 +4,8 @@ assessed_commit: c5
 
 authors:
   # The second email is a GitHub noreply address, matched through the GitHub
-  # API (login binhtran) before the lecturer maps the rest (M3).
-  binh: [binh.tran@example.test, 81234567+binhtran@users.noreply.github.com]
+  # API (login fixture-binh) before the lecturer maps the rest (M3).
+  binh: [binh.tran@example.test, 9000000001+fixture-binh@users.noreply.github.com]
   chi: [chi.le@example.test]
 
 files:
