@@ -597,8 +597,8 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] Leaving fullscreen is logged and prompts to go back
   - [x] A second tab stops the older one
   - [x] The pause after 3 interruptions, then Continue
-- [ ] **End-to-end test: waiting room** (PBI-34 Concurrency cap and waiting room). Read: §16 End to end.
-  - [ ] Cap of 1, two students: the second waits, then starts by itself
+- [x] **End-to-end test: waiting room** (PBI-34 Concurrency cap and waiting room). Read: §16 End to end.
+  - [x] Cap of 1, two students: the second waits, then starts by itself
 - [ ] **Restore drill** (PBI-42 Production, backups and scheduled tasks). Read: §18 Backups; §14 Recoverability.
   - [ ] Restore last night's backup into a scratch database
   - [ ] Check the data is all there, then delete the scratch database
