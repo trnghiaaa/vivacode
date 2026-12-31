@@ -9,7 +9,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Field } from "@/components/form-field";
 import { Notice } from "@/components/notice";
-import { EmptyState, SkeletonLines } from "@/components/page-states";
+import { EmptyState, LoadingState, SkeletonLines } from "@/components/page-states";
 import { SectionHeading } from "@/components/section-heading";
 import { AuditLog } from "@/features/courses/audit-log";
 import { CourseFrame } from "@/features/courses/course-frame";
@@ -17,6 +17,8 @@ import { CourseSettingsForm } from "@/features/courses/course-settings-form";
 import { DeleteData } from "@/features/courses/delete-data";
 import { ApiError } from "@/lib/api/client";
 import { useTransferOwnership } from "@/lib/api/course-settings";
+import { courseQueryKey } from "@/lib/api/courses";
+import { useLeaveDeleted } from "@/lib/api/deleted";
 import type { CourseDetail } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 
@@ -28,15 +30,29 @@ import { signInPathFor } from "@/lib/auth/routes";
  * 1. Course and Data and retention: one form, Save changes.
  * 2. Transfer ownership: owner only. The new owner must be a co-owner.
  * 3. Audit log (M18): read-only, filtered by person and type of change.
- * 4. Delete data: one student's data, and all course data (owner only).
+ * 4. Delete data: one student's data, all course data and the course itself
+ *    (both owner only). Once the course is deleted, back to Courses (L1).
  *
  * A lecturer account that is only a tutor in this course sees a short
  * explanation instead, since course settings belong to its lecturers.
  */
 export function SettingsView({ courseId }: { courseId: string }) {
+  const t = useTranslations("settings.delete");
+  const { leaving, leave } = useLeaveDeleted();
+  if (leaving) {
+    return (
+      <LoadingState label={leaving.message} className="mt-0">
+        <SkeletonLines lines={6} />
+      </LoadingState>
+    );
+  }
+
+  const deleted = (course: CourseDetail) =>
+    leave({ href: "/courses", message: t("courseDone", { code: course.code }), forget: courseQueryKey(course.id) });
+
   return (
     <CourseFrame courseId={courseId} section="settings" skeleton={<SkeletonLines lines={6} />}>
-      {(course) => (course.my_role === "tutor" ? <TutorNotice course={course} /> : <Settings course={course} />)}
+      {(course) => (course.my_role === "tutor" ? <TutorNotice course={course} /> : <Settings course={course} onDeleted={() => deleted(course)} />)}
     </CourseFrame>
   );
 }
@@ -57,7 +73,7 @@ function TutorNotice({ course }: { course: CourseDetail }) {
   );
 }
 
-function Settings({ course }: { course: CourseDetail }) {
+function Settings({ course, onDeleted }: { course: CourseDetail; onDeleted: () => void }) {
   // After a transfer this person is a co-owner, so the section is replaced by its outcome.
   const [transferredTo, setTransferredTo] = useState<string | null>(null);
   return (
@@ -69,7 +85,7 @@ function Settings({ course }: { course: CourseDetail }) {
         <Transferred name={transferredTo} />
       ) : null}
       <AuditLog course={course} />
-      <DeleteData course={course} />
+      <DeleteData course={course} onDeleted={onDeleted} />
     </>
   );
 }

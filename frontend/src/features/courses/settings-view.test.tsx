@@ -6,6 +6,9 @@ import { SettingsView } from "@/features/courses/settings-view";
 import type { AuditEntry, AuditLogPage, AuditPerson, CourseDetail, CoursePeople } from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(() => {
@@ -15,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   fetchMock.mockReset();
+  router.replace.mockReset();
 });
 
 const COURSE: CourseDetail = {
@@ -728,6 +732,149 @@ describe("Delete data", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Something went wrong on our side.");
     expect(alert).toHaveTextContent("req-5");
+  });
+});
+
+describe("Delete course", () => {
+  const DELETE = "DELETE /courses/c1";
+  const refused = "This course cannot be deleted because a student has already started a viva in it.";
+
+  /** Opens the dialog and types `code` into it. */
+  async function openDialog(user: ReturnType<typeof userEvent.setup>, code?: string) {
+    await user.click(await screen.findByRole("button", { name: "Delete course" }));
+    const dialog = screen.getByRole("alertdialog", { name: "Delete ISYS2101 Software Engineering Project?" });
+    if (code) await user.type(within(dialog).getByLabelText("Type ISYS2101 to confirm"), code);
+    return { dialog, confirm: within(dialog).getByRole("button", { name: "Delete course" }) };
+  }
+
+  it("is offered to the owner only", async () => {
+    backend({ courses: [{ ...COURSE, my_role: "co_owner" }] });
+    renderWithProviders(<SettingsView courseId="c1" />);
+
+    expect(await screen.findByText("Only the course's owner can delete the course.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete course" })).not.toBeInTheDocument();
+  });
+
+  it("says what goes and how it differs from deleting the data, and waits for the course code", async () => {
+    backend({});
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    expect(await screen.findByText(/Unlike "Delete all course data", which keeps the course/)).toBeInTheDocument();
+    const { dialog, confirm } = await openDialog(user);
+    expect(dialog).toHaveAccessibleDescription(/its people list and invites, assignments, teams, repositories, questions/);
+    expect(dialog).toHaveAccessibleDescription(/It cannot be undone\.$/);
+    expect(confirm).toBeDisabled();
+    const code = within(dialog).getByLabelText("Type ISYS2101 to confirm");
+    await user.type(code, "isys2101");
+    expect(confirm).toBeDisabled();
+    await user.clear(code);
+    await user.type(code, "ISYS2101");
+    expect(confirm).toBeEnabled();
+  });
+
+  it("deletes nothing when cancelled, and asks for the code again next time", async () => {
+    backend({});
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const { dialog } = await openDialog(user, "ISYS2101");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete course" })).toHaveFocus();
+    expect((await openDialog(user)).confirm).toBeDisabled();
+    expect(calls("DELETE", "/courses/c1")).toHaveLength(0);
+  });
+
+  it("deletes it once, goes to Courses without it, and drops it from the cache", async () => {
+    let answer: (response: Response) => void = () => {};
+    backend({ routes: { [DELETE]: () => new Promise<Response>((resolve) => (answer = resolve)) } });
+    const { queryClient, unmount } = renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+    const summary = (id: string) => ({ id, code: id });
+    queryClient.setQueryData(["courses"], { items: [summary("c1"), summary("c2")], total: 2, page: 1, page_size: 100 });
+    queryClient.setQueryData(["assignments", "a1"], { id: "a1" });
+    queryClient.setQueryData(["courses", "c2"], { id: "c2" });
+
+    const { dialog, confirm } = await openDialog(user, "ISYS2101");
+    await user.dblClick(confirm);
+
+    // While it runs: no second request, and no way to miss the outcome.
+    expect(confirm).toHaveTextContent("Deleting…");
+    expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    expect(dialog).toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
+
+    const courseReads = calls("GET", "/courses/c1").length;
+    await act(async () => answer(new Response(null, { status: 204 })));
+
+    expect(await screen.findByText("ISYS2101 is deleted. Opening your courses…")).toBeInTheDocument();
+    expect(calls("DELETE", "/courses/c1")).toHaveLength(1);
+    expect(router.replace).toHaveBeenCalledExactlyOnceWith("/courses");
+    expect(queryClient.getQueryData(["courses"])).toMatchObject({ items: [{ id: "c2" }], total: 1 });
+    expect(queryClient.getQueryState(["courses"])?.isInvalidated).toBe(true);
+    expect(screen.queryByText("Course not found")).not.toBeInTheDocument();
+    expect(calls("GET", "/courses/c1")).toHaveLength(courseReads);
+
+    unmount(); // Courses opens.
+    expect(queryClient.getQueryData(["courses", "c1"])).toBeUndefined();
+    expect(queryClient.getQueryData(["assignments", "a1"])).toBeUndefined();
+    expect(queryClient.getQueryData(["courses", "c2"])).toBeDefined();
+  });
+
+  it("shows the server's reason when it is refused, and can be closed", async () => {
+    backend({
+      routes: { [DELETE]: () => jsonResponse({ error: { code: "conflict", message: refused } }, { status: 409 }) },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user, "ISYS2101");
+    await user.click(confirm);
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(refused);
+    expect(confirm).toHaveFocus();
+    expect(router.replace).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    // The next time starts clean.
+    expect(within((await openDialog(user)).dialog).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("gives the reference of an unexpected error", async () => {
+    backend({
+      routes: {
+        [DELETE]: () =>
+          jsonResponse(
+            { error: { code: "internal_error", message: "Something went wrong on our side." } },
+            { status: 500, headers: { "X-Request-ID": "req-7" } },
+          ),
+      },
+    });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    const { dialog, confirm } = await openDialog(user, "ISYS2101");
+    await user.click(confirm);
+
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Something went wrong on our side.");
+    expect(alert).toHaveTextContent("req-7");
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+
+  it("is taken away from an owner who is a co-owner by now", async () => {
+    backend({ courses: [COURSE, { ...COURSE, my_role: "co_owner" }], routes: { [DELETE]: notFound } });
+    renderWithProviders(<SettingsView courseId="c1" />);
+    const user = userEvent.setup();
+
+    await user.click((await openDialog(user, "ISYS2101")).confirm);
+
+    expect(await screen.findByText("Only the course's owner can delete the course.")).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 });
 

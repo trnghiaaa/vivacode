@@ -10,13 +10,16 @@ import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { DeleteButton } from "@/components/delete-button";
 import { Field } from "@/components/form-field";
 import { Notice } from "@/components/notice";
-import { EmptyState, SkeletonLines } from "@/components/page-states";
+import { EmptyState, LoadingState, SkeletonLines } from "@/components/page-states";
 import { SectionHeading } from "@/components/section-heading";
 import { AssignmentFrame } from "@/features/assignments/assignment-frame";
-import { useTimingEstimate, useUpdateAssignment, type EstimateInput } from "@/lib/api/assignments";
+import { useDeleteAssignment, useTimingEstimate, useUpdateAssignment, type EstimateInput } from "@/lib/api/assignments";
 import { ApiError } from "@/lib/api/client";
+import { useLeaveDeleted } from "@/lib/api/deleted";
+import { peopleQueryKey } from "@/lib/api/people";
 import type { AssignmentDetail, QuestionMix, UpdateAssignmentRequest } from "@/lib/api/types";
 import { signInPathFor } from "@/lib/auth/routes";
 import { formatDateTime, utcToVietnamInput, vietnamInputToUtc } from "@/lib/time";
@@ -35,6 +38,7 @@ import { formatDateTime, utcToVietnamInput, vietnamInputToUtc } from "@/lib/time
  * - Beside the form, a live estimate from the server of what the timings
  *   lead to: standard and longest viva, slot length, grace period and
  *   suggested cap (design section 6).
+ * - Under both, Delete assignment (M2). Once deleted, back to the course (L2).
  *
  * Not here, as they are beyond the 20 core features: language (S2), times
  * per question type (S16), slot booking (S13), Safe Exam Browser (S12),
@@ -74,13 +78,30 @@ const SERVER_FIELDS = {
 } as const;
 
 export function AssignmentSettingsView({ assignmentId }: { assignmentId: string }) {
+  const t = useTranslations("assignmentSettings.delete");
+  const { leaving, leave } = useLeaveDeleted();
+  if (leaving) {
+    return (
+      <LoadingState label={leaving.message} className="mt-0">
+        <SkeletonLines lines={8} />
+      </LoadingState>
+    );
+  }
+
+  const deleted = ({ title, course }: AssignmentDetail) =>
+    // The people list (L3) names each student's teams.
+    leave({ href: `/courses/${course.id}`, message: t("done", { title }), forget: peopleQueryKey(course.id) });
+
   return (
     <AssignmentFrame assignmentId={assignmentId} section="settings" skeleton={<SkeletonLines lines={8} />}>
       {(assignment) =>
         assignment.my_role === "tutor" ? (
           <TutorNotice assignment={assignment} />
         ) : (
-          <SettingsForm key={assignment.id} assignment={assignment} />
+          <>
+            <SettingsForm key={assignment.id} assignment={assignment} />
+            <DeleteAssignment assignment={assignment} onDeleted={() => deleted(assignment)} />
+          </>
         )
       }
     </AssignmentFrame>
@@ -439,6 +460,28 @@ function SettingsForm({ assignment }: { assignment: AssignmentDetail }) {
 
       <LiveEstimate estimate={estimate} waiting={estimateInput === null} />
     </div>
+  );
+}
+
+function DeleteAssignment({ assignment, onDeleted }: { assignment: AssignmentDetail; onDeleted: () => void }) {
+  const t = useTranslations("assignmentSettings.delete");
+  const deleteAssignment = useDeleteAssignment({ id: assignment.id, courseId: assignment.course.id });
+  return (
+    <section aria-labelledby="delete-assignment-title">
+      <SectionHeading>
+        <span id="delete-assignment-title">{t("title")}</span>
+      </SectionHeading>
+      <p className="m-0 mt-4 mb-3 text-ink-soft">{t("body")}</p>
+      <DeleteButton
+        label={t("submit")}
+        title={t("confirmTitle", { title: assignment.title })}
+        description={t("confirmBody")}
+        onDelete={async () => {
+          await deleteAssignment.mutateAsync();
+          onDeleted();
+        }}
+      />
+    </section>
   );
 }
 

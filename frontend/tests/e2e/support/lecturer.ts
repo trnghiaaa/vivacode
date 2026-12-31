@@ -6,9 +6,9 @@ export type Lecturer = { email: string; password: string };
 
 /**
  * A new lecturer account, for a test that creates courses: made from an invite
- * to the demo course and then taken out of it. A course can't be deleted yet,
- * so what the test creates stays in the local database, but only this lecturer
- * sees it, and the demo lecturer still owns just the demo course.
+ * to the demo course and then taken out of it, so the demo lecturer still owns
+ * just the demo course. The test deletes its courses with deleteCoursesOf when
+ * no viva was started in them; the account itself stays.
  */
 export async function newLecturer(): Promise<Lecturer> {
   const demoLecturer = await AppApi.signIn();
@@ -28,4 +28,14 @@ export async function newLecturer(): Promise<Lecturer> {
     await demoLecturer.dispose();
   }
   return lecturer;
+}
+
+/** Deletes the courses a test made as this lecturer. Call it in a `finally`, so a failed test cleans up too. */
+export async function deleteCoursesOf(lecturer: Lecturer): Promise<void> {
+  const api = await AppApi.signIn(lecturer.email, lecturer.password);
+  try {
+    await api.deleteOwnCourses();
+  } finally {
+    await api.dispose();
+  }
 }

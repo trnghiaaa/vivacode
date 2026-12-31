@@ -120,6 +120,7 @@ Shadows exist only as inset bars: `shadow-tab` (active code tab) and `shadow-sel
 | `UsageBanner` | The warning strip on every lecturer page when an AI model is at 80% of a daily limit (S9). `StaffShell` adds it, for lecturers only |
 | `DataTable` | Columns plus rows, with built-in loading skeleton, empty and error slots. Sorting and filtering go to the API |
 | `ConfirmDialog` | Destructive or irreversible actions, optional type-to-confirm |
+| `DeleteButton` | Asks first, then deletes a course, assignment or team; shows the server's reason if refused |
 
 ### Page states (`page-states.tsx`)
 

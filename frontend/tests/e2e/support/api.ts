@@ -97,6 +97,20 @@ export class AppApi {
     return ((await response.json()) as { id: string }).id;
   }
 
+  /**
+   * Deletes every course of whoever is signed in. For an account the test made
+   * (newLecturer), never the demo lecturer. The API refuses a course in which a
+   * student has started a viva.
+   */
+  async deleteOwnCourses(): Promise<void> {
+    const response = await this.ok(await this.api.get("/api/v1/courses"));
+    const { items } = (await response.json()) as { items: { id: string; code: string }[] };
+    if (items.some((course) => course.code !== "E2E101")) throw new Error("Not only test courses: nothing was deleted");
+    for (const { id } of items) {
+      await this.ok(await this.api.delete(`/api/v1/courses/${id}`, { headers: await this.csrf() }));
+    }
+  }
+
   /** Creates an assignment (L2) and returns its id. */
   async createAssignment(
     courseId: string,

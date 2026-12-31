@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./support/axe";
 import { uniqueEmail } from "./support/demo";
-import { newLecturer } from "./support/lecturer";
+import { deleteCoursesOf, newLecturer, type Lecturer } from "./support/lecturer";
 import { signIn } from "./support/sign-in";
 
 /*
@@ -12,6 +12,12 @@ import { signIn } from "./support/sign-in";
  */
 
 const FIVE_MINUTES = 5 * 60 * 1000;
+
+let lecturer: Lecturer;
+test.beforeEach(async () => {
+  lecturer = await newLecturer();
+});
+test.afterEach(() => deleteCoursesOf(lecturer));
 
 /** The text of a CSV file: a header row, then one line per row. */
 function csv(header: string, rows: string[][]): string {
@@ -48,7 +54,6 @@ async function checkFile(page: Page, name: string, content: string): Promise<voi
 test("a lecturer sets up a course with 3 teams of 4 from CSV files in under 5 minutes", async ({ page }) => {
   // Longer than the limit, so a slow run fails on the measured time and not on the timeout.
   test.setTimeout(FIVE_MINUTES + 60_000);
-  const lecturer = await newLecturer();
   const names = [
     "Nguyễn Văn An", "Trần Thị Bình", "Lê Minh Châu", "Phạm Quốc Dũng",
     "Hoàng Thu Giang", "Vũ Đức Hải", "Đặng Ngọc Hoa", "Bùi Gia Huy",
@@ -116,7 +121,6 @@ test("bad rows and duplicate emails are shown, and nothing is saved until they a
   page,
 }) => {
   test.setTimeout(120_000);
-  const lecturer = await newLecturer();
   const an = uniqueEmail("an");
   const binh = uniqueEmail("binh");
   const chi = uniqueEmail("chi");
