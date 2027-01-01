@@ -44,6 +44,7 @@ def test_record_events_persists_browser_events_and_validates_turns(
     student = create_user(db_session, role="student")
     other = create_user(db_session, role="student")
     add_course_member(db_session, course=course, user=student, role="student")
+    add_course_member(db_session, course=course, user=other, role="student")
     assignment = create_assignment(
         db_session,
         course=course,
