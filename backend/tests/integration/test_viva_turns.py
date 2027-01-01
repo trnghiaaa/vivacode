@@ -23,9 +23,19 @@ from tests.factories import (
     viva_headers,
 )
 
+from vivacode.ai.provider import Transcript
 from vivacode.ai.router import LLMRouter
 from vivacode.errors import AppError
-from vivacode.models import Accommodation, Assignment, Job, Question, Turn, User, VivaSession
+from vivacode.models import (
+    Accommodation,
+    Assignment,
+    Flag,
+    Job,
+    Question,
+    Turn,
+    User,
+    VivaSession,
+)
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import MAX_AUDIO_BYTES
 from vivacode.storage import LocalAudioStorage
@@ -655,3 +665,36 @@ def test_finish_succeeds_after_last_question_closes_as_no_answer(
     job = db_session.scalar(select(Job).where(Job.type == "score", Job.target_id == viva.id))
     assert job is not None
     assert job.status == "queued"
+
+
+def test_submit_answer_confirms_speech_with_whisper_and_flags_a_short_answer(
+    client: TestClient, db_session: Session, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _, student, _, viva, _ = _setup_started_viva(db_session, num_questions=3, short_viva=3)
+    sign_in(client, student)
+    tab = attach_viva(client, viva.id)
+    turn_id = client.get(
+        f"/api/v1/vivas/{viva.id}/next", headers=viva_headers(client, tab, write=False)
+    ).json()["turn"]["id"]
+    segment = {"start": 7.0, "end": 9.0, "text": "It adds them.", "no_speech_prob": 0.1}
+    monkeypatch.setattr(
+        LLMRouter,
+        "transcribe",
+        lambda *_a, **_k: Transcript(text="It adds them.", segments=(segment,)),
+    )
+
+    resp = client.post(
+        f"/api/v1/vivas/{viva.id}/answers",
+        data={"turn_id": turn_id, "speech_start_ms": "400", "pauses_ms": "[1200, 3000]"},
+        files={"audio": ("answer.webm", FAKE_WEBM, "audio/webm")},
+        headers=viva_headers(client, tab),
+    )
+
+    assert resp.status_code == 200, resp.text
+    answer = db_session.scalar(
+        select(Turn).where(Turn.session_id == viva.id, Turn.kind == "answer")
+    )
+    assert answer is not None
+    assert (answer.speech_start_ms, answer.longest_pause_ms) == (7000, 3000)
+    flags = db_session.scalars(select(Flag).where(Flag.session_id == viva.id)).all()
+    assert [(f.type, f.severity, f.turn_id) for f in flags] == [("short_answer", "info", answer.id)]

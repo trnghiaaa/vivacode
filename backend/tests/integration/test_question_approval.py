@@ -52,7 +52,10 @@ from vivacode.models import (
 )
 from vivacode.questions import generator
 from vivacode.services import questions as questions_service
-from vivacode.services.questions import make_question_generation_job_handler
+from vivacode.services.questions import (
+    make_question_generation_job_handler,
+    make_top_up_job_handler,
+)
 
 SOURCE = "def process_order(order):\n    total = order.total\n    return total\n"
 SNIPPET = "def process_order(order):\n    total = order.total\n    return total"
@@ -211,7 +214,10 @@ def _run_jobs(db_session: Session, settings: Settings) -> None:
     )
     worker = JobWorker(
         session_factory=factory,
-        handlers={"generate": make_question_generation_job_handler(settings)},
+        handlers={
+            "generate": make_question_generation_job_handler(settings),
+            "top_up": make_top_up_job_handler(settings),
+        },
     )
     assert worker.run_once()
 
@@ -1016,3 +1022,48 @@ def test_assignment_generation_waits_for_a_students_pool_regeneration(
 
     assert resp.status_code == 409
     assert "being regenerated" in resp.json()["error"]["message"]
+
+
+def test_top_up_adds_new_questions_and_never_repeats_a_seen_one(
+    client: TestClient, db_session: Session, test_settings: Settings
+) -> None:
+    pool = Pool(db_session, questions=False)
+    seen = pool.question(first_shown_at=datetime.now(UTC))
+    sign_in(client, pool.tutor)
+
+    first = _send(client, "POST", pool.path("questions/top-up"))
+    second = _send(client, "POST", pool.path("questions/top-up"))
+    assert first.status_code == second.status_code == 202, first.text
+    assert first.json()["id"] == second.json()["id"]
+    assert first.json()["type"] == "top_up"
+    assert len(_audit(db_session, "top_up_questions")) == 1
+    _run_jobs(db_session, test_settings)
+
+    job = db_session.get(Job, uuid.UUID(first.json()["id"]))
+    assert job is not None and job.status == "done", job and job.log
+    query = select(Question).where(Question.user_id == pool.student.id)
+    questions = list(db_session.scalars(query))
+    added = [q for q in questions if q.id != seen.id]
+    assert added and len(added) == len(questions) - 1
+    assert all(q.status == "pool" and q.first_shown_at is None for q in added)
+    assert seen.text not in {q.text for q in added}
+
+    # The fake provider writes the same questions again, so a second run adds nothing.
+    again = _send(client, "POST", pool.path("questions/top-up")).json()["id"]
+    _run_jobs(db_session, test_settings)
+    repeat = db_session.get(Job, uuid.UUID(again))
+    assert repeat is not None and repeat.status == "failed", repeat and repeat.log
+    assert len(list(db_session.scalars(query))) == len(questions)
+
+
+def test_top_up_needs_seen_questions_and_a_closed_viva(
+    client: TestClient, db_session: Session
+) -> None:
+    pool = Pool(db_session)
+    sign_in(client, pool.owner)
+    assert _send(client, "POST", pool.path("questions/top-up")).status_code == 409
+
+    pool.questions[0].first_shown_at = datetime.now(UTC)
+    db_session.commit()
+    pool.open_viva()
+    assert _send(client, "POST", pool.path("questions/top-up")).status_code == 409

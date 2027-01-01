@@ -770,15 +770,23 @@ def regenerate_pool(
 def top_up_questions(
     session: Session, user: User, student_id: uuid.UUID, assignment_id: uuid.UUID
 ) -> JobOut:
-    """POST /students/{id}/questions/top-up: a job that generates new questions
-    for a reset viva, never repeating questions the student has already seen (M20, PBI-35).
-    Starts a generation job for the same team member."""
+    """POST /students/{id}/questions/top-up?assignment=: a job that adds new
+    questions to the pool of a student whose viva was reset (M20). Repeating it
+    while the job is queued or running returns that job."""
     scope = _student_scope(session, user, student_id, assignment_id, "read")
     assignment, member = scope.assignment, scope.member
     if member is None:
         raise AppError("conflict", "This student isn't in a team for this assignment.")
-
-    # Check that the repository is analysed
+    session.refresh(member, with_for_update=True)
+    if student_viva_opened(session, assignment.id, student_id):
+        raise AppError("conflict", _FROZEN)
+    if not student_has_seen_questions(session, assignment.id, student_id):
+        raise AppError(
+            "conflict", "This student hasn't seen any questions. Regenerate the pool instead."
+        )
+    assignment_job = latest_jobs_by_target(session, "generate", [assignment.id]).get(assignment.id)
+    if assignment_job is not None and assignment_job.status in ACTIVE_JOB_STATUSES:
+        raise AppError("conflict", "Questions are being generated for the whole assignment.")
     has_analysed_repo = session.scalar(
         select(func.count())
         .select_from(Repository)
@@ -786,15 +794,12 @@ def top_up_questions(
     )
     if not has_analysed_repo:
         raise AppError("conflict", "This student's team has no analysed repository yet.")
-
-    # Check for active generation job (return it if found)
     latest = latest_jobs_by_target(session, "top_up", [member.id]).get(member.id)
     if latest is not None and latest.status in ACTIVE_JOB_STATUSES:
         result = job_to_schema(latest)
         session.rollback()
         return result
 
-    # Enqueue the job
     job = enqueue_job(session, job_type="top_up", target_id=member.id, course_id=scope.course.id)
     write_audit(
         session,

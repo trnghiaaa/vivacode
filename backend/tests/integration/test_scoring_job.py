@@ -28,6 +28,7 @@ from vivacode.models import (
     Accommodation,
     Assignment,
     Flag,
+    IntegrityEvent,
     Job,
     Question,
     Score,
@@ -286,3 +287,26 @@ def test_finish_enqueues_score_job_and_worker_submits_viva(
     assert viva.state == "submitted"
     scores = list(db_session.scalars(select(Score).where(Score.session_id == viva.id)).all())
     assert len(scores) == len(questions) * 3
+
+
+def test_scoring_raises_integrity_flags_with_design_severities(
+    db_session: Session, test_settings: Settings
+) -> None:
+    viva, _, answer = _setup(db_session)
+    answer.longest_pause_ms = 9000
+    for kind, source in (("blur", "browser"), ("reload", "server"), ("reload", "server")):
+        db_session.add(
+            IntegrityEvent(
+                session_id=viva.id, type=kind, source=source, at=datetime.now(UTC), detail={}
+            )
+        )
+    db_session.commit()
+
+    run_scoring_job(db_session, test_settings, viva.id)
+
+    flags = db_session.scalars(select(Flag).where(Flag.session_id == viva.id)).all()
+    assert {(f.type, f.severity) for f in flags} == {
+        ("long_pause", "info"),
+        ("left_page", "info"),
+        ("repeated_reloads", "review"),
+    }

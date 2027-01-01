@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
-from statistics import median_low
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -14,33 +13,39 @@ from vivacode.ai.prompts import load_prompt
 from vivacode.ai.router import get_router
 from vivacode.config import Settings
 from vivacode.jobs import JobContext, JobFailure, JobHandler
-from vivacode.models import Assignment, Flag, IntegrityEvent, Question, Score, Turn, VivaSession
+from vivacode.models import (
+    Accommodation,
+    Assignment,
+    Flag,
+    IntegrityEvent,
+    Question,
+    Score,
+    Turn,
+    VivaSession,
+)
 from vivacode.scoring.scorer import ScoredViva, ScoringQuestion, score_viva
 from vivacode.services.vivas import _viva_author_names
 from vivacode.viva import state_machine
+from vivacode.viva.integrity import IntegrityFlag, integrity_flags
 
 # Severity rules from design section 6 (03-voice-and-integrity.md):
 # "review" flags sort first in the vivas list (L10); all others are "info".
-_FLAG_SEVERITY: dict[str, str] = {
-    "no_evidence": "review",
-    "left_page": "review",
-    "slow_start": "info",
-    "long_pause": "info",
-    "no_answer": "review",
-    "delay_pattern": "review",
-    "left_fullscreen": "info",
-    "second_tab": "review",
-    "repeated_reloads": "review",
-    "line_miss": "info",
-    "short_answer": "info",
-    "silent_audio": "review",
-    "injection": "review",
-    "low_confidence": "info",
-    "big_gap": "info",
-    "needs_audio_review": "review",
-    "second_voice": "review",
-    "incomplete": "review",
-}
+_REVIEW_FLAGS = frozenset(
+    {
+        "delay_pattern",
+        "second_tab",
+        "repeated_reloads",
+        "injection",
+        "no_evidence",
+        "needs_audio_review",
+        "second_voice",
+        "incomplete",
+    }
+)
+
+
+def _severity(flag_type: str) -> str:
+    return "review" if flag_type in _REVIEW_FLAGS else "info"
 
 
 def _scoring_questions(
@@ -89,139 +94,13 @@ def _scoring_questions(
     return result
 
 
-def _calculate_integrity_flags(
-    session: Session, viva: VivaSession, turns: list[Turn]
-) -> list[tuple[str, str, uuid.UUID | None]]:
-    """Calculate integrity flags from turn data and browser events (PBI-25, PBI-32, design section 6).
-
-    Returns list of (flag_type, reason, turn_id) tuples ready for _persist.
-    Response delay is measured from Whisper segments (browser marks speech when mic level >threshold for 300ms).
-    Checks against each student's own median to detect patterns relative to their norm.
-    """
-    flags: list[tuple[str, str, uuid.UUID | None]] = []
-    turns_by_id = {turn.id: turn for turn in turns}
-
-    # No-answer and silent flags from turn data
-    for turn in turns:
-        if turn.kind != "answer":
-            continue
-        if turn.no_answer:
-            flags.append(("no_answer", "No answer was recorded before the deadline", turn.id))
-        elif turn.silent:
-            flags.append(("silent_audio", "The audio contained no speech", turn.id))
-
-    # Response delay: slow start and long pause
-    answer_turns = [t for t in turns if t.kind == "answer"]
-    if answer_turns:
-        # Calculate baseline: student's own median response delay
-        response_times = [t.speech_start_ms for t in answer_turns if t.speech_start_ms is not None]
-        if response_times:
-            student_median = median_low(response_times)
-            slow_start_threshold = max(10000, student_median * 2)  # ms
-
-            slow_start_count = 0
-            long_pause_count = 0
-
-            for turn in answer_turns:
-                if turn.no_answer or turn.silent:
-                    continue
-
-                # Slow start: >10s AND >2x median
-                if turn.speech_start_ms is not None and turn.speech_start_ms > slow_start_threshold:
-                    flags.append((
-                        "slow_start",
-                        f"Started speaking after {turn.speech_start_ms // 1000}s (your median: {student_median // 1000}s)",
-                        turn.id,
-                    ))
-                    slow_start_count += 1
-
-                # Long pause: >8s silence inside answer
-                if (
-                    turn.longest_pause_ms is not None
-                    and turn.longest_pause_ms > 8000
-                ):
-                    flags.append((
-                        "long_pause",
-                        f"Paused for {turn.longest_pause_ms // 1000}s during the answer",
-                        turn.id,
-                    ))
-                    long_pause_count += 1
-
-                # Short answer: <5s speech
-                if turn.audio_seconds is not None and turn.audio_seconds < 5:
-                    flags.append((
-                        "short_answer",
-                        f"Answer was only {turn.audio_seconds:.1f}s long",
-                        turn.id,
-                    ))
-
-            # Pattern: 3+ slow starts or long pauses
-            if slow_start_count + long_pause_count >= 3:
-                flags.append((
-                    "delay_pattern",
-                    f"Pattern of delays: {slow_start_count} slow starts and {long_pause_count} long pauses",
-                    None,
-                ))
-
-    # Browser integrity events
-    events = list(
-        session.scalars(select(IntegrityEvent).where(IntegrityEvent.session_id == viva.id))
-    )
-    if events:
-        reload_count = 0
-        tab_left = False
-        fullscreen_exits = 0
-        second_tab_found = False
-
-        for event in events:
-            if event.type == "reload":
-                reload_count += 1
-            elif event.type == "tab_hidden":
-                tab_left = True
-            elif event.type == "fullscreen_exit":
-                fullscreen_exits += 1
-            elif event.type == "second_tab":
-                second_tab_found = True
-
-        if tab_left:
-            flags.append((
-                "left_page",
-                "Left the viva page during a question",
-                None,
-            ))
-
-        if fullscreen_exits > 0:
-            flags.append((
-                "left_fullscreen",
-                f"Left fullscreen {fullscreen_exits} time(s)",
-                None,
-            ))
-
-        if second_tab_found:
-            flags.append((
-                "second_tab",
-                "The viva was opened in another tab or device",
-                None,
-            ))
-
-        if reload_count >= 2:
-            flags.append((
-                "repeated_reloads",
-                f"Reloaded or reconnected {reload_count} times",
-                None,
-            ))
-
-    return flags
-
-
 def _persist(
     session: Session,
     viva: VivaSession,
     prompt_version: str,
     scored: ScoredViva,
-    integrity_flags: list[tuple[str, str, uuid.UUID | None]] | None = None,
+    viva_flags: list[IntegrityFlag],
 ) -> None:
-    """Persist scores and flags (from scoring and integrity checks) to the database."""
     for question in scored.questions:
         for criterion in question.scores:
             session.add(
@@ -243,7 +122,7 @@ def _persist(
                     turn_id=question.turn_id,
                     type=flag_type,
                     reason=reason,
-                    severity=_FLAG_SEVERITY.get(flag_type, "info"),
+                    severity=_severity(flag_type),
                 )
             )
     for flag_type, reason in scored.session_flags:
@@ -253,30 +132,27 @@ def _persist(
                 turn_id=None,
                 type=flag_type,
                 reason=reason,
-                severity=_FLAG_SEVERITY.get(flag_type, "info"),
+                severity=_severity(flag_type),
             )
         )
-    # Add integrity flags (response delay, browser events, etc.)
-    if integrity_flags:
-        for flag_type, reason, turn_id in integrity_flags:
-            session.add(
-                Flag(
-                    session_id=viva.id,
-                    turn_id=turn_id,
-                    type=flag_type,
-                    reason=reason,
-                    severity=_FLAG_SEVERITY.get(flag_type, "info"),
-                )
+    for found in viva_flags:
+        session.add(
+            Flag(
+                session_id=viva.id,
+                turn_id=found.turn_id,
+                type=found.type,
+                reason=found.reason,
+                severity=_severity(found.type),
             )
+        )
 
 
 def run_scoring_job(session: Session, settings: Settings, viva_id: uuid.UUID) -> None:
     """Score every question of one finished viva and move it from `scoring` to `submitted`.
 
-    Calculates scores, scoring-related flags, and integrity flags (response delay,
-    browser events, patterns). Never holds a row lock across the external AI call:
-    reads the viva's turns, runs the AI scoring call unlocked, then locks the VivaSession
-    (`FOR UPDATE`) to confirm it is still in `scoring` before writing all flags and scores.
+    Never holds a row lock across the external AI call: reads the viva's turns,
+    runs the AI scoring call unlocked, then locks the VivaSession (`FOR UPDATE`)
+    to confirm it is still in `scoring` before writing.
     """
     viva = session.get(VivaSession, viva_id)
     if viva is None:
@@ -318,8 +194,17 @@ def run_scoring_job(session: Session, settings: Settings, viva_id: uuid.UUID) ->
         author_names=author_names,
     )
 
-    # Calculate integrity flags (response delay, browser events, patterns)
-    integrity_flags = _calculate_integrity_flags(session, viva, turns)
+    extra_time_pct = session.scalar(
+        select(Accommodation.extra_time_pct).where(
+            Accommodation.assignment_id == assignment.id, Accommodation.user_id == viva.user_id
+        )
+    )
+    viva_flags = integrity_flags(
+        turns,
+        list(session.scalars(select(IntegrityEvent).where(IntegrityEvent.session_id == viva.id))),
+        {question.id: question.type for question in questions.values()},
+        extra_time_pct or 0,
+    )
 
     locked_viva = session.scalar(
         select(VivaSession)
@@ -332,7 +217,7 @@ def run_scoring_job(session: Session, settings: Settings, viva_id: uuid.UUID) ->
     if locked_viva.state != "scoring":
         raise JobFailure("This viva is no longer waiting to be scored.")
 
-    _persist(session, locked_viva, f"{prompt.task}.v{prompt.version}", scored, integrity_flags)
+    _persist(session, locked_viva, f"{prompt.task}.v{prompt.version}", scored, viva_flags)
     state_machine.transition(locked_viva, "submitted")
     session.commit()
 

@@ -1,124 +1,113 @@
-#!/usr/bin/env python
-"""Transcription accuracy check (PBI-44): run 20 test recordings through Whisper and calculate WER."""
+"""Word error rate of the real transcription model on test recordings (PBI-44, PBI-70).
+
+Put recordings in tests/transcription/audio/ (never in Git) and what was said in
+tests/transcription/expected/<same name>.txt, then run from backend/:
+
+    uv run python tests/transcription/check_wer.py
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
-import sys
-from dataclasses import dataclass
-from datetime import UTC, datetime
+import re
+import unicodedata
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-if TYPE_CHECKING:
-    from vivacode.ai.router import LLMRouter
+from sqlalchemy.orm import Session
+
+from vivacode.ai.router import LLMRouter, get_router
+from vivacode.config import get_settings
+from vivacode.db import create_db_engine
+
+HERE = Path(__file__).resolve().parent
+CONTENT_TYPES = {
+    ".m4a": "audio/mp4",
+    ".mp3": "audio/mpeg",
+    ".mp4": "audio/mp4",
+    ".ogg": "audio/ogg",
+    ".wav": "audio/wav",
+    ".webm": "audio/webm",
+}
 
 
-@dataclass(frozen=True)
-class TranscriptionResult:
-    """Result of transcribing one recording."""
-
-    filename: str
-    ground_truth: str
-    predicted: str
-    wer: float
+def words(text: str) -> list[str]:
+    """Lower-case words without punctuation; NFC keeps Vietnamese accents whole."""
+    return re.sub(r"[^\w\s]", " ", unicodedata.normalize("NFC", text).casefold()).split()
 
 
-def _word_error_rate(reference: str, hypothesis: str) -> float:
-    """Calculate Word Error Rate (WER) using Levenshtein distance."""
-    ref_words = reference.lower().split()
-    hyp_words = hypothesis.lower().split()
-
-    if not ref_words:
-        return 0.0 if not hyp_words else 1.0
-
-    matrix = [[0] * (len(hyp_words) + 1) for _ in range(len(ref_words) + 1)]
-    for i in range(len(ref_words) + 1):
-        matrix[i][0] = i
-    for j in range(len(hyp_words) + 1):
-        matrix[0][j] = j
-
-    for i in range(1, len(ref_words) + 1):
-        for j in range(1, len(hyp_words) + 1):
-            cost = 0 if ref_words[i - 1] == hyp_words[j - 1] else 1
-            matrix[i][j] = min(
-                matrix[i - 1][j] + 1,
-                matrix[i][j - 1] + 1,
-                matrix[i - 1][j - 1] + cost,
+def word_errors(reference: list[str], hypothesis: list[str]) -> int:
+    """Fewest substitutions, insertions and deletions turning one list into the other."""
+    row = list(range(len(hypothesis) + 1))
+    for i, expected in enumerate(reference, start=1):
+        previous, row[0] = row[0], i
+        for j, actual in enumerate(hypothesis, start=1):
+            previous, row[j] = (
+                row[j],
+                min(row[j] + 1, row[j - 1] + 1, previous + (expected != actual)),
             )
-
-    wer = matrix[len(ref_words)][len(hyp_words)] / len(ref_words)
-    return min(wer, 2.0)
+    return row[-1]
 
 
-def check_wer(recordings_dir: Path, transcripts_dir: Path, router: LLMRouter | None = None) -> list[TranscriptionResult]:
-    """Transcribe recordings and compare with ground truth transcripts."""
-    results: list[TranscriptionResult] = []
-    audio_files = [f for f in recordings_dir.glob("*.*") if f.suffix in (".wav", ".m4a", ".mp3", ".ogg")]
-
-    print(f"Found {len(audio_files)} audio files to check")
-
-    for audio_path in sorted(audio_files):
-        transcript_path = transcripts_dir / f"{audio_path.stem}.txt"
-        if not transcript_path.exists():
-            print(f"Warning: No transcript for {audio_path.name}", file=sys.stderr)
+def check_wer(audio_dir: Path, expected_dir: Path, router: LLMRouter, language: str) -> dict:
+    results = []
+    for path in sorted(audio_dir.iterdir()):
+        content_type = CONTENT_TYPES.get(path.suffix.lower())
+        if content_type is None:
             continue
-
-        ground_truth = transcript_path.read_text(encoding="utf-8").strip()
-        if not ground_truth:
+        expected = expected_dir / f"{path.stem}.txt"
+        if not expected.is_file():
+            print(f"Skipped {path.name}: no {expected.name}")
             continue
-
-        predicted = ""
-        if router is not None:
-            lang = "vi" if "vi_" in audio_path.name or "_vi" in audio_path.name else "en"
-            try:
-                transcript = router.transcribe(audio_path.read_bytes(), lang)
-                predicted = transcript.text
-            except Exception as e:
-                print(f"Error transcribing {audio_path.name}: {e}", file=sys.stderr)
-
-        wer = _word_error_rate(ground_truth, predicted)
-        results.append(TranscriptionResult(audio_path.name, ground_truth, predicted, wer))
-        print(f"{audio_path.name}: WER = {wer:.1%}")
-
-    return results
-
-
-def save_results(results: list[TranscriptionResult], output_path: Path) -> None:
-    """Save results to JSON file."""
-    data = {
-        "check_timestamp": datetime.now(UTC).isoformat(),
-        "total_recordings": len(results),
-        "average_wer": sum(r.wer for r in results) / len(results) if results else 0.0,
-        "results": [
-            {"filename": r.filename, "ground_truth": r.ground_truth, "predicted": r.predicted, "wer": r.wer}
-            for r in results
-        ],
+        reference = words(expected.read_text(encoding="utf-8"))
+        if not reference:
+            print(f"Skipped {path.name}: {expected.name} is empty")
+            continue
+        transcript = router.transcribe(
+            path.read_bytes(), language, filename=path.name, content_type=content_type
+        )
+        errors = word_errors(reference, words(transcript.text))
+        results.append(
+            {
+                "file": path.name,
+                "errors": errors,
+                "words": len(reference),
+                "wer": errors / len(reference),
+                "transcript": transcript.text,
+            }
+        )
+    total = sum(r["words"] for r in results)
+    return {
+        "recordings": len(results),
+        "wer": sum(r["errors"] for r in results) / total if total else None,
+        "results": results,
     }
-    output_path.write_text(json.dumps(data, indent=2), encoding="utf-8")
-    print(f"\nResults saved to {output_path}")
-    print(f"Average WER: {data['average_wer']:.1%}")
 
 
-def main() -> int:
-    """CLI entry point."""
-    parser = argparse.ArgumentParser(description="Check transcription accuracy (WER)")
-    parser.add_argument("recordings_dir", type=Path, nargs="?", default=Path("tests/transcription/recordings"))
-    parser.add_argument("transcripts_dir", type=Path, nargs="?", default=Path("tests/transcription/transcripts"))
-    parser.add_argument("--output", type=Path, default=Path("tests/transcription/wer_results.json"))
+def main() -> None:
+    parser = argparse.ArgumentParser(description="Measure transcription word error rate.")
+    parser.add_argument("--audio", type=Path, default=HERE / "audio")
+    parser.add_argument("--expected", type=Path, default=HERE / "expected")
+    parser.add_argument("--language", default="en")
     args = parser.parse_args()
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    results = check_wer(args.recordings_dir, args.transcripts_dir)
+    settings = get_settings()
+    if settings.llm_provider_override == "fake":
+        parser.error("LLM_PROVIDER_OVERRIDE=fake measures nothing; unset it.")
+    with Session(create_db_engine(settings.database_url)) as session:
+        report = check_wer(args.audio, args.expected, get_router(session, settings), args.language)
+        session.commit()
+    if not report["recordings"]:
+        parser.error(f"No recordings with transcripts found in {args.audio}.")
 
-    if not results:
-        print("No results", file=sys.stderr)
-        return 1
-
-    save_results(results, args.output)
-    return 0
+    # Saved beside the recordings, which Git ignores: transcripts are people's words.
+    output = args.audio / "wer_results.json"
+    output.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
+    for result in report["results"]:
+        print(f"{result['file']}: {result['wer']:.1%}")
+    print(f"Overall WER on {report['recordings']} recordings: {report['wer']:.1%}")
+    print(f"Saved {output}")
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

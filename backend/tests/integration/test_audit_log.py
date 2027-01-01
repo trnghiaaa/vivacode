@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import Engine, delete, event, func, select
+from sqlalchemy import Engine, delete, event, func, select, update
 from sqlalchemy.orm import Session
 from tests.factories import (
     add_course_member,
@@ -295,6 +295,21 @@ def _regenerate_pool(w: World) -> Change:
         w.student_path("questions/regenerate"),
         state=lambda: w.count(Job, Job.target_id == w.member.id),
         summary="Student C, Assignment 1: new question pool requested",
+    )
+
+
+@_case("TeamMember", "top_up_questions", "question_edit")
+def _top_up(w: World) -> Change:
+    question = w.questions()[0]
+    w.db.execute(
+        update(Question).where(Question.id == question.id).values(first_shown_at=func.now())
+    )
+    w.db.commit()
+    return Change(
+        "POST",
+        w.student_path("questions/top-up"),
+        state=lambda: w.count(Job, Job.target_id == w.member.id),
+        summary="Student C, Assignment 1: more questions requested",
     )
 
 

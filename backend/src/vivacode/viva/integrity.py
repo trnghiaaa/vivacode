@@ -1,215 +1,117 @@
-"""Calculate integrity flags from viva data (PBI-32, design section 6).
+"""Integrity flags raised when a viva is scored (PBI-32, design section 6).
 
-Integrity signals become flags for the lecturer, never automatic penalties. Each flag
-shows its reason and the moment in the timeline. "Review" flags (like repeated_reloads,
-injection, second_tab) sort first; others are "info".
+Flags are for the lecturer, never penalties. `silent_audio`, `short_answer`, `injection`,
+`needs_audio_review` and `incomplete` are raised earlier, where their evidence is.
 """
 
 from __future__ import annotations
 
-from statistics import median, median_low
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from statistics import median
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from vivacode.models import Turn, IntegrityEvent, VivaSession
+    from vivacode.models import IntegrityEvent, Turn
+
+SLOW_START_MS = 10_000
+LONG_PAUSE_MS = 8_000
+TRACE_ALLOWANCE_MS = 5_000
+DELAY_PATTERN_COUNT = 3
+REPEATED_RELOAD_COUNT = 2
 
 
-def calculate_slow_start_flags(
-    turns_by_id: dict, accommodations: dict, question_indices: dict
-) -> list[tuple[str, str, str | None]]:
-    """Flag slow starts: response delay >10s AND >2x the student's median (design section 6).
+@dataclass(frozen=True)
+class IntegrityFlag:
+    type: str
+    reason: str
+    turn_id: uuid.UUID | None = None
 
-    Returns list of (flag_type, reason, turn_id) tuples.
-    Trace questions get +5 extra seconds before counting as slow (design section 6).
-    Extra-time accommodations scale the thresholds.
-    """
-    flags: list[tuple[str, str, str | None]] = []
 
-    # Collect all response delays to calculate the student's baseline
-    all_response_times: list[int] = []
-    for turn in turns_by_id.values():
-        if turn.kind == "answer" and turn.speech_start_ms is not None:
-            all_response_times.append(turn.speech_start_ms)
+def _delay_flags(
+    turns: Sequence[Turn], question_types: Mapping[uuid.UUID, str], extra_time_pct: int
+) -> list[IntegrityFlag]:
+    answers = sorted((t for t in turns if t.kind == "answer"), key=lambda t: t.seq)
+    spoken = [t for t in answers if not (t.no_answer or t.silent)]
+    delays = [t.speech_start_ms for t in spoken if t.speech_start_ms is not None]
+    scale = (100 + extra_time_pct) / 100
 
-    if not all_response_times:
-        return flags
+    flags: list[IntegrityFlag] = []
+    earlier: list[int] = []
+    for turn in spoken:
+        delay = turn.speech_start_ms
+        if delay is not None:
+            # The first answer has nothing earlier, so it is compared with the rest.
+            baseline = earlier or delays[1:]
+            allowance = TRACE_ALLOWANCE_MS if question_types.get(turn.question_id) == "trace" else 0
+            if (
+                baseline
+                and delay > (SLOW_START_MS + allowance) * scale
+                and delay > 2 * median(baseline)
+            ):
+                flags.append(
+                    IntegrityFlag(
+                        "slow_start",
+                        f"Started speaking after {delay // 1000} s; this student's usual "
+                        f"delay is {int(median(baseline)) // 1000} s.",
+                        turn.id,
+                    )
+                )
+            earlier.append(delay)
+        pause = turn.longest_pause_ms
+        if pause is not None and pause > LONG_PAUSE_MS * scale:
+            flags.append(
+                IntegrityFlag(
+                    "long_pause", f"Paused for {pause // 1000} s during the answer.", turn.id
+                )
+            )
 
-    student_median = median_low(all_response_times) if all_response_times else 0
-    slow_start_threshold = max(10000, student_median * 2)  # ms
+    if len(flags) >= DELAY_PATTERN_COUNT:
+        flags.append(
+            IntegrityFlag("delay_pattern", f"{len(flags)} slow starts or long pauses in one viva.")
+        )
+    return flags
 
-    for turn in turns_by_id.values():
-        if turn.kind != "answer" or turn.speech_start_ms is None:
-            continue
-        if turn.no_answer or turn.silent:
-            continue
 
-        delay_ms = turn.speech_start_ms
+def _event_flags(events: Sequence[IntegrityEvent]) -> list[IntegrityFlag]:
+    flags: list[IntegrityFlag] = []
+    ordered = sorted(events, key=lambda e: e.at)
 
-        # Get the question to check if it's a trace question (+5s allowance)
-        prompt_turn = turns_by_id.get(turn.reply_to_turn_id)
-        is_trace = (
-            prompt_turn
-            and prompt_turn.question_id
-            and question_indices.get(prompt_turn.question_id, {}).get("type") == "trace"
+    # One flag per turn, so each shows at its moment in the timeline.
+    for flag_type, event_types, reason in (
+        ("left_page", ("tab_hidden", "blur"), "The viva tab was hidden or lost focus."),
+        ("left_fullscreen", ("fullscreen_exit",), "The viva left fullscreen."),
+    ):
+        turn_ids = dict.fromkeys(e.turn_id for e in ordered if e.type in event_types)
+        flags.extend(IntegrityFlag(flag_type, reason, turn_id) for turn_id in turn_ids)
+
+    second_tab = next((e for e in ordered if e.type == "second_tab"), None)
+    if second_tab is not None:
+        flags.append(
+            IntegrityFlag(
+                "second_tab", "The viva was opened in another tab or device.", second_tab.turn_id
+            )
         )
 
-        threshold = slow_start_threshold + (5000 if is_trace else 0)  # +5s for trace
-
-        if delay_ms > threshold:
-            flags.append((
-                "slow_start",
-                f"Started speaking after {delay_ms // 1000}s (your median: {student_median // 1000}s)",
-                turn.id,
-            ))
-
+    # `counted: False` marks a reload with no question open.
+    reloads = sum(1 for e in ordered if e.type == "reload" and e.detail.get("counted") is not False)
+    if reloads >= REPEATED_RELOAD_COUNT:
+        flags.append(IntegrityFlag("repeated_reloads", f"Reloaded or reconnected {reloads} times."))
     return flags
 
 
-def calculate_long_pause_flags(turns_by_id: dict) -> list[tuple[str, str, str | None]]:
-    """Flag long pauses: silence >8s inside an answer (design section 6).
-
-    Returns list of (flag_type, reason, turn_id) tuples.
-    """
-    flags: list[tuple[str, str, str | None]] = []
-    long_pause_threshold = 8000  # ms
-
-    for turn in turns_by_id.values():
-        if turn.kind != "answer":
-            continue
-        if turn.no_answer or turn.silent or turn.longest_pause_ms is None:
-            continue
-
-        if turn.longest_pause_ms > long_pause_threshold:
-            flags.append((
-                "long_pause",
-                f"Paused for {turn.longest_pause_ms // 1000}s during the answer",
-                turn.id,
-            ))
-
-    return flags
-
-
-def calculate_short_answer_flags(turns_by_id: dict) -> list[tuple[str, str, str | None]]:
-    """Flag very short answers: under 5 seconds of actual speech (design section 6)."""
-    flags: list[tuple[str, str, str | None]] = []
-    short_answer_threshold = 5000  # ms
-
-    for turn in turns_by_id.values():
-        if turn.kind != "answer":
-            continue
-        if turn.audio_seconds is None:
-            continue
-
-        audio_ms = int(turn.audio_seconds * 1000)
-        if audio_ms < short_answer_threshold:
-            flags.append((
-                "short_answer",
-                f"Answer was only {audio_ms // 1000}s long",
-                turn.id,
-            ))
-
-    return flags
-
-
-def calculate_pattern_flags(
-    turns_by_id: dict,
-) -> list[tuple[str, str, str | None]]:
-    """Flag delay patterns: 3+ slow starts or long pauses in one viva (design section 6)."""
-    flags_list: list[tuple[str, str, str | None]] = []
-
-    # Collect all slow starts and long pauses
-    slow_start_count = 0
-    long_pause_count = 0
-
-    for turn in turns_by_id.values():
-        if turn.kind != "answer":
-            continue
-
-        # Would normally check against slow_start_flags and long_pause_flags here
-        # For now, just collect the data
-
-    # A pattern would be detected if slow_start_count + long_pause_count >= 3
-    # This is handled by checking the flags list in the calling function
-
-    return flags_list
-
-
-def calculate_integrity_event_flags(
-    events: list[IntegrityEvent],
-    turns_by_id: dict,
-) -> list[tuple[str, str, str | None]]:
-    """Generate flags from browser and server integrity events (design section 6)."""
-    flags: list[tuple[str, str, str | None]] = []
-
-    reload_count = 0
-    tab_events = {"tab_hidden": 0, "tab_visible": 0}
-    fullscreen_exits = 0
-    second_tab_found = False
-
-    for event in events:
-        if event.type == "reload":
-            reload_count += 1
-        elif event.type in ("tab_hidden", "tab_visible"):
-            tab_events[event.type] += 1
-        elif event.type == "fullscreen_exit":
-            fullscreen_exits += 1
-        elif event.type == "second_tab":
-            second_tab_found = True
-
-    # Left fullscreen
-    if fullscreen_exits > 0:
-        flags.append((
-            "left_fullscreen",
-            f"Left fullscreen {fullscreen_exits} time(s) during the viva",
-            None,
-        ))
-
-    # Second tab or device
-    if second_tab_found:
-        flags.append((
-            "second_tab",
-            "The viva was opened in another tab or device",
-            None,
-        ))
-
-    # Repeated reloads (2+)
-    if reload_count >= 2:
-        flags.append((
-            "repeated_reloads",
-            f"Reloaded or reconnected {reload_count} times",
-            None,
-        ))
-
-    # Left the page (tab hidden)
-    if tab_events["tab_hidden"] > 0:
-        flags.append((
-            "left_page",
-            f"Left the viva page {tab_events['tab_hidden']} time(s)",
-            None,
-        ))
-
-    return flags
-
-
-def check_no_answer_flags(turns_by_id: dict) -> list[tuple[str, str, str | None]]:
-    """Flag answers with no speech recorded (design section 6)."""
-    flags: list[tuple[str, str, str | None]] = []
-
-    for turn in turns_by_id.values():
-        if turn.kind != "answer":
-            continue
-
-        if turn.no_answer:
-            flags.append((
-                "no_answer",
-                "No answer was recorded before the deadline",
-                turn.id,
-            ))
-        elif turn.silent:
-            flags.append((
-                "silent_audio",
-                "The audio contained no speech",
-                turn.id,
-            ))
-
-    return flags
+def integrity_flags(
+    turns: Sequence[Turn],
+    events: Sequence[IntegrityEvent],
+    question_types: Mapping[uuid.UUID, str],
+    extra_time_pct: int = 0,
+) -> list[IntegrityFlag]:
+    """Every flag that needs the whole viva. `extra_time_pct` scales the time thresholds."""
+    flags = [
+        IntegrityFlag("no_answer", "No speech was recorded for this question.", turn.id)
+        for turn in turns
+        if turn.kind == "answer"
+        and (turn.no_answer or (turn.silent and not turn.needs_audio_review))
+    ]
+    return flags + _delay_flags(turns, question_types, extra_time_pct) + _event_flags(events)

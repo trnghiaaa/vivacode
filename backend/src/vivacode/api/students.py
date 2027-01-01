@@ -102,4 +102,3 @@ def top_up_questions(
     """Generate new questions for a student's reset viva, never repeating questions
     they have already seen (M20, PBI-35). Starts a generation job."""
     return question_approval.top_up_questions(session, user, student_id, assignment_id)
-

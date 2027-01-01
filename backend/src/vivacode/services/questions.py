@@ -703,3 +703,84 @@ def make_question_generation_job_handler(settings: Settings) -> JobHandler:
             raise JobFailure("The assignment or student for this job no longer exists.")
 
     return handle
+
+
+def _text_key(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def _run_top_up(
+    session: Session,
+    context: JobContext,
+    settings: Settings,
+    prompt: Prompt,
+    member: TeamMember,
+) -> None:
+    """Add new questions to one student's pool, keeping every existing one (M20).
+
+    A question is a repeat when it has the same wording, or asks the same type of
+    question about the same lines, as any question the student already has.
+    """
+    assignment = session.get(Assignment, member.assignment_id)
+    if assignment is None:
+        raise JobFailure("The assignment for this job no longer exists.")
+    student_id = member.user_id
+    context.set_step("generating", 5, "Generating new questions for one student.")
+    run = _generate_for_student(session, settings, prompt, assignment, student_id)
+    context.hold_course(session)
+    if student_viva_opened(session, assignment.id, student_id):
+        raise JobFailure("This student's viva is already open, so no questions were added.")
+    if run.skipped == "ai_failed":
+        raise JobFailure("The AI service is unavailable. Try again in a few minutes.")
+    if run.sources is None or run.skipped:
+        raise JobFailure("There is no analysed code of this student's to ask about.")
+    if not _hotspots_still_there(session, run.sources):
+        raise JobFailure("This student's hot spots changed or were deleted. Try again if needed.")
+
+    context.set_step("validating", 90, "Removing repeats.")
+    existing = session.scalars(
+        select(Question).where(
+            Question.assignment_id == assignment.id, Question.user_id == student_id
+        )
+    ).all()
+    texts = {_text_key(q.text) for q in existing}
+    targets = {(q.type, q.file_path, q.start_line, q.end_line) for q in existing}
+    added = 0
+    for result in run.generated:
+        question = result.question
+        if question is None or not result.valid:
+            continue
+        target = (question.type, question.file_path, question.start_line, question.end_line)
+        if _text_key(question.text) in texts or target in targets:
+            continue
+        texts.add(_text_key(question.text))
+        targets.add(target)
+        session.add(
+            question_from_result(
+                result,
+                student_id=student_id,
+                assignment_id=assignment.id,
+                hotspot_id=hotspot_id_for_question(question, run.sources.hotspots),
+                prompt=prompt,
+                original_files=run.sources.original_files,
+            )
+        )
+        added += 1
+    if not added:
+        raise JobFailure("Every generated question repeated an existing one. Try again.")
+    session.commit()
+    context.set_progress(95, f"Added {added} new questions.")
+
+
+def make_top_up_job_handler(settings: Settings) -> JobHandler:
+    """Build the `top_up` job handler; the job's target is a TeamMember row."""
+
+    def handle(context: JobContext) -> None:
+        prompt = load_prompt("question_generation")
+        with context.open_session() as session:
+            member = session.get(TeamMember, context.target_id)
+            if member is None:
+                raise JobFailure("The student for this job no longer exists.")
+            _run_top_up(session, context, settings, prompt, member)
+
+    return handle
