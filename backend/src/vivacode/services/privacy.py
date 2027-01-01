@@ -9,7 +9,7 @@ ownership. Everyone else gets not_found (engineering guide 6.1).
 What a delete removes (the database cascades do the rest):
 
 - the vivas (`VivaSession`), which cascade to their `Turn` rows (transcripts and
-  timings), `Decision`, `IntegrityEvent`, `Flag` and `SurveyResponse` rows;
+  timings), `Decision`, `Appeal`, `IntegrityEvent`, `Flag` and `SurveyResponse` rows;
   `LLMCall.session_id` is emptied. Only `Turn.audio_key` points to audio, and the
   audio of those turns is deleted from `AudioStorage`.
 - the questions (`Question`).

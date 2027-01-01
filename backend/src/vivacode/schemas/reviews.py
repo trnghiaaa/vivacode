@@ -88,6 +88,8 @@ class VivaRow(BaseModel):
     averages: Averages | None
     flags: FlagCounts
     decision: DecisionOutcome | None
+    # The student appealed the decision and nobody has replied yet (S19).
+    appeal_waiting: bool
     paused: Paused | None
     can_reset: bool
     can_continue: bool
@@ -211,6 +213,22 @@ class DecisionOut(BaseModel):
     at: datetime
 
 
+class AppealReply(BaseModel):
+    text: str
+    by: str
+    at: datetime
+
+
+class ReviewAppeal(BaseModel):
+    """The student's appeal (S19), with the reply once someone has sent it."""
+
+    # For POST /appeals/{id}/reply.
+    id: uuid.UUID
+    text: str
+    sent_at: datetime
+    reply: AppealReply | None
+
+
 class Position(BaseModel):
     """This viva's place in the assignment's list, for Previous and Next viva."""
 
@@ -240,6 +258,7 @@ class VivaReview(BaseModel):
     decision: DecisionOut | None
     # Send it back with a decision; an outdated one gets conflict.
     version: int
+    appeal: ReviewAppeal | None
     paused: Paused | None
     can_reset: bool
     can_continue: bool

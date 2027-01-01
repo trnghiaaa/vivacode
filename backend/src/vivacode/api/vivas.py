@@ -16,6 +16,7 @@ from vivacode.api.deps import (
 )
 from vivacode.config import Settings
 from vivacode.errors import ErrorResponse
+from vivacode.schemas.appeals import AppealRequest, VivaResult
 from vivacode.schemas.reviews import (
     DecisionRequest,
     DecisionSaved,
@@ -39,6 +40,7 @@ from vivacode.schemas.vivas import (
     VivaStartOut,
     VivaTabOut,
 )
+from vivacode.services import appeals as appeal_service
 from vivacode.services import reviews as review_service
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import read_audio_upload
@@ -271,6 +273,35 @@ def submit_survey(
     viva_service.submit_survey(session, user, viva_id, payload)
 
 
+@router.get(
+    "/{viva_id}/result",
+    response_model=VivaResult,
+    responses=READ_ERRORS | {409: {"model": ErrorResponse}},
+)
+def get_result(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+) -> VivaResult:
+    """The student's own result (S19, ST1): the decision, when it was made, and their
+    appeal with its reply. Never scores, flags, the staff note or who decided. Refused
+    with conflict while there is no decision, and once the attempt was reset."""
+    return appeal_service.get_result(session, user, viva_id)
+
+
+@router.post("/{viva_id}/appeal", response_model=VivaResult, responses=WRITE_ERRORS)
+def send_appeal(
+    viva_id: uuid.UUID,
+    payload: AppealRequest,
+    user: StudentUser,
+    session: DbSession,
+    mailer: MailerDep,
+) -> VivaResult:
+    """Send the one appeal note about the decision (S19, ST1); the course's lecturers are
+    emailed. Refused with conflict without a decision, or when one was already sent."""
+    return appeal_service.send_appeal(session, mailer, user, viva_id, payload)
+
+
 @router.get("/{viva_id}/review", response_model=VivaReview, responses=READ_ERRORS)
 def get_review(
     viva_id: uuid.UUID,
@@ -278,7 +309,7 @@ def get_review(
     session: DbSession,
 ) -> VivaReview:
     """Everything the review page shows (L11): transcript with audio links,
-    code, scores, flags, attempts, the decision and its `version`."""
+    code, scores, flags, attempts, the decision with its `version`, and the appeal."""
     return review_service.get_review(session, user, viva_id)
 
 
@@ -300,10 +331,12 @@ def save_decision(
     payload: DecisionRequest,
     user: StaffUser,
     session: DbSession,
+    mailer: MailerDep,
 ) -> DecisionSaved:
     """Record or change the decision on a submitted viva (M16). Send the
-    `version` from the review; an outdated one gets conflict."""
-    return review_service.save_decision(session, user, viva_id, payload)
+    `version` from the review; an outdated one gets conflict. The student is emailed
+    about the first decision and a new outcome."""
+    return review_service.save_decision(session, mailer, user, viva_id, payload)
 
 
 @router.post("/{viva_id}/continue", status_code=204, responses=WRITE_ERRORS)

@@ -101,7 +101,30 @@ def _all_emails() -> list[templates.RenderedEmail]:
         ),
         _vivas_open(),
         _viva_reopened(),
+        _decision_ready(),
+        _appeal_sent(),
     ]
+
+
+def _decision_ready(student_name: str = "Lan", *, changed: bool = False) -> templates.RenderedEmail:
+    return templates.decision_ready(
+        frontend_url=FRONTEND,
+        student_name=student_name,
+        assignment_title="Group project",
+        course_name="ISYS2101",
+        changed=changed,
+    )
+
+
+def _appeal_sent(student_name: str = "Lan") -> templates.RenderedEmail:
+    return templates.appeal_sent(
+        frontend_url=FRONTEND,
+        recipient_name="Dr Ha",
+        student_name=student_name,
+        assignment_title="Group project",
+        course_name="ISYS2101",
+        viva_id="v1",
+    )
 
 
 def _vivas_open(student_name: str = "Lan") -> templates.RenderedEmail:
@@ -171,6 +194,28 @@ def test_template_viva_reopened_shows_vietnam_time_links_home_and_escapes_html()
     assert "29 Dec 2026, 23:59 (Vietnam time)" in email.text
     assert "https://vivacode.example.test/home" in email.text
     assert "&lt;b&gt;Lan&lt;/b&gt;" in email.html
+    assert "<b>Lan</b>" not in email.html
+
+
+def test_template_decision_ready_links_home_and_says_when_it_changed() -> None:
+    first, changed = _decision_ready("<b>Lan</b>"), _decision_ready(changed=True)
+
+    assert first.subject == "The decision on your viva for Group project is ready"
+    assert changed.subject == "The decision on your viva for Group project has changed"
+    for email in (first, changed):
+        assert "Open VivaCode: https://vivacode.example.test/home" in email.text
+        # The student reads the decision after signing in, never in the email.
+        for outcome in ("accept", "follow-up", "concern"):
+            assert outcome not in (email.subject + email.text + email.html).lower()
+    assert "&lt;b&gt;Lan&lt;/b&gt;" in first.html
+
+
+def test_template_appeal_sent_links_the_review_and_escapes_names() -> None:
+    email = _appeal_sent("<b>Lan</b>")
+
+    assert email.subject == "<b>Lan</b> sent an appeal for Group project"
+    assert email.text.startswith("Hello Dr Ha,")
+    assert "Open viva review: https://vivacode.example.test/vivas/v1/review" in email.text
     assert "<b>Lan</b>" not in email.html
 
 

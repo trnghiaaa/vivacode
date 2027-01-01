@@ -1359,6 +1359,49 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/result": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Result
+         * @description The student's own result (S19, ST1): the decision, when it was made, and their
+         *     appeal with its reply. Never scores, flags, the staff note or who decided. Refused
+         *     with conflict while there is no decision, and once the attempt was reset.
+         */
+        get: operations["get_result_api_v1_vivas__viva_id__result_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vivas/{viva_id}/appeal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Appeal
+         * @description Send the one appeal note about the decision (S19, ST1); the course's lecturers are
+         *     emailed. Refused with conflict without a decision, or when one was already sent.
+         */
+        post: operations["send_appeal_api_v1_vivas__viva_id__appeal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vivas/{viva_id}/review": {
         parameters: {
             query?: never;
@@ -1369,7 +1412,7 @@ export interface paths {
         /**
          * Get Review
          * @description Everything the review page shows (L11): transcript with audio links,
-         *     code, scores, flags, attempts, the decision and its `version`.
+         *     code, scores, flags, attempts, the decision with its `version`, and the appeal.
          */
         get: operations["get_review_api_v1_vivas__viva_id__review_get"];
         put?: never;
@@ -1413,7 +1456,8 @@ export interface paths {
         /**
          * Save Decision
          * @description Record or change the decision on a submitted viva (M16). Send the
-         *     `version` from the review; an outdated one gets conflict.
+         *     `version` from the review; an outdated one gets conflict. The student is emailed
+         *     about the first decision and a new outcome.
          */
         post: operations["save_decision_api_v1_vivas__viva_id__decision_post"];
         delete?: never;
@@ -1457,6 +1501,27 @@ export interface paths {
          *     questions (design §5 M20, §10, §12).
          */
         post: operations["reset_viva_api_v1_vivas__viva_id__reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/appeals/{appeal_id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reply To Appeal
+         * @description Reply once to a student's appeal (S19); the student sees the reply on ST1.
+         *     Refused with conflict when it already has a reply or the attempt was reset.
+         */
+        post: operations["reply_to_appeal_api_v1_appeals__appeal_id__reply_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1656,6 +1721,34 @@ export interface components {
             line: number | null;
             /** Detail */
             detail: string;
+        };
+        /** AppealReply */
+        AppealReply: {
+            /** Text */
+            text: string;
+            /** By */
+            by: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+        };
+        /**
+         * AppealReplyRequest
+         * @description POST /appeals/{id}/reply
+         */
+        AppealReplyRequest: {
+            /** Reply */
+            reply: string;
+        };
+        /**
+         * AppealRequest
+         * @description POST /vivas/{id}/appeal
+         */
+        AppealRequest: {
+            /** Text */
+            text: string;
         };
         /** AssessedCommit */
         AssessedCommit: {
@@ -3388,6 +3481,42 @@ export interface components {
             /** Closes At */
             closes_at?: string | null;
         };
+        /**
+         * ResultAppeal
+         * @description The student's own appeal. It doesn't name who replied.
+         */
+        ResultAppeal: {
+            /** Text */
+            text: string;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            /** Reply */
+            reply: string | null;
+            /** Replied At */
+            replied_at: string | null;
+        };
+        /**
+         * ReviewAppeal
+         * @description The student's appeal (S19), with the reply once someone has sent it.
+         */
+        ReviewAppeal: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * Sent At
+             * Format: date-time
+             */
+            sent_at: string;
+            reply: components["schemas"]["AppealReply"] | null;
+        };
         /** ReviewCode */
         ReviewCode: {
             /** Path */
@@ -4345,6 +4474,24 @@ export interface components {
             name: string;
         };
         /**
+         * VivaResult
+         * @description GET /vivas/{id}/result: all a student ever sees of the review. Never add scores,
+         *     flags, the staff note or staff names here.
+         */
+        VivaResult: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accept" | "needs_follow_up" | "concern";
+            /**
+             * Decided At
+             * Format: date-time
+             */
+            decided_at: string;
+            appeal: components["schemas"]["ResultAppeal"] | null;
+        };
+        /**
          * VivaReview
          * @description GET /vivas/{id}/review: everything the review page (L11) shows.
          */
@@ -4383,6 +4530,7 @@ export interface components {
             decision: components["schemas"]["DecisionOut"] | null;
             /** Version */
             version: number;
+            appeal: components["schemas"]["ReviewAppeal"] | null;
             paused: components["schemas"]["Paused"] | null;
             /** Can Reset */
             can_reset: boolean;
@@ -4415,6 +4563,8 @@ export interface components {
             flags: components["schemas"]["FlagCounts"];
             /** Decision */
             decision: ("accept" | "needs_follow_up" | "concern") | null;
+            /** Appeal Waiting */
+            appeal_waiting: boolean;
             paused: components["schemas"]["Paused"] | null;
             /** Can Reset */
             can_reset: boolean;
@@ -9029,6 +9179,135 @@ export interface operations {
             };
         };
     };
+    get_result_api_v1_vivas__viva_id__result_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_appeal_api_v1_vivas__viva_id__appeal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppealRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VivaResult"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     get_review_api_v1_vivas__viva_id__review_get: {
         parameters: {
             query?: never;
@@ -9307,6 +9586,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResetVivaOut"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    reply_to_appeal_api_v1_appeals__appeal_id__reply_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                appeal_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppealReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewAppeal"];
                 };
             };
             /** @description Unauthorized */

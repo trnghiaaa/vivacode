@@ -41,6 +41,7 @@ from vivacode.models.reviews import (
     FLAG_TYPES,
     SCORE_CONFIDENCES,
     SCORE_SOURCES,
+    Appeal,
     Decision,
     Flag,
     Score,
@@ -109,6 +110,7 @@ __all__ = [
     "FLAG_TYPES",
     "FLAG_SEVERITIES",
     "Decision",
+    "Appeal",
     "Score",
     "Flag",
 ]

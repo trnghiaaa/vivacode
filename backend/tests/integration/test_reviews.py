@@ -31,6 +31,7 @@ from tests.factories import (
     sign_in,
 )
 
+from vivacode.email import Mailer, MemoryBackend
 from vivacode.models import (
     AnalysisFlag,
     AuditLog,
@@ -216,6 +217,7 @@ def test_list_shows_every_students_latest_viva_and_live_counts(
         "averages": None,
         "flags": {"review": 0, "info": 0},
         "decision": None,
+        "appeal_waiting": False,
         "paused": None,
         "can_reset": False,
         "can_continue": False,
@@ -1250,7 +1252,8 @@ def _change(
         return lambda s, user: review_service.override_score(s, user, viva.id, override)
     if kind == "decision":
         decision = DecisionRequest(decision="accept", version=0)
-        return lambda s, user: review_service.save_decision(s, user, viva.id, decision)
+        mailer = Mailer(backend=MemoryBackend(), frontend_url="http://localhost:3000")
+        return lambda s, user: review_service.save_decision(s, mailer, user, viva.id, decision)
     change = FlagChange(not_useful=True)
     return lambda s, user: review_service.change_flag(s, user, flag.id, change)
 
