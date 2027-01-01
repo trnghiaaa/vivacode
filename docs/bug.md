@@ -42,14 +42,6 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Fix:** decide with "Rows the privacy deletes keep" in [fix-later.md](fix-later.md) whether a course delete gives the assignments a fresh start. If so, clear only `vivas_opened_at` in the course delete (`settings_locked_at` must stay, because the delete rules in M2 rely on it), and either delete the course's `generate` jobs or start a new job when the last one is done and no questions are left. The timing then stays locked, so also change the L6 message for when no started vivas are left: it must not say "0 students have started a viva".
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_course_data()`), `backend/src/vivacode/services/questions.py` (`enqueue_question_generation()`), `frontend/src/features/assignments/assignment-settings.tsx` and `timing.locked` in `frontend/messages/en.json` (the L6 message).
 
-### The production image can't find the AI prompts
-
-- **Found:** installing the backend the way the production image does, PBI-43, week 9. Reproduced on Windows with `uv sync --frozen --no-dev --no-editable`, not in Docker or on the live site.
-- **What happens:** `load_prompt()` raises `PromptError: No prompt found`, so question generation, follow-ups and scoring would all fail in production. Local Docker and the tests are fine.
-- **Why:** the prompt folder is found from the source file's own path (`parents[3] / "prompts"`). The production stage installs the package with `--no-editable`, so that file is in the virtual environment and the path points to a folder that doesn't exist. The prompts themselves are in the image, in `/app/prompts`.
-- **Fix:** also look in the working folder (`/app`), as `seed_folder()` in `seed_repos.py` does, or ship the prompts inside the package. Then load a prompt in the built production image to check it.
-- **Where:** `backend/src/vivacode/ai/prompts.py`, `backend/Dockerfile` (prod stage).
-
 ### Good questions are dropped because the AI miscounts line numbers
 
 - **Found:** generating the demo questions with Groq (`openai/gpt-oss-120b`), PBI-43, week 9.

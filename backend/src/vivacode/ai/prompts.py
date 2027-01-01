@@ -45,15 +45,23 @@ class Prompt:
         ]
 
 
+def prompt_folder() -> Path:
+    """`backend/prompts`, next to the source or, in the production image, in /app."""
+    candidates = (Path(__file__).resolve().parents[3] / "prompts", Path.cwd() / "prompts")
+    for folder in candidates:
+        if any(folder.glob("*.v*.md")):
+            return folder
+    raise PromptError(
+        "The AI prompts were not found. Start the backend from the backend folder "
+        f"(looked in {' and '.join(str(folder) for folder in candidates)})."
+    )
+
+
 class PromptLoader:
     """Load task prompts from `backend/prompts/<task>.v<N>.md`."""
 
     def __init__(self, prompt_dir: Path | str | None = None) -> None:
-        self.prompt_dir = (
-            Path(prompt_dir)
-            if prompt_dir is not None
-            else Path(__file__).resolve().parents[3] / "prompts"
-        )
+        self.prompt_dir = Path(prompt_dir) if prompt_dir is not None else prompt_folder()
 
     def load(self, task: Task, version: int | None = None) -> Prompt:
         if not _TASK_RE.fullmatch(task):

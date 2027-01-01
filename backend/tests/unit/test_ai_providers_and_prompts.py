@@ -6,6 +6,7 @@ import httpx
 import pytest
 from pydantic import BaseModel, SecretStr
 
+from vivacode.ai import prompts
 from vivacode.ai.openai_compatible import OpenAICompatibleProvider
 from vivacode.ai.prompts import PromptError, PromptLoader
 from vivacode.ai.provider import ProviderError
@@ -238,6 +239,26 @@ def test_prompt_loader_uses_latest_version_and_delimits_data(tmp_path) -> None:
 
 def test_prompt_loader_default_directory_is_backend_prompts() -> None:
     assert PromptLoader().prompt_dir == Path(__file__).resolve().parents[2] / "prompts"
+
+
+def test_prompt_loader_uses_the_working_folder_when_the_package_is_installed(
+    tmp_path, monkeypatch
+) -> None:
+    """The production image installs the package, so its files are far from /app/prompts."""
+    installed = tmp_path / "venv" / "lib" / "python3.12" / "site-packages" / "vivacode" / "ai"
+    monkeypatch.setattr(prompts, "__file__", str(installed / "prompts.py"))
+    app = tmp_path / "app"
+    (app / "prompts").mkdir(parents=True)
+    monkeypatch.chdir(app)
+
+    with pytest.raises(PromptError, match="were not found"):
+        PromptLoader()
+
+    (app / "prompts" / "scoring.v1.md").write_text(
+        "## System\nScore fairly.\n\n## Data\n{{data}}\n", encoding="utf-8"
+    )
+    assert PromptLoader().prompt_dir == app / "prompts"
+    assert PromptLoader().load("scoring").version_label == "v1"
 
 
 def test_prompt_loader_escapes_student_data_delimiters(tmp_path) -> None:
