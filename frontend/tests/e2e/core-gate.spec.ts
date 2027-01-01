@@ -38,6 +38,27 @@ function averages(staff: Page) {
   return staff.getByLabel("Viva summary").getByText(/^\d\.\d$/);
 }
 
+/** Changes the open question's reasoning score from the AI's 2 to 3, which needs a note, and checks it is kept. */
+async function overrideReasoning(staff: Page): Promise<void> {
+  const note = "Explained the trade-off when asked in person.";
+  const scores = staff.getByRole("region", { name: "AI scores" });
+  // The criteria are in a fixed order: understanding, reasoning, ownership.
+  await scores.getByRole("button", { name: /Override/ }).nth(1).click();
+  const form = scores.getByRole("form", { name: "Override the Reasoning score" });
+  await form.getByLabel("Score", { exact: true }).selectOption("3");
+  await form.getByRole("button", { name: "Save score" }).click();
+  await expect(form.getByText("Write why you are changing the score.")).toBeVisible();
+  await expectNoAxeViolations(staff, "L11 Override without a note");
+
+  await form.getByLabel("Why (required)").fill(note);
+  await form.getByRole("button", { name: "Save score" }).click();
+  await expect(staff.getByText("The Reasoning score is changed. The AI's score stays in the audit log.")).toBeVisible();
+  await staff.reload();
+  await expect(scores.getByText(`Changed by Course Tester from the AI's 2: "${note}"`)).toBeVisible();
+  // One of the 8 questions is now a 3: 17 points over 8 questions.
+  await expect(averages(staff)).toHaveText(["2.0", "2.1", "2.0"]);
+}
+
 /** The open question has 2 of 3 on every criterion, each with the student's words as evidence. */
 async function expectFakeScores(staff: Page, answer: string): Promise<void> {
   const scores = staff.getByRole("region", { name: "AI scores" });
@@ -71,11 +92,12 @@ test("import, approve, voice viva, scoring, review and decision", async ({ page,
 
   const staff = await openScoredReview(browser, course);
 
-  await test.step("the lecturer checks the AI's scores and listens (L11)", async () => {
+  await test.step("the lecturer checks the AI's scores, changes one and listens (L11)", async () => {
     await expect(staff.getByText(`Averages of ${QUESTIONS} questions, each scored 0 to 3.`)).toBeVisible();
     await expect(staff.getByRole("region", { name: "Transcript" }).getByText(FAKE_ANSWER)).toBeVisible();
     await expectFakeScores(staff, FAKE_ANSWER);
     await expectNoAxeViolations(staff, "L11 Viva review");
+    await overrideReasoning(staff);
 
     const audio = staff.waitForResponse((response) => /\/turns\/[^/]+\/audio/.test(response.url()));
     await staff.getByRole("button", { name: /^Play answer audio/ }).first().click();
