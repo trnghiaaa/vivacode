@@ -58,6 +58,15 @@ jobs:
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
         run: uv run --locked --project ../backend npx --yes "$PROMPTFOO" eval --filter-providers "$PROVIDER" -o output/questions.html -o output/questions.json
 
+      - name: Follow-ups and scoring
+        if: ${{ !cancelled() }} # Also when a question failed, so one run shows everything.
+        env:
+          PROVIDER: ${{ inputs.provider }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+        run: uv run --locked --project ../backend npx --yes "$PROMPTFOO" eval -c viva.yaml --filter-providers "$PROVIDER" -o output/viva.html -o output/viva.json
+
       - name: Upload the results
         if: always()
         uses: actions/upload-artifact@v7
