@@ -85,7 +85,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/assignments/{id}/vivas/open` | Open vivas for all or selected students; sends the "vivas are open" email |
 | POST | `/students/{id}/questions/top-up` | Generate extra questions after a reset (M20); starts a job |
 | POST | `/claims/{id}/decision` | Approve or reject a shared-code claim (S4) |
-| POST | `/students/{id}/questions?assignment=` | Add a question by hand (S8); validated like any other |
+| POST | `/students/{id}/questions?assignment=` | Add a question by hand (S8); validated like any other: one that fails is refused with `validation_error` and not saved. Refused with `conflict` while the student's viva is open, while their questions are being generated, or when their team has no analysed repository |
 | GET | `/repositories/{id}/claims` | Shared-code claims waiting for a decision (L8) |
 | POST | `/students/{id}/questions/regenerate?assignment=` | Regenerate a student's whole pool (L9); starts a job |
 

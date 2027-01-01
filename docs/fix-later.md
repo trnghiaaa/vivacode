@@ -338,6 +338,17 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 - **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
 - **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
+## Questions written by hand
+
+Added with lecturer-written questions (PBI-40, S8, week 10).
+
+### A question written by hand is not checked again when the code changes
+
+- **Fix when:** a lecturer re-imports a repository or changes its author mapping after adding questions by hand, or if the pilot shows it happens.
+- **Now:** the validator checks the question when it is added and when its text is edited. After a re-import or a new author mapping, Regenerate pool replaces the AI questions, but keeps the ones written by hand with their old snippet and their old "passed" result, even if the lines moved or now belong to someone else. Staff can drop such a question and add it again.
+- **Change:** run the validator again on `source="manual"` questions no student has seen when the pool is regenerated, and save the new result, so one that now fails shows as failed and can't be selected.
+- **Where:** `backend/src/vivacode/services/questions.py`, `_run_student()` and `_run_assignment()`, with `staff_validation_context()`.
+
 ## Redaction
 
 Added with redaction and secret scanning (PBI-86, week 7).
@@ -356,7 +367,7 @@ Added with the review routes (PBI-24, week 7).
 ### Reset does not enqueue question top-up yet
 
 - **Fix when:** "Question top-up" (week 9, Backend AI, PBI-35) lands `POST /students/{id}/questions/top-up` and the `top_up` job handler.
-- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool of 12 has one spare question of each type, so it is already too small once the student has seen 2 questions of one type, as in the demo data, where the first two are both "explain". After a finished viva only 4 questions are left, and L9 can't regenerate the pool once a question was seen. L9 then says which types are short, but staff can do nothing about it. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
+- **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool of 12 has one spare question of each type, so it is already too small once the student has seen 2 questions of one type, as in the demo data, where the first two are both "explain". After a finished viva only 4 questions are left, and L9 can't regenerate the pool once a question was seen. L9 then says which types are short, and staff can add the missing questions by hand (S8), one at a time. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
 - **Change:** once the `top_up` handler exists, decide whether `reset_viva()` enqueues `top_up` automatically when the pool has too few valid unseen questions to fit `question_mix`, or whether L9 triggers `POST /students/{id}/questions/top-up`.
 - **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/jobs/handlers.py` (`top_up`).
 

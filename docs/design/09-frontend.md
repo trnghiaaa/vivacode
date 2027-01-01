@@ -163,7 +163,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L5 · Assignment overview
 
 - **Tabs:** Teams (default), Questions, Vivas, Settings.
-- **Shows:** a table of teams with a status pipeline per team: Repo added → Analysed → Authors mapped → Questions generated → Questions approved → Vivas done → Reviewed. Each step shows done, in progress (with a spinner), failed (with the error) or not started.
+- **Shows:** a table of teams with a status pipeline per team: Repo added → Analysed → Authors mapped → Questions generated → Questions approved → Vivas done → Reviewed. Each step shows done, in progress (with a spinner), failed (with the error) or not started. "Questions generated" stays not started while a team has only questions written by hand (S8).
 - **Actions:** add team; import teams from CSV; open a team; **Generate questions** for all teams that are ready; **Open vivas** (only when every question set is approved, or for selected students).
 
 #### L6 · Assignment settings
@@ -205,8 +205,8 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Left:** student list for the assignment, each with a status (pool ready, selected, approved) and the number of questions selected.
 - **Centre:** the selected student's pool of about 12 questions as cards: text, type and difficulty badges, expected points, validator result, and a select checkbox. A counter at the top shows selected questions per type against the mix (for example, Why 2 of 3).
 - **Right:** the code for the selected question, with the cited lines highlighted.
-- **Actions per question:** select or unselect, edit (then re-validated), regenerate, drop, add a question by hand (S8).
-- **Actions per student:** auto-select 8 that fit the mix; approve the selection; regenerate the whole pool; approve a shorter viva when the low-contribution flag is shown (M5). Show-me-the-line questions (S17) carry a badge.
+- **Actions per question:** select or unselect, edit (then re-validated), regenerate, drop.
+- **Actions per student:** auto-select 8 that fit the mix; approve the selection; regenerate the whole pool; add a question by hand (S8); approve a shorter viva when the low-contribution flag is shown (M5). Questions added by hand show "Written by hand" and have no regenerate action. Show-me-the-line questions (S17) carry a badge.
 - **After a reset (M20):** seen questions can't be selected and the pool can't be regenerated. When too few unseen questions are left for a full viva, a notice says which types are short.
 - **Rule:** a student's viva can open only when 8 selected questions that fit the mix are approved, or the lecturer has approved a shorter viva (M5).
 
