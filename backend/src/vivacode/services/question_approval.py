@@ -809,6 +809,8 @@ def top_up_questions(
     session.refresh(job)
     return job_to_schema(job)
 
+
+def change_selection(
     session: Session,
     user: User,
     student_id: uuid.UUID,
