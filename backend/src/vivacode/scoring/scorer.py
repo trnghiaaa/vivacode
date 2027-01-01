@@ -134,7 +134,11 @@ def score_viva(
                 "question_id": str(question.question_id),
                 "text": redact_code_text(question.text, author_names=names),
                 "snippet": redact_code_text(question.snippet, author_names=names),
-                "expected_points": question.expected_points,
+                # A question written by hand may name the student here (S8).
+                "expected_points": [
+                    redact_code_text(point, author_names=names)
+                    for point in question.expected_points
+                ],
                 "transcript": redacted_transcripts[question.question_id],
             }
             for question in questions

@@ -29,11 +29,12 @@ class StubRouter:
 def _context(
     transcript: str = "It retries the request.",
     snippet: str = "for attempt in range(3): ...",
+    expected_points: list[str] | None = None,
 ) -> FollowUpContext:
     return FollowUpContext(
         question_text="Why does this retry?",
         snippet=snippet,
-        expected_points=["Retries guard against a flaky network."],
+        expected_points=expected_points or ["Retries guard against a flaky network."],
         transcript=transcript,
     )
 
@@ -122,6 +123,7 @@ def test_decide_follow_up_redacts_names_emails_and_secrets_in_snippet_and_transc
         _context(
             snippet=f'# An Nguyen <an@example.edu> api_key="{fake_key}"',
             transcript="Hi, I am An Nguyen and my email is an@example.edu.",
+            expected_points=["An Nguyen says why three tries", "Names an@example.edu's timeout"],
         ),
         follow_ups_used_in_session=0,
         follow_ups_used_on_question=0,

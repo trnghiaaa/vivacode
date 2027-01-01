@@ -52,7 +52,10 @@ def decide_follow_up(
     data = {
         "question": redact_code_text(context.question_text, author_names=names),
         "snippet": redact_code_text(context.snippet, author_names=names),
-        "expected_points": context.expected_points,
+        # A question written by hand may name the student here (S8).
+        "expected_points": [
+            redact_code_text(point, author_names=names) for point in context.expected_points
+        ],
         "transcript": redact_code_text(context.transcript, author_names=names),
     }
     prompt_version = f"{prompt.task}.v{prompt.version}"

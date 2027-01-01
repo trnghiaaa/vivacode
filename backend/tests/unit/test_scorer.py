@@ -29,12 +29,13 @@ def _question(
     file_path: str = "src/orders.py",
     hotspot_id=None,
     needs_audio_review: bool = False,
+    expected_points: list[str] | None = None,
 ) -> ScoringQuestion:
     return ScoringQuestion(
         question_id=question_id,
         text="Why does this retry?",
         snippet=snippet,
-        expected_points=["Retries guard against a flaky network."],
+        expected_points=expected_points or ["Retries guard against a flaky network."],
         transcript=transcript,
         turn_id=turn_id,
         file_path=file_path,
@@ -218,6 +219,7 @@ def test_score_viva_redacts_names_emails_and_secrets_and_validates_redacted_quot
         question_id,
         snippet=f'# An Nguyen <an@example.edu> token="{fake_token}"',
         transcript="As An Nguyen I added retries.",
+        expected_points=["An Nguyen says why three tries", "Names an@example.edu's timeout"],
     )
 
     result = score_viva(router, PROMPT, [question], course_id=uuid4(), author_names=["An Nguyen"])
