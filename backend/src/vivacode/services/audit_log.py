@@ -353,6 +353,8 @@ def _selection(row: AuditLog, names: Names) -> str:
     who = _student(names, values.get("user_id"), assignment_id)
     if row.action == "regenerate_questions":
         return f"{who}: new question pool requested"
+    if row.action == "top_up_questions":
+        return f"{who}: more questions requested"
     ids = values.get("question_ids")
     questions = _count_of(len(ids), "question") if isinstance(ids, list) else "questions"
     done = "approved" if row.action == "approve_questions" else "selected by Auto-select"
@@ -534,6 +536,7 @@ AUDIT_PAIRS: dict[tuple[str, str], tuple[AuditType, Callable[[AuditLog, Names], 
     ("Question", "drop"): ("question_edit", _question),
     ("Question", "regenerate"): ("question_edit", _question),
     ("TeamMember", "regenerate_questions"): ("question_edit", _selection),
+    ("TeamMember", "top_up_questions"): ("question_edit", _selection),
     ("TeamMember", "auto_select_questions"): ("question_edit", _selection),
     ("TeamMember", "approve_questions"): ("question_edit", _selection),
     # A student who is no longer in a team.

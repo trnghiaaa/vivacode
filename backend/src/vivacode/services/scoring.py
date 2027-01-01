@@ -13,18 +13,39 @@ from vivacode.ai.prompts import load_prompt
 from vivacode.ai.router import get_router
 from vivacode.config import Settings
 from vivacode.jobs import JobContext, JobFailure, JobHandler
-from vivacode.models import Assignment, Flag, Question, Score, Turn, VivaSession
+from vivacode.models import (
+    Accommodation,
+    Assignment,
+    Flag,
+    IntegrityEvent,
+    Question,
+    Score,
+    Turn,
+    VivaSession,
+)
 from vivacode.scoring.scorer import ScoredViva, ScoringQuestion, score_viva
 from vivacode.services.vivas import _viva_author_names
 from vivacode.viva import state_machine
+from vivacode.viva.integrity import IntegrityFlag, integrity_flags
 
 # Severity rules from design section 6 (03-voice-and-integrity.md):
-# score without evidence is `review`; low confidence and big gap are `info`.
-_FLAG_SEVERITY: dict[str, str] = {
-    "no_evidence": "review",
-    "low_confidence": "info",
-    "big_gap": "info",
-}
+# "review" flags sort first in the vivas list (L10); all others are "info".
+_REVIEW_FLAGS = frozenset(
+    {
+        "delay_pattern",
+        "second_tab",
+        "repeated_reloads",
+        "injection",
+        "no_evidence",
+        "needs_audio_review",
+        "second_voice",
+        "incomplete",
+    }
+)
+
+
+def _severity(flag_type: str) -> str:
+    return "review" if flag_type in _REVIEW_FLAGS else "info"
 
 
 def _scoring_questions(
@@ -73,7 +94,13 @@ def _scoring_questions(
     return result
 
 
-def _persist(session: Session, viva: VivaSession, prompt_version: str, scored: ScoredViva) -> None:
+def _persist(
+    session: Session,
+    viva: VivaSession,
+    prompt_version: str,
+    scored: ScoredViva,
+    viva_flags: list[IntegrityFlag],
+) -> None:
     for question in scored.questions:
         for criterion in question.scores:
             session.add(
@@ -95,7 +122,7 @@ def _persist(session: Session, viva: VivaSession, prompt_version: str, scored: S
                     turn_id=question.turn_id,
                     type=flag_type,
                     reason=reason,
-                    severity=_FLAG_SEVERITY.get(flag_type, "info"),
+                    severity=_severity(flag_type),
                 )
             )
     for flag_type, reason in scored.session_flags:
@@ -105,7 +132,17 @@ def _persist(session: Session, viva: VivaSession, prompt_version: str, scored: S
                 turn_id=None,
                 type=flag_type,
                 reason=reason,
-                severity=_FLAG_SEVERITY.get(flag_type, "info"),
+                severity=_severity(flag_type),
+            )
+        )
+    for found in viva_flags:
+        session.add(
+            Flag(
+                session_id=viva.id,
+                turn_id=found.turn_id,
+                type=found.type,
+                reason=found.reason,
+                severity=_severity(found.type),
             )
         )
 
@@ -115,8 +152,7 @@ def run_scoring_job(session: Session, settings: Settings, viva_id: uuid.UUID) ->
 
     Never holds a row lock across the external AI call: reads the viva's turns,
     runs the AI scoring call unlocked, then locks the VivaSession (`FOR UPDATE`)
-    to confirm it is still in `scoring` (not reset or cancelled) before writing
-    scores and transitioning to `submitted`.
+    to confirm it is still in `scoring` before writing.
     """
     viva = session.get(VivaSession, viva_id)
     if viva is None:
@@ -158,6 +194,18 @@ def run_scoring_job(session: Session, settings: Settings, viva_id: uuid.UUID) ->
         author_names=author_names,
     )
 
+    extra_time_pct = session.scalar(
+        select(Accommodation.extra_time_pct).where(
+            Accommodation.assignment_id == assignment.id, Accommodation.user_id == viva.user_id
+        )
+    )
+    viva_flags = integrity_flags(
+        turns,
+        list(session.scalars(select(IntegrityEvent).where(IntegrityEvent.session_id == viva.id))),
+        {question.id: question.type for question in questions.values()},
+        extra_time_pct or 0,
+    )
+
     locked_viva = session.scalar(
         select(VivaSession)
         .where(VivaSession.id == viva_id)
@@ -169,7 +217,7 @@ def run_scoring_job(session: Session, settings: Settings, viva_id: uuid.UUID) ->
     if locked_viva.state != "scoring":
         raise JobFailure("This viva is no longer waiting to be scored.")
 
-    _persist(session, locked_viva, f"{prompt.task}.v{prompt.version}", scored)
+    _persist(session, locked_viva, f"{prompt.task}.v{prompt.version}", scored, viva_flags)
     state_machine.transition(locked_viva, "submitted")
     session.commit()
 

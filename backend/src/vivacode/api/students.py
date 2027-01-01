@@ -85,3 +85,20 @@ def set_accommodation(
     with the Low contribution flag, or withdraw it with null (M5). Lecturers
     only. Extra time, a later deadline and text mode (S5) are not built."""
     return question_approval.set_accommodation(session, user, student_id, assignment_id, payload)
+
+
+@router.post(
+    "/{student_id}/questions/top-up",
+    status_code=202,
+    response_model=Job,
+    responses=WRITE_ERRORS,
+)
+def top_up_questions(
+    student_id: uuid.UUID,
+    assignment_id: AssignmentQuery,
+    user: StaffUser,
+    session: DbSession,
+) -> Job:
+    """Generate new questions for a student's reset viva, never repeating questions
+    they have already seen (M20, PBI-35). Starts a generation job."""
+    return question_approval.top_up_questions(session, user, student_id, assignment_id)

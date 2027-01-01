@@ -85,6 +85,7 @@ from vivacode.viva import queue as viva_queue
 from vivacode.viva.audio_length import measure_seconds
 from vivacode.viva.consent import CONSENT_VERSION
 from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
+from vivacode.viva.response_delay import confirm_speech_start_ms, speech_seconds
 from vivacode.viva.timing import (
     QUESTIONS_PER_VIVA,
     Timings,
@@ -1228,6 +1229,8 @@ def make_follow_up_decider(settings: Settings) -> FollowUpDecider:
     return _decide
 
 
+SHORT_ANSWER_SECONDS = 5
+
 _ACTIVE_TURN_STATES: frozenset[str] = frozenset(
     {"question_shown", "thinking", "recording", "transcribing", "deciding", "interrupted"}
 )
@@ -1928,12 +1931,16 @@ def submit_answer(
         )
 
         longest_pause = max(pauses_ms) if pauses_ms else None
+        confirmed_start_ms = (
+            None if outcome.silent else confirm_speech_start_ms(speech_start_ms, segments)
+        )
+        spoken_seconds = speech_seconds(segments, audio_seconds)
         if existing is not None:
             existing.text = outcome.text
             existing.audio_key = audio_key
             existing.audio_seconds = audio_seconds
             existing.started_at = recorded_at_utc
-            existing.speech_start_ms = speech_start_ms
+            existing.speech_start_ms = confirmed_start_ms
             existing.pauses_ms = pauses_ms
             existing.longest_pause_ms = longest_pause
             existing.clicked_line = clicked_line
@@ -1957,7 +1964,7 @@ def submit_answer(
                     audio_key=audio_key,
                     audio_seconds=audio_seconds,
                     started_at=recorded_at_utc,
-                    speech_start_ms=speech_start_ms,
+                    speech_start_ms=confirmed_start_ms,
                     pauses_ms=pauses_ms,
                     longest_pause_ms=longest_pause,
                     clicked_line=clicked_line,
@@ -1986,6 +1993,16 @@ def submit_answer(
                     turn_id=answer_id,
                     type="silent_audio",
                     reason="No speech was detected in this answer.",
+                    severity="info",
+                )
+            )
+        elif spoken_seconds is not None and spoken_seconds < SHORT_ANSWER_SECONDS:
+            session.add(
+                Flag(
+                    session_id=viva.id,
+                    turn_id=answer_id,
+                    type="short_answer",
+                    reason=f"Only {spoken_seconds:.1f} s of speech in this answer.",
                     severity="info",
                 )
             )

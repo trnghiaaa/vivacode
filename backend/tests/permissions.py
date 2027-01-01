@@ -959,6 +959,13 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
     ),
     RoutePermission(
         method="POST",
+        path="/api/v1/students/{student_id}/questions/top-up",
+        allowed_roles=_STAFF,
+        setup=_student_pool,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
         path="/api/v1/students/{student_id}/questions/selection",
         allowed_roles=_STAFF,
         json_body={"action": "auto"},
