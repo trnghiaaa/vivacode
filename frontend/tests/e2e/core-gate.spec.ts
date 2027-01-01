@@ -2,6 +2,7 @@ import { expect, test, type Browser, type Page } from "@playwright/test";
 
 import { expectNoAxeViolations } from "./support/axe";
 import type { VivaCourse } from "./support/course";
+import { Inbox } from "./support/mailpit";
 import { signIn } from "./support/sign-in";
 import { spokenTexts } from "./support/speech";
 import { answerQuestion, courseWithOpenViva, FAKE_ANSWER, prepareViva, QUESTIONS } from "./support/viva";
@@ -9,11 +10,17 @@ import { answerQuestion, courseWithOpenViva, FAKE_ANSWER, prepareViva, QUESTIONS
 /*
  * The core gate (PBI-26, design section 16): a fixture repo is imported and its
  * questions approved, the student takes the whole viva with the fake microphone
- * and submits it, the AI scores it, then the lecturer reviews it and decides.
+ * and submits it, the AI scores it, then the lecturer reviews it and decides. The
+ * student reads the decision, appeals it and reads the reply (S19, PBI-66).
  * Choosing questions by hand has its own test (question-review.spec.ts), so here
  * they are approved through the API. The fake AI provider gives every answer
  * 2 of 3 on each criterion and quotes the answer as its evidence.
  */
+
+/** For staff only: the student must never see it. */
+const STAFF_NOTE = "Check this one with the tutor.";
+const APPEAL = "I did explain the rounding in my second answer.";
+const REPLY = "Thank you. Let us talk about it on Friday.";
 
 /** Opens the viva from L10 as the lecturer, in a browser of their own, once the AI has scored it. */
 async function openScoredReview(browser: Browser, course: VivaCourse): Promise<Page> {
@@ -47,7 +54,7 @@ async function expectFakeScores(staff: Page, answer: string): Promise<void> {
   await expect(scores.getByText(`“${answer}”`)).toHaveCount(3);
 }
 
-test("import, approve, voice viva, scoring, review and decision", async ({ page, browser }) => {
+test("import, approve, voice viva, scoring, review, decision and appeal", async ({ page, browser }) => {
   test.setTimeout(300_000);
   const course = await courseWithOpenViva();
   await prepareViva(page, course);
@@ -82,12 +89,63 @@ test("import, approve, voice viva, scoring, review and decision", async ({ page,
     expect((await audio).status()).toBeLessThan(400);
   });
 
+  const studentInbox = await Inbox.open(course.student.email);
+  const lecturerInbox = await Inbox.open(course.lecturer.email);
+
+  await test.step("the student sees no decision yet (ST1)", async () => {
+    await page.getByRole("link", { name: "Back to your vivas" }).click();
+    await expect(page.getByText("Your lecturer will review your viva.")).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Appeal/ })).toHaveCount(0);
+  });
+
   await test.step("the lecturer decides, and it is kept", async () => {
-    await staff.getByRole("radio", { name: "Accept" }).check();
+    await staff.getByRole("radio", { name: "Concern" }).check();
+    await staff.getByRole("textbox", { name: "Note, optional" }).fill(STAFF_NOTE);
     await staff.getByRole("button", { name: "Save decision" }).click();
     await expect(staff.getByText(/^Saved by Course Tester/)).toBeVisible();
     await staff.reload();
-    await expect(staff.getByText(/^Decided: Accept/)).toBeVisible();
+    await expect(staff.getByText(/^Decided: Concern/)).toBeVisible();
+  });
+
+  await test.step("the student opens the email, sees only the decision and appeals once (ST1)", async () => {
+    await page.goto(await studentInbox.nextLink("/home"));
+    await expect(page.getByText("Your lecturer noted a concern after reviewing your viva.")).toBeVisible();
+    await expect(page.getByText(STAFF_NOTE)).toHaveCount(0);
+    await page.getByRole("button", { name: /^Appeal/ }).click();
+    const note = page.getByRole("textbox", { name: "Your appeal note" });
+    await expect(note).toBeFocused();
+    await page.getByRole("button", { name: "Send appeal" }).click();
+    await expect(page.getByText("Write at least 10 characters.")).toBeVisible();
+    await expectNoAxeViolations(page, "ST1 Appeal form with an error");
+    await note.fill(APPEAL);
+    await page.getByRole("button", { name: "Send appeal" }).click();
+    await expect(page.getByText(/No reply yet/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Appeal/ })).toHaveCount(0);
+    await expectNoAxeViolations(page, "ST1 Appeal sent");
+  });
+
+  await test.step("the lecturer sees it on L10, opens the email and replies (L11)", async () => {
+    const review = new URL(staff.url()).pathname;
+    await staff.goto(`/assignments/${course.assignmentId}/vivas`);
+    await expect(staff.getByText("Appeal waiting")).toBeVisible();
+    await expectNoAxeViolations(staff, "L10 Appeal waiting");
+    const link = await lecturerInbox.nextLink("/vivas/");
+    expect(link).toBe(review);
+    await staff.goto(link);
+    const appeal = staff.getByRole("region", { name: "Appeal" });
+    await expect(appeal.getByText(APPEAL)).toBeVisible();
+    await expectNoAxeViolations(staff, "L11 Appeal with a reply box");
+    await appeal.getByRole("textbox", { name: "Your reply" }).fill(REPLY);
+    await appeal.getByRole("button", { name: "Send reply" }).click();
+    await expect(appeal.getByText(/^Replied by Course Tester/)).toBeVisible();
+    await expectNoAxeViolations(staff, "L11 Appeal answered");
+  });
+
+  await test.step("the student reads the reply, without a staff name (ST1)", async () => {
+    await page.reload();
+    await expect(page.getByText(REPLY)).toBeVisible();
+    await expect(page.getByText("Course Tester")).toHaveCount(0);
+    await expectNoAxeViolations(page, "ST1 Reply");
   });
   await staff.context().close();
 });
