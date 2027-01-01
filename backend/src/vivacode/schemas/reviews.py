@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
+from vivacode.schemas.common import no_nul
+
 VivaRowStatus = Literal[
     "not_started",
     "waiting",
@@ -23,23 +25,16 @@ Criterion = Literal["understanding", "reasoning", "ownership"]
 PausedReason = Literal["interruptions", "technical_problem"]
 
 
-def _no_nul(value: str) -> str:
-    """PostgreSQL text can't hold a NUL character."""
-    if "\x00" in value:
-        raise ValueError("Text can't contain a NUL character.")
-    return value
-
-
 # A reviewer's note: optional on a decision, required on a score override.
 Note = Annotated[
-    str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(_no_nul)
+    str, StringConstraints(strip_whitespace=True, max_length=2000), AfterValidator(no_nul)
 ]
 RequiredNote = Annotated[Note, StringConstraints(min_length=1)]
 ResetType = Literal["technical", "second_chance"]
 ResetNote = Annotated[
     str,
     StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
-    AfterValidator(_no_nul),
+    AfterValidator(no_nul),
 ]
 
 

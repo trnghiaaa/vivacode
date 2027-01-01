@@ -53,7 +53,7 @@ from vivacode.models import (
 )
 from vivacode.questions import generator
 from vivacode.questions.selection import QUESTION_TYPES, UNRANKED, Candidate, auto_select, fits_mix
-from vivacode.questions.validator import QuestionValidationContext, SourceFile, validate_question
+from vivacode.questions.validator import QuestionValidation, validate_question
 from vivacode.schemas.assignments import AssignmentSettings, QuestionMix
 from vivacode.schemas.common import CourseRole
 from vivacode.schemas.common import Job as JobOut
@@ -62,6 +62,7 @@ from vivacode.schemas.questions import (
     AccommodationRequest,
     GeneratedQuestion,
     LowContribution,
+    NewQuestion,
     OpenVivasRequest,
     OpenVivasResponse,
     PoolQuestion,
@@ -79,6 +80,7 @@ from vivacode.services.questions import (
     hotspot_id_for_question,
     is_seen,
     question_from_result,
+    staff_validation_context,
     student_has_seen_questions,
     student_sources,
     student_viva_opened,
@@ -94,6 +96,7 @@ ACTIVE_JOB_STATUSES: tuple[str, ...] = ("queued", "running")
 REPLACE_REASON = "The reviewer asked for a different question of the same type and difficulty."
 _NOT_CHECKED = "This question has not been checked by the validator yet."
 _FROZEN = "This student's viva is open, so their selected questions can't change."
+_BY_HAND = "This question was written by hand, so it can't be regenerated. Edit or drop it instead."
 _SEEN = "A student has seen this question in a viva, so it can't be changed."
 
 
@@ -250,6 +253,8 @@ class StudentQuestionState:
     status: QuestionStatus
     selected: int
     approved: bool
+    # Has questions the AI wrote, not only ones written by hand (S8).
+    generated: bool
 
 
 def is_approved(
@@ -342,7 +347,8 @@ def student_question_states(
             status = "approved"
         else:
             status = "needs_approval"
-        states[student_id] = StudentQuestionState(status, selected, approved)
+        generated = any(q.source == "ai" for q in questions)
+        states[student_id] = StudentQuestionState(status, selected, approved, generated)
     return states
 
 
@@ -429,6 +435,7 @@ def _pool_questions(
             end_line=q.end_line,
             code=code_for(q),
             expected_points=list(q.expected_points),
+            source=q.source,  # type: ignore[arg-type]
             validator=validator_result(q.validation_log),
             selected=q.status == "selected",
             locked=is_seen(q),
@@ -571,27 +578,7 @@ def change_question(
             result = _pool_question(session, question)
             session.rollback()
             return result
-        sources = student_sources(session, assignment.id, student_id)
-        if sources is not None:
-            # Question.snippet is stored unredacted for students and lecturers,
-            # and editing text sends nothing to an AI provider, so validate
-            # against the unredacted files.
-            unredacted_files = {
-                path: SourceFile(
-                    content=sources.original_files.get(path, source_file.content),
-                    line_emails=source_file.line_emails,
-                )
-                for path, source_file in sources.validation_context.files.items()
-            }
-            context = QuestionValidationContext(
-                files=unredacted_files,
-                student_emails=sources.validation_context.student_emails,
-                claimed_ranges=sources.validation_context.claimed_ranges,
-                shared_ranges=sources.validation_context.shared_ranges,
-                low_contribution=sources.validation_context.low_contribution,
-            )
-        else:
-            context = QuestionValidationContext({}, frozenset(), {})
+        context = staff_validation_context(session, assignment.id, student_id)
         try_number = _next_try_number(question.validation_log)
         validation = validate_question(
             _as_generated(question, text=payload.text), context, try_number=try_number
@@ -655,6 +642,8 @@ def regenerate_question(
     question, assignment, course = _question_scope(session, user, question_id)
     if question.status == "dropped":
         raise AppError("conflict", "This question was dropped.")
+    if question.source == "manual":
+        raise AppError("conflict", _BY_HAND)
     if is_seen(question):
         raise AppError("conflict", _SEEN)
     student_id = question.user_id
@@ -721,6 +710,129 @@ def regenerate_question(
 # One student's pool --------------------------------------------------------------------------
 
 
+def _require_analysed_repository(session: Session, member: TeamMember) -> None:
+    has_analysed_repo = session.scalar(
+        select(func.count())
+        .select_from(Repository)
+        .where(Repository.team_id == member.team_id, Repository.status == "analysed")
+    )
+    if not has_analysed_repo:
+        raise AppError("conflict", "This student's team has no analysed repository yet.")
+
+
+def _rejected_by_validator(validation: QuestionValidation, line_count: int) -> AppError:
+    """Why a question written by hand was not saved: each failed check, on the field of
+    the form that fixes it."""
+    failed = {check.check: check.detail for check in validation.checks if not check.ok}
+    fields: dict[str, str] = {}
+    if "file_exists" in failed:
+        # Every other check then fails too, for the same reason.
+        fields["file_path"] = failed["file_exists"]
+    else:
+        if "snippet_matches_lines" in failed:
+            # The snippet comes from the file, so only a wrong range can fail this.
+            fields["end_line"] = (
+                f"The cited lines don't exist: this file has {line_count} lines."
+                if validation.question is not None and validation.question.end_line > line_count
+                else "The cited lines are empty."
+            )
+        elif "lines_owned_by_student" in failed:
+            fields["start_line"] = failed["lines_owned_by_student"]
+        if "identifiers_exist" in failed:
+            fields["text"] = failed["identifiers_exist"]
+    return AppError(
+        "validation_error",
+        "The question was not saved, because it fails the validator: " + " ".join(fields.values()),
+        fields=fields,
+    )
+
+
+def add_question(
+    session: Session,
+    user: User,
+    student_id: uuid.UUID,
+    assignment_id: uuid.UUID,
+    payload: NewQuestion,
+) -> PoolQuestion:
+    """POST /students/{id}/questions?assignment=: add a question written by hand (S8).
+
+    It passes or fails the validator exactly like an AI question (M7). One that fails is
+    not saved, because only the text can be changed afterwards. It joins the pool
+    unselected, so an approved selection stays approved.
+    """
+    scope = _student_scope(session, user, student_id, assignment_id, "read")
+    assignment, member = scope.assignment, scope.member
+    if member is None:
+        raise AppError("conflict", "This student isn't in a team for this assignment.")
+    # The same lock as regenerate_pool(), so neither starts while the other is being saved.
+    session.refresh(member, with_for_update=True)
+    if student_viva_opened(session, assignment.id, student_id):
+        raise AppError("conflict", _FROZEN)
+    assignment_running, regenerating = _active_generation(
+        session, assignment.id, {member.id: student_id}
+    )
+    if assignment_running or regenerating:
+        raise AppError(
+            "conflict",
+            "This student's questions are being generated. Add yours when that finishes.",
+        )
+    _require_analysed_repository(session, member)
+
+    context = staff_validation_context(session, assignment.id, student_id)
+    source = context.files.get(payload.file_path)
+    lines = source.content.splitlines() if source is not None else []
+    snippet = (
+        "\n".join(lines[payload.start_line - 1 : payload.end_line])
+        if payload.end_line <= len(lines)
+        else ""
+    )
+    generated = GeneratedQuestion(
+        text=payload.text,
+        type=payload.type,
+        difficulty=payload.difficulty,
+        file_path=payload.file_path,
+        start_line=payload.start_line,
+        end_line=payload.end_line,
+        # With no code on those lines, a stand-in that matches nothing lets the validator
+        # say which check failed.
+        snippet=snippet if snippet.strip() else "?",
+        expected_points=payload.expected_points,
+    )
+    validation = validate_question(generated, context)
+    if not validation.valid:
+        raise _rejected_by_validator(validation, len(lines))
+
+    question = Question(
+        user_id=student_id,
+        assignment_id=assignment.id,
+        text=generated.text,
+        type=generated.type,
+        difficulty=generated.difficulty,
+        file_path=generated.file_path,
+        start_line=generated.start_line,
+        end_line=generated.end_line,
+        snippet=generated.snippet,
+        expected_points=generated.expected_points,
+        source="manual",
+        status="pool",
+        validation_log=[asdict(check) for check in validation.checks],
+    )
+    session.add(question)
+    session.flush()
+    _audit_question(
+        session,
+        scope.course,
+        user,
+        question,
+        "create",
+        None,
+        {"source": "manual", "status": "pool"},
+    )
+    result = _pool_question(session, question)
+    session.commit()
+    return result
+
+
 def regenerate_pool(
     session: Session, user: User, student_id: uuid.UUID, assignment_id: uuid.UUID
 ) -> JobOut:
@@ -739,13 +851,7 @@ def regenerate_pool(
     assignment_job = latest_jobs_by_target(session, "generate", [assignment.id]).get(assignment.id)
     if assignment_job is not None and assignment_job.status in ACTIVE_JOB_STATUSES:
         raise AppError("conflict", "Questions are being generated for the whole assignment.")
-    has_analysed_repo = session.scalar(
-        select(func.count())
-        .select_from(Repository)
-        .where(Repository.team_id == member.team_id, Repository.status == "analysed")
-    )
-    if not has_analysed_repo:
-        raise AppError("conflict", "This student's team has no analysed repository yet.")
+    _require_analysed_repository(session, member)
     latest = latest_jobs_by_target(session, "generate", [member.id]).get(member.id)
     if latest is not None and latest.status in ACTIVE_JOB_STATUSES:
         result = job_to_schema(latest)

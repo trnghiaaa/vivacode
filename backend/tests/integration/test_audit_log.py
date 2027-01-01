@@ -246,6 +246,26 @@ def _question_change(w: World, question: Question, body: Any, summary: str = "")
     )
 
 
+@_case("Question", "create", "question_edit")
+def _add_by_hand(w: World) -> Change:
+    return Change(
+        "POST",
+        w.student_path("questions"),
+        {
+            "text": QUESTION_TEXT,
+            "type": "why",
+            "difficulty": "medium",
+            "file_path": "src/orders.py",
+            "start_line": 1,
+            "end_line": 3,
+            "expected_points": ["`process_order` reads the total", "It returns it unchanged"],
+        },
+        state=lambda: w.count(Question, Question.source == "manual"),
+        summary="Student C, Assignment 1: question added by hand",
+        actor="tutor",
+    )
+
+
 @_case("Question", "select", "question_edit")
 def _select(w: World) -> Change:
     return _question_change(w, w.questions()[0], {"selected": True}, "selected")

@@ -3,19 +3,22 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from pydantic import (
+    AfterValidator,
     BaseModel,
     ConfigDict,
     Field,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
 
 from vivacode.schemas.assignments import QuestionMix
-from vivacode.schemas.common import Job
+from vivacode.schemas.common import Job, no_nul
 
 QuestionType = Literal["explain", "why", "what_if", "trace"]
 QuestionDifficulty = Literal["easy", "medium", "hard"]
+QuestionSource = Literal["ai", "manual"]
 MAX_EXPECTED_POINTS = 4
 
 
@@ -69,7 +72,14 @@ class GeneratedQuestions(BaseModel):
 
 QuestionStatus = Literal["waiting", "generating", "needs_approval", "approved"]
 QuestionText = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)
+    str,
+    StringConstraints(strip_whitespace=True, min_length=10, max_length=500),
+    AfterValidator(no_nul),
+]
+ExpectedPoint = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=500),
+    AfterValidator(no_nul),
 ]
 
 
@@ -103,6 +113,8 @@ class PoolQuestion(BaseModel):
     code: QuestionCode
     # 2 to 4 points a good answer covers; never shown to students.
     expected_points: list[str]
+    # `manual` for a question staff wrote by hand (S8). It can't be regenerated.
+    source: QuestionSource
     validator: ValidatorResult
     selected: bool
     # A student has seen it in a viva: it can no longer be edited, dropped or replaced (M8).
@@ -158,6 +170,31 @@ class QuestionChange(BaseModel):
         if len(given) != 1:
             raise ValueError("Send exactly one of selected, text or dropped.")
         return self
+
+
+class NewQuestion(BaseModel):
+    """POST /students/{id}/questions: a question written by hand (S8). The server takes
+    the snippet from the stored file, so the request names only its lines."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: QuestionText
+    type: QuestionType
+    difficulty: QuestionDifficulty
+    file_path: Annotated[str, Field(min_length=1, max_length=1000)]
+    start_line: Annotated[int, Field(ge=1)]
+    end_line: Annotated[int, Field(ge=1)]
+    expected_points: Annotated[
+        list[ExpectedPoint], Field(min_length=2, max_length=MAX_EXPECTED_POINTS)
+    ]
+
+    @field_validator("end_line")
+    @classmethod
+    def _not_before_start_line(cls, value: int, info: ValidationInfo) -> int:
+        # On the field, not the model, so the form can show the error beside it.
+        if value < info.data.get("start_line", value):
+            raise ValueError("The last line can't be before the first.")
+        return value
 
 
 class SelectionRequest(BaseModel):

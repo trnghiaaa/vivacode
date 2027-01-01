@@ -977,6 +977,22 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
     ),
     RoutePermission(
         method="POST",
+        path="/api/v1/students/{student_id}/questions",
+        allowed_roles=_STAFF,
+        json_body={
+            "text": "Why does this function return the order total?",
+            "type": "why",
+            "difficulty": "easy",
+            "file_path": "src/orders.py",
+            "start_line": 1,
+            "end_line": 3,
+            "expected_points": ["It reads the total", "It returns it unchanged"],
+        },
+        setup=_student_pool,
+        member_setup=join_course(),
+    ),
+    RoutePermission(
+        method="POST",
         path="/api/v1/students/{student_id}/questions/selection",
         allowed_roles=_STAFF,
         json_body={"action": "auto"},

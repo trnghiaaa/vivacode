@@ -4435,6 +4435,108 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "questions"
+        ],
+        "summary": "Add Question",
+        "description": "Add a question written by hand to one student's pool (S8), unselected. It is\nchecked by the same validator as an AI question; one that fails is not saved.",
+        "operationId": "add_question_api_v1_students__student_id__questions_post",
+        "parameters": [
+          {
+            "name": "student_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Student Id"
+            }
+          },
+          {
+            "name": "assignment",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Assignment"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewQuestion"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PoolQuestion"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/students/{student_id}/questions/regenerate": {
@@ -9771,6 +9873,75 @@
         ],
         "title": "MyVivaTimings"
       },
+      "NewQuestion": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Text"
+          },
+          "type": {
+            "type": "string",
+            "enum": [
+              "explain",
+              "why",
+              "what_if",
+              "trace"
+            ],
+            "title": "Type"
+          },
+          "difficulty": {
+            "type": "string",
+            "enum": [
+              "easy",
+              "medium",
+              "hard"
+            ],
+            "title": "Difficulty"
+          },
+          "file_path": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "File Path"
+          },
+          "start_line": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Start Line"
+          },
+          "end_line": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "End Line"
+          },
+          "expected_points": {
+            "items": {
+              "type": "string",
+              "maxLength": 500,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 4,
+            "minItems": 2,
+            "title": "Expected Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "type",
+          "difficulty",
+          "file_path",
+          "start_line",
+          "end_line",
+          "expected_points"
+        ],
+        "title": "NewQuestion",
+        "description": "POST /students/{id}/questions: a question written by hand (S8). The server takes\nthe snippet from the stored file, so the request names only its lines."
+      },
       "NextTurnOut": {
         "properties": {
           "id": {
@@ -10186,6 +10357,14 @@
             "type": "array",
             "title": "Expected Points"
           },
+          "source": {
+            "type": "string",
+            "enum": [
+              "ai",
+              "manual"
+            ],
+            "title": "Source"
+          },
           "validator": {
             "$ref": "#/components/schemas/ValidatorResult"
           },
@@ -10209,6 +10388,7 @@
           "end_line",
           "code",
           "expected_points",
+          "source",
           "validator",
           "selected",
           "locked"

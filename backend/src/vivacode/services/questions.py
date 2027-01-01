@@ -126,11 +126,10 @@ def _students_for_assignment(session: Session, assignment_id: uuid.UUID) -> list
     )
 
 
-def student_sources(
-    session: Session,
-    assignment_id: uuid.UUID,
-    student_id: uuid.UUID,
-) -> StudentQuestionSources | None:
+def _student_repositories(
+    session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID
+) -> tuple[tuple[uuid.UUID, ...], tuple[uuid.UUID, ...]]:
+    """The student's teams for the assignment, and those teams' repositories."""
     membership_rows = session.execute(
         select(Team.id, Repository.id)
         .join(TeamMember, TeamMember.team_id == Team.id)
@@ -140,11 +139,18 @@ def student_sources(
     ).all()
     repository_ids = tuple(repo_id for _, repo_id in membership_rows if repo_id is not None)
     team_ids = tuple(team_id for team_id, _ in membership_rows)
-    if not repository_ids:
-        return None
+    return team_ids, repository_ids
 
-    hotspots = list(
-        session.execute(
+
+def _student_hotspots(
+    session: Session,
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+    repository_ids: tuple[uuid.UUID, ...],
+) -> list[tuple[HotSpot, FunctionUnit]]:
+    return [
+        (hotspot, unit)
+        for hotspot, unit in session.execute(
             select(HotSpot, FunctionUnit)
             .join(FunctionUnit, FunctionUnit.id == HotSpot.function_id)
             .join(Repository, Repository.id == FunctionUnit.repository_id)
@@ -155,8 +161,124 @@ def student_sources(
                 Repository.id.in_(repository_ids),
             )
             .order_by(Repository.id.asc(), HotSpot.rank.asc(), FunctionUnit.file_path.asc())
+        )
+    ]
+
+
+def _analysed_files(
+    session: Session, repository_ids: tuple[uuid.UUID, ...]
+) -> list[RepositoryFile]:
+    return list(
+        session.scalars(
+            select(RepositoryFile).where(
+                RepositoryFile.repository_id.in_(repository_ids),
+                RepositoryFile.skip_reason.is_(None),
+            )
         ).all()
     )
+
+
+def _validation_context(
+    session: Session,
+    student_id: uuid.UUID,
+    *,
+    team_ids: tuple[uuid.UUID, ...],
+    repository_ids: tuple[uuid.UUID, ...],
+    hotspots: list[tuple[HotSpot, FunctionUnit]],
+    files: dict[str, SourceFile],
+) -> QuestionValidationContext:
+    """What the validator checks a question against: the files, and which lines count as
+    the student's (M7)."""
+    student_emails = frozenset(
+        email.casefold()
+        for email in session.scalars(
+            select(GitAlias.git_email).where(
+                GitAlias.team_id.in_(team_ids),
+                GitAlias.user_id == student_id,
+                GitAlias.ignored.is_(False),
+            )
+        ).all()
+    )
+    claimed_ranges: dict[str, list[tuple[int, int]]] = {}
+    claimed_units = session.execute(
+        select(FunctionUnit.file_path, FunctionUnit.start_line, FunctionUnit.end_line)
+        .join(Authorship, Authorship.function_id == FunctionUnit.id)
+        .where(
+            FunctionUnit.repository_id.in_(repository_ids),
+            Authorship.user_id == student_id,
+            Authorship.claimed.is_(True),
+        )
+    ).all()
+    for file_path, start_line, end_line in claimed_units:
+        claimed_ranges.setdefault(file_path, []).append((start_line, end_line))
+
+    shared_ranges: dict[str, list[tuple[int, int]]] = {}
+    for hotspot, unit in hotspots:
+        if isinstance(hotspot.signals, dict) and hotspot.signals.get("shared"):
+            shared_ranges.setdefault(unit.file_path, []).append((unit.start_line, unit.end_line))
+
+    has_low_contribution_flag = bool(
+        session.scalar(
+            select(
+                exists().where(
+                    AnalysisFlag.repository_id.in_(repository_ids),
+                    AnalysisFlag.user_id == student_id,
+                    AnalysisFlag.type == "low_contribution",
+                    # Only the picker's flag (<4 candidates even after fallback)
+                    # or a shared-fallback hot spot lowers the threshold (M5);
+                    # the job's own flag says nothing about ownership.
+                    AnalysisFlag.source == "analysis",
+                )
+            )
+        )
+    )
+    return QuestionValidationContext(
+        files=files,
+        student_emails=student_emails,
+        claimed_ranges={path: tuple(ranges) for path, ranges in claimed_ranges.items()},
+        shared_ranges={path: tuple(ranges) for path, ranges in shared_ranges.items()},
+        low_contribution=has_low_contribution_flag,
+    )
+
+
+def staff_validation_context(
+    session: Session, assignment_id: uuid.UUID, student_id: uuid.UUID
+) -> QuestionValidationContext:
+    """What a question written or edited by staff is checked against (M7, S8).
+
+    Unlike `student_sources()`, the files are not redacted, because nothing here goes to
+    an AI provider, and a student with no hot spots still has their files: they are the
+    one who most needs questions written by hand (M5).
+    """
+    team_ids, repository_ids = _student_repositories(session, assignment_id, student_id)
+    if not repository_ids:
+        return QuestionValidationContext({}, frozenset(), {})
+    return _validation_context(
+        session,
+        student_id,
+        team_ids=team_ids,
+        repository_ids=repository_ids,
+        hotspots=_student_hotspots(session, assignment_id, student_id, repository_ids),
+        files={
+            row.file_path: SourceFile(
+                content=row.content, line_emails=tuple(decode_line_emails(row.line_emails))
+            )
+            for row in _analysed_files(session, repository_ids)
+            if row.content is not None
+        },
+    )
+
+
+def student_sources(
+    session: Session,
+    assignment_id: uuid.UUID,
+    student_id: uuid.UUID,
+) -> StudentQuestionSources | None:
+    team_ids, repository_ids = _student_repositories(session, assignment_id, student_id)
+    if not repository_ids:
+        return None
+
+    hotspots = _student_hotspots(session, assignment_id, student_id, repository_ids)
     if not hotspots:
         return StudentQuestionSources(
             repository_ids=repository_ids,
@@ -166,14 +288,7 @@ def student_sources(
             validation_context=QuestionValidationContext({}, frozenset(), {}),
         )
 
-    files = list(
-        session.scalars(
-            select(RepositoryFile).where(
-                RepositoryFile.repository_id.in_(repository_ids),
-                RepositoryFile.skip_reason.is_(None),
-            )
-        ).all()
-    )
+    files = _analysed_files(session, repository_ids)
     files_by_key = {(row.repository_id, row.file_path): row for row in files}
     hotspot_payload: list[dict[str, Any]] = []
     for _, unit in hotspots:
@@ -219,16 +334,6 @@ def student_sources(
             validation_context=QuestionValidationContext({}, frozenset(), {}),
         )
 
-    student_emails = frozenset(
-        email.casefold()
-        for email in session.scalars(
-            select(GitAlias.git_email).where(
-                GitAlias.team_id.in_(team_ids),
-                GitAlias.user_id == student_id,
-                GitAlias.ignored.is_(False),
-            )
-        ).all()
-    )
     original_files = {row.file_path: row.content for row in files if row.content is not None}
     source_files = {
         row.file_path: SourceFile(
@@ -238,45 +343,13 @@ def student_sources(
         for row in files
         if row.content is not None
     }
-    claimed_ranges: dict[str, list[tuple[int, int]]] = {}
-    claimed_units = session.execute(
-        select(FunctionUnit.file_path, FunctionUnit.start_line, FunctionUnit.end_line)
-        .join(Authorship, Authorship.function_id == FunctionUnit.id)
-        .where(
-            FunctionUnit.repository_id.in_(repository_ids),
-            Authorship.user_id == student_id,
-            Authorship.claimed.is_(True),
-        )
-    ).all()
-    for file_path, start_line, end_line in claimed_units:
-        claimed_ranges.setdefault(file_path, []).append((start_line, end_line))
-
-    shared_ranges: dict[str, list[tuple[int, int]]] = {}
-    for hotspot, unit in hotspots:
-        if isinstance(hotspot.signals, dict) and hotspot.signals.get("shared"):
-            shared_ranges.setdefault(unit.file_path, []).append((unit.start_line, unit.end_line))
-
-    has_low_contribution_flag = bool(
-        session.scalar(
-            select(
-                exists().where(
-                    AnalysisFlag.repository_id.in_(repository_ids),
-                    AnalysisFlag.user_id == student_id,
-                    AnalysisFlag.type == "low_contribution",
-                    # Only the picker's flag (<4 candidates even after fallback)
-                    # or a shared-fallback hot spot lowers the threshold (M5);
-                    # the job's own flag says nothing about ownership.
-                    AnalysisFlag.source == "analysis",
-                )
-            )
-        )
-    )
-    context = QuestionValidationContext(
+    context = _validation_context(
+        session,
+        student_id,
+        team_ids=team_ids,
+        repository_ids=repository_ids,
+        hotspots=hotspots,
         files=source_files,
-        student_emails=student_emails,
-        claimed_ranges={path: tuple(ranges) for path, ranges in claimed_ranges.items()},
-        shared_ranges={path: tuple(ranges) for path, ranges in shared_ranges.items()},
-        low_contribution=has_low_contribution_flag,
     )
     return StudentQuestionSources(
         repository_ids=repository_ids,
@@ -630,7 +703,8 @@ def _run_student(
     """Regenerate one student's whole pool (`target_id` is their TeamMember row, L9).
 
     The new pool is built first; only when it has a valid question does it
-    replace the student's AI questions, so a failure keeps the old ones.
+    replace the student's AI questions, so a failure keeps the old ones. Questions
+    written by hand are kept, unselected.
     """
     assignment = session.get(Assignment, member.assignment_id)
     if assignment is None:
@@ -673,7 +747,12 @@ def _run_student(
     )
     session.execute(
         update(Question)
-        .where(Question.assignment_id == assignment.id, Question.user_id == student_id)
+        .where(
+            Question.assignment_id == assignment.id,
+            Question.user_id == student_id,
+            # Questions written by hand stay (S8); one that was dropped stays dropped.
+            Question.status == "selected",
+        )
         .values(status="pool")
     )
     clear_approval(session, assignment.id, student_id)
