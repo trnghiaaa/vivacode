@@ -720,6 +720,8 @@ describe("VivaSession", () => {
 
     await act(() => vi.advanceTimersByTimeAsync(5_100));
     expect(await screen.findByRole("heading", { name: "This viva has been removed" })).toBeInTheDocument();
+    // A student removed from the course gets the same 404, and their data is kept.
+    expect(screen.getByText(/^You may no longer be in this course, or your viva data was deleted\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to your vivas" })).toHaveAttribute("href", "/home");
     expect(stored.has("v2")).toBe(false);
     await act(() => vi.advanceTimersByTimeAsync(20_000));

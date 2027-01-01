@@ -18,7 +18,7 @@ import { forgetAnswer } from "@/lib/viva/saved-answer";
  * VivaStepFrame: what every step page from Consent to Submitted (ST2 to ST5)
  * shows before its own content, inside VivaShell:
  * - while the viva loads, loading; if it is not this student's, not found; if
- *   it was deleted while the page was open, that;
+ *   it was deleted, or they left the course, while the page was open, that;
  *   if it fails, the error with Try again;
  * - a viva at another step sends the student there (a bookmark, Back);
  * - a viva no step shows (not open, paused, expired…) says why, with a way
@@ -53,7 +53,7 @@ export function VivaStepFrame({
   const gone = viva.error?.code === "not_found";
   const failed = viva.isError && (gone || viva.data?.state !== "paused");
 
-  // It was theirs and its data has been deleted (L4): an answer still kept in this browser goes too.
+  // It was theirs, but they were removed from the course or its data was deleted (L4), and a 404 does not say which: an answer still kept in this browser goes too.
   const deleted = gone && viva.data !== undefined;
   useEffect(() => {
     if (deleted) void forgetAnswer(vivaId);

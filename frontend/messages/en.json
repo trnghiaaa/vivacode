@@ -1153,7 +1153,7 @@
     "notFoundTitle": "This viva was not found",
     "notFoundBody": "The link may be wrong, or the viva is not yours. Your vivas are on your home page.",
     "deletedTitle": "This viva has been removed",
-    "deletedBody": "Its answers and recordings were deleted. Contact your lecturer if you did not expect this.",
+    "deletedBody": "You may no longer be in this course, or your viva data was deleted. Contact your lecturer if you did not expect this.",
     "backHome": "Back to your vivas",
     "closed": {
       "not_open": {
