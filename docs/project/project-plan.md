@@ -870,9 +870,9 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Testing and ops
 
-- [ ] **Setup and deployment guide** (PBI-73 Hand-in documents). Read: §18 Environments and deployment, Configuration.
-  - [ ] docs/deployment-guide.md: every environment variable explained
-  - [ ] Render, Vercel, Supabase, Groq and Vertex accounts, step by step
+- [x] **Setup and deployment guide** (PBI-73 Hand-in documents). Read: §18 Environments and deployment, Configuration.
+  - [x] docs/deployment-guide.md: every environment variable explained
+  - [x] Render, Vercel, Supabase, Groq and Vertex accounts, step by step
 
 **Week 11 is done when:**
 
