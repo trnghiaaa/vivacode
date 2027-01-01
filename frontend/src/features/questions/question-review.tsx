@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 
@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Notice } from "@/components/notice";
 import { EmptyState, ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
 import { AssignmentFrame } from "@/features/assignments/assignment-frame";
+import { AddQuestionForm } from "@/features/questions/add-question-form";
 import { PoolQuestionRow } from "@/features/questions/pool-question";
 import { ApiError } from "@/lib/api/client";
 import {
@@ -44,9 +45,10 @@ import { cn } from "@/lib/utils";
  *   notice says which types are short; when too little of
  *   their own code could be asked about (low contribution, M5), approve a
  *   shorter viva of the selected questions.
+ * - Add question (S8): a form in place of the pool, for a question written by
+ *   hand. The same validator checks it, and it joins the pool unselected.
  *
- * Not here: adding a question by hand (S8) and show-me-the-line badges
- * (S17), beyond the 20 core features.
+ * Not here: show-me-the-line badges (S17), beyond the 20 core features.
  */
 
 const TYPES: readonly QuestionType[] = ["explain", "why", "what_if", "trace"];
@@ -141,6 +143,7 @@ function Review({ assignment }: { assignment: AssignmentDetail }) {
         assignmentId={assignment.id}
         student={student}
         canGenerate={missedByGeneration(assignment, student.id)}
+        codeTeamId={analysedTeam(assignment, student.id)}
       />
     </>
   );
@@ -157,16 +160,23 @@ const missedByGeneration = (assignment: AssignmentDetail, studentId: string) =>
     (team) => team.steps.questions_generated === "failed" && team.members.some((m) => m.id === studentId),
   );
 
+/** The student's team, once its code is analysed: a question written by hand needs code to be about. */
+const analysedTeam = (assignment: AssignmentDetail, studentId: string) =>
+  assignment.teams.find((team) => team.steps.analysed === "done" && team.members.some((m) => m.id === studentId))?.id;
+
 type Outcome = { tone: "info" | "error"; message: string; requestId?: string | null };
 
 function Pool({
   assignmentId,
   student,
   canGenerate,
+  codeTeamId,
 }: {
   assignmentId: string;
   student: AssignmentStudent;
   canGenerate: boolean;
+  /** Undefined while there is no analysed code to write a question about. */
+  codeTeamId: string | undefined;
 }) {
   const t = useTranslations("questions");
   const tErrors = useTranslations("apiErrors");
@@ -181,6 +191,16 @@ function Pool({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [confirm, setConfirm] = useState<{ kind: "drop"; question: PoolQuestion } | { kind: "pool" } | null>(null);
+  // The team whose code the new question is about, kept while the form is open.
+  const [addingFor, setAddingFor] = useState<string | null>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  const wasAdding = useRef(false);
+
+  // The form took the place of the button that opened it: give the focus back when it closes.
+  useEffect(() => {
+    if (wasAdding.current && addingFor === null) addButton.current?.focus();
+    wasAdding.current = addingFor !== null;
+  }, [addingFor]);
 
   function failed(error: unknown) {
     if (error instanceof ApiError && error.code === "unauthenticated") {
@@ -219,6 +239,37 @@ function Pool({
   const quietly = (promise: Promise<unknown>) => void promise.catch(() => {});
   const save = (id: string, body: QuestionChange) => change.mutateAsync({ id, change: body });
 
+  // Before every state of the pool, so a refresh in the background never takes away what is typed.
+  if (addingFor !== null) {
+    return (
+      <AddQuestionForm
+        assignmentId={assignmentId}
+        teamId={addingFor}
+        student={student}
+        onCancel={() => setAddingFor(null)}
+        onAdded={(question) => {
+          setOpenId(question.id);
+          setOutcome({ tone: "info", message: t("done.added") });
+          setAddingFor(null);
+        }}
+      />
+    );
+  }
+  const addQuestion = codeTeamId ? (
+    <Button
+      ref={addButton}
+      variant="secondary"
+      size="md"
+      disabled={student.viva_open}
+      onClick={() => {
+        setOutcome(null);
+        setAddingFor(codeTeamId);
+      }}
+    >
+      {t("addQuestion")}
+    </Button>
+  ) : undefined;
+
   if (pool.isPending || (pool.isError && pool.isFetching)) {
     return (
       <LoadingState label={t("loading")} className="mt-6">
@@ -241,22 +292,30 @@ function Pool({
   const data = pool.data;
   if (data.status === "waiting") {
     if (!canGenerate) {
-      return <EmptyState title={t("waitingTitle")}>{t("waitingBody", { name: student.name })}</EmptyState>;
+      return (
+        <EmptyState title={t("waitingTitle")} action={addQuestion}>
+          {t("waitingBody", { name: student.name })}
+        </EmptyState>
+      );
     }
     return (
       <>
         <EmptyState
           title={t("waitingTitle")}
           action={
-            <Button
-              disabled={regeneratePool.isPending}
-              onClick={() => {
-                setOutcome(null);
-                regeneratePool.mutate(undefined, { onError: failed });
-              }}
-            >
-              {t("generatePool")}
-            </Button>
+            <span className="flex flex-wrap gap-2.5">
+              <Button
+                size="md"
+                disabled={regeneratePool.isPending}
+                onClick={() => {
+                  setOutcome(null);
+                  regeneratePool.mutate(undefined, { onError: failed });
+                }}
+              >
+                {t("generatePool")}
+              </Button>
+              {addQuestion}
+            </span>
           }
         >
           {t("waitingAfterJob", { name: student.name })}
@@ -407,6 +466,7 @@ function Pool({
       <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2.5">
         <span className="text-ink-muted">{t("poolIntro", { count: questions.length, name: student.name })}</span>
         <span className="ml-auto flex flex-wrap gap-2.5">
+          {addQuestion}
           <Button
             variant="secondary"
             size="md"

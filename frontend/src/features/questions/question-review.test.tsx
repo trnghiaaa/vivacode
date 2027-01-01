@@ -3,7 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { QuestionReview } from "@/features/questions/question-review";
-import type { AssignmentDetail, PoolQuestion, QuestionPool } from "@/lib/api/types";
+import type {
+  AssignmentDetail,
+  AuthorshipOverview,
+  FileAuthorship,
+  PoolQuestion,
+  QuestionPool,
+} from "@/lib/api/types";
 import { jsonResponse, renderWithProviders } from "@/test/render";
 
 const router = { push: vi.fn(), replace: vi.fn(), refresh: vi.fn() };
@@ -55,6 +61,7 @@ const q = (id: string, over: Partial<PoolQuestion>): PoolQuestion => ({
   end_line: 50,
   code: { path: "src/main/java/shop/Cart.java", first_line: 40, text: Array.from({ length: 12 }, (_, i) => `line ${40 + i}`).join("\n") },
   expected_points: ["First point", "Second point"],
+  source: "ai",
   validator: { passed: true, message: null },
   selected: false,
   locked: false,
@@ -403,5 +410,261 @@ describe("QuestionReview once the student's viva is open", () => {
     // An unselected question can still be dropped or replaced: it is not in the viva.
     await user.click(within(list).getByRole("button", { name: "Why is Money final?" }));
     expect(within(list).getByRole("button", { name: "Drop" })).toBeEnabled();
+  });
+});
+
+describe("Add question (S8)", () => {
+  const TEAM = { id: "t2", name: "Team 2", members: [{ id: "sD", name: "Student D" }], steps: { analysed: "done" } };
+  const WITH_CODE = { ...ASSIGNMENT, teams: [TEAM] } as unknown as AssignmentDetail;
+  const CART = "src/main/java/shop/Cart.java";
+  const OVERVIEW = {
+    commit: { sha: "9f3c2ab", committed_at: "2026-11-09T08:00:00Z" },
+    totals: { files: 3, lines: 62 },
+    members: [
+      { id: "sC", name: "Student C" },
+      { id: "sD", name: "Student D" },
+    ],
+    files: [
+      { path: "src/main/java/shop/App.java", lines: 50, shares: [{ user_id: "sC", percent: 100 }], best_effort: false },
+      { path: CART, lines: 12, shares: [{ user_id: "sD", percent: 66.7 }], best_effort: false },
+      { path: "logo.png", lines: 0, shares: [], best_effort: false, skip_reason: "binary" },
+    ],
+    students: [],
+  } as unknown as AuthorshipOverview;
+  const FILE = {
+    path: CART,
+    language: "java",
+    best_effort: false,
+    code: Array.from({ length: 12 }, (_, i) => `code ${i + 1}`).join("\n"),
+    line_authors: Array.from({ length: 12 }, (_, i) => (i < 8 ? "sD" : "sC")),
+    functions: [
+      { id: "fn1", name: "total()", kind: "function", best_effort: false, start_line: 3, end_line: 6, owner: "sD", shares: [{ user_id: "sD", percent: 100 }] },
+      { id: "fn2", name: "clear()", kind: "function", best_effort: false, start_line: 7, end_line: 10, owner: null, shares: [{ user_id: "sD", percent: 50 }] },
+    ],
+  } as unknown as FileAuthorship;
+  const MINE = q("m1", { type: "why", source: "manual", text: "Why does total() add the lines up?", start_line: 3, end_line: 6, file_path: CART });
+  const ADD = "POST /students/sD/questions?assignment=a2";
+  const refuse = (status: number, code: string, message: string, fields: Record<string, string> = {}) => () =>
+    jsonResponse({ error: { code, message, fields } }, { status });
+
+  function show(routes: Record<string, Route> = {}, pool: () => QuestionPool = () => POOL, assignment = WITH_CODE) {
+    search = new URLSearchParams("student=sD");
+    backend({
+      "GET /assignments/a2": () => jsonResponse(assignment),
+      [POOL_URL]: () => jsonResponse(pool()),
+      "GET /teams/t2": () => jsonResponse({ id: "t2", repository: { id: "r2" } }),
+      "GET /repositories/r2/authorship": () => jsonResponse(OVERVIEW),
+      [`GET /repositories/r2/authorship?file=${encodeURIComponent(CART)}`]: () => jsonResponse(FILE),
+      "GET /courses": () => jsonResponse({ items: [], total: 0, page: 1, page_size: 25 }),
+      ...routes,
+    });
+    return renderWithProviders(<QuestionReview assignmentId="a2" />);
+  }
+  const openForm = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(await screen.findByRole("button", { name: "Add question" }));
+    return screen.findByRole("form", { name: "Add a question for Student D" });
+  };
+  const fill = async (user: ReturnType<typeof userEvent.setup>) => {
+    const form = await openForm(user);
+    await user.selectOptions(within(form).getByRole("combobox", { name: "File" }), CART);
+    await user.selectOptions(await within(form).findByRole("combobox", { name: "Function (optional)" }), "fn1");
+    await user.type(within(form).getByRole("textbox", { name: "Question" }), "Why does total() add the lines up?");
+    await user.selectOptions(within(form).getByRole("combobox", { name: "Type" }), "why");
+    await user.type(within(form).getByRole("textbox", { name: "Point 1" }), "It sums the lines");
+    await user.type(within(form).getByRole("textbox", { name: "Point 2" }), "It returns Money");
+    return form;
+  };
+  const expectFilled = (form: HTMLElement) => {
+    expect(within(form).getByRole("combobox", { name: "File" })).toHaveValue(CART);
+    expect(within(form).getByRole("spinbutton", { name: "First line" })).toHaveValue(3);
+    expect(within(form).getByRole("spinbutton", { name: "Last line" })).toHaveValue(6);
+    expect(within(form).getByRole("textbox", { name: "Question" })).toHaveValue("Why does total() add the lines up?");
+    expect(within(form).getByRole("combobox", { name: "Type" })).toHaveValue("why");
+    expect(within(form).getByRole("textbox", { name: "Point 2" })).toHaveValue("It returns Money");
+  };
+
+  it("shows the code to choose from, the student's files first, and adds the question", async () => {
+    const user = userEvent.setup();
+    let pool = POOL;
+    show(
+      {
+        [ADD]: () => {
+          pool = { ...POOL, questions: [...QUESTIONS, MINE] };
+          return jsonResponse(MINE, { status: 201 });
+        },
+      },
+      () => pool,
+    );
+    const form = await openForm(user);
+
+    // Files that were skipped hold no code to ask about.
+    const files = within(form).getByRole("combobox", { name: "File" });
+    expect(within(files).getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "Choose a file",
+      `${CART} · Student D 67%`,
+      "src/main/java/shop/App.java",
+    ]);
+    await user.selectOptions(files, CART);
+    const code = await screen.findByRole("region", { name: "Code for the new question" });
+    expect(code).toHaveTextContent("code 12");
+    expect(within(code).getAllByLabelText("Written by Student C")).toHaveLength(4);
+
+    // A function fills in its lines; typing other lines lets go of it.
+    const fn = within(form).getByRole("combobox", { name: "Function (optional)" });
+    await user.selectOptions(fn, "fn2");
+    expect(within(form).getByText("Student D wrote 2 of the 4 chosen lines. Most of them should be theirs.")).toBeInTheDocument();
+    expect(code).toHaveTextContent("Chosen: lines 7 to 10");
+    const last = within(form).getByRole("spinbutton", { name: "Last line" });
+    await user.clear(last);
+    await user.type(last, "8");
+    expect(fn).toHaveValue("");
+    expect(within(form).getByText("Student D wrote 2 of the 2 chosen lines. Most of them should be theirs.")).toBeInTheDocument();
+
+    await user.type(within(form).getByRole("textbox", { name: "Question" }), " Why does total() add the lines up? ");
+    await user.selectOptions(within(form).getByRole("combobox", { name: "Type" }), "why");
+    await user.selectOptions(within(form).getByRole("combobox", { name: "Difficulty" }), "hard");
+    await user.type(within(form).getByRole("textbox", { name: "Point 1" }), "It sums the lines");
+    await user.type(within(form).getByRole("textbox", { name: "Point 2" }), "It returns Money");
+    await user.type(within(form).getByRole("textbox", { name: "Point 4 (optional)" }), "An empty cart is zero");
+    await user.click(within(form).getByRole("button", { name: "Add question" }));
+
+    expect(await screen.findByText("Question added. It passed the validator. Select it to use it in the viva.")).toBeInTheDocument();
+    expect(body(ADD)).toEqual({
+      text: "Why does total() add the lines up?",
+      type: "why",
+      difficulty: "hard",
+      file_path: CART,
+      start_line: 7,
+      end_line: 8,
+      expected_points: ["It sums the lines", "It returns Money", "An empty cart is zero"],
+    });
+
+    // The pool is back with the new question open: written by hand, unselected, and never regenerated.
+    const list = screen.getByRole("region", { name: "Question pool" });
+    expect(within(list).getByRole("button", { name: MINE.text })).toHaveAttribute("aria-expanded", "true");
+    expect(within(list).getAllByText("Written by hand")).toHaveLength(1);
+    expect(within(list).getByRole("checkbox", { name: `Select: ${MINE.text}` })).not.toBeChecked();
+    expect(within(list).getByRole("button", { name: "Edit" })).toBeEnabled();
+    expect(within(list).getByRole("button", { name: "Drop" })).toBeEnabled();
+    expect(within(list).queryByRole("button", { name: "Regenerate" })).not.toBeInTheDocument();
+  });
+
+  it("checks what is missing before sending anything", async () => {
+    const user = userEvent.setup();
+    show();
+    const form = await openForm(user);
+    const submit = within(form).getByRole("button", { name: "Add question" });
+    await user.click(submit);
+
+    const file = within(form).getByRole("combobox", { name: "File" });
+    expect(await within(form).findByText("Choose the file the question is about.")).toBeInTheDocument();
+    expect(file).toHaveAccessibleDescription("Choose the file the question is about.");
+    expect(file).toHaveFocus();
+    expect(within(form).getAllByText("Enter a line number.")).toHaveLength(2);
+    expect(within(form).getByText("Write the question in at least 10 characters.")).toBeInTheDocument();
+    expect(within(form).getAllByText("Enter at least 2 points.")).toHaveLength(2);
+
+    await user.selectOptions(file, CART);
+    await user.type(within(form).getByRole("spinbutton", { name: "First line" }), "6");
+    await user.type(within(form).getByRole("spinbutton", { name: "Last line" }), "3");
+    await user.click(submit);
+    expect(await within(form).findByText("The last line can't be before the first.")).toBeInTheDocument();
+    expect(calls(ADD)).toHaveLength(0);
+  });
+
+  it("shows each failed check on its field and keeps everything typed", async () => {
+    const user = userEvent.setup();
+    show({
+      [ADD]: refuse(422, "validation_error", "The question was not saved, because it fails the validator: …", {
+        start_line: "1/4 cited lines are owned or claimed; 60% required.",
+        text: "Question contains identifiers absent from the cited snippet and source file.",
+      }),
+    });
+    const form = await fill(user);
+    await user.click(within(form).getByRole("button", { name: "Add question" }));
+
+    const first = within(form).getByRole("spinbutton", { name: "First line" });
+    await waitFor(() => expect(first).toHaveAccessibleDescription("1/4 cited lines are owned or claimed; 60% required."));
+    expect(first).toHaveFocus();
+    expect(within(form).getByRole("textbox", { name: "Question" })).toHaveAccessibleDescription(
+      /^Question contains identifiers absent from the cited snippet and source file\./,
+    );
+    expectFilled(form);
+  });
+
+  it("keeps everything typed when the server refuses, even if the viva has opened since", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = show({
+      [ADD]: refuse(409, "conflict", "This student's viva is open, so their selected questions can't change."),
+    });
+    const form = await fill(user);
+    await user.click(within(form).getByRole("button", { name: "Add question" }));
+    expect(await within(form).findByRole("alert")).toHaveTextContent("This student's viva is open");
+    expectFilled(form);
+
+    // A refresh in the background finds the pool being generated: the form stays.
+    queryClient.setQueryData(["assignments", "a2", "questions", "sD"], { ...POOL, status: "generating", questions: [] });
+    expectFilled(screen.getByRole("form", { name: "Add a question for Student D" }));
+  });
+
+  it("works with the keyboard alone, and gives the focus back", async () => {
+    const user = userEvent.setup();
+    show({ [ADD]: () => jsonResponse(MINE, { status: 201 }) });
+    const add = await screen.findByRole("button", { name: "Add question" });
+    add.focus();
+    await user.keyboard("{Enter}");
+    const form = await screen.findByRole("form", { name: "Add a question for Student D" });
+    expect(screen.getByRole("heading", { name: "Add a question for Student D" })).toHaveFocus();
+    await user.tab();
+    expect(within(form).getByRole("combobox", { name: "File" })).toHaveFocus();
+    await user.tab();
+    await user.tab();
+    await user.tab();
+    expect(within(form).getByRole("textbox", { name: "Question" })).toHaveFocus();
+    await user.keyboard("Why does it?");
+    for (let i = 0; i < 8; i++) await user.tab();
+    expect(within(form).getByRole("button", { name: "Cancel" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(screen.queryByRole("form")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add question" })).toHaveFocus();
+
+    // Enter in a field sends the form.
+    const again = await fill(user);
+    await user.click(within(again).getByRole("textbox", { name: "Point 2" }));
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(calls(ADD)).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add question" })).toHaveFocus());
+    expect(screen.getByRole("region", { name: "Question pool" })).toBeInTheDocument();
+  });
+
+  it("says when the code can't be loaded, and tries again", async () => {
+    const user = userEvent.setup();
+    let down = true;
+    show({
+      "GET /repositories/r2/authorship": () =>
+        down ? refuse(500, "internal_error", "Something went wrong.")() : jsonResponse(OVERVIEW),
+    });
+    await user.click(await screen.findByRole("button", { name: "Add question" }));
+    expect(await screen.findByRole("heading", { name: /The team's code could not be loaded/ })).toBeInTheDocument();
+    down = false;
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("combobox", { name: "File" })).toBeInTheDocument();
+  });
+
+  it("is offered to a student who has no questions at all", async () => {
+    show({}, () => ({ ...POOL, status: "waiting", questions: [] }));
+    expect(await screen.findByRole("heading", { name: "No questions yet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add question" })).toBeEnabled();
+  });
+
+  it("is off while the viva is open, and not shown before the team's code is analysed", async () => {
+    const open = { ...WITH_CODE, students: WITH_CODE.students.map((s) => ({ ...s, viva_open: true })) } as AssignmentDetail;
+    const { unmount } = show({}, undefined, open);
+    expect(await screen.findByRole("button", { name: "Add question" })).toBeDisabled();
+    unmount();
+
+    show({}, undefined, { ...WITH_CODE, teams: [{ ...TEAM, steps: { analysed: "running" } }] } as unknown as AssignmentDetail);
+    await screen.findByRole("region", { name: "Question pool" });
+    expect(screen.queryByRole("button", { name: "Add question" })).not.toBeInTheDocument();
   });
 });
