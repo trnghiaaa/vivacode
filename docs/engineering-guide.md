@@ -449,7 +449,7 @@ The team lead tags one release at the end of each sprint, plus the hand-in candi
 | --- | --- | --- | --- | --- |
 | `v0.1.0` | 1 (end) | 6 | `dev` | A fixture repo imports, its authorship is mapped and every student gets a validated question pool |
 | `v0.2.0` | 2 (end) | 8 | `main` | First live version: the core flow and its safeguards, for the team test run and the pilot |
-| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7 and S9 |
+| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7, S8 and S9 |
 | `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done: documents, evaluation report and demo video |
 | `v1.0.1` | 4 (end) | 12 | `main` | Only if a fix is made in the spare week, before submission |
 
@@ -517,12 +517,13 @@ A job that saves student data calls `ctx.hold_course(session)` before its first 
   "file_path": "src/main/java/shop/payments/ChargeService.java", "start_line": 40, "end_line": 44,
   "code": { "path": "src/main/java/shop/payments/ChargeService.java", "first_line": 34, "text": "public Receipt chargeOrder(Order order) { …" },
   "expected_points": ["A retry after a timeout could charge the customer twice", "The key lets the gateway recognise a repeated request"],
+  "source": "ai",
   "validator": { "passed": true, "message": null },
   "selected": true, "locked": false
 }
 ```
 
-`type` is `explain`, `why`, `what_if` or `trace`; `difficulty` is `easy`, `medium` or `hard`. `code` is the cited lines, or the hot-spot function around them, with a few lines either side; `first_line` is the file line number of its first line. Dropped questions are not listed. `validator` is the latest validator run: when it failed, `message` is the first failed check's reason, and the question can't be selected. The stored `validation_log` keeps every run, one entry per check, named after the five M7 checks in order: `file_exists`, `snippet_matches_lines`, `lines_owned_by_student`, `identifiers_exist`, `valid_question_shape`. `locked` is true once a student has seen the question in a viva; it can then no longer be edited, dropped or replaced (M8). The pool around the questions also has the student, its status (`waiting`, `generating`, `needs_approval`, `approved`), the mix, `approved_at`, the low-contribution flag, `short_viva_questions` and the student's pool regeneration job.
+`type` is `explain`, `why`, `what_if` or `trace`; `difficulty` is `easy`, `medium` or `hard`. `code` is the cited lines, or the hot-spot function around them, with a few lines either side; `first_line` is the file line number of its first line. `source` is `ai` for a generated question or `manual` for one staff wrote by hand (S8), which can't be regenerated. Dropped questions are not listed. `validator` is the latest validator run: when it failed, `message` is the first failed check's reason, and the question can't be selected. The stored `validation_log` keeps every run, one entry per check, named after the five M7 checks in order: `file_exists`, `snippet_matches_lines`, `lines_owned_by_student`, `identifiers_exist`, `valid_question_shape`. `locked` is true once a student has seen the question in a viva; it can then no longer be edited, dropped or replaced (M8). The pool around the questions also has the student, its status (`waiting`, `generating`, `needs_approval`, `approved`), the mix, `approved_at`, the low-contribution flag, `short_viva_questions` and the student's pool regeneration job.
 
 **Next turn** (`GET /vivas/{id}/next`):
 

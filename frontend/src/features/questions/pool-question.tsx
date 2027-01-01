@@ -13,7 +13,8 @@ import { cn } from "@/lib/utils";
  * One question in a student's pool on Question review (L9, M8): the select
  * box, the text (which opens it), the cited lines, the difficulty and the
  * validator's mark. Open, it shows the validator's result, the expected
- * points and Edit, Regenerate and Drop. A question a student has seen in a
+ * points and Edit, Regenerate and Drop. A question written by hand (S8) says
+ * so and can't be regenerated. A question a student has seen in a
  * viva is locked; a question that failed the validator cannot be selected.
  * Once the student's viva is open (`frozen`) the selection is fixed: no
  * select box, and a selected question can't be dropped or replaced, only
@@ -53,6 +54,7 @@ export function PoolQuestionRow({
   const [draft, setDraft] = useState(question.text);
   const [error, setError] = useState<string | null>(null);
   const failed = !question.validator.passed;
+  const byHand = question.source === "manual";
   // A selected question of an open viva stays in it: it can be reworded, not dropped or replaced.
   const fixedInViva = frozen && question.selected;
   const ref = `${question.file_path.slice(question.file_path.lastIndexOf("/") + 1)} ${question.start_line}${
@@ -93,7 +95,10 @@ export function PoolQuestionRow({
           {question.text}
         </button>
         <span className="font-mono text-12 whitespace-nowrap text-ink-muted max-md:col-start-2">{ref}</span>
-        <span className="text-13 text-ink-muted max-md:col-start-2">{t(`difficulty.${question.difficulty}`)}</span>
+        <span className="flex flex-col text-13 text-ink-muted max-md:col-start-2">
+          <span>{t(`difficulty.${question.difficulty}`)}</span>
+          {byHand ? <span>{t("byHand")}</span> : null}
+        </span>
         <span
           role="img"
           aria-label={failed ? t("validatorFailed") : t("validatorPassed")}
@@ -146,9 +151,11 @@ export function PoolQuestionRow({
                   <Button variant="link" disabled={busy} onClick={() => setEditing(true)}>
                     {t("edit")}
                   </Button>
-                  <Button variant="link" disabled={busy || fixedInViva} onClick={onRegenerate}>
-                    {busy ? t("working") : t("regenerate")}
-                  </Button>
+                  {byHand ? null : (
+                    <Button variant="link" disabled={busy || fixedInViva} onClick={onRegenerate}>
+                      {busy ? t("working") : t("regenerate")}
+                    </Button>
+                  )}
                   <Button variant="link" disabled={busy || fixedInViva} onClick={onDrop}>
                     {t("drop")}
                   </Button>

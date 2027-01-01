@@ -481,6 +481,12 @@ export type QuestionType = keyof QuestionMix;
 export type PoolQuestion = Schemas["PoolQuestion"];
 
 /**
+ * POST /students/{id}/questions: a question written by hand (S8). It names the
+ * lines; the server takes the code from the stored file.
+ */
+export type NewQuestion = Schemas["NewQuestion"];
+
+/**
  * GET /students/{id}/questions?assignment=: one student's pool, its status,
  * the mix to fit, when the selection was approved, the low-contribution flag
  * (M5), an approved shorter viva (3 to 7 questions) and the student's own

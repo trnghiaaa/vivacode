@@ -202,8 +202,9 @@ def _team_question_steps(
 ) -> tuple[PipelineState, PipelineState]:
     """The team's `questions_generated` and `questions_approved` steps (L5).
 
-    Generated is `running` while any member's pool is being built, `done` once
-    every member has questions, and `failed` when the assignment's generation
+    Generated is `not_started` until the assignment's generation job exists or every
+    member has AI questions, `running` while any member's pool is being built, `done`
+    once every member has questions, and `failed` when the assignment's generation
     job has finished (or failed) and left a member without any; each of those
     gets a pool with Regenerate pool on L9. Approved is `done` once every
     member's selection is approved, and `running` while some still need it.
@@ -214,6 +215,9 @@ def _team_question_steps(
     generated: PipelineState
     if any(state.status == "generating" for state in member_states):
         generated = "running"
+    elif generation_job is None and not all(state.generated for state in member_states):
+        # Questions written by hand (S8) don't stand in for the job: L5 must still offer it.
+        generated = "not_started"
     elif member_states and all(state.status != "waiting" for state in member_states):
         generated = "done"
     elif generation_job is not None and generation_job.status in ("done", "failed"):

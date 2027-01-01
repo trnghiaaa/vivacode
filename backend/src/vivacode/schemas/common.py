@@ -17,6 +17,13 @@ Name200 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
 
 
+def no_nul(value: str) -> str:
+    """PostgreSQL text can't hold a NUL character."""
+    if "\x00" in value:
+        raise ValueError("Text can't contain a NUL character.")
+    return value
+
+
 class PatchModel(BaseModel):
     """A PATCH body: every field is optional and only the fields sent change.
 

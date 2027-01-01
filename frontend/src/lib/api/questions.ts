@@ -6,7 +6,7 @@ import { assignmentQueryKey } from "@/lib/api/assignments";
 import { apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
 import { POLL_MS } from "@/lib/api/jobs";
-import type { Job, PoolQuestion, QuestionPool } from "@/lib/api/types";
+import type { Job, NewQuestion, PoolQuestion, QuestionPool } from "@/lib/api/types";
 
 /*
  * Question review hooks (L9, design section 12: Questions). Every change
@@ -59,6 +59,16 @@ export function useChangeQuestion(assignmentId: string) {
   return useMutation<PoolQuestion, ApiError, { id: string; change: QuestionChange }>({
     mutationFn: ({ id, change }) =>
       apiRequest<PoolQuestion>(`/questions/${encodeURIComponent(id)}`, { method: "PATCH", body: change }),
+    onSuccess: refresh,
+  });
+}
+
+/** POST /students/{id}/questions?assignment=: add a question written by hand (S8), once it passes the validator. */
+export function useAddQuestion(assignmentId: string, studentId: string) {
+  const refresh = useRefresh(assignmentId);
+  return useMutation<PoolQuestion, ApiError, NewQuestion>({
+    mutationFn: (body) =>
+      apiRequest<PoolQuestion>(`${studentPath(studentId)}/questions${forAssignment(assignmentId)}`, { method: "POST", body }),
     onSuccess: refresh,
   });
 }

@@ -46,6 +46,7 @@ from vivacode.models import (
     HotSpot,
     Job,
     Question,
+    RepositoryFile,
     TeamMember,
     User,
     VivaSession,
@@ -867,6 +868,342 @@ def test_pool_regeneration_needs_a_team_and_an_analysed_repo(
         f"/api/v1/students/{loner.id}/questions/regenerate?assignment={pool.assignment.id}",
     )
     assert no_team.status_code == 409
+
+
+# POST /students/{id}/questions (S8) ---------------------------------------------------------
+
+
+def _by_hand(**changes: Any) -> dict[str, Any]:
+    """A question about SOURCE that passes the validator."""
+    return {
+        "text": "Why does `process_order` return the order total?",
+        "type": "why",
+        "difficulty": "medium",
+        "file_path": "src/orders.py",
+        "start_line": 1,
+        "end_line": 3,
+        "expected_points": ["It reads the total", "It returns it unchanged"],
+    } | changes
+
+
+def _manual(db_session: Session) -> list[Question]:
+    return list(db_session.scalars(select(Question).where(Question.source == "manual")).all())
+
+
+def test_a_question_written_by_hand_joins_the_pool(client: TestClient, db_session: Session) -> None:
+    pool = Pool(db_session)
+    pool.approve()
+    sign_in(client, pool.tutor)
+
+    resp = _send(
+        client,
+        "POST",
+        pool.path(),
+        _by_hand(text="  What does `process_order` read first?  ", start_line=2),
+    )
+
+    assert resp.status_code == 201, resp.text
+    body = resp.json()
+    assert body["source"] == "manual"
+    assert body["text"] == "What does `process_order` read first?"
+    assert (body["start_line"], body["end_line"]) == (2, 3)
+    assert body["validator"] == {"passed": True, "message": None}
+    assert (body["selected"], body["locked"]) == (False, False)
+    [question] = _manual(db_session)
+    assert str(question.id) == body["id"]
+    assert (question.status, question.hotspot_id) == ("pool", None)
+    # The snippet is the stored file's own lines.
+    assert question.snippet == "    total = order.total\n    return total"
+    assert [(check["check"], check["ok"]) for check in question.validation_log] == [
+        ("file_exists", True),
+        ("snippet_matches_lines", True),
+        ("lines_owned_by_student", True),
+        ("identifiers_exist", True),
+        ("valid_question_shape", True),
+    ]
+    listed = client.get(pool.path()).json()
+    assert [q["source"] for q in listed["questions"]].count("manual") == 1
+    assert len(listed["questions"]) == 13
+    # The selection didn't change, so it is still approved.
+    assert listed["status"] == "approved"
+    [row] = _audit(db_session, "create")
+    assert (row.entity, row.entity_id, row.actor_id) == ("Question", question.id, pool.tutor.id)
+    assert (row.before, row.after) == (None, {"source": "manual", "status": "pool"})
+
+
+def _other_author(pool: Pool, owned: int) -> None:
+    """Only the first `owned` lines of SOURCE are the student's."""
+    file = pool.db.scalar(
+        select(RepositoryFile).where(RepositoryFile.repository_id == pool.repo.id)
+    )
+    assert file is not None
+    emails = [pool.student.email] * owned + ["teammate@example.edu"] * (3 - owned)
+    file.line_emails = encode_line_emails(emails)
+    pool.db.commit()
+
+
+@pytest.mark.parametrize(
+    ("changes", "owned", "field", "message"),
+    [
+        ({"file_path": "src/missing.py"}, 3, "file_path", "not present"),
+        ({"start_line": 2, "end_line": 4}, 3, "end_line", "this file has 3 lines"),
+        ({"start_line": 40, "end_line": 41}, 3, "end_line", "this file has 3 lines"),
+        ({}, 1, "start_line", "1/3 cited lines are owned or claimed; 60% required."),
+        ({"text": "Why does `ship_order` call the gateway?"}, 3, "text", "identifiers absent"),
+    ],
+)
+def test_a_question_that_fails_the_validator_is_not_saved(
+    client: TestClient,
+    db_session: Session,
+    changes: dict[str, Any],
+    owned: int,
+    field: str,
+    message: str,
+) -> None:
+    pool = Pool(db_session, questions=False)
+    _other_author(pool, owned)
+    sign_in(client, pool.owner)
+
+    resp = _send(client, "POST", pool.path(), _by_hand(**changes))
+
+    assert resp.status_code == 422, resp.text
+    error = resp.json()["error"]
+    assert error["code"] == "validation_error"
+    assert list(error["fields"]) == [field]
+    assert message in error["fields"][field]
+    assert error["message"].endswith(error["fields"][field])
+    assert _manual(db_session) == []
+    assert _audit(db_session, "create") == []
+
+
+def test_every_failed_check_is_reported_at_once(client: TestClient, db_session: Session) -> None:
+    pool = Pool(db_session, questions=False)
+    _other_author(pool, 0)
+    sign_in(client, pool.owner)
+
+    resp = _send(client, "POST", pool.path(), _by_hand(text="Why is `ship_order` called here?"))
+
+    assert set(resp.json()["error"]["fields"]) == {"start_line", "text"}
+
+
+def test_empty_lines_hold_nothing_to_ask_about(client: TestClient, db_session: Session) -> None:
+    pool = Pool(db_session, questions=False)
+    create_repository_file(
+        db_session,
+        repository=pool.repo,
+        file_path="src/gap.py",
+        language="python",
+        line_count=3,
+        content="a = 1\n\nb = 2\n",
+        line_emails=encode_line_emails([pool.student.email] * 3),
+    )
+    sign_in(client, pool.owner)
+
+    resp = _send(
+        client,
+        "POST",
+        pool.path(),
+        _by_hand(
+            text="Why is there nothing on this line?",
+            file_path="src/gap.py",
+            start_line=2,
+            end_line=2,
+        ),
+    )
+
+    assert resp.status_code == 422
+    assert resp.json()["error"]["fields"] == {"end_line": "The cited lines are empty."}
+
+
+@pytest.mark.parametrize(
+    ("changes", "field"),
+    [
+        ({"text": "  Too few "}, "text"),
+        ({"text": "x" * 501}, "text"),
+        ({"text": "Why does \x00 it return the total?"}, "text"),
+        ({"type": "essay"}, "type"),
+        ({"difficulty": "extreme"}, "difficulty"),
+        ({"file_path": ""}, "file_path"),
+        ({"start_line": 0}, "start_line"),
+        ({"start_line": 3, "end_line": 2}, "end_line"),
+        ({"expected_points": ["Only one"]}, "expected_points"),
+        ({"expected_points": ["One", "Two", "Three", "Four", "Five"]}, "expected_points"),
+        ({"expected_points": ["One", "  "]}, "expected_points.1"),
+        ({"expected_points": ["One", "T\x00wo"]}, "expected_points.1"),
+        # The server reads the snippet itself and never takes one.
+        ({"snippet": SNIPPET}, "snippet"),
+    ],
+)
+def test_a_question_by_hand_needs_a_valid_body(
+    client: TestClient, db_session: Session, changes: dict[str, Any], field: str
+) -> None:
+    pool = Pool(db_session, questions=False)
+    sign_in(client, pool.owner)
+
+    resp = _send(client, "POST", pool.path(), _by_hand(**changes))
+
+    assert resp.status_code == 422, resp.text
+    assert list(resp.json()["error"]["fields"]) == [field]
+    assert _manual(db_session) == []
+
+
+def test_a_student_with_no_hot_spots_can_have_questions_by_hand(
+    client: TestClient, db_session: Session
+) -> None:
+    pool = Pool(db_session, questions=False)
+    db_session.delete(pool.hotspot)
+    db_session.commit()
+    # Generation still has nothing to send for this student.
+    sources = questions_service.student_sources(db_session, pool.assignment.id, pool.student.id)
+    assert sources is not None
+    assert (sources.hotspots, sources.validation_context.files) == ([], {})
+    sign_in(client, pool.owner)
+
+    added = _send(client, "POST", pool.path(), _by_hand())
+    assert added.status_code == 201, added.text
+    invented = _send(client, "POST", pool.path(), _by_hand(text="Why is `ship_order` called?"))
+    assert list(invented.json()["error"]["fields"]) == ["text"]
+
+    # The same files are used when its text is edited.
+    [question] = _manual(db_session)
+    edited = _patch(client, question, {"text": "What does `process_order` return?"})
+    assert edited.json()["validator"] == {"passed": True, "message": None}
+
+
+def test_no_question_by_hand_while_the_viva_is_open_but_after_a_reset(
+    client: TestClient, db_session: Session
+) -> None:
+    pool = Pool(db_session)
+    pool.approve()
+    viva = pool.open_viva()
+    sign_in(client, pool.owner)
+
+    refused = _send(client, "POST", pool.path(), _by_hand())
+    assert refused.status_code == 409
+    assert "viva is open" in refused.json()["error"]["message"]
+    assert _manual(db_session) == []
+
+    viva.state = "cancelled"
+    db_session.commit()
+    assert _send(client, "POST", pool.path(), _by_hand()).status_code == 201
+
+
+@pytest.mark.parametrize("status", ["queued", "running"])
+@pytest.mark.parametrize("target", ["assignment", "student"])
+def test_no_question_by_hand_while_questions_are_generated(
+    client: TestClient, db_session: Session, target: str, status: str
+) -> None:
+    pool = Pool(db_session)
+    job = create_job(
+        db_session,
+        course=pool.course,
+        job_type="generate",
+        target_id=pool.assignment.id if target == "assignment" else pool.member.id,
+        status=status,
+    )
+    sign_in(client, pool.owner)
+
+    refused = _send(client, "POST", pool.path(), _by_hand())
+    assert refused.status_code == 409
+    assert "being generated" in refused.json()["error"]["message"]
+
+    job.status = "done"
+    db_session.commit()
+    assert _send(client, "POST", pool.path(), _by_hand()).status_code == 201
+
+
+def test_a_question_by_hand_needs_a_team_and_an_analysed_repo(
+    client: TestClient, db_session: Session
+) -> None:
+    pool = Pool(db_session, questions=False)
+    loner = create_user(db_session, role="student")
+    add_course_member(db_session, course=pool.course, user=loner, role="student")
+    pool.repo.status = "failed"
+    db_session.commit()
+    sign_in(client, pool.owner)
+
+    no_repo = _send(client, "POST", pool.path(), _by_hand())
+    assert no_repo.status_code == 409
+    assert "no analysed repository" in no_repo.json()["error"]["message"]
+    no_team = _send(
+        client,
+        "POST",
+        f"/api/v1/students/{loner.id}/questions?assignment={pool.assignment.id}",
+        _by_hand(),
+    )
+    assert no_team.status_code == 409
+    assert "isn't in a team" in no_team.json()["error"]["message"]
+
+
+def test_a_question_by_hand_is_selected_and_approved_like_any_other(
+    client: TestClient, db_session: Session
+) -> None:
+    pool = Pool(db_session)
+    pool.select_mix()
+    replaced = next(q for q in pool.questions if q.type == "why" and q.status == "selected")
+    sign_in(client, pool.owner)
+    added = _send(client, "POST", pool.path(), _by_hand()).json()
+
+    path = f"/api/v1/questions/{added['id']}"
+    assert _patch(client, replaced, {"selected": False}).status_code == 200
+    assert _send(client, "PATCH", path, {"selected": True}).status_code == 200
+    approved = _send(client, "POST", pool.path("questions/selection"), {"action": "approve"})
+
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    [question] = _manual(db_session)
+    assert question.status == "selected" and question.approved_at is not None
+
+
+def test_a_question_by_hand_cannot_be_regenerated(client: TestClient, db_session: Session) -> None:
+    pool = Pool(db_session, questions=False)
+    question = pool.question(source="manual")
+    sign_in(client, pool.owner)
+
+    resp = _send(client, "POST", f"/api/v1/questions/{question.id}/regenerate")
+
+    assert resp.status_code == 409
+    assert "written by hand" in resp.json()["error"]["message"]
+    assert _patch(client, question, {"dropped": True}).status_code == 200
+
+
+def test_pool_regeneration_keeps_questions_by_hand(
+    client: TestClient, db_session: Session, test_settings: Settings
+) -> None:
+    pool = Pool(db_session)
+    selected = pool.question(source="manual", status="selected")
+    dropped = pool.question(source="manual", status="dropped")
+    sign_in(client, pool.owner)
+    assert _send(client, "POST", pool.path("questions/regenerate")).status_code == 202
+
+    _run_jobs(db_session, test_settings)
+
+    db_session.expire_all()
+    assert {q.id: q.status for q in _manual(db_session)} == {
+        selected.id: "pool",
+        dropped.id: "dropped",
+    }
+    assert len(client.get(pool.path()).json()["questions"]) == 13
+
+
+def test_questions_by_hand_do_not_hide_generate_on_the_assignment(
+    client: TestClient, db_session: Session
+) -> None:
+    pool = Pool(db_session, questions=False)
+    pool.question(source="manual")
+    sign_in(client, pool.owner)
+    path = f"/api/v1/assignments/{pool.assignment.id}"
+
+    assert client.get(path).json()["teams"][0]["steps"]["questions_generated"] == "not_started"
+
+    create_job(
+        db_session,
+        course=pool.course,
+        job_type="generate",
+        target_id=pool.assignment.id,
+        status="done",
+    )
+    assert client.get(path).json()["teams"][0]["steps"]["questions_generated"] == "done"
 
 
 # Low-contribution flag sources (M5) ------------------------------------------------------------

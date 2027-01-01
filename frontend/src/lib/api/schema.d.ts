@@ -999,7 +999,12 @@ export interface paths {
          */
         get: operations["get_question_pool_api_v1_students__student_id__questions_get"];
         put?: never;
-        post?: never;
+        /**
+         * Add Question
+         * @description Add a question written by hand to one student's pool (S8), unselected. It is
+         *     checked by the same validator as an AI question; one that fails is not saved.
+         */
+        post: operations["add_question_api_v1_students__student_id__questions_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2851,6 +2856,33 @@ export interface components {
             /** Longest Minutes */
             longest_minutes: number;
         };
+        /**
+         * NewQuestion
+         * @description POST /students/{id}/questions: a question written by hand (S8). The server takes
+         *     the snippet from the stored file, so the request names only its lines.
+         */
+        NewQuestion: {
+            /** Text */
+            text: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "explain" | "why" | "what_if" | "trace";
+            /**
+             * Difficulty
+             * @enum {string}
+             */
+            difficulty: "easy" | "medium" | "hard";
+            /** File Path */
+            file_path: string;
+            /** Start Line */
+            start_line: number;
+            /** End Line */
+            end_line: number;
+            /** Expected Points */
+            expected_points: string[];
+        };
         /** NextTurnOut */
         NextTurnOut: {
             /**
@@ -3059,6 +3091,11 @@ export interface components {
             code: components["schemas"]["QuestionCode"];
             /** Expected Points */
             expected_points: string[];
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "ai" | "manual";
             validator: components["schemas"]["ValidatorResult"];
             /** Selected */
             selected: boolean;
@@ -7740,6 +7777,79 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_question_api_v1_students__student_id__questions_post: {
+        parameters: {
+            query: {
+                assignment: string;
+            };
+            header?: never;
+            path: {
+                student_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewQuestion"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PoolQuestion"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

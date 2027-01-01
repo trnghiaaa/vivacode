@@ -103,7 +103,7 @@ Each owned function gets a score from five signals. Each signal is min-max scale
 
 ### M7 · Line-reference validator
 
-Runs automatically after generation and after any lecturer edit. A question passes only if all checks pass:
+Runs automatically after generation, after any lecturer edit and when a question is added by hand (S8). A question passes only if all checks pass:
 
 1. The file exists at the assessed commit.
 2. The quoted snippet matches those lines exactly, line by line (ignoring each line's leading and trailing whitespace).
@@ -111,13 +111,13 @@ Runs automatically after generation and after any lecturer edit. A question pass
 4. Every code identifier in the question (function, variable, class names) appears in the snippet or the file.
 5. The JSON is complete and the type and difficulty values are valid.
 
-A failed question is regenerated up to 2 times with the error included in the prompt, then dropped and logged.
+A failed question is regenerated up to 2 times with the error included in the prompt, then dropped and logged. A question written by hand (S8) that fails is not saved.
 
 ### M8 · Question approval
 
 - The lecturer sees each student's questions with the code beside them, highlighted.
 - The lecturer selects 8 questions from the pool. A counter shows how many of each type are selected against the required mix (2 explain, 3 why, 2 what if, 1 trace) and warns when the mix is not met.
-- Actions per question: select, unselect, edit text (re-validated), regenerate, drop. **Auto-select** picks the 8 highest-ranked questions that fit the mix for one student, for the lecturer to check.
+- Actions per question: select, unselect, edit text (re-validated), regenerate, drop. **Auto-select** picks the 8 highest-ranked questions that fit the mix for one student, for the lecturer to check. A question written by hand (S8) can't be regenerated, and regenerating the pool keeps it, unselected.
 - Every action is written to the audit log.
 - **Locked once seen:** a question cannot be edited after any student has seen it in a viva.
 - **Frozen once open:** once a student's viva is open, their selection can't change; unseen questions can still be reworded if the new text passes the validator.

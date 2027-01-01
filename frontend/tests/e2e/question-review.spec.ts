@@ -11,6 +11,7 @@ import { signIn } from "./support/sign-in";
  * The pool comes from a fixture repo that went through the real import job, and
  * the fake AI provider writes 12 questions: 3 explain, 4 why, 3 what if, 2 trace.
  * They all share one text, so the test picks them by position until one is edited.
+ * One more is written by hand (S8), then selected and approved with the others.
  */
 test("a lecturer reviews a student's questions, approves 8 and opens the viva", async ({ page }) => {
   // Making the course, importing the repo and generating the pool come first.
@@ -87,10 +88,50 @@ test("a lecturer reviews a student's questions, approves 8 and opens the viva", 
       await expect(boxes).toHaveCount(11);
     });
 
-    await test.step("auto-select 8 and approve them", async () => {
+    const byHand = "Why does lateFee stop before it reaches the last line?";
+    await test.step("add a question by hand, checked by the same validator", async () => {
+      await page.getByRole("button", { name: "Add question" }).click();
+      const form = page.getByRole("form", { name: `Add a question for ${student.name}` });
+      await form.getByLabel("File", { exact: true }).selectOption("src/main/java/library/FeeCalculator.java");
+      const code = page.getByRole("region", { name: "Code for the new question" });
+      await expect(code.getByText("FeeCalculator.java", { exact: true })).toBeVisible();
+      await form.getByLabel("First line").fill("7");
+      await form.getByLabel("Last line").fill("16");
+      await expect(form.getByText(`${student.name} wrote 10 of the 10 chosen lines.`)).toBeVisible();
+      await form.getByLabel("Type").selectOption("why");
+      await form.getByLabel("Point 1").fill("It returns early");
+      await form.getByLabel("Point 2").fill("Nothing is owed in that case");
+
+      // Code that isn't in the repo fails, as it does for an AI question: nothing is saved or lost.
+      const question = form.getByLabel("Question", { exact: true });
+      await question.fill("What does calculateInvoiceTotal() return here?");
+      await form.getByRole("button", { name: "Add question" }).click();
+      await expect(form.getByText("Question contains identifiers absent from the cited snippet")).toBeVisible();
+      await expect(question).toHaveValue("What does calculateInvoiceTotal() return here?");
+      await expect(form.getByLabel("First line")).toHaveValue("7");
+      await expectNoAxeViolations(page, "L9 Question review, add a question");
+
+      await question.fill(byHand);
+      await form.getByRole("button", { name: "Add question" }).click();
+      await expect(page.getByText("Question added. It passed the validator.")).toBeVisible();
+      await expect(boxes).toHaveCount(12);
+      await expect(pool.getByRole("checkbox", { name: `Select: ${byHand}` })).not.toBeChecked();
+      // It is the open question: marked, and never offered an AI replacement.
+      await expect(pool.getByText("Written by hand")).toHaveCount(1);
+      await expect(pool.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+      await expect(pool.getByRole("button", { name: "Regenerate", exact: true })).toHaveCount(0);
+      await expectNoAxeViolations(page, "L9 Question review, question added by hand");
+    });
+
+    await test.step("auto-select 8, swap one for the question written by hand, and approve them", async () => {
       await page.getByRole("button", { name: "Auto-select 8" }).click();
       await expect(mix.getByText("8 selected, the mix fits.")).toBeVisible();
       await expect(pool.getByRole("checkbox", { checked: true })).toHaveCount(8);
+      await pool.getByRole("list", { name: "Why", exact: true }).getByRole("checkbox", { checked: true }).first().click();
+      await expect(mix.getByText("7 selected. Fit the mix to approve.")).toBeVisible();
+      await pool.getByRole("checkbox", { name: `Select: ${byHand}` }).click();
+      await expect(mix.getByText("8 selected, the mix fits.")).toBeVisible();
+      await expect(pool.getByRole("checkbox", { name: `Select: ${byHand}` })).toBeChecked();
       await approve.click();
       await expect(page.getByText(`${student.name}'s 8 questions are approved.`)).toBeVisible();
       await expect(mix.getByText(/^Approved /)).toBeVisible();
@@ -110,9 +151,10 @@ test("a lecturer reviews a student's questions, approves 8 and opens the viva", 
     await test.step("the selection is fixed once the viva is open", async () => {
       await page.goto(`/assignments/${assignmentId}/questions`);
       await expect(page.getByText(`${student.name}'s viva is open, so the selected questions are fixed.`)).toBeVisible();
-      await expect(boxes).toHaveCount(11);
-      await expect(pool.getByRole("checkbox", { disabled: true })).toHaveCount(11);
+      await expect(boxes).toHaveCount(12);
+      await expect(pool.getByRole("checkbox", { disabled: true })).toHaveCount(12);
       await expect(page.getByRole("button", { name: "Auto-select 8" })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Add question" })).toBeDisabled();
     });
   } finally {
     await inbox.dispose();

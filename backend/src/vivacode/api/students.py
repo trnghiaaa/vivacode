@@ -8,6 +8,8 @@ from vivacode.schemas.common import Job
 from vivacode.schemas.questions import (
     AccommodationOut,
     AccommodationRequest,
+    NewQuestion,
+    PoolQuestion,
     QuestionPool,
     SelectionRequest,
 )
@@ -31,6 +33,24 @@ def get_question_pool(
 ) -> QuestionPool:
     """One student's question pool with its code, status and mix (L9)."""
     return question_approval.get_question_pool(session, user, student_id, assignment_id)
+
+
+@router.post(
+    "/{student_id}/questions",
+    status_code=201,
+    response_model=PoolQuestion,
+    responses=WRITE_ERRORS,
+)
+def add_question(
+    student_id: uuid.UUID,
+    assignment_id: AssignmentQuery,
+    payload: NewQuestion,
+    user: StaffUser,
+    session: DbSession,
+) -> PoolQuestion:
+    """Add a question written by hand to one student's pool (S8), unselected. It is
+    checked by the same validator as an AI question; one that fails is not saved."""
+    return question_approval.add_question(session, user, student_id, assignment_id, payload)
 
 
 @router.post(

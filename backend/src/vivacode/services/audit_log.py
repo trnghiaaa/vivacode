@@ -322,6 +322,7 @@ def _viva_label(names: Names, viva_id: uuid.UUID | None, *, attempt: bool = True
 
 def _question(row: AuditLog, names: Names) -> str:
     change = {
+        "create": "added by hand",
         "select": "selected",
         "unselect": "unselected",
         "drop": "dropped",
@@ -528,6 +529,7 @@ def _record_delete(row: AuditLog, names: Names) -> str:
 # keeps a pair out of the log. A new write_audit() call needs an entry here: a test fails
 # without one, and until then the row shows as "other".
 AUDIT_PAIRS: dict[tuple[str, str], tuple[AuditType, Callable[[AuditLog, Names], str]] | None] = {
+    ("Question", "create"): ("question_edit", _question),
     ("Question", "select"): ("question_edit", _question),
     ("Question", "unselect"): ("question_edit", _question),
     ("Question", "edit"): ("question_edit", _question),
