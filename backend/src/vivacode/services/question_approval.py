@@ -767,7 +767,48 @@ def regenerate_pool(
     return job_to_schema(job)
 
 
-def change_selection(
+def top_up_questions(
+    session: Session, user: User, student_id: uuid.UUID, assignment_id: uuid.UUID
+) -> JobOut:
+    """POST /students/{id}/questions/top-up: a job that generates new questions
+    for a reset viva, never repeating questions the student has already seen (M20, PBI-35).
+    Starts a generation job for the same team member."""
+    scope = _student_scope(session, user, student_id, assignment_id, "read")
+    assignment, member = scope.assignment, scope.member
+    if member is None:
+        raise AppError("conflict", "This student isn't in a team for this assignment.")
+
+    # Check that the repository is analysed
+    has_analysed_repo = session.scalar(
+        select(func.count())
+        .select_from(Repository)
+        .where(Repository.team_id == member.team_id, Repository.status == "analysed")
+    )
+    if not has_analysed_repo:
+        raise AppError("conflict", "This student's team has no analysed repository yet.")
+
+    # Check for active generation job (return it if found)
+    latest = latest_jobs_by_target(session, "top_up", [member.id]).get(member.id)
+    if latest is not None and latest.status in ACTIVE_JOB_STATUSES:
+        result = job_to_schema(latest)
+        session.rollback()
+        return result
+
+    # Enqueue the job
+    job = enqueue_job(session, job_type="top_up", target_id=member.id, course_id=scope.course.id)
+    write_audit(
+        session,
+        course_id=scope.course.id,
+        actor_id=user.id,
+        entity="TeamMember",
+        entity_id=member.id,
+        action="top_up_questions",
+        after={"job_id": str(job.id), "user_id": str(student_id)},
+    )
+    session.commit()
+    session.refresh(job)
+    return job_to_schema(job)
+
     session: Session,
     user: User,
     student_id: uuid.UUID,
