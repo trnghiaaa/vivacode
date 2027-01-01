@@ -406,12 +406,12 @@ Added with the review routes (PBI-24, week 7).
 - **Option:** keep L10's filters and sort in its URL, pass them on in the Review links, and have the review route take them for its position, or leave it as it is if nobody misses it in the pilot.
 - **Where:** `frontend/src/features/review/vivas-list.tsx` (`List()`), `frontend/src/features/review/viva-review.tsx`, `backend/src/vivacode/services/reviews.py` (`_position()`).
 
-### The CSV export's `appeal` column is always empty
+### A reply to an appeal sends no email
 
-- **Fix when:** only if S19 (result and appeal) is built; it is not planned.
-- **Now:** the design lists the column, but there is no appeal table, so every row leaves it blank.
-- **Change:** write whether the student appealed and whether staff replied, read for all the vivas in one query.
-- **Where:** `backend/src/vivacode/services/vivas_export.py`, `_cells()`; `backend/src/vivacode/services/reviews.py`, `vivas_for_export()`.
+- **Fix when:** the team decides students should be told; the design's email list has no such email.
+- **Now:** the student sees the reply to their appeal only when they open Student home (ST1). The card says a reply will show there.
+- **Change:** add a "Reply to your appeal" email that links to ST1 and leaves the reply's text out, and send it after the commit, as `send_appeal()` does. It needs a new name in `EMAIL_TEMPLATES`, a migration for that table's check constraint, and a row in design section 5 (Emails).
+- **Where:** `backend/src/vivacode/services/appeals.py` (`reply_to_appeal()`), `backend/src/vivacode/email/templates.py`, and the `EmailLog` model.
 
 ### The CSV export was not opened in Excel with Vietnamese regional settings
 

@@ -449,7 +449,7 @@ The team lead tags one release at the end of each sprint, plus the hand-in candi
 | --- | --- | --- | --- | --- |
 | `v0.1.0` | 1 (end) | 6 | `dev` | A fixture repo imports, its authorship is mapped and every student gets a validated question pool |
 | `v0.2.0` | 2 (end) | 8 | `main` | First live version: the core flow and its safeguards, for the team test run and the pilot |
-| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7, S8 and S9 |
+| `v0.3.0` | 3 (end) | 10 | `main` | Feature complete: every Must feature plus S3, S7, S8, S9 and S19 |
 | `v1.0.0` | 4 (middle) | 11 | `main` | Everything is done: documents, evaluation report and demo video |
 | `v1.0.1` | 4 (end) | 12 | `main` | Only if a fix is made in the spare week, before submission |
 

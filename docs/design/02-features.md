@@ -147,7 +147,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 ### M17 · AI provider layer and M18 · Audit log
 
 - M17 is designed in [section 9](05-ai-design.md).
-- M18 records who, what, old value, new value and when, for: every change to a question, score, decision or author mapping; every viva opened, continued, cancelled or reset, and consent declined; shorter vivas; review marks; people removed or moved; retention date changes, data deletes, deleted assignments and teams, and ownership transfers. A student giving consent is not listed, because it is saved on the viva. The log cannot be edited from the app.
+- M18 records who, what, old value, new value and when, for: every change to a question, score, decision or author mapping; every viva opened, continued, cancelled or reset, and consent declined; shorter vivas; review marks; people removed or moved; retention date changes, data deletes, deleted assignments and teams, and ownership transfers; and every appeal sent or answered (S19), without its text. A student giving consent is not listed, because it is saved on the viva. The log cannot be edited from the app.
 
 ### M19 · Concurrency cap and waiting room
 
@@ -184,8 +184,8 @@ A failed question is regenerated up to 2 times with the error included in the pr
 | Student declined consent | Course lecturers (owner and co-owners) | Student chooses "I do not consent" (ST2) | Must |
 | Slot cancelled or moved | Students booked on that slot | Lecturer cancels or moves a booked slot; they can rebook before anyone else | Should (S13) |
 | Technical problem reported | Lecturer | A student presses "Report a technical problem" | Should (S18) |
-| Decision ready | Student | Lecturer records or changes the decision | Should (S19) |
-| Appeal sent | Lecturer | A student sends an appeal note | Should (S19) |
+| Decision ready | Student | A lecturer or tutor records the first decision or changes its outcome (not when only the staff note changes); the email doesn't say what was decided | Should (S19) |
+| Appeal sent | Course lecturers (owner and co-owners) | A student sends an appeal note; the email leaves the note out | Should (S19) |
 | Slot reminder | Booked student | 1 hour before their slot | Should (S13) |
 | Confirm your email | New lecturer | Signs up on P5; the link expires after 24 hours | Could (C8) |
 
@@ -199,7 +199,7 @@ All CSV files are UTF-8 with a header row. Imports show a preview with error row
 | --- | --- | --- |
 | Students import (L3) | `name`, `student_id`, `email` | Email must be unique in the file; an email already in the course updates the student ID, and the name until the student has joined (set a password) |
 | Teams import (L5) | `team`, `email` | One row per student; a new team name creates the team (names match ignoring case, so `team 1` is `Team 1`); a student in another team moves, under the same rules as a single move; one already in the team stays; the email must belong to a student in the course; each student appears once |
-| Export (S7) | `student_id`, `name`, `email`, `team`, `attempt`, `reset_type`, `status`, `started_at`, `duration_minutes`, `understanding`, `reasoning`, `ownership`, `review_flags`, `info_flags`, `decision`, `decided_by`, `decided_at`, `appeal` | One row per student per attempt, for every student on L10, including those whose viva is not open yet, sorted by name, then attempt; statuses, reset types and decisions are code values (such as `not_started`), and an attempt that was reset has the status `reset`; scores are averages from 0 to 3 with one decimal; minutes have one decimal; times in Vietnam time; custom criteria (S14) replace the three score columns |
+| Export (S7) | `student_id`, `name`, `email`, `team`, `attempt`, `reset_type`, `status`, `started_at`, `duration_minutes`, `understanding`, `reasoning`, `ownership`, `review_flags`, `info_flags`, `decision`, `decided_by`, `decided_at`, `appeal` | One row per student per attempt, for every student on L10, including those whose viva is not open yet, sorted by name, then attempt; statuses, reset types and decisions are code values (such as `not_started`), and an attempt that was reset has the status `reset`; scores are averages from 0 to 3 with one decimal; minutes have one decimal; times in Vietnam time; `appeal` is empty, `sent` or `replied`; custom criteria (S14) replace the three score columns |
 
 ### Should and Could features
 

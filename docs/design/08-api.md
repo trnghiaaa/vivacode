@@ -115,8 +115,8 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | POST | `/vivas/{id}/decline-consent` | Student does not consent; emails the course lecturers. Repeating it is safe, and the student can still consent later while the window is open |
 | POST | `/vivas/{id}/attach` | Make this tab the active one; returns `{tab_token}` (stored hashed) and closes any older tab (M14). Re-attaching during an active turn, once question 1 has been served, counts an interruption (deduplicated within 5 seconds for network retries) and pauses the viva on the 4th; attaching while `paused` issues a token without counting an interruption so `/next` can return `state: "paused"` |
 | POST | `/vivas/{id}/technical-problem` | Report a technical problem; pauses the viva and notifies the lecturer (S18) |
-| GET | `/vivas/{id}/result` | The lecturer's decision once recorded, without scores or flags (S19) |
-| POST | `/vivas/{id}/appeal` | Send one appeal note after the decision (S19) |
+| GET | `/vivas/{id}/result` | The student's own result once a decision is recorded (S19): `{decision, decided_at, appeal}`, where `appeal` is null or `{text, sent_at, reply, replied_at}`. Never the staff note, scores, flags or a staff name. Without a decision to show, or once the attempt was reset: `conflict`, with the same message every time |
+| POST | `/vivas/{id}/appeal` | Send the one appeal note of an attempt, `{text}` of 10 to 1,000 characters, once there is a decision (S19); emails the owner and co-owners, and returns the result. A second note, or one without a decision to show, gets `conflict` |
 | POST | `/questions/{id}/unclear` | Mark a question as unclear during a viva (C4) |
 
 ### Review (lecturer, tutor)
@@ -134,7 +134,7 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | PATCH | `/turns/{id}` | Mark a transcript "not accurate" |
 | PATCH | `/flags/{id}` | Mark a flag "not useful", or clear the mark. A marked flag stays listed on L11 but is left out of the flag counts on L10 and L11 (the mark is also used in the evaluation) |
 | POST | `/vivas/{id}/continue` | Lecturer or tutor continues a paused viva (`204 No Content`): moves `paused` to `interrupted` (open turn; shifts its deadline by the paused time, up to the grace deadline) or `deciding` (all served prompts answered), resets `interruptions` to 0, keeps the active tab token, and writes an audit row ([section 10](06-viva-state-machine.md), M14, S18) |
-| POST | `/appeals/{id}/reply` | Reply to a student's appeal (S19) |
+| POST | `/appeals/{id}/reply` | Any lecturer or tutor of the course replies to an appeal once, `{reply}` of up to 1,000 characters (S19). A second reply, or one to an attempt that was reset, gets `conflict`. No email is sent |
 | GET | `/assignments/{id}/contribution` | Each member's share of code across the project (C6) |
 
 ### Internal
