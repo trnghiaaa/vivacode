@@ -353,6 +353,22 @@ def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
 
 
+def _require_student_course_member(
+    session: Session, course_id: uuid.UUID, user_id: uuid.UUID
+) -> None:
+    is_member = session.scalar(
+        select(
+            exists().where(
+                CourseMember.course_id == course_id,
+                CourseMember.user_id == user_id,
+                CourseMember.role == "student",
+            )
+        )
+    )
+    if not is_member:
+        raise _not_found()
+
+
 _AI_PAUSE_MESSAGE = (
     "The viva is paused for a moment while the AI reconnects. "
     "Your time is not running. Press Try again to continue."
@@ -376,6 +392,7 @@ def _own_viva_unlocked(
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
         raise _not_found()
+    _require_student_course_member(session, course.id, user.id)
     return viva, assignment, course
 
 
@@ -384,8 +401,8 @@ def _own_viva_with_assignment_lock(
 ) -> tuple[VivaSession, Assignment, Course]:
     """Lock Assignment then VivaSession in canonical order (prevents deadlocks).
 
-    Reads `(user_id, assignment_id)` without locking first so unknown or
-    other-student IDs return 404 without taking any lock.
+    Reads `(user_id, assignment_id)` without locking first so unknown,
+    other-student, or removed-student IDs return 404 without taking any lock.
     """
     viva_meta = session.execute(
         select(VivaSession.user_id, VivaSession.assignment_id).where(VivaSession.id == viva_id)
@@ -394,6 +411,13 @@ def _own_viva_with_assignment_lock(
         raise _not_found()
     if viva_meta.assignment_id is None:
         raise AppError("conflict", "A practice viva doesn't use this step.")
+
+    assignment_course_id = session.scalar(
+        select(Assignment.course_id).where(Assignment.id == viva_meta.assignment_id)
+    )
+    if assignment_course_id is None:
+        raise _not_found()
+    _require_student_course_member(session, assignment_course_id, user.id)
 
     # Use FOR NO KEY UPDATE (`key_share=True`) so Assignment locks still serialize
     # queue/cap operations against each other without blocking Postgres FK
@@ -419,6 +443,7 @@ def _own_viva_with_assignment_lock(
         or viva.assignment_id != assignment.id
     ):
         raise _not_found()
+    _require_student_course_member(session, course.id, user.id)
     return viva, assignment, course
 
 
@@ -446,6 +471,7 @@ def _own_viva(
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
         raise _not_found()
+    _require_student_course_member(session, course.id, user.id)
     return viva, assignment, course
 
 
@@ -798,17 +824,7 @@ def get_current_viva(
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
         raise _not_found()
-    is_student = session.scalar(
-        select(
-            exists().where(
-                CourseMember.course_id == course.id,
-                CourseMember.user_id == user.id,
-                CourseMember.role == "student",
-            )
-        )
-    )
-    if not is_student:
-        raise _not_found()
+    _require_student_course_member(session, course.id, user.id)
     viva = session.scalar(
         select(VivaSession)
         .where(
@@ -835,6 +851,7 @@ def get_student_viva(
     course = session.get(Course, assignment.course_id) if assignment is not None else None
     if assignment is None or course is None:
         raise _not_found()
+    _require_student_course_member(session, course.id, user.id)
     return _build_student_viva_out(session, settings, viva, assignment, course)
 
 

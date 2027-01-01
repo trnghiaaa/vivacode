@@ -73,6 +73,8 @@ class RoutePermission:
     form_data: dict[str, Any] | None = None
     setup: Callable[[Session], dict[str, Any]] | None = None
     member_setup: Callable[[Session, User, dict[str, Any]], None] | None = None
+    owner_only: bool = False
+    student_own_resource: bool = False
 
 
 def join_course(course_key: str = "course_id") -> Callable[[Session, User, dict[str, Any]], None]:
@@ -507,6 +509,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_LECTURER,
         setup=_course,
         member_setup=join_as_owner(),
+        owner_only=True,
     ),
     RoutePermission(
         method="GET",
@@ -551,6 +554,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_LECTURER,
         setup=_course,
         member_setup=join_as_owner(),
+        owner_only=True,
     ),
     RoutePermission(
         method="GET",
@@ -565,6 +569,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_LECTURER,
         setup=_course_with_co_owner,
         member_setup=join_as_owner(),
+        owner_only=True,
     ),
     RoutePermission(
         method="POST",
@@ -782,6 +787,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -789,6 +795,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_open_viva,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -796,6 +803,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_open_viva,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -804,6 +812,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         files={"file": ("mic-check.webm", b"short clip", "audio/webm")},
         setup=_open_viva,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -811,6 +820,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_open_viva,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -818,6 +828,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="GET",
@@ -825,6 +836,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -833,6 +845,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         files={"audio": ("answer.webm", b"fake webm audio", "audio/webm")},
         setup=_running_viva_answer,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -840,6 +853,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="GET",
@@ -847,6 +861,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -857,6 +872,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         },
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -864,6 +880,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         allowed_roles=_STUDENT,
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="POST",
@@ -872,6 +889,7 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         json_body={"answers": {"q1": 5}, "comment": "Fair viva."},
         setup=_student_viva_setup,
         member_setup=join_viva,
+        student_own_resource=True,
     ),
     RoutePermission(
         method="GET",
@@ -1091,6 +1109,60 @@ def assert_route_permissions(
                 f"Another course's {role!r} on {spec.method} {spec.path} got {resp.status_code}"
             )
             assert resp.json()["error"]["code"] == "not_found"
+
+    if spec.owner_only:
+        assert "course_id" in params, (
+            f"owner_only route {spec.method} {spec.path} must return course_id from setup"
+        )
+        client.cookies.clear()
+        co_owner = create_user(db_session, password=test_password, role="lecturer")
+        course = db_session.get(Course, params["course_id"])
+        assert course is not None
+        add_course_member(db_session, course=course, user=co_owner, role="lecturer")
+        login_resp = client.post(
+            "/api/v1/auth/login",
+            json={"email": co_owner.email, "password": test_password},
+            headers=csrf_headers(client),
+        )
+        assert login_resp.status_code == 200
+        req_headers = csrf_headers(client) if is_mutating else {}
+        resp = client.request(
+            spec.method,
+            resolved_path,
+            **payload_kwargs,
+            headers=req_headers,
+        )
+        assert resp.status_code == 404, (
+            f"Same-course co-owner on owner-only {spec.method} {spec.path} got {resp.status_code}"
+        )
+        assert resp.json()["error"]["code"] == "not_found"
+
+    if spec.student_own_resource:
+        assert "course_id" in params, (
+            f"student_own_resource route {spec.method} {spec.path} must return course_id"
+        )
+        client.cookies.clear()
+        classmate = create_user(db_session, password=test_password, role="student")
+        course = db_session.get(Course, params["course_id"])
+        assert course is not None
+        add_course_member(db_session, course=course, user=classmate, role="student")
+        login_resp = client.post(
+            "/api/v1/auth/login",
+            json={"email": classmate.email, "password": test_password},
+            headers=csrf_headers(client),
+        )
+        assert login_resp.status_code == 200
+        req_headers = csrf_headers(client) if is_mutating else {}
+        resp = client.request(
+            spec.method,
+            resolved_path,
+            **payload_kwargs,
+            headers=req_headers,
+        )
+        assert resp.status_code == 404, (
+            f"Same-course classmate on {spec.method} {spec.path} got {resp.status_code}"
+        )
+        assert resp.json()["error"]["code"] == "not_found"
 
     # Check disallowed roles before allowed ones so a DELETE route does not remove
     # the resource before another role tries to join it.

@@ -774,11 +774,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 - [ ] **Backend fixes** (PBI-68 Bug fixes and polish). Read: §14.
   - [ ] Fix every Bug in your area
-- [ ] **Security pass** (PBI-69 Security pass). Read: §15 Security controls; §12 conventions.
-  - [ ] Role and course checks on every route; the wrong user gets 404
-  - [ ] CSRF and CORS tests
-  - [ ] A clean secret scan
-  - [ ] Dependabot alerts cleared; fixture tests for forged --author commits and instruction-like comments pass
+- [x] **Security pass** (PBI-69 Security pass). Read: §15 Security controls; §12 conventions.
+  - [x] Role and course checks on every route; the wrong user gets 404
+  - [x] CSRF and CORS tests
+  - [x] A clean secret scan
+  - [x] Dependabot alerts cleared; fixture tests for forged --author commits and instruction-like comments pass
 
 #### Backend AI
 
