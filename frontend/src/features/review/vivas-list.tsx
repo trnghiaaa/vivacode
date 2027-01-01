@@ -44,8 +44,9 @@ import { formatDateTime } from "@/lib/time";
  *   API sends every row, already flagged first, as Previous and Next on L11
  *   follow that same order.
  * - A row per student: status, date, duration, average scores, flags,
- *   decision; Review opens the viva (L11), and so does Earlier attempts after
- *   a reset, where each attempt has its tab.
+ *   decision, with "Appeal waiting" until someone replies (S19); Review opens
+ *   the viva (L11), and so does Earlier attempts after a reset, where each
+ *   attempt has its tab.
  * - Reset (M20) from a row, with a reason, a required note and an optional
  *   closing date, and Continue for a paused viva, which keeps its remaining time.
  * - Download CSV (S7): the whole class and every attempt, whatever the filters.
@@ -310,7 +311,12 @@ function List({ assignment }: { assignment: AssignmentDetail }) {
       header: t("columns.decision"),
       cell: (row) =>
         row.decision ? (
-          t(`decision.${row.decision}`)
+          <span className="flex flex-col">
+            {t(`decision.${row.decision}`)}
+            {row.appeal_waiting ? (
+              <span className="text-12 font-semibold">{t("appealWaiting")}</span>
+            ) : null}
+          </span>
         ) : row.paused ? (
           <span className="text-ink-soft">
             {t(`paused.${row.paused.reason}`, {

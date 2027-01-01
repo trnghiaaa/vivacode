@@ -11,7 +11,7 @@ import { formatDate } from "@/lib/time";
  * The text lives in en.json under "privacy". Change LAST_UPDATED whenever it
  * changes, so readers can tell which version they agreed to.
  */
-const LAST_UPDATED = "2026-11-20";
+const LAST_UPDATED = "2027-01-01";
 
 /** Section ids, in page order. Each has a title and body in en.json. */
 const SECTIONS = ["collects", "why", "processors", "whoSees", "retention", "choices"] as const;

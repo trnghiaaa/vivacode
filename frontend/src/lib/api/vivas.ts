@@ -10,6 +10,7 @@ import type {
   MyViva,
   StudentViva,
   VivaConsentOut,
+  VivaResult,
   VivaSurvey,
 } from "@/lib/api/types";
 
@@ -29,6 +30,41 @@ export function useMyVivas() {
     queryKey: myVivasQueryKey,
     queryFn: ({ signal }) => apiRequest<MyViva[]>("/me/vivas", { signal }),
     refetchOnWindowFocus: "always",
+  });
+}
+
+export const vivaResultQueryKey = (vivaId: string) => [...myVivasQueryKey, vivaId, "result"] as const;
+
+/**
+ * GET /vivas/{id}/result: the decision, and the appeal with its reply (ST1, S19).
+ * Loaded again when the student comes back to the tab: a reply sends no email.
+ */
+export function useVivaResult(vivaId: string) {
+  return useQuery<VivaResult, ApiError>({
+    queryKey: vivaResultQueryKey(vivaId),
+    queryFn: ({ signal }) => apiRequest<VivaResult>(`${vivaPath(vivaId)}/result`, { signal }),
+    refetchOnWindowFocus: "always",
+  });
+}
+
+/**
+ * POST /vivas/{id}/appeal: the one note about the decision; answers with the
+ * result. When it is refused (conflict), the result reloads: another tab may
+ * have sent one first.
+ */
+export function useSendAppeal(vivaId: string) {
+  const queryClient = useQueryClient();
+  const queryKey = vivaResultQueryKey(vivaId);
+  return useMutation<VivaResult, ApiError, string>({
+    mutationFn: (text) => apiRequest<VivaResult>(`${vivaPath(vivaId)}/appeal`, { method: "POST", body: { text } }),
+    onSuccess: async (result) => {
+      // A load already under way could bring the result back without the appeal.
+      await queryClient.cancelQueries({ queryKey });
+      queryClient.setQueryData(queryKey, result);
+    },
+    onError: async (error) => {
+      if (error.code === "conflict") await queryClient.invalidateQueries({ queryKey });
+    },
   });
 }
 

@@ -470,6 +470,12 @@ export type VivaEvent = Schemas["IntegrityEventIn"];
  */
 export type VivaSurvey = Schemas["SurveyRequest"];
 
+/**
+ * GET /vivas/{id}/result: the decision on the student's own viva, and their
+ * appeal with its reply (S19). All a student ever sees of the review.
+ */
+export type VivaResult = Schemas["VivaResult"];
+
 export type QuestionType = keyof QuestionMix;
 
 /**
@@ -510,6 +516,9 @@ export type VivaRow = Schemas["VivaRow"];
 
 /** GET /assignments/{id}/vivas: every student's viva and the live counts. */
 export type VivaList = Schemas["VivaList"];
+
+/** The student's appeal on the review page (L11, S19); `reply` is null until someone has replied. */
+export type ReviewAppeal = Schemas["ReviewAppeal"];
 
 /** POST /vivas/{id}/reset: a new attempt with questions the student has not seen (M20). */
 export type ResetRequest = Schemas["ResetVivaRequest"];

@@ -8,7 +8,7 @@ describe("PrivacyPage", () => {
   it("shows the title and the date the text last changed", () => {
     renderWithProviders(<PrivacyPage />);
     expect(screen.getByRole("heading", { level: 1, name: "Privacy notice" })).toBeInTheDocument();
-    expect(screen.getByText("Last updated 20 Nov 2026")).toBeInTheDocument();
+    expect(screen.getByText("Last updated 1 Jan 2027")).toBeInTheDocument();
   });
 
   it("links each 'On this page' entry to its section", () => {
@@ -28,6 +28,16 @@ describe("PrivacyPage", () => {
       const section = document.getElementById(id);
       expect(within(section!).getByRole("heading", { level: 2 })).toHaveTextContent(link.textContent!);
     }
+  });
+
+  it("says appeal notes are collected and when they are deleted", () => {
+    renderWithProviders(<PrivacyPage />);
+    expect(screen.getByRole("region", { name: "What VivaCode collects" })).toHaveTextContent(
+      "If you appeal a decision, your note and the reply.",
+    );
+    expect(screen.getByRole("region", { name: "How long it is kept" })).toHaveTextContent(
+      "Audio, transcripts, appeal notes and repository copies are deleted on the course's retention date",
+    );
   });
 
   it("says names and emails never go to an AI service", () => {

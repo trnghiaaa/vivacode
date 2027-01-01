@@ -16,6 +16,7 @@ import { EmptyState, ErrorState, LoadingState, SkeletonLines } from "@/component
 import { ScoreSegments } from "@/components/score-card";
 import { VivaTimeline, type TimelineSegment } from "@/components/timeline";
 import { ViewToggleGroup } from "@/components/toggles";
+import { AppealPanel } from "@/features/review/appeal-panel";
 import { CodeColumn, FlagsColumn, isUnscored, ScoresColumn, TranscriptColumn } from "@/features/review/review-columns";
 import { ResetDone, ResetVivaForm } from "@/features/review/reset-viva-form";
 import { ApiError } from "@/lib/api/client";
@@ -45,10 +46,10 @@ import { cn } from "@/lib/utils";
  *   Flags), in the order chosen, kept for every viva if asked. Scores can be
  *   overridden with a note; transcripts marked not accurate, flags not useful.
  * - The decision: Accept, Needs follow-up or Concern, with a note.
+ * - The student's appeal with a reply box, above the decision (S19).
  * - A paused viva can be continued or reset from here.
  *
- * Not here, as they are beyond the 20 core features: Show me the line (S17)
- * and the student's appeal with a reply (S19).
+ * Not here, as it is beyond the 20 core features: Show me the line (S17).
  */
 
 type Column = "transcript" | "code" | "scores" | "flags";
@@ -268,6 +269,11 @@ function Review({ data }: { data: VivaReview }) {
                     status: tVivas(`status.${data.status}`),
                   })))}
         </span>
+        {data.appeal ? (
+          <a href="#appeal" className="underline">
+            {t(`appeal.link.${data.appeal.reply ? "answered" : wasReset ? "unanswered" : "waiting"}`)}
+          </a>
+        ) : null}
         {data.can_continue || data.can_reset ? (
           <span className="ml-auto flex gap-2.5">
             {data.can_continue ? (
@@ -563,6 +569,7 @@ function Review({ data }: { data: VivaReview }) {
         <p className="m-0 mt-6 text-ink-muted">{t("noQuestions")}</p>
       )}
 
+      {data.appeal ? <AppealPanel data={data} appeal={data.appeal} readOnly={wasReset} /> : null}
       {decidable ? <DecisionBar data={data} /> : null}
     </>
   );
