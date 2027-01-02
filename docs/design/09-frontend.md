@@ -212,7 +212,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### L10 · Vivas list
 
-- **Shows:** a table of students: viva status (not started, waiting, in progress, interrupted, paused, submitted, reviewed, expired, declined, cancelled), date, duration, average scores, number of flags, decision.
+- **Shows:** a table of students: viva status (not started, waiting, in progress, interrupted, paused, submitted, reviewed, expired, declined, cancelled), date, duration, average scores, number of flags, decision, with "Appeal waiting" under it while an appeal has no reply (S19).
 - **Actions:** filter by status, team and flags (review, info or none), all combined; sort by flagged first (the default, S3), date or student; open a review; download the whole class as CSV, whatever the filters (S7).
 - **Reset (M20):** reset a viva from its row, with a reason type (Technical problem or Second chance), a required note and an optional closing date for the new attempt. A row with more than one attempt has an **Earlier attempts** link to L11. A live counter shows vivas in progress and students waiting.
 - **Paused vivas:** a viva paused after 3 interruptions or a technical problem report (S18) shows its reason and a **Continue** button. Continue keeps the remaining time; Reset starts a new attempt.
@@ -227,7 +227,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list's flagged-first order, whatever filter or sort L10 had; Continue or Reset a paused viva.
 - **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with its reset type, and the open attempt's reset note; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
-- **Appeal (S19):** the student's appeal note, if any, with a reply box.
+- **Appeal (S19):** the student's appeal note, if any, with a reply box. An appeal gets one reply, which can't be changed; after that, or once the attempt was reset, the section is read-only. The header links to it.
 
 #### L12 · AI usage (S9)
 
@@ -254,7 +254,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Slots (S13):** when slot booking is on, the card shows **Book a slot** and then the booked time; Start viva unlocks at that time; a missed slot can be rebooked while slots remain; if the lecturer cancels or moves a booked slot, the student is emailed and can rebook first.
 - **Reopened vivas (M20):** a banner "Your viva has been reopened" with the new deadline.
 - **My data (S15):** a link to download a copy of their own recordings and transcripts.
-- **Result and appeal (S19):** once the lecturer decides, the card shows Accepted, Needs follow-up or Concern, and an **Appeal** button for one short note. The lecturer's reply appears on the card.
+- **Result and appeal (S19):** once the lecturer decides, the card shows Accepted, Needs follow-up or Concern, and an **Appeal** button for one short note (10 to 1,000 characters, not editable once sent). The reply appears on the card, without the name of who decided or replied. After a reset the card shows only the new attempt.
 - **Safe Exam Browser (S12):** when the assignment requires it, the card shows **Open in Safe Exam Browser** with an install link instead of Start viva.
 
 #### ST2 · Viva consent

@@ -17,7 +17,7 @@ from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy.orm import Session
 
-from vivacode.models import User
+from vivacode.models import Appeal, User
 from vivacode.services.courses import VIETNAM_TIME
 from vivacode.services.reviews import ExportedViva, vivas_for_export
 
@@ -90,8 +90,15 @@ def _cells(row: ExportedViva) -> tuple[str | int, ...]:
         decision.outcome if decision is not None else "",
         _text(row.decided_by),
         _time(decision.decided_at if decision is not None else None),
-        "",  # appeal: S19 is not built (docs/fix-later.md)
+        _appeal(row.appeal),
     )
+
+
+def _appeal(appeal: Appeal | None) -> str:
+    """Whether the student appealed (S19). The note itself stays in the app."""
+    if appeal is None:
+        return ""
+    return "sent" if appeal.replied_at is None else "replied"
 
 
 def _text(value: str | None) -> str:

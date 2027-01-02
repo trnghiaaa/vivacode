@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { assignmentQueryKey } from "@/lib/api/assignments";
 import { apiDownload, apiRequest, type ApiError } from "@/lib/api/client";
 import { coursesQueryKey } from "@/lib/api/courses";
-import type { Criterion, ResetRequest, ResetResult, VivaDecision, VivaList, VivaReview, VivaRowStatus } from "@/lib/api/types";
+import type { Criterion, ResetRequest, ResetResult, ReviewAppeal, VivaDecision, VivaList, VivaReview, VivaRowStatus } from "@/lib/api/types";
 import { saveFile } from "@/lib/save-file";
 
 /*
@@ -119,6 +119,22 @@ export function useOverrideScore(vivaId: string, assignmentId: string) {
     { question: number; criterion: Criterion; score: number; note: string; based_on_id: string }
   >({
     mutationFn: (body) => apiRequest<void>(`/vivas/${encodeURIComponent(vivaId)}/scores`, { method: "POST", body }),
+    onSuccess: refresh,
+    onError: async (error) => {
+      if (error.code === "conflict") await refresh();
+    },
+  });
+}
+
+/**
+ * POST /appeals/{id}/reply: the one reply to the student's appeal (S19). When a
+ * colleague replied first (conflict), the review reloads to show their reply.
+ */
+export function useReplyToAppeal(vivaId: string, assignmentId: string) {
+  const refresh = useRefreshReview(vivaId, assignmentId);
+  return useMutation<ReviewAppeal, ApiError, { appealId: string; reply: string }>({
+    mutationFn: ({ appealId, reply }) =>
+      apiRequest<ReviewAppeal>(`/appeals/${encodeURIComponent(appealId)}/reply`, { method: "POST", body: { reply } }),
     onSuccess: refresh,
     onError: async (error) => {
       if (error.code === "conflict") await refresh();

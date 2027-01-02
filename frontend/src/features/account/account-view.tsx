@@ -30,8 +30,8 @@ import { signInPathFor } from "@/lib/auth/routes";
  *   accepted (lecturers only, since tutors do not invite) and viva submitted.
  *
  * Not here: the mockup's GitHub link (S10) and its two extra email choices
- * (paused vivas and appeals, S18 and S19), which are not part of the 20 core
- * features and have no preference in the data model.
+ * (paused vivas, S18, and appeals, S19), which have no preference in the data
+ * model. The "Appeal sent" email always goes to the course's lecturers.
  */
 
 const NAME_MAX = 100;

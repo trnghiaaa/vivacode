@@ -89,6 +89,7 @@ const REVIEW: VivaReview = {
   ],
   decision: null,
   version: 7,
+  appeal: null,
   paused: null,
   can_reset: true,
   can_continue: false,

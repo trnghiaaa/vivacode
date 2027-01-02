@@ -10,6 +10,7 @@ import { Notice } from "@/components/notice";
 import { EmptyState, ErrorState, LoadingState } from "@/components/page-states";
 import { StatRow, type Stat } from "@/components/stat-row";
 import { StudentShell } from "@/components/student-shell";
+import { VivaResult } from "@/features/viva/viva-result";
 import { useSignOutAction } from "@/lib/api/auth";
 import type { Me, MyViva } from "@/lib/api/types";
 import { useMyVivas } from "@/lib/api/vivas";
@@ -26,11 +27,11 @@ import { formatDateRangeEnds, formatDateTime, formatTime } from "@/lib/time";
  * - Cards that need the student come first.
  * - "Your viva has been reopened" with the new deadline (M20).
  * - Beside the cards, How the viva works, with the timings of the next viva.
+ * - On a reviewed viva, the decision, one appeal note and the reply (S19).
  * - Never scores or flags.
  *
  * Not here, as they are beyond the 20 core features: the practice viva (S1),
- * slot booking (S13), Safe Exam Browser (S12), My data (S15), and the
- * lecturer's decision with an appeal (S19).
+ * slot booking (S13), Safe Exam Browser (S12) and My data (S15).
  */
 
 /** How often the countdowns move on. */
@@ -159,7 +160,12 @@ function VivaCard({ viva, now }: { viva: MyViva; now: number }) {
       </>
     );
   } else {
-    content = <p className={LINE}>{line(viva, early, closed, t)}</p>;
+    content = (
+      <>
+        <p className={LINE}>{line(viva, early, closed, t)}</p>
+        {viva.status === "reviewed" && viva.id ? <VivaResult key={viva.id} viva={{ ...viva, id: viva.id }} /> : null}
+      </>
+    );
   }
 
   return (

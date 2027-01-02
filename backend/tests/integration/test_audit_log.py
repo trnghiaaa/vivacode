@@ -45,6 +45,7 @@ from vivacode.config import Settings
 from vivacode.models import (
     Accommodation,
     AnalysisFlag,
+    Appeal,
     Assignment,
     AuditLog,
     Course,
@@ -65,13 +66,15 @@ from vivacode.models import (
 from vivacode.services.audit_log import AUDIT_PAIRS, Names, summarise
 from vivacode.viva.consent import CONSENT_VERSION
 
-# Must never reach the log: question text, a transcript, code and a staff note.
+# Must never reach the log: question text, a transcript, code, a staff note and an appeal.
 QUESTION_TEXT = "Why does `process_order` return the total unchanged?"
 NEW_TEXT = "What does `process_order` return to its caller?"
 TRANSCRIPT = "Because the subtotal is already rounded."
 NOTE = "They explained this well in person."
 CODE = "def process_order(order):\n    total = order.total\n    return total"
-PRIVATE = (QUESTION_TEXT, NEW_TEXT, TRANSCRIPT, NOTE, "process_order")
+APPEAL = "I did explain the rounding in question 2."
+REPLY = "Thank you, please come to my office hour."
+PRIVATE = (QUESTION_TEXT, NEW_TEXT, TRANSCRIPT, NOTE, APPEAL, REPLY, "process_order")
 MIX = ["explain"] * 2 + ["why"] * 3 + ["what_if"] * 2 + ["trace"]
 
 
@@ -416,6 +419,41 @@ def _change_a_decision(w: World) -> Change:
     w.db.add(Decision(session_id=viva.id, reviewer_id=w.owner.id, outcome="accept"))
     w.db.commit()
     return _decision_change(w, viva, "concern", 1, "Accept → Concern")
+
+
+def _decided_viva(w: World) -> VivaSession:
+    viva = w.viva("reviewed")
+    w.db.add(Decision(session_id=viva.id, reviewer_id=w.owner.id, outcome="concern"))
+    w.db.commit()
+    return viva
+
+
+@_case("Appeal", "send", "decision")
+def _send_an_appeal(w: World) -> Change:
+    viva = _decided_viva(w)
+    return Change(
+        "POST",
+        f"/vivas/{viva.id}/appeal",
+        {"text": APPEAL},
+        state=lambda: w.count(Appeal, Appeal.session_id == viva.id),
+        summary="Student C, Assignment 1: appeal sent",
+        actor="student",
+    )
+
+
+@_case("Appeal", "reply", "decision")
+def _reply_to_an_appeal(w: World) -> Change:
+    appeal = Appeal(session_id=_decided_viva(w).id, text=APPEAL)
+    w.db.add(appeal)
+    w.db.commit()
+    return Change(
+        "POST",
+        f"/appeals/{appeal.id}/reply",
+        {"reply": REPLY},
+        state=lambda: w.value(Appeal.reply, Appeal.id == appeal.id),
+        summary="Student C, Assignment 1: appeal answered",
+        actor="tutor",
+    )
 
 
 # Author mappings

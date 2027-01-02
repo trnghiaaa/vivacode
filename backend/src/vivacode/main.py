@@ -15,6 +15,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from vivacode.api import (
     admin,
+    appeals,
     assignments,
     auth,
     courses,
@@ -316,6 +317,7 @@ def create_app(settings: Settings | None = None, *, start_worker: bool = False) 
     api_v1.include_router(questions.router)
     api_v1.include_router(students.router)
     api_v1.include_router(vivas.router)
+    api_v1.include_router(appeals.router)
     api_v1.include_router(turns.router)
     api_v1.include_router(flags.router)
     api_v1.include_router(admin.router)

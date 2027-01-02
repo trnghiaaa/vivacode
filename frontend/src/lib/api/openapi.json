@@ -6122,13 +6122,181 @@
         }
       }
     },
+    "/api/v1/vivas/{viva_id}/result": {
+      "get": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Get Result",
+        "description": "The student's own result (S19, ST1): the decision, when it was made, and their\nappeal with its reply. Never scores, flags, the staff note or who decided. Refused\nwith conflict while there is no decision, and once the attempt was reset.",
+        "operationId": "get_result_api_v1_vivas__viva_id__result_get",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/vivas/{viva_id}/appeal": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Send Appeal",
+        "description": "Send the one appeal note about the decision (S19, ST1); the course's lecturers are\nemailed. Refused with conflict without a decision, or when one was already sent.",
+        "operationId": "send_appeal_api_v1_vivas__viva_id__appeal_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VivaResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vivas/{viva_id}/review": {
       "get": {
         "tags": [
           "vivas"
         ],
         "summary": "Get Review",
-        "description": "Everything the review page shows (L11): transcript with audio links,\ncode, scores, flags, attempts, the decision and its `version`.",
+        "description": "Everything the review page shows (L11): transcript with audio links,\ncode, scores, flags, attempts, the decision with its `version`, and the appeal.",
         "operationId": "get_review_api_v1_vivas__viva_id__review_get",
         "parameters": [
           {
@@ -6286,7 +6454,7 @@
           "vivas"
         ],
         "summary": "Save Decision",
-        "description": "Record or change the decision on a submitted viva (M16). Send the\n`version` from the review; an outdated one gets conflict.",
+        "description": "Record or change the decision on a submitted viva (M16). Send the\n`version` from the review; an outdated one gets conflict. The student is emailed\nabout the first decision and a new outcome.",
         "operationId": "save_decision_api_v1_vivas__viva_id__decision_post",
         "parameters": [
           {
@@ -6488,6 +6656,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ResetVivaOut"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/appeals/{appeal_id}/reply": {
+      "post": {
+        "tags": [
+          "appeals"
+        ],
+        "summary": "Reply To Appeal",
+        "description": "Reply once to a student's appeal (S19); the student sees the reply on ST1.\nRefused with conflict when it already has a reply or the attempt was reset.",
+        "operationId": "reply_to_appeal_api_v1_appeals__appeal_id__reply_post",
+        "parameters": [
+          {
+            "name": "appeal_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Appeal Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppealReplyRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewAppeal"
                 }
               }
             }
@@ -7108,6 +7370,64 @@
         ],
         "title": "AnalysisFlag",
         "description": "One pre-viva analysis flag (GET /repositories/{id}/flags, M4/M5)."
+      },
+      "AppealReply": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "by",
+          "at"
+        ],
+        "title": "AppealReply"
+      },
+      "AppealReplyRequest": {
+        "properties": {
+          "reply": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Reply"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reply"
+        ],
+        "title": "AppealReplyRequest",
+        "description": "POST /appeals/{id}/reply"
+      },
+      "AppealRequest": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 10,
+            "title": "Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text"
+        ],
+        "title": "AppealRequest",
+        "description": "POST /vivas/{id}/appeal"
       },
       "AssessedCommit": {
         "properties": {
@@ -11114,6 +11434,88 @@
         "title": "ResetVivaRequest",
         "description": "POST /vivas/{id}/reset: close this attempt and open a new one (M20)."
       },
+      "ResultAppeal": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sent At"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply"
+          },
+          "replied_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replied At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "text",
+          "sent_at",
+          "reply",
+          "replied_at"
+        ],
+        "title": "ResultAppeal",
+        "description": "The student's own appeal. It doesn't name who replied."
+      },
+      "ReviewAppeal": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "sent_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Sent At"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AppealReply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "sent_at",
+          "reply"
+        ],
+        "title": "ReviewAppeal",
+        "description": "The student's appeal (S19), with the reply once someone has sent it."
+      },
       "ReviewCode": {
         "properties": {
           "path": {
@@ -13442,6 +13844,42 @@
         ],
         "title": "VivaRefCourse"
       },
+      "VivaResult": {
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "needs_follow_up",
+              "concern"
+            ],
+            "title": "Decision"
+          },
+          "decided_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Decided At"
+          },
+          "appeal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultAppeal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "decision",
+          "decided_at",
+          "appeal"
+        ],
+        "title": "VivaResult",
+        "description": "GET /vivas/{id}/result: all a student ever sees of the review. Never add scores,\nflags, the staff note or staff names here."
+      },
       "VivaReview": {
         "properties": {
           "id": {
@@ -13561,6 +13999,16 @@
             "type": "integer",
             "title": "Version"
           },
+          "appeal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReviewAppeal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "paused": {
             "anyOf": [
               {
@@ -13600,6 +14048,7 @@
           "attempts",
           "decision",
           "version",
+          "appeal",
           "paused",
           "can_reset",
           "can_continue",
@@ -13708,6 +14157,10 @@
             ],
             "title": "Decision"
           },
+          "appeal_waiting": {
+            "type": "boolean",
+            "title": "Appeal Waiting"
+          },
           "paused": {
             "anyOf": [
               {
@@ -13739,6 +14192,7 @@
           "averages",
           "flags",
           "decision",
+          "appeal_waiting",
           "paused",
           "can_reset",
           "can_continue"

@@ -54,7 +54,7 @@ from tests.factories import (
     csrf_headers,
 )
 
-from vivacode.models import Assignment, Course, CourseMember, VivaSession
+from vivacode.models import Appeal, Assignment, Course, CourseMember, Decision, VivaSession
 from vivacode.models.users import USER_ROLES, User
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
@@ -376,6 +376,25 @@ def _decision_body(db_session: Session) -> dict[str, Any]:
         **_submitted_viva(db_session),
         "json_body": {"decision": "accept", "note": "", "version": 0},
     }
+
+
+def _decided_viva(db_session: Session) -> dict[str, Any]:
+    """A reviewed viva with its decision, for the result and the appeal (S19)."""
+    params = _submitted_viva(db_session)
+    viva = db_session.get(VivaSession, params["viva_id"])
+    assert viva is not None
+    viva.state = "reviewed"
+    db_session.add(Decision(session_id=viva.id, outcome="concern"))
+    db_session.commit()
+    return params
+
+
+def _appeal(db_session: Session) -> dict[str, Any]:
+    params = _decided_viva(db_session)
+    appeal = Appeal(session_id=params["viva_id"], text="I explained this in question 2.")
+    db_session.add(appeal)
+    db_session.commit()
+    return {"course_id": params["course_id"], "appeal_id": appeal.id}
 
 
 def _reset_viva_body(db_session: Session) -> dict[str, Any]:
@@ -890,6 +909,31 @@ ROUTE_PERMISSIONS: tuple[RoutePermission, ...] = (
         setup=_student_viva_setup,
         member_setup=join_viva,
         student_own_resource=True,
+    ),
+    RoutePermission(
+        method="GET",
+        path="/api/v1/vivas/{viva_id}/result",
+        allowed_roles=_STUDENT,
+        setup=_decided_viva,
+        member_setup=join_viva,
+        student_own_resource=True,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/vivas/{viva_id}/appeal",
+        allowed_roles=_STUDENT,
+        json_body={"text": "I explained this in question 2."},
+        setup=_decided_viva,
+        member_setup=join_viva,
+        student_own_resource=True,
+    ),
+    RoutePermission(
+        method="POST",
+        path="/api/v1/appeals/{appeal_id}/reply",
+        allowed_roles=_STAFF,
+        json_body={"reply": "We can talk about it in class."},
+        setup=_appeal,
+        member_setup=join_course(),
     ),
     RoutePermission(
         method="GET",

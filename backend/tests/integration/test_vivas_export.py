@@ -27,7 +27,7 @@ from tests.factories import (
     sign_in,
 )
 
-from vivacode.models import CourseMember, Decision, Question, Score, User, VivaSession
+from vivacode.models import Appeal, CourseMember, Decision, Question, Score, User, VivaSession
 
 COLUMNS = [
     "student_id",
@@ -360,6 +360,33 @@ def test_a_changed_decision_shows_the_newest_and_who_made_it(
         "2026-11-21 09:30",
     )
     assert (second["decision"], second["decided_by"]) == ("accept", "A former staff member")
+
+
+def test_the_appeal_column_says_sent_or_replied_but_never_the_note(
+    client: TestClient, db_session: Session
+) -> None:
+    c = DemoClass(db_session)
+    an = c.student("An Nguyen")
+    answered = c.viva(an, "reset", attempt=1, reset_type="second_chance", started_at=START)
+    c.viva(an, "reviewed", attempt=2, started_at=START)
+    waiting = c.viva(c.student("Binh Tran"), "reviewed", started_at=START)
+    db_session.add_all(
+        [
+            Appeal(session_id=answered.id, text="Private", reply="Secret", replied_at=START),
+            Appeal(session_id=waiting.id, text="Private note"),
+        ]
+    )
+    db_session.commit()
+    sign_in(client, c.lecturer)
+
+    rows = _export(client, c)
+
+    assert [(r["name"], r["attempt"], r["appeal"]) for r in rows] == [
+        ("An Nguyen", "1", "replied"),
+        ("An Nguyen", "2", ""),
+        ("Binh Tran", "1", "sent"),
+    ]
+    assert not any("Private" in value or "Secret" in value for r in rows for value in r.values())
 
 
 def test_text_a_spreadsheet_would_run_is_made_plain(

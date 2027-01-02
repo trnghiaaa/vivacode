@@ -23,6 +23,7 @@ from vivacode.errors import AppError
 from vivacode.models import (
     Accommodation,
     AnalysisFlag,
+    Appeal,
     Assignment,
     Course,
     CourseMember,
@@ -41,6 +42,7 @@ from vivacode.models import (
 )
 from vivacode.schemas.assignments import AssignmentSettings
 from vivacode.schemas.reviews import (
+    AppealReply,
     AssignmentRef,
     Attempt,
     Averages,
@@ -58,6 +60,7 @@ from vivacode.schemas.reviews import (
     ResetInfo,
     ResetVivaOut,
     ResetVivaRequest,
+    ReviewAppeal,
     ReviewCode,
     ReviewFlag,
     ReviewQuestion,
@@ -286,6 +289,16 @@ def _latest_decisions(
     return result
 
 
+def _appeals(session: Session, viva_ids: list[uuid.UUID]) -> dict[uuid.UUID, Appeal]:
+    """Each viva's appeal (S19), for those that have one."""
+    if not viva_ids:
+        return {}
+    return {
+        appeal.session_id: appeal
+        for appeal in session.scalars(select(Appeal).where(Appeal.session_id.in_(viva_ids)))
+    }
+
+
 def _listed(
     session: Session, assignment: Assignment, course: Course
 ) -> tuple[list[tuple[uuid.UUID, str]], dict[uuid.UUID, str], dict[uuid.UUID, VivaSession]]:
@@ -384,6 +397,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
     students, teams, latest = _listed(session, assignment, course)
     viva_ids = [viva.id for viva in latest.values()]
     decisions = _latest_decisions(session, viva_ids)
+    appeals = _appeals(session, viva_ids)
     averages = _averages(session, viva_ids)
     flags = _flag_counts(session, assignment.id, list(latest.values()))
     scoring_ids = [viva.id for viva in latest.values() if viva.state == "scoring"]
@@ -393,6 +407,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
     for student_id, name in students:
         viva = latest.get(student_id)
         decision = decisions.get(viva.id) if viva is not None else None
+        appeal = appeals.get(viva.id) if viva is not None else None
         rows.append(
             VivaRow(
                 id=viva.id if viva is not None else None,
@@ -405,6 +420,7 @@ def _rows(session: Session, assignment: Assignment, course: Course) -> list[Viva
                 averages=averages.get(viva.id) if viva is not None else None,
                 flags=flags[viva.id] if viva is not None else FlagCounts(review=0, info=0),
                 decision=decision[0].outcome if decision is not None else None,  # type: ignore[arg-type]
+                appeal_waiting=appeal is not None and appeal.replied_at is None,
                 paused=_paused(viva) if viva is not None else None,
                 can_reset=_can_reset(viva, active_score_ids, eligible=student_id in teams),
                 can_continue=viva is not None and viva.state == "paused",
@@ -455,6 +471,7 @@ class ExportedViva:
     flags: FlagCounts
     decision: Decision | None
     decided_by: str | None
+    appeal: Appeal | None
 
 
 def vivas_for_export(
@@ -484,6 +501,7 @@ def vivas_for_export(
         attempts[viva.user_id].append(viva)
     viva_ids = [viva.id for viva in vivas]
     decisions = _latest_decisions(session, viva_ids)
+    appeals = _appeals(session, viva_ids)
     reviewers = _names(session, (decision.reviewer_id for decision, _ in decisions.values()))
     averages = _averages(session, viva_ids)
     flags = _flag_counts(session, assignment.id, vivas)
@@ -507,6 +525,7 @@ def vivas_for_export(
                     flags=flags[viva.id] if viva is not None else FlagCounts(review=0, info=0),
                     decision=decision,
                     decided_by=(by or FORMER_STAFF) if decision is not None else None,
+                    appeal=appeals.get(viva.id) if viva is not None else None,
                 )
             )
     return assignment, rows
@@ -843,6 +862,18 @@ def _decision_out(session: Session, decision: Decision) -> DecisionOut:
     )
 
 
+def _appeal_out(session: Session, appeal: Appeal) -> ReviewAppeal:
+    reply = None
+    if appeal.reply is not None and appeal.replied_at is not None:
+        by = (
+            _names(session, [appeal.replied_by]).get(appeal.replied_by)
+            if appeal.replied_by
+            else None
+        )
+        reply = AppealReply(text=appeal.reply, by=by or FORMER_STAFF, at=appeal.replied_at)
+    return ReviewAppeal(id=appeal.id, text=appeal.text, sent_at=appeal.sent_at, reply=reply)
+
+
 def _position(
     session: Session, assignment: Assignment, course: Course, viva_id: uuid.UUID
 ) -> Position:
@@ -866,7 +897,7 @@ def _position(
 
 def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
     """GET /vivas/{id}/review: transcript, audio links, code, scores, flags,
-    attempts and the decision (L11)."""
+    attempts, the decision and the appeal (L11)."""
     viva, assignment, course = _viva_scope(session, user, viva_id)
     student = session.get(User, viva.user_id)
     if student is None:
@@ -880,6 +911,7 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
     scores = _current_scores(session, viva.id)
     questions = _questions(session, viva, assignment, turns, scores)
     current = _latest_decisions(session, [viva.id]).get(viva.id)
+    appeal = _appeals(session, [viva.id]).get(viva.id)
     active_score_ids = (
         _active_score_viva_ids(session, [viva.id]) if viva.state == "scoring" else set()
     )
@@ -909,6 +941,7 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         attempts=_attempts(session, viva),
         decision=_decision_out(session, current[0]) if current is not None else None,
         version=current[1] if current is not None else 0,
+        appeal=_appeal_out(session, appeal) if appeal is not None else None,
         paused=_paused(viva),
         can_reset=_can_reset(viva, active_score_ids, eligible=reset_eligible),
         can_continue=viva.state == "paused",
@@ -995,7 +1028,7 @@ def override_score(
 
 
 def save_decision(
-    session: Session, user: User, viva_id: uuid.UUID, payload: DecisionRequest
+    session: Session, mailer: Mailer, user: User, viva_id: uuid.UUID, payload: DecisionRequest
 ) -> DecisionSaved:
     """POST /vivas/{id}/decision: record or change the decision on a submitted viva.
 
@@ -1003,6 +1036,9 @@ def save_decision(
     saved in between, the request gets conflict and the page reloads (design
     section 10, Two staff decide). A change adds a row and never edits one. The
     first decision moves the viva from submitted to reviewed.
+
+    The student is emailed about the first decision and a new outcome, not when only
+    the staff note changes.
     """
     viva, assignment, course = _viva_scope(session, user, viva_id, for_update=True)
     if viva.state not in DECIDABLE_STATES:
@@ -1043,7 +1079,36 @@ def save_decision(
         after={"session_id": str(viva.id), "outcome": decision.outcome, "state": viva.state},
     )
     result = DecisionSaved(decision=_decision_out(session, decision), version=version + 1)
+    outcome_changed = current is None or current[0].outcome != decision.outcome
     session.commit()
+
+    # Sent after commit: a failed email never undoes the decision.
+    if outcome_changed:
+        # Someone who has left the course can't open the result, so they get no email.
+        student = session.scalar(
+            select(User)
+            .join(CourseMember, CourseMember.user_id == User.id)
+            .where(
+                User.id == viva.user_id,
+                CourseMember.course_id == course.id,
+                CourseMember.role == "student",
+            )
+        )
+        if student is not None:
+            mailer.send(
+                session,
+                to=student.email,
+                email=templates.decision_ready(
+                    frontend_url=mailer.frontend_url,
+                    student_name=student.display_name,
+                    assignment_title=assignment.title,
+                    course_name=course.name,
+                    changed=current is not None,
+                ),
+                related_id=viva.id,
+                course_id=course.id,
+            )
+            session.commit()
     return result
 
 

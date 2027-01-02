@@ -3,7 +3,7 @@
 A row holds IDs and short labels, so this module turns them into names when the log is
 read. It shows today's names, and still gives a line when a record is gone: the privacy
 deletes remove questions, vivas and scores but keep the log. Only IDs, names and labels
-are read, never question text, transcripts, code or staff notes.
+are read, never question text, transcripts, code, staff notes or appeals.
 """
 
 import uuid
@@ -390,6 +390,11 @@ def _decision(row: AuditLog, names: Names) -> str:
     return f"{_viva_label(names, _id(_values(row).get('session_id')))}: {change}"
 
 
+def _appeal(row: AuditLog, names: Names) -> str:
+    done = "appeal sent" if row.action == "send" else "appeal answered"
+    return f"{_viva_label(names, _id(_values(row).get('session_id')))}: {done}"
+
+
 def _mapping(row: AuditLog, names: Names) -> str:
     def mapped_to(side: dict[str, Any]) -> str:
         if side.get("user_id"):
@@ -543,6 +548,8 @@ AUDIT_PAIRS: dict[tuple[str, str], tuple[AuditType, Callable[[AuditLog, Names], 
     ("User", "approve_questions"): ("question_edit", _selection),
     ("Score", "override"): ("score_override", _score),
     ("Decision", "decide"): ("decision", _decision),
+    ("Appeal", "send"): ("decision", _appeal),
+    ("Appeal", "reply"): ("decision", _appeal),
     ("GitAlias", "map_author"): ("author_mapping", _mapping),
     ("GitAlias", "unmap_author"): ("author_mapping", _mapping),
     ("VivaSession", "reset"): ("viva_reset", _viva),

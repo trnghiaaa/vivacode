@@ -42,6 +42,7 @@ const row = (over: Partial<VivaRow> & { name: string }): VivaRow => ({
   averages: { understanding: 2.4, reasoning: 1.9, ownership: 2.6 },
   flags: { review: 1, info: 2 },
   decision: null,
+  appeal_waiting: false,
   paused: null,
   can_reset: true,
   can_continue: false,
@@ -144,6 +145,26 @@ describe("VivasList", () => {
     expect(rows[3]).toHaveTextContent("None");
     expect(within(rows[4]!).queryByRole("button")).not.toBeInTheDocument();
     expect(screen.getByText("Showing 5 of 5")).toBeInTheDocument();
+  });
+
+  it("marks an appeal nobody has answered yet (S19)", async () => {
+    backend({
+      "GET /assignments/a2": () => jsonResponse(ASSIGNMENT),
+      "GET /assignments/a2/vivas": () =>
+        jsonResponse({
+          ...LIST,
+          items: [
+            row({ name: "A", status: "reviewed", decision: "concern", appeal_waiting: true }),
+            row({ name: "B", status: "reviewed", decision: "accept" }),
+          ],
+        }),
+    });
+    renderWithProviders(<VivasList assignmentId="a2" />);
+
+    const table = await screen.findByRole("table", { name: "Vivas" });
+    const waiting = await within(table).findByRole("row", { name: /Student A/ });
+    expect(within(waiting).getByText("Appeal waiting").closest("td")).toHaveTextContent("Concern");
+    expect(within(table).getByRole("row", { name: /Student B/ })).not.toHaveTextContent("Appeal waiting");
   });
 
   it("filters by status, team and flags", async () => {

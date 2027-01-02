@@ -9,6 +9,7 @@ from sqlalchemy import (
     Index,
     SmallInteger,
     Text,
+    func,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -73,6 +74,31 @@ class Decision(Base):
         nullable=False,
         server_default=text("now()"),
     )
+
+
+class Appeal(Base):
+    """The student's one note about the decision on an attempt, and the staff reply (S19)."""
+
+    __tablename__ = "appeal"
+
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("viva_session.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+    )
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    sent_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),  # `text` is a column here
+    )
+    reply: Mapped[str | None] = mapped_column(Text, nullable=True)
+    replied_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("user.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    replied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Score(Base):

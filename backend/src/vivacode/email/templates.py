@@ -6,8 +6,9 @@ from users, so the HTML version escapes them.
 
 Week 5 has the emails sign-in needs: password reset, the two invites and
 "invite accepted"; week 6 adds "student declined consent", week 7 "vivas
-are open" and week 10 "AI usage warning". The owner of each later email adds
-its function here and its name to `EMAIL_TEMPLATES` in `models/ops.py`.
+are open" and week 10 "AI usage warning", "decision ready" and "appeal sent".
+The owner of each later email adds its function here and its name to
+`EMAIL_TEMPLATES` in `models/ops.py`.
 """
 
 from dataclasses import dataclass
@@ -286,6 +287,67 @@ def viva_reopened(
         ],
         button_label="Open VivaCode",
         button_url=url,
+    )
+
+
+def decision_ready(
+    *,
+    frontend_url: str,
+    student_name: str,
+    assignment_title: str,
+    course_name: str,
+    changed: bool,
+) -> RenderedEmail:
+    """S19: the first decision on the student's viva, or a new outcome.
+
+    Never says what was decided, by whom, or anything from the review: the student reads
+    the decision on Student home, after signing in.
+    """
+    return _render(
+        template="decision_ready",
+        frontend_url=frontend_url,
+        subject=(
+            f"The decision on your viva for {assignment_title} has changed"
+            if changed
+            else f"The decision on your viva for {assignment_title} is ready"
+        ),
+        greeting=f"Hello {student_name},",
+        paragraphs=[
+            f"The decision on your viva for {assignment_title} in {course_name} has changed."
+            if changed
+            else f"Your viva for {assignment_title} in {course_name} has been reviewed.",
+            "Sign in to VivaCode to see the decision.",
+        ],
+        button_label="Open VivaCode",
+        button_url=f"{_base(frontend_url)}/home",
+    )
+
+
+def appeal_sent(
+    *,
+    frontend_url: str,
+    recipient_name: str,
+    student_name: str,
+    assignment_title: str,
+    course_name: str,
+    viva_id: str,
+) -> RenderedEmail:
+    """S19: a student appealed the decision; sent to the owner and co-owners.
+
+    Never includes the note: it is only shown on Viva review.
+    """
+    return _render(
+        template="appeal_sent",
+        frontend_url=frontend_url,
+        subject=f"{student_name} sent an appeal for {assignment_title}",
+        greeting=f"Hello {recipient_name},",
+        paragraphs=[
+            f"{student_name} sent an appeal note about the decision on their viva for "
+            f"{assignment_title} in {course_name}.",
+            "Any lecturer or tutor of the course can read it and reply once on the review page.",
+        ],
+        button_label="Open viva review",
+        button_url=f"{_base(frontend_url)}/vivas/{viva_id}/review",
     )
 
 

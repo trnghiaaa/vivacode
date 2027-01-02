@@ -112,7 +112,7 @@
     "sections": {
       "collects": {
         "title": "What VivaCode collects",
-        "body": "Your spoken answers during a viva, their transcripts, and timings: when each question was shown, when you started speaking, pauses, and whether the viva page stayed open and fullscreen. From your team's Git repository: who wrote which lines, so questions are about your own code. Your name, student ID and email, from your lecturer."
+        "body": "Your spoken answers during a viva, their transcripts, and timings: when each question was shown, when you started speaking, pauses, and whether the viva page stayed open and fullscreen. From your team's Git repository: who wrote which lines, so questions are about your own code. Your name, student ID and email, from your lecturer. If you appeal a decision, your note and the reply."
       },
       "why": {
         "title": "Why",
@@ -128,7 +128,7 @@
       },
       "retention": {
         "title": "How long it is kept",
-        "body": "Audio, transcripts and repository copies are deleted on the course's retention date, which your lecturer sets. The consent page before your viva shows the date for your course. Backups are kept for 7 days, so deleted data is gone from them within a week."
+        "body": "Audio, transcripts, appeal notes and repository copies are deleted on the course's retention date, which your lecturer sets. The consent page before your viva shows the date for your course. Backups are kept for 7 days, so deleted data is gone from them within a week."
       },
       "choices": {
         "title": "Your choices",
@@ -1075,6 +1075,13 @@
       "more": "{type}: {count} more"
     }
   },
+  "noteForm": {
+    "sending": "Sending…",
+    "tooLong": "Use {max, number} characters or fewer. This is {count, number}.",
+    "signedOut": "You have been signed out, so this was not sent. Copy your note before you sign in again.",
+    "signIn": "Sign in again",
+    "discard": "Discard this note"
+  },
   "studentHome": {
     "metaTitle": "Your vivas",
     "title": "Your vivas",
@@ -1115,6 +1122,35 @@
       "declinedClosed": "You chose not to consent. Your lecturer will arrange an in-person viva.",
       "closed": "The viva window closed on {date}. If you could not take it, contact your lecturer.",
       "grace": "The viva window closed on {date}. You started in time, so you can still finish, but only for a short time. Go back now."
+    },
+    "result": {
+      "loading": "Loading the decision…",
+      "loadError": "The decision could not be loaded.",
+      "retry": "Try again",
+      "decisions": {
+        "accept": "Accepted",
+        "needs_follow_up": "Needs follow-up",
+        "concern": "Concern"
+      },
+      "decidedAt": "Decided {date}",
+      "explain": {
+        "accept": "Your lecturer has accepted your viva.",
+        "needs_follow_up": "Your lecturer wants to follow up on your viva.",
+        "concern": "Your lecturer noted a concern after reviewing your viva."
+      },
+      "canExplain": "You can send one note if you want to explain or disagree.",
+      "appeal": "Appeal",
+      "appealLabel": "Appeal the decision on {title}",
+      "note": "Your appeal note",
+      "noteHelp": "10 to 1,000 characters. You can send one note, and you can't change it after. Your lecturer and the course tutors can read it.",
+      "noteTooShort": "Write at least {min} characters.",
+      "send": "Send appeal",
+      "alreadySent": "You have already sent an appeal for this viva, so this note was not sent.",
+      "yourAppeal": "Your appeal",
+      "sentWaiting": "Sent {date}. No reply yet. A reply will show here.",
+      "sent": "Sent {date}",
+      "reply": "Reply",
+      "repliedAt": "Replied {date}"
     },
     "stats": {
       "label": "{title} viva details",
@@ -1647,6 +1683,7 @@
       "concern": "Concern"
     },
     "notDecided": "Not decided",
+    "appealWaiting": "Appeal waiting",
     "paused": {
       "interruptions": "Paused after 3 interruptions at Q{question}",
       "technical_problem": "Technical problem reported at Q{question}"
@@ -1803,6 +1840,23 @@
     "onQuestion": "On Question {index}",
     "wholeViva": "Whole viva",
     "goTo": "Go to Question {index}",
+    "appeal": {
+      "title": "Appeal",
+      "sent": "Sent by {name}, {date}",
+      "reply": "Reply",
+      "replied": "Replied by {by}, {date}",
+      "resetFirst": "This attempt was reset before anyone replied, so it can't be answered.",
+      "write": "Your reply",
+      "help": "Up to 1,000 characters. You can reply once, and the reply can't be changed. {name} sees it without your name.",
+      "required": "Write a reply.",
+      "send": "Send reply",
+      "alreadyReplied": "Someone replied first, so your reply was not sent.",
+      "link": {
+        "waiting": "Appeal waiting for a reply",
+        "answered": "Appeal answered",
+        "unanswered": "Appeal not answered"
+      }
+    },
     "decision": {
       "label": "Decision",
       "title": "Decision",
