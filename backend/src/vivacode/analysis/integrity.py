@@ -88,6 +88,7 @@ class CommitCheckSnapshot:
     squash_merge: bool
     verified_github_web: bool = False
     github_merge: bool = False
+    file_path: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -542,7 +543,11 @@ def flags_from_commit_checks(
         mismatches[check.commit_sha] = mismatch
         committed_at = _to_utc(check.committed_at)
         user_id = email_to_user.get(check.author_email)
-        file_path = file_paths.get(check.commit_sha) or file_paths.get(check.commit_sha[:7])
+        file_path = (
+            check.file_path
+            if check.file_path is not None
+            else (file_paths.get(check.commit_sha) or file_paths.get(check.commit_sha[:7]))
+        )
 
         if mismatch:
             flags.append(

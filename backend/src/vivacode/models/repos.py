@@ -329,6 +329,7 @@ class CommitCheck(Base):
         nullable=False,
     )
     commit_sha: Mapped[str] = mapped_column(Text, nullable=False)
+    file_path: Mapped[str | None] = mapped_column(Text, nullable=True)
     author_email: Mapped[str] = mapped_column(Text, nullable=False)
     committer_email: Mapped[str] = mapped_column(Text, nullable=False)
     committed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
