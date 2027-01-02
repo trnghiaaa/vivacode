@@ -106,12 +106,19 @@ Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
 
 Added with the promptfoo tests (PBI-27, week 7).
 
-### The prompt tests workflow has no Gemini key yet
+### The prompt tests fail when the AI returns 11 or 13 questions
 
-- **Fix when:** before a pull request that changes `backend/prompts/` or `GEMINI_MODEL`, if Gemini is used for demo courses.
-- **Now:** `prompt-tests.yml` runs with `groq`, but the repository has no Actions secret `GEMINI_API_KEY` and no variable `GEMINI_MODEL`, so a run with `gemini` fails.
-- **Change:** the team lead adds both in Settings > Secrets and variables > Actions, using the shared team key (engineering guide section 2), then starts Prompt tests with `gemini` once to check it.
-- **Where:** GitHub repository settings; `.github/workflows/prompt-tests.yml`.
+- **Fix when:** before the next pull request that changes the question generation prompt or a model name.
+- **Now:** the cases ask for exactly 12 questions in the exact mix. Groq sometimes returns 13 (2 of 5 pools in the first run), so Prompt tests ends red although the app handles it: `_plan_pool()` keeps the 12 that fit and regenerates what is missing. A run that is often red hides real problems.
+- **Change:** for a pool, accept 11 to 13 questions, and check the mix on the 12 that `_plan_pool()` keeps, allowing a few to be regenerated. Keep the exact check for a single replacement question.
+- **Where:** `promptfoo/checks.py` (`valid_json()`, `requested_mix()`), `promptfoo/promptfooconfig.yaml`; the app's rule is in `backend/src/vivacode/questions/generator.py` (`_plan_pool()`).
+
+### The prompt tests don't say why an AI call failed
+
+- **Fix when:** together with the entry above, or the next time a case ends with "groq request failed".
+- **Now:** a failed call shows only "ProviderError: groq request failed". The error has a status code, but the tests don't print it, so a rate limit (429), a rejected request (400) and an outage (5xx) look the same. One case in the first run failed this way, and we can't tell why.
+- **Change:** add the exception's `status_code` to the error text when it has one.
+- **Where:** `promptfoo/provider.py` (`call_api()`).
 
 ## Background jobs
 
