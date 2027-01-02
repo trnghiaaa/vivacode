@@ -26,14 +26,6 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Fix:** when the snippet doesn't match, look for it in the cited file. If it is there exactly once, use those lines and go on with the other checks, so ownership is still checked on the real lines. Keep rejecting it when it is missing or found more than once.
 - **Where:** `backend/src/vivacode/questions/validator.py` (`validate_question`), with cases in `backend/tests/unit/test_question_validator.py`.
 
-### A table wider than the window can't be scrolled with the keyboard
-
-- **Found:** axe at 390 px wide, checking AI usage (L12), PBI-46, week 10. People (L3) has it too.
-- **What happens:** in a very narrow window or at high zoom, a wide table scrolls sideways inside its own box, but the box can't take the keyboard focus, so someone without a mouse may not reach the last columns (axe rule `scrollable-region-focusable`). At 768 px, the narrowest width the lecturer pages are designed for, L12 has no problem.
-- **Why:** the shared table wraps every table in an `overflow-x-auto` box with no `tabIndex`.
-- **Fix:** make the box focusable (`tabIndex={0}`, with `role="region"` and the table's name) only while its content is wider than the box, so other tables don't get an extra tab stop.
-- **Where:** `frontend/src/components/ui/table.tsx` (`Table`).
-
 ### Scoring can use up the AI limit while students take their vivas
 
 - **Found:** the load test (PBI-55), week 9: 20 students at real speed, 8,000 tokens a minute. A second run gave the same result.

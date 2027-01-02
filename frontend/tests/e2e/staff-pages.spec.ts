@@ -135,6 +135,34 @@ test("the tutor's course, assignment and team pages pass axe", async ({ page }) 
   ]);
 });
 
+/** A table wider than the window scrolls inside its own box, which then takes the keyboard focus. */
+function narrowTable(table: string, open: (page: Page) => Promise<void>): (page: Page) => Promise<void> {
+  return async (page) => {
+    await open(page);
+    const box = page.getByRole("region", { name: table, exact: true });
+    await box.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => box.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  };
+}
+
+test("wide tables pass axe and scroll with the keyboard at 390 px", async ({ page }) => {
+  const course = await demoCourseId();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page, DEMO_LECTURER);
+  await expect(page).toHaveURL("/courses");
+  await run(page, "lecturer, 390 px", [
+    { name: "L3 People", open: narrowTable("Students", courseTab(course, "/people", "Students")) },
+    {
+      name: "L12 AI usage",
+      open: narrowTable("Usage today per model", async (page) => {
+        await page.goto("/usage");
+        await expect(page.getByRole("table", { name: "Usage today per model" })).toBeVisible();
+      }),
+    },
+  ]);
+});
+
 test("the no access and not found pages pass axe", async ({ page }) => {
   await signIn(page, DEMO_STUDENT);
   await expect(page).toHaveURL("/home");

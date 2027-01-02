@@ -91,7 +91,7 @@ Shadows exist only as inset bars: `shadow-tab` (active code tab) and `shadow-sel
 | `Checkbox`, `CheckboxField` | Native checkbox, ink accent. `CheckboxField` adds the label and a grey description |
 | `RadioGroup`, `RadioItem`, `RadioInline` | Fieldset with legend. Options stacked with descriptions, or inline (decision bar) |
 | `Badge` | Outlined tag: "Real students", "Demo" |
-| `Table` and parts | Ink rule under the header, hairlines between rows, no fills |
+| `Table` and parts | Ink rule under the header, hairlines between rows, no fills. Needs an `aria-label`. Takes keyboard focus only while it is wider than its box |
 | `Progress` | Flat bar: `size` 3, 4 or 6px, `tone` ink or muted |
 | `Skeleton`, `Separator` (`tone="strong"` for an ink rule) | |
 | `Tabs` | In-page tabs (review attempts). Page sections use `SectionTabs` |
