@@ -14,7 +14,7 @@ import { CodeViewer } from "@/components/code-viewer";
 import { Field } from "@/components/form-field";
 import { Notice } from "@/components/notice";
 import { ErrorState, LoadingState, SkeletonLines } from "@/components/page-states";
-import { initialOf } from "@/features/teams/authorship-map";
+import { peopleOf } from "@/features/teams/authorship-map";
 import { useAuthorship, useFileAuthorship } from "@/lib/api/authorship";
 import { ApiError } from "@/lib/api/client";
 import { useAddQuestion } from "@/lib/api/questions";
@@ -457,8 +457,8 @@ function ChosenCode({
   const t = useTranslations("questions.add");
   const highlighted = useHighlightedCode({ path: file.path, first_line: 1, text: file.code });
   const lines = useMemo(() => {
-    const authors = new Map(members.map((m, index) => [m.id, { name: m.name, initial: initialOf(m.name), index }]));
-    return highlighted.map((line, i) => ({ ...line, author: authors.get(file.line_authors[i] ?? "") }));
+    const people = peopleOf(members);
+    return highlighted.map((line, i) => ({ ...line, author: people.get(file.line_authors[i] ?? "") }));
   }, [highlighted, file.line_authors, members]);
 
   const start = range?.start;

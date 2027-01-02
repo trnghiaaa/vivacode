@@ -303,14 +303,6 @@ Added with the authorship analysis (PBI-15, week 6).
 - **Change:** add one annotated method (for example an `@Override toString()`) to a Java fixture, with its `start_line` on the signature in `expected.yaml`, and change the README line "the fixtures avoid them".
 - **Where:** `backend/tests/fixtures/repos/*/script.yaml` and `expected.yaml` (`functions`), `backend/tests/fixtures/repos/README.md` ("Decisions the fixtures make").
 
-### L8 initials assume the given name comes last
-
-- **Fix when:** decide before the pilot. The demo students' badges are all different within a team (N, T and V; L and P), so the demo doesn't need it.
-- **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
-- **Decided (2 January 2027, team lead):** show two letters when two members of a team would get the same one. Otherwise keep the single letter.
-- **Option:** keep it, or take the initial from a field the student sets, or show two letters when two members' initials clash.
-- **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
-
 ## Hot-spot scoring
 
 Added with the hot-spot picker and recompute (PBI-16, week 7).

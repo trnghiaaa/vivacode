@@ -195,7 +195,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L8 · Authorship map
 
 - **Left:** file tree of the repo with each file's ownership shown as a small coloured bar per student.
-- **Centre:** the selected file's code with line numbers, each line shaded by author; functions outlined with their owner and share.
+- **Centre:** the selected file's code with line numbers, each line marked with its author's colour and initial (two letters when two members share one); functions outlined with their owner and share.
 - **Right:** per student summary: total lines, owned functions, shared functions, and their hot spots (score and signals: complexity, churn, late commit).
 - **Actions:** filter by student; jump to a hot spot; approve a claimed-code request (S4).
 - **Flags:** commit mismatches and late pushes (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.

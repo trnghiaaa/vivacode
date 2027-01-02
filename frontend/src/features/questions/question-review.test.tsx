@@ -624,6 +624,16 @@ describe("Add question (S8)", () => {
     expectFilled(screen.getByRole("form", { name: "Add a question for Student D" }));
   });
 
+  it("marks each line with the same letters as the authorship map", async () => {
+    const user = userEvent.setup();
+    const members = [{ id: "sC", name: "An Nguyen" }, { id: "sD", name: "Binh Nguyen" }];
+    show({ "GET /repositories/r2/authorship": () => jsonResponse({ ...OVERVIEW, members }) });
+    await user.selectOptions(within(await openForm(user)).getByRole("combobox", { name: "File" }), CART);
+
+    expect((await screen.findAllByLabelText("Written by Binh Nguyen")).map((line) => line.textContent)).toEqual(Array(8).fill("BN"));
+    expect(screen.getAllByLabelText("Written by An Nguyen").map((line) => line.textContent)).toEqual(Array(4).fill("AN"));
+  });
+
   it("works with the keyboard alone, and gives the focus back", async () => {
     const user = userEvent.setup();
     show({ [ADD]: () => jsonResponse(MINE, { status: 201 }) });
