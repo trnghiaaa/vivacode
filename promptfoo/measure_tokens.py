@@ -96,18 +96,16 @@ ALL, FIRST, SECOND = slice(None), slice(0, 4), slice(4, 8)
 # (what, part, words, effort)
 CASES = {
     "openai/gpt-oss-20b": [
-        *[("demo", ALL, None, None)] * 3,
-        *[("demo", ALL, None, "low")] * 4,
-        *[("demo", ALL, 150, "low")] * 2,
-        *[("quality", ALL, None, None)] * 2,
-        *[("quality", ALL, None, "low")] * 3,
-        *[("demo", FIRST, None, "low"), ("demo", SECOND, None, "low")] * 2,
+        *[("demo", ALL, None, "low")] * 8,
+        *[("demo", ALL, None, "medium")] * 5,
     ],
     "openai/gpt-oss-120b": [
-        *[("demo", ALL, None, "low")] * 3,
-        *[("quality", ALL, None, "low")] * 3,
+        *[("demo", ALL, None, "low")] * 4,
+        *[("demo", ALL, None, "medium")] * 4,
     ],
 }
+# Normal thinking gets a higher limit: at Groq's default the answer is cut off.
+MEDIUM_MAX_TOKENS = 5000
 
 
 def repaired(content: str) -> tuple[str, int]:
@@ -155,6 +153,8 @@ def measure(model: str) -> None:
     def effort_hook(request: httpx.Request) -> None:
         if last.get("effort") and request.url.path.endswith("completions"):
             body = json.loads(request.content) | {"reasoning_effort": last["effort"]}
+            if last["effort"] == "medium":
+                body["max_completion_tokens"] = MEDIUM_MAX_TOKENS
             data = json.dumps(body).encode()
             request.stream = httpx.ByteStream(data)
             request._content = data
@@ -216,7 +216,7 @@ def measure(model: str) -> None:
                 f"| {seconds:.1f}s | finish={last['finish']} | limit={last['limit']} | app={strict} moved={moved} | {report}",
                 flush=True,
             )
-            time.sleep(max(2, (7000 - int(last["left"] or 0)) / 130))
+            time.sleep(max(2, (7900 - int(last["left"] or 0)) / 130))
             break
 
 
