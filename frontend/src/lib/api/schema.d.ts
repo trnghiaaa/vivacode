@@ -2507,6 +2507,8 @@ export interface components {
             id: string;
             /** Message */
             message: string;
+            /** Retries Left */
+            retries_left: number;
         };
         /**
          * FileAuthorship
@@ -2776,6 +2778,8 @@ export interface components {
             steps: string[];
             /** Error */
             error: string | null;
+            /** Retries Left */
+            retries_left: number;
         };
         /** LLMUsageOut */
         LLMUsageOut: {

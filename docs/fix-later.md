@@ -246,13 +246,6 @@ Added with the repository import job (PBI-08, week 6).
 - **Change:** refuse repositories over a set size before or during the clone, for example by reading the size from the GitHub API first, or by watching the temporary folder's size and stopping git when it passes a limit. Show a plain error like the 50,000-line one.
 - **Where:** `backend/src/vivacode/analysis/clone.py`, `import_and_inspect_repo()` and `_run_git()`.
 
-### Retry stays on L7 after the last import retry
-
-- **Fix when:** the Job shape is next changed, or if lecturers find the refused Retry confusing in testing (week 9).
-- **Now:** the Job schema has no attempt count, so L7 cannot tell that a failed import has used its 3 retries. Retry stays visible; clicking it gets `409 conflict` "This job has reached the maximum of 3 retries.", which L7 shows under the error. Re-import still works.
-- **Change:** add `retries_left` (or `attempts`) to the `Job` schema, regenerate the API types, and on L7 hide Retry when none are left, with a line pointing to Re-import. L5's failed-job Retry can use the same field.
-- **Where:** `backend/src/vivacode/schemas/common.py` (`Job`), `backend/src/vivacode/services/jobs.py`, `job_to_schema()`; `frontend/src/features/teams/team-repository.tsx`, `ImportProgress`.
-
 ### Suggested cap uses estimated token numbers
 
 - **Fix when:** once vivas with the real AI (the team test run or the pilot) have logged enough follow-up calls in `LLMCall`. The load test (PBI-55) can't give these numbers: its 700 tokens per follow-up call come from the fake AI's short answers.

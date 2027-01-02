@@ -9184,12 +9184,17 @@
           "message": {
             "type": "string",
             "title": "Message"
+          },
+          "retries_left": {
+            "type": "integer",
+            "title": "Retries Left"
           }
         },
         "type": "object",
         "required": [
           "id",
-          "message"
+          "message",
+          "retries_left"
         ],
         "title": "FailedJob"
       },
@@ -9779,6 +9784,10 @@
               }
             ],
             "title": "Error"
+          },
+          "retries_left": {
+            "type": "integer",
+            "title": "Retries Left"
           }
         },
         "type": "object",
@@ -9790,7 +9799,8 @@
           "progress",
           "current_step",
           "steps",
-          "error"
+          "error",
+          "retries_left"
         ],
         "title": "Job",
         "description": "A background job as GET /jobs/{id} returns it (engineering guide 6.3)."

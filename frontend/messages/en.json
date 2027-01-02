@@ -707,6 +707,7 @@
     "noMembers": "No members yet",
     "vivasDone": "{done} of {total} open vivas done",
     "noAuthors": "No student commits were found. Pick another commit or check the repository on the team's page.",
+    "noRetries": "No retries are left. Use Re-import on the <link>team's page</link>.",
     "unmapped": "{count, plural, one {# Git author not mapped yet} other {# Git authors not mapped yet}}",
     "retry": "Retry",
     "retrying": "Retrying…",
@@ -717,6 +718,7 @@
     "job": {
       "title": "Generating questions",
       "failed": "Question generation stopped: {message}",
+      "noRetries": "No retries are left. Build each student's questions with Generate pool on <link>Questions</link>.",
       "done": "Questions are generated for the teams that were ready. Review them on the <link>Questions</link> tab."
     },
     "addForm": {
@@ -962,6 +964,8 @@
       "lastGood": "Last successful import: commit {sha} ({date}), imported {imported}. It stays in use until a new import succeeds.",
       "assessed": "Assessed commit {sha}, {date}",
       "failed": "The import stopped: {message}",
+      "noRetries": "No retries are left. Check the repository settings above, then use Re-import.",
+      "noRetriesLocked": "No retries are left.",
       "retry": "Retry",
       "retrying": "Retrying…",
       "openMap": "Open the authorship map"

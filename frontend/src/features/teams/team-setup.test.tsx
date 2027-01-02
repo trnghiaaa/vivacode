@@ -32,6 +32,7 @@ const importJob = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
   current_step: "picking_hot_spots",
   steps: ["cloning", "mapping", "picking_hot_spots"],
   error: null,
+  retries_left: 3,
   ...extra,
 });
 
@@ -461,12 +462,12 @@ describe("Repository against the real routes", () => {
     expect(await screen.findByText("An import is already in progress for this repository.")).toBeInTheDocument();
   });
 
-  it("says when no retry is left", async () => {
+  it("says why a retry was refused", async () => {
     const failed = importJob("failed", { current_step: "cloning", progress: 10, error: "The chosen tag was not found in this repository." });
     backend({
       team: { ...TEAM, import_job: failed },
       jobs: { j1: () => jsonResponse(failed) },
-      routes: { "POST /jobs/j1/retry": () => apiError(409, "conflict", "This job has reached the maximum of 3 retries.") },
+      routes: { "POST /jobs/j1/retry": () => apiError(409, "conflict", "A newer job has already been created for this item.") },
     });
     renderWithProviders(<TeamSetup teamId="t6" />);
     const user = userEvent.setup();
@@ -474,7 +475,30 @@ describe("Repository against the real routes", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("The import stopped: The chosen tag was not found in this repository.");
     await user.click(within(alert).getByRole("button", { name: "Retry" }));
-    expect(await within(alert).findByText("This job has reached the maximum of 3 retries.")).toBeInTheDocument();
+    expect(await within(alert).findByText("A newer job has already been created for this item.")).toBeInTheDocument();
+  });
+
+  it("points to Re-import instead of Retry when no retry is left", async () => {
+    const failed = importJob("failed", { current_step: "cloning", error: "Clone failed.", retries_left: 0 });
+    backend({ team: { ...TEAM, import_job: failed }, jobs: { j1: () => jsonResponse(failed) } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "The import stopped: Clone failed. No retries are left. Check the repository settings above, then use Re-import.",
+    );
+    expect(screen.queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Re-import" })).toBeEnabled();
+  });
+
+  it("doesn't point to Re-import once a viva has started", async () => {
+    const failed = importJob("failed", { current_step: "cloning", error: "Clone failed.", retries_left: 0 });
+    backend({ team: { ...TEAM, import_job: failed, viva_started: true }, jobs: { j1: () => jsonResponse(failed) } });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("No retries are left.");
+    expect(alert).not.toHaveTextContent("Re-import");
   });
 
   it("labels the last successful import after a re-import fails", async () => {

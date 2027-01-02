@@ -230,6 +230,7 @@ def test_get_team_returns_repository_without_token_and_latest_import_job(
             "current_step": "picking_hot_spots",
             "steps": ["cloning", "mapping", "picking_hot_spots"],
             "error": None,
+            "retries_left": 3,
         }
 
 

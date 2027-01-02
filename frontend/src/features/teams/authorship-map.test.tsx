@@ -427,6 +427,7 @@ describe("AuthorshipMap", () => {
       current_step: "mapping",
       steps: ["cloning", "mapping", "picking_hot_spots"],
       error: null,
+      retries_left: 3,
     };
     const { unmount } = render({}, { team: { ...TEAM, import_job: job } });
     expect(screen.getByText("A re-import is running. This map shows the last successful import until the new one succeeds.")).toBeInTheDocument();

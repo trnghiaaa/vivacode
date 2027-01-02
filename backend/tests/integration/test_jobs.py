@@ -199,6 +199,7 @@ def test_get_job_returns_public_shape_for_lecturer_and_tutor_without_log(
             "current_step": "mapping",
             "steps": ["cloning", "mapping", "picking_hot_spots"],
             "error": None,
+            "retries_left": 3,
         }
         assert "log" not in body
 
@@ -274,6 +275,7 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
             "current_step": None,
             "steps": ["cloning", "mapping", "picking_hot_spots"],
             "error": None,
+            "retries_left": 3 - expected_attempt,
         }
         new_row = db_session.get(Job, new_id)
         assert new_row is not None
@@ -288,6 +290,8 @@ def test_retry_job_creates_new_queued_job_up_to_three_times_then_conflicts(
         db_session.commit()
         current_job = new_row
 
+    last = client.get(f"/api/v1/jobs/{current_job.id}").json()
+    assert (last["status"], last["retries_left"]) == ("failed", 0)
     fourth = client.post(
         f"/api/v1/jobs/{current_job.id}/retry",
         headers=csrf_headers(client),

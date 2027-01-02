@@ -39,8 +39,8 @@ import { formatDateTime } from "@/lib/time";
  *   plain message and Retry. While a re-import runs or after it fails, the
  *   last successful import stays in use and is labelled as such; its commit
  *   only shows in the picker once an import has succeeded. Retry is for
- *   lecturers only, at most 3 times: the server
- *   says so when no retry is left).
+ *   lecturers only, at most 3 times; with none left, the page points to
+ *   Re-import instead.
  * - Tutors see the repository read-only, and the import without Retry.
  */
 
@@ -69,7 +69,7 @@ export function TeamRepository({
   /** The import job the page follows. */
   job: Job | null;
   retrying: boolean;
-  /** Why the last Retry was refused, for example no retries left. */
+  /** Why the last Retry was refused, for example a newer import. */
   retryError: string | null;
   onStarted: (jobId: string) => void;
   onRetry: (jobId: string) => void;
@@ -425,11 +425,14 @@ function ImportProgress({
           job.status === "failed" ? (
             <>
               {t("failed", { message: job.error ?? "" })}{" "}
-              {canRetry ? (
+              {!canRetry ? null : job.retries_left > 0 ? (
                 <Button variant="link" disabled={retrying} onClick={() => onRetry(job.id)}>
                   {retrying ? t("retrying") : t("retry")}
                 </Button>
-              ) : null}
+              ) : (
+                // Once a viva has started, Re-import is gone too; the form above says so.
+                t(team.viva_started ? "noRetriesLocked" : "noRetries")
+              )}
               {retryError ? <span className="mt-1 block">{retryError}</span> : null}
             </>
           ) : undefined

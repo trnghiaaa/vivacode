@@ -271,6 +271,8 @@ class PersonRef(BaseModel):
 class FailedJob(BaseModel):
     id: uuid.UUID
     message: str
+    # As in Job.
+    retries_left: int
 
 
 class TeamPipeline(BaseModel):

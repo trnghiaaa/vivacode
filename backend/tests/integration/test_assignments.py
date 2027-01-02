@@ -482,6 +482,7 @@ def test_get_assignment_team_pipeline_reflects_repository_and_import_states(
     assert by_name["T4 Failed"]["failed_job"] == {
         "id": str(j_failed.id),
         "message": "Repo not found.",
+        "retries_left": 3,
     }
 
     assert by_name["T5 Analysed No Aliases"]["steps"]["analysed"] == "done"
@@ -573,7 +574,11 @@ def test_get_assignment_retry_failed_import_clears_failed_job_and_sets_running(
 
     before = client.get(f"/api/v1/assignments/{assignment.id}").json()["teams"][0]
     assert before["steps"]["analysed"] == "failed"
-    assert before["failed_job"] == {"id": str(failed_job.id), "message": "Clone failed."}
+    assert before["failed_job"] == {
+        "id": str(failed_job.id),
+        "message": "Clone failed.",
+        "retries_left": 3,
+    }
 
     retry_resp = _send(client, "POST", f"/jobs/{failed_job.id}/retry")
     assert retry_resp.status_code == 202
@@ -638,6 +643,7 @@ def test_reimport_failure_after_success_updates_pipeline_and_progress_while_keep
         current_step="cloning",
         error="Commit not found.",
         created_at=t0 + timedelta(minutes=1),
+        attempts=3,
     )
     sign_in(client, owner)
 
@@ -656,4 +662,5 @@ def test_reimport_failure_after_success_updates_pipeline_and_progress_while_keep
     assert assign_body["teams"][0]["failed_job"] == {
         "id": str(failed_reimport.id),
         "message": "Commit not found.",
+        "retries_left": 0,
     }

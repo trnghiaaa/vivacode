@@ -34,8 +34,8 @@ import { signInPathFor } from "@/lib/auth/routes";
  * - A row per team: name (opens Team and repo setup, L7), members, and its
  *   pipeline: Repo added → Analysed → Authors mapped → Questions generated →
  *   Questions approved → Vivas done → Reviewed. Under it, one line: a failed
- *   job with Retry, a repo with no student commits, Git authors still to map,
- *   or how many vivas are done.
+ *   job with Retry (or Re-import, once its retries are used up), a repo with no
+ *   student commits, Git authors still to map, or how many vivas are done.
  * - While a step is in progress the assignment is checked every 2 seconds;
  *   a question generation job shows its own steps until it ends.
  */
@@ -56,7 +56,8 @@ type Outcome = { tone: "info" | "error"; content: React.ReactNode; requestId?: s
 /**
  * Questions are generated for the whole assignment once (M6). A team is ready
  * for that while its authors are mapped and it has no questions yet. A failed
- * job is retried from its panel instead.
+ * job is retried from its panel instead; once its retries are used up, pools are
+ * built one student at a time with Generate pool on Questions (L9).
  */
 const isReady = (team: TeamPipeline) =>
   team.steps.authors_mapped === "done" && team.steps.questions_generated === "not_started";
@@ -310,7 +311,7 @@ function Teams({ assignment }: { assignment: AssignmentDetail }) {
   );
 }
 
-/* The generation job's steps while it runs; its error and Retry if it failed; a pointer to Questions when done. */
+/* The generation job's steps while it runs; its error and Retry if it failed; a pointer to Questions when done or out of retries. */
 function GenerationJob({
   job,
   retrying,
@@ -356,9 +357,15 @@ function GenerationJob({
           job.status === "failed" ? (
             <>
               {t("job.failed", { message: job.error ?? "" })}{" "}
-              <Button variant="link" disabled={retrying} onClick={onRetry}>
-                {retrying ? t("retrying") : t("retry")}
-              </Button>
+              {job.retries_left > 0 ? (
+                <Button variant="link" disabled={retrying} onClick={onRetry}>
+                  {retrying ? t("retrying") : t("retry")}
+                </Button>
+              ) : (
+                t.rich("job.noRetries", {
+                  link: (chunks) => <Link href={`/assignments/${assignmentId}/questions`} className="underline">{chunks}</Link>,
+                })
+              )}
             </>
           ) : undefined
         }
@@ -432,11 +439,15 @@ function TeamsTable({
                   <>
                     <span aria-hidden="true">✕ </span>
                     {team.failed_job.message}{" "}
-                    {canRetry ? (
+                    {!canRetry ? null : team.failed_job.retries_left > 0 ? (
                       <Button variant="link" disabled={retrying} onClick={() => onRetry(team.failed_job!.id)}>
                         {t("retry")}
                       </Button>
-                    ) : null}
+                    ) : (
+                      t.rich("noRetries", {
+                        link: (chunks) => <Link href={`/teams/${team.id}`} className="underline">{chunks}</Link>,
+                      })
+                    )}
                   </>
                 ) : noAuthors ? (
                   <>

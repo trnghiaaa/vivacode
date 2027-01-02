@@ -48,7 +48,7 @@ const TEAM_5: TeamPipeline = {
   steps: steps("done", "failed"),
   vivas: { done: 0, total: 0 },
   unmapped_authors: 0,
-  failed_job: { id: "j5", message: "Clone failed: repository not found. Check the URL or token." },
+  failed_job: { id: "j5", message: "Clone failed: repository not found. Check the URL or token.", retries_left: 3 },
 };
 
 const TEAM_6: TeamPipeline = {
@@ -101,6 +101,7 @@ const job = (status: Job["status"], extra: Partial<Job> = {}): Job => ({
   current_step: "validating",
   steps: ["generating", "validating"],
   error: null,
+  retries_left: 3,
   ...extra,
 });
 
@@ -339,6 +340,18 @@ describe("Generate questions", () => {
     await waitFor(() => expect(within(panel).queryByRole("alert")).not.toBeInTheDocument());
     expect(callsTo("POST", "/jobs/g1/retry")).toHaveLength(1);
   });
+
+  it("points to Generate pool when a failed generation has no retry left", async () => {
+    const failed = job("failed", { error: "The AI service is busy.", retries_left: 0 });
+    backend({ assignments: [{ ...A2, generate_job: failed }], routes: { "GET /jobs/g1": () => jsonResponse(failed) } });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+
+    const panel = await screen.findByRole("region", { name: "Generating questions" });
+    const alert = await within(panel).findByRole("alert");
+    expect(alert).toHaveTextContent("No retries are left. Build each student's questions with Generate pool on Questions.");
+    expect(within(alert).getByRole("link", { name: "Questions" })).toHaveAttribute("href", "/assignments/a2/questions");
+    expect(within(alert).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+  });
 });
 
 describe("Team actions", () => {
@@ -349,6 +362,17 @@ describe("Team actions", () => {
 
     await user.click(within(await rowOf("Team 5")).getByRole("button", { name: "Retry" }));
     expect(await screen.findByText("Trying again. The team's progress updates by itself.")).toBeInTheDocument();
+  });
+
+  it("points to Re-import when a team's failed import has no retry left", async () => {
+    const team5 = { ...TEAM_5, failed_job: { ...TEAM_5.failed_job!, retries_left: 0 } };
+    backend({ assignments: [{ ...A2, teams: [team5] }] });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+
+    const row = await rowOf("Team 5");
+    expect(row).toHaveTextContent("No retries are left. Use Re-import on the team's page.");
+    expect(within(row).getByRole("link", { name: "team's page" })).toHaveAttribute("href", "/teams/t5");
+    expect(within(row).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
   });
 
   it("adds a team and links to it", async () => {
