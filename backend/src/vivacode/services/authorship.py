@@ -567,6 +567,9 @@ def recompute_repository_integrity_flags(
         )
         for check in checks:
             check.mismatch = mismatches[check.commit_sha]
+            # Rows imported before file_path existed: keep the flag's file before it is deleted.
+            if check.file_path is None:
+                check.file_path = file_paths_by_short_sha.get(check.commit_sha[:7])
 
         session.execute(
             delete(AnalysisFlag).where(
