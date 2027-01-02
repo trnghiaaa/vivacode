@@ -124,9 +124,8 @@ def measure(model: str) -> None:
         print(model, "listed for this key:", model in ids)
     except (KeyError, ValueError):
         print(model, "the model list was refused")
-    cases = [("scoring", everything, None, None)] * 2
-    cases += [("scoring", everything, None, "low"), ("scoring", everything, 150, "low")]
-    cases += [("scoring", half, w, "low") for w in (None, 150) for half in halves]
+    first, second = slice(0, 4), slice(4, 8)
+    cases = [("scoring", part, None, "low") for part in (first, second, everything)] * 2
     for task, index, words, effort in cases:
         last["effort"] = effort
         scoring = task == "scoring"
@@ -160,7 +159,11 @@ def measure(model: str) -> None:
                 else:
                     rows = json.loads(result.content)["action"]
             except (ValueError, KeyError) as exc:
-                rows = f"invalid, the app would refuse it ({type(exc).__name__})"
+                errors = getattr(exc, "errors", lambda: [])()
+                rows = "REFUSED " + "; ".join(
+                    f"{'.'.join(map(str, e['loc']))}: {e['type']} {str(e['input'])[:60]!r}"
+                    for e in errors[:3]
+                )
             total = (result.tokens_in or 0) + (result.tokens_out or 0)
             print(
                 f"{model} | {task} | {index} | words={words or 'demo'} | effort={effort or 'default'} | "
@@ -169,7 +172,7 @@ def measure(model: str) -> None:
                 f"limit={last['limit']} left={last['left']} | answer={rows}",
                 flush=True,
             )
-            time.sleep(35)
+            time.sleep(25)
             break
 
 
