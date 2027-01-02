@@ -784,7 +784,7 @@
     "timing": {
       "title": "Timing",
       "lockedLead": "Timing is locked.",
-      "locked": "{count, plural, one {# student has started a viva} other {# students have started a viva}}, so everyone keeps the same rules. The viva window can still be extended.",
+      "locked": "{count, plural, =0 {Vivas were started and their data has since been deleted, but the timing stays as it was.} one {# student has started a viva, so everyone keeps the same rules.} other {# students have started a viva, so everyone keeps the same rules.}} The viva window can still be extended.",
       "thinking": "Thinking time",
       "thinkingHelp": "0 to 30 s",
       "answer": "Answer limit",
