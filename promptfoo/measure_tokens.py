@@ -11,9 +11,13 @@ import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import httpx
+import yaml
+from checks import scores as check_scores
 from prompts import BACKEND_SEED, _sent_by
+from prompts import scoring as quality_prompt
 from vivacode.ai.openai_compatible import GROQ_BASE_URL, OpenAICompatibleProvider
 from vivacode.ai.prompts import load_prompt
 from vivacode.ai.provider import ProviderError
@@ -42,8 +46,8 @@ def answer(index: int, words: int | None) -> str:
     return " ".join(text.split()[:words])
 
 
-def scoring_messages(words: int | None, part: slice = slice(None)) -> list:
-    questions = [
+def demo_questions(words: int | None, part: slice) -> list[ScoringQuestion]:
+    return [
         ScoringQuestion(
             question_id=uuid.uuid5(COURSE, str(index)),
             text=question["text"],
@@ -53,6 +57,10 @@ def scoring_messages(words: int | None, part: slice = slice(None)) -> list:
         )
         for index, question in list(enumerate(QUESTIONS))[part]
     ]
+
+
+def scoring_messages(words: int | None, part: slice = slice(None)) -> list:
+    questions = demo_questions(words, part)
     return json.loads(
         _sent_by(lambda r: score_viva(r, load_prompt("scoring"), questions, course_id=COURSE))
     )
@@ -79,24 +87,72 @@ def follow_up_messages(index: int, words: int | None) -> list:
     )
 
 
+QUALITY = next(
+    test["vars"] | {"fixture": "even_split", "student": "binh"}
+    for test in yaml.safe_load(open("viva.yaml", encoding="utf-8"))["tests"]
+    if "viva" in test["vars"]
+)
+ALL, FIRST, SECOND = slice(None), slice(0, 4), slice(4, 8)
+# (what, part, words, effort)
+CASES = {
+    "openai/gpt-oss-20b": [
+        *[("demo", ALL, None, None)] * 3,
+        *[("demo", ALL, None, "low")] * 4,
+        *[("demo", ALL, 150, "low")] * 2,
+        *[("quality", ALL, None, None)] * 2,
+        *[("quality", ALL, None, "low")] * 3,
+        *[("demo", FIRST, None, "low"), ("demo", SECOND, None, "low")] * 2,
+    ],
+    "openai/gpt-oss-120b": [
+        *[("demo", ALL, None, "low")] * 3,
+        *[("quality", ALL, None, "low")] * 3,
+    ],
+}
+
+
+def repaired(content: str) -> tuple[str, int]:
+    """The answer with a `confidence` found inside `scores` moved out, and how many were."""
+    try:
+        data = json.loads(content)
+        moved = 0
+        for question in data["questions"]:
+            if "confidence" in question["scores"]:
+                question.setdefault("confidence", question["scores"].pop("confidence"))
+                moved += 1
+    except (ValueError, KeyError, TypeError):
+        return content, 0
+    return json.dumps(data), moved
+
+
+def demo_report(content: str, words: int | None, part: slice) -> str:
+    """Totals beside the demo's own, and quotes the app cannot find in the answer."""
+    parsed = ScoringResult.model_validate_json(content)
+    questions = demo_questions(words, part)
+    got = {q.question_id for q in parsed.questions}
+    missing = [i for i, q in enumerate(questions) if str(q.question_id) not in got]
+    if missing:
+        return f"INCOMPLETE, missing {missing}"
+    router = SimpleNamespace(complete=lambda *_, **__: SimpleNamespace(parsed=parsed))
+    scored = score_viva(router, load_prompt("scoring"), questions, course_id=COURSE)
+    totals = [sum(score.value for score in q.scores) for q in scored.questions]
+    flags = [kind for q in scored.questions for kind, _ in q.flags]
+    return f"totals={totals} demo={EXPECTED[part]} flags={flags}"
+
+
 def measure(model: str) -> None:
     last: dict = {}
 
     def keep(response: httpx.Response) -> None:
         response.read()
-        last["limit"] = response.headers.get("x-ratelimit-limit-tokens")
         last["left"] = response.headers.get("x-ratelimit-remaining-tokens")
-        last["status"] = response.status_code
-        if response.status_code >= 400:
-            with contextlib.suppress(ValueError, AttributeError):
-                last["code"] = response.json().get("error", {}).get("code")
-        if response.status_code == 200:
-            usage = response.json().get("usage") or {}
-            last["reasoning"] = (usage.get("completion_tokens_details") or {}).get(
-                "reasoning_tokens"
-            )
+        last["limit"] = response.headers.get("x-ratelimit-limit-tokens")
+        with contextlib.suppress(ValueError, AttributeError, LookupError, TypeError):
+            data = response.json()
+            last["code"] = (data.get("error") or {}).get("code")
+            last["finish"] = data["choices"][0]["finish_reason"]
+            last["reasoning"] = data["usage"]["completion_tokens_details"]["reasoning_tokens"]
 
-    def low(request: httpx.Request) -> None:
+    def effort_hook(request: httpx.Request) -> None:
         if last.get("effort") and request.url.path.endswith("completions"):
             body = json.loads(request.content) | {"reasoning_effort": last["effort"]}
             data = json.dumps(body).encode()
@@ -107,9 +163,8 @@ def measure(model: str) -> None:
     client = httpx.Client(
         base_url=GROQ_BASE_URL.rstrip("/") + "/",
         timeout=120,
-        event_hooks={"request": [low], "response": [keep]},
+        event_hooks={"request": [effort_hook], "response": [keep]},
     )
-    auth = {"Authorization": "Bearer " + os.environ["GROQ_API_KEY"]}
     provider = OpenAICompatibleProvider(
         name="groq",
         base_url=GROQ_BASE_URL,
@@ -117,62 +172,51 @@ def measure(model: str) -> None:
         default_model=model,
         client=client,
     )
-    halves = (slice(0, 4), slice(4, 8))
-    everything = slice(None)
-    try:
-        ids = [m["id"] for m in client.get("models", headers=auth).json()["data"]]
-        print(model, "listed for this key:", model in ids)
-    except (KeyError, ValueError):
-        print(model, "the model list was refused")
-    first, second = slice(0, 4), slice(4, 8)
-    cases = [("scoring", part, None, "low") for part in (first, second, everything)] * 2
-    for task, index, words, effort in cases:
-        last["effort"] = effort
-        scoring = task == "scoring"
-        messages = scoring_messages(words, index) if scoring else follow_up_messages(index, words)
-        for _ in range(3):
+    for what, part, words, effort in CASES[model]:
+        label = f"{model[11:]} | {what} {part.start or 0}-{part.stop or 'end'} | words={words or 'own'} | effort={effort or 'default'}"
+        messages = (
+            scoring_messages(words, part)
+            if what == "demo"
+            else json.loads(quality_prompt({"vars": QUALITY}))
+        )
+        for _ in range(4):
+            last.update(effort=effort, finish=None, reasoning=None, code=None)
             started = time.monotonic()
             try:
-                result = provider.complete(
-                    task, messages, ScoringResult if scoring else FollowUpDecision
-                )
+                result = provider.complete("scoring", messages, ScoringResult)
             except ProviderError as exc:
-                print(model, task, words, effort, "error", exc.status_code, last.get("code"), flush=True)
+                print(f"{label} | ERROR {exc.status_code} {last['code']}", flush=True)
                 if exc.status_code in (401, 403, 404):
                     return
-                time.sleep(min(exc.retry_after or 60, 60) + 1)
-                continue
+                if exc.status_code == 429:
+                    time.sleep(min(exc.retry_after or 60, 60) + 1)
+                    continue
+                time.sleep(40)
+                break
             seconds = time.monotonic() - started
+            content, moved = repaired(result.content)
             try:
-                if scoring:
-                    parsed = ScoringResult.model_validate_json(result.content)
-                    names = {value: int(key[1]) for key, value in NAMES.items()}
-                    rows = [
-                        (
-                            names.get(q.question_id),
-                            q.scores.understanding.value
-                            + q.scores.reasoning.value
-                            + q.scores.ownership.value,
-                        )
-                        for q in parsed.questions
-                    ]
+                ScoringResult.model_validate_json(result.content)
+                strict = "accepted"
+            except ValueError:
+                strict = "REFUSED"
+            try:
+                if what == "demo":
+                    report = demo_report(content, words, part)
                 else:
-                    rows = json.loads(result.content)["action"]
-            except (ValueError, KeyError) as exc:
-                errors = getattr(exc, "errors", lambda: [])()
-                rows = "REFUSED " + "; ".join(
-                    f"{'.'.join(map(str, e['loc']))}: {e['type']} {str(e['input'])[:60]!r}"
-                    for e in errors[:3]
-                )
-            total = (result.tokens_in or 0) + (result.tokens_out or 0)
+                    checked = check_scores(
+                        content, {"vars": QUALITY, "provider": {"label": "groq"}}
+                    )
+                    report = f"pass={checked['pass']} {checked['reason']}"
+            except Exception as exc:  # noqa: BLE001
+                report = f"{type(exc).__name__}: {str(exc)[:150]!r}"
             print(
-                f"{model} | {task} | {index} | words={words or 'demo'} | effort={effort or 'default'} | "
-                f"in={result.tokens_in} out={result.tokens_out} "
-                f"(reasoning={last.get('reasoning')}) total={total} | {seconds:.1f}s | "
-                f"limit={last['limit']} left={last['left']} | answer={rows}",
+                f"{label} | in={result.tokens_in} out={result.tokens_out} "
+                f"(thinking={last['reasoning']}) total={(result.tokens_in or 0) + (result.tokens_out or 0)} "
+                f"| {seconds:.1f}s | finish={last['finish']} | limit={last['limit']} | app={strict} moved={moved} | {report}",
                 flush=True,
             )
-            time.sleep(25)
+            time.sleep(max(2, (7000 - int(last["left"] or 0)) / 130))
             break
 
 

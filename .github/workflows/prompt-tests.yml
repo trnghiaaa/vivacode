@@ -46,4 +46,4 @@ jobs:
       - name: Token use of real calls
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-        run: uv run --locked --project ../backend python measure_tokens.py openai/gpt-oss-120b
+        run: uv run --locked --project ../backend python measure_tokens.py openai/gpt-oss-20b openai/gpt-oss-120b
