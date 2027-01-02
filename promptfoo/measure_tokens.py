@@ -4,6 +4,7 @@ Sends the app's own prompts for the demo questions, with answers of three length
 Prints numbers only. One thread for each model: Groq limits each model separately.
 """
 
+import contextlib
 import json
 import os
 import sys
@@ -23,10 +24,14 @@ from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
 COURSE = uuid.UUID(int=0)
 POOL = json.loads((BACKEND_SEED / "questions.json").read_text("utf-8"))["students"]["student1"]
 QUESTIONS = [entry for entry in POOL if entry["in_viva"]]
+SCRIPT = json.loads((BACKEND_SEED / "viva.json").read_text("utf-8"))["questions"]
+EXPECTED = [sum(value for value, _ in entry["scores"].values()) for entry in SCRIPT]
 ANSWERS = [
     " ".join(answer["text"] for answer in entry["answers"])
     for entry in json.loads((BACKEND_SEED / "viva.json").read_text("utf-8"))["questions"]
 ]
+
+NAMES = {f"q{i}": str(uuid.uuid5(COURSE, str(i))) for i in range(len(QUESTIONS))}
 
 
 def answer(index: int, words: int | None) -> str:
@@ -37,7 +42,7 @@ def answer(index: int, words: int | None) -> str:
     return " ".join(text.split()[:words])
 
 
-def scoring_messages(words: int | None) -> list:
+def scoring_messages(words: int | None, part: slice = slice(None)) -> list:
     questions = [
         ScoringQuestion(
             question_id=uuid.uuid5(COURSE, str(index)),
@@ -46,7 +51,7 @@ def scoring_messages(words: int | None) -> list:
             expected_points=question["expected_points"],
             transcript=answer(index, words),
         )
-        for index, question in enumerate(QUESTIONS)
+        for index, question in list(enumerate(QUESTIONS))[part]
     ]
     return json.loads(
         _sent_by(lambda r: score_viva(r, load_prompt("scoring"), questions, course_id=COURSE))
@@ -82,6 +87,9 @@ def measure(model: str) -> None:
         last["limit"] = response.headers.get("x-ratelimit-limit-tokens")
         last["left"] = response.headers.get("x-ratelimit-remaining-tokens")
         last["status"] = response.status_code
+        if response.status_code >= 400:
+            with contextlib.suppress(ValueError, AttributeError):
+                last["code"] = response.json().get("error", {}).get("code")
         if response.status_code == 200:
             usage = response.json().get("usage") or {}
             last["reasoning"] = (usage.get("completion_tokens_details") or {}).get(
@@ -101,6 +109,7 @@ def measure(model: str) -> None:
         timeout=120,
         event_hooks={"request": [low], "response": [keep]},
     )
+    auth = {"Authorization": "Bearer " + os.environ["GROQ_API_KEY"]}
     provider = OpenAICompatibleProvider(
         name="groq",
         base_url=GROQ_BASE_URL,
@@ -108,14 +117,24 @@ def measure(model: str) -> None:
         default_model=model,
         client=client,
     )
-    cases = [("follow_up_decision", i, w, None) for i, w in ((0, None), (1, None), (5, None))]
-    cases += [("follow_up_decision", 2, w, None) for w in (150, 300, 500)]
-    cases += [("scoring", 0, w, None) for w in (None, 150, 300)]
-    cases += [("scoring", 0, w, "low") for w in (None, 150, 300)]
+    halves = (slice(0, 4), slice(4, 8))
+    everything = slice(None)
+    try:
+        ids = [m["id"] for m in client.get("models", headers=auth).json()["data"]]
+        print(model, "listed for this key:", model in ids)
+    except (KeyError, ValueError):
+        print(model, "the model list was refused")
+    cases = [("follow_up_decision", i, None, "low") for i in (0, 1, 5)]
+    cases += [("follow_up_decision", 2, 300, "low")]
+    if model.endswith("20b"):
+        cases += [("scoring", everything, w, e) for w in (None, 150) for e in ("low", None)]
+    else:
+        cases += [("scoring", everything, None, None), ("scoring", everything, None, "low")]
+        cases += [("scoring", half, w, "low") for w in (None, 150) for half in halves]
     for task, index, words, effort in cases:
         last["effort"] = effort
         scoring = task == "scoring"
-        messages = scoring_messages(words) if scoring else follow_up_messages(index, words)
+        messages = scoring_messages(words, index) if scoring else follow_up_messages(index, words)
         for _ in range(3):
             started = time.monotonic()
             try:
@@ -123,18 +142,25 @@ def measure(model: str) -> None:
                     task, messages, ScoringResult if scoring else FollowUpDecision
                 )
             except ProviderError as exc:
-                print(model, task, words, effort, "error", exc.status_code, exc.retry_after, exc)
+                print(model, task, words, effort, "error", exc.status_code, last.get("code"), flush=True)
+                if exc.status_code in (401, 403, 404):
+                    return
                 time.sleep(min(exc.retry_after or 60, 60) + 1)
                 continue
             seconds = time.monotonic() - started
             try:
                 parsed = json.loads(result.content)
-                rows = len(parsed["questions"]) if scoring else parsed["action"]
+                rows = parsed["action"] if not scoring else [
+                    (int(key[1]), sum(c["value"] for c in q["scores"].values()))
+                    for q in parsed["questions"]
+                    for key in NAMES
+                    if NAMES[key] == q["question_id"]
+                ]
             except (ValueError, KeyError):
                 rows = "invalid"
             total = (result.tokens_in or 0) + (result.tokens_out or 0)
             print(
-                f"{model} | {task} | words={words or 'demo'} | effort={effort or 'default'} | "
+                f"{model} | {task} | {index} | words={words or 'demo'} | effort={effort or 'default'} | "
                 f"in={result.tokens_in} out={result.tokens_out} "
                 f"(reasoning={last.get('reasoning')}) total={total} | {seconds:.1f}s | "
                 f"limit={last['limit']} left={last['left']} | answer={rows}",
@@ -145,5 +171,6 @@ def measure(model: str) -> None:
 
 
 if __name__ == "__main__":
+    print("demo scores (out of 9):", list(enumerate(EXPECTED)))
     with ThreadPoolExecutor() as threads:
         list(threads.map(measure, sys.argv[1:]))
