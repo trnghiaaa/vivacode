@@ -21,7 +21,8 @@ import { cn } from "@/lib/utils";
  * email the import found, with its commits and lines, mapped to a team
  * member or marked Ignore (a bot, for example). An unmapped author blocks
  * question generation, so its row is highlighted until it is mapped and
- * saved. Tutors see the mapping without changing it.
+ * saved. Tutors see the mapping without changing it. When the import found no
+ * authors at all (only template commits, for example), it says what to do.
  *
  * The server refuses a save while an import is queued or running (409), so
  * Save waits for the import to end; a student who left the team (422) or an
@@ -53,7 +54,10 @@ export function TeamAuthors({
   const [outcome, setOutcome] = useState<Outcome | null>(null);
 
   let body: React.ReactNode;
-  if (!team.repository || (authors.isPending && !authors.isFetching)) {
+  // "None found" is the last import's result: not while a new one runs, and not after all
+  // course data was deleted (L4), which clears `imported_at`.
+  const nothingYet = authors.data?.length === 0 && (importing || !team.repository?.imported_at);
+  if (!team.repository || nothingYet || (authors.isPending && !authors.isFetching)) {
     body = <p className="m-0 mt-4 text-ink-muted">{t("waiting")}</p>;
   } else if (authors.isPending || (authors.isError && authors.isFetching)) {
     body = (
@@ -72,7 +76,11 @@ export function TeamAuthors({
       </ErrorState>
     );
   } else if (authors.data!.length === 0) {
-    body = <p className="m-0 mt-4 text-ink-muted">{t("none")}</p>;
+    body = (
+      <Notice tone="error" className="mt-4">
+        {t("none")}
+      </Notice>
+    );
   } else {
     // Remounts with the saved mapping each time the list comes back.
     body = (

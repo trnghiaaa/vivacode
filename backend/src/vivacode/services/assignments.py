@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 from pydantic import ValidationError
-from sqlalchemy import distinct, func, select
+from sqlalchemy import ColumnElement, distinct, func, select
 from sqlalchemy.orm import Session
 
 from vivacode.audit import write_audit
@@ -167,8 +167,12 @@ def _team_pipeline_status(
         analysed = "running"
 
     authors_mapped: PipelineState
-    if analysed != "done" or total_aliases == 0:
+    if analysed != "done":
         authors_mapped = "not_started"
+    elif total_aliases == 0:
+        # Nothing to map, and no student code to ask about: for example every commit up to
+        # the chosen one is a template commit. Another commit or repository is needed.
+        authors_mapped = "failed"
     elif unmapped_authors > 0:
         authors_mapped = "running"
     else:
@@ -187,7 +191,7 @@ def _team_pipeline_status(
         authors_mapped=authors_mapped,
         questions_generated="not_started",
         questions_approved="not_started",
-        # Placeholder: the viva steps wait for the student viva routes (docs/fix-later.md).
+        # assignment_detail() fills in the question and viva steps.
         vivas_done="not_started",
         reviewed="not_started",
     )
@@ -232,13 +236,34 @@ def _team_question_steps(
     return generated, approved
 
 
+def _team_viva_steps(
+    members: int, *, opened: int, done: int, reviewed: int
+) -> tuple[PipelineState, PipelineState]:
+    """The team's `vivas_done` and `reviewed` steps (L5), from how many members have a
+    viva that far.
+
+    Vivas done is `done` once every member has a submitted or reviewed viva, and
+    `running` while some have been opened; an expired or declined viva was opened but
+    never submitted, so it keeps the step `running` until it is reset and taken again.
+    Reviewed is `done` once every member's viva is reviewed, and `running` while some are.
+    """
+    vivas_done: PipelineState
+    if members > 0 and done == members:
+        vivas_done = "done"
+    else:
+        vivas_done = "running" if opened > 0 else "not_started"
+    reviewed_step: PipelineState
+    if vivas_done == "done" and reviewed == members:
+        reviewed_step = "done"
+    else:
+        reviewed_step = "running" if reviewed > 0 else "not_started"
+    return vivas_done, reviewed_step
+
+
 def _team_viva_counts(
-    session: Session, assignment_id: uuid.UUID, done: bool
+    session: Session, assignment_id: uuid.UUID, condition: ColumnElement[bool]
 ) -> dict[uuid.UUID, int]:
-    """Members per team with an opened (or, with `done`, a finished) viva."""
-    condition = (
-        VivaSession.state.in_(DONE_STATES) if done else VivaSession.state.not_in(NOT_OPENED_STATES)
-    )
+    """Members (not attempts) per team with a viva matching `condition`."""
     rows = session.execute(
         select(TeamMember.team_id, func.count(distinct(VivaSession.user_id)))
         .join(
@@ -258,11 +283,7 @@ def assignment_detail(
     course: Course,
     my_role: CourseRole,
 ) -> AssignmentDetail:
-    """The assignment with its team pipeline and students (L5).
-
-    The viva steps (`vivas_done`, `reviewed`) stay "not_started" until the
-    student viva routes exist (docs/fix-later.md).
-    """
+    """The assignment with its team pipeline and students (L5)."""
     teams = session.scalars(
         select(Team).where(Team.assignment_id == assignment.id).order_by(Team.name)
     ).all()
@@ -313,8 +334,9 @@ def assignment_detail(
     repos_by_team = {repo.team_id: repo for repo in repos}
     latest_import_jobs = latest_jobs_by_target(session, "import", [repo.id for repo in repos])
 
-    opened = _team_viva_counts(session, assignment.id, done=False)
-    done = _team_viva_counts(session, assignment.id, done=True)
+    opened = _team_viva_counts(session, assignment.id, VivaSession.state.not_in(NOT_OPENED_STATES))
+    done = _team_viva_counts(session, assignment.id, VivaSession.state.in_(DONE_STATES))
+    reviewed = _team_viva_counts(session, assignment.id, VivaSession.state == "reviewed")
 
     students = session.execute(
         select(User.id, User.display_name)
@@ -362,14 +384,23 @@ def assignment_detail(
             total_aliases=total_aliases.get(team.id, 0),
             unmapped_authors=unmapped_count,
         )
+        members = members_by_team_id.get(team.id, [])
         generated, approved = _team_question_steps(
-            steps.analysed,
-            members_by_team_id.get(team.id, []),
-            question_states,
-            latest_generation,
+            steps.analysed, members, question_states, latest_generation
+        )
+        vivas_done, vivas_reviewed = _team_viva_steps(
+            len(members),
+            opened=opened.get(team.id, 0),
+            done=done.get(team.id, 0),
+            reviewed=reviewed.get(team.id, 0),
         )
         steps = steps.model_copy(
-            update={"questions_generated": generated, "questions_approved": approved}
+            update={
+                "questions_generated": generated,
+                "questions_approved": approved,
+                "vivas_done": vivas_done,
+                "reviewed": vivas_reviewed,
+            }
         )
         team_pipelines.append(
             TeamPipeline(

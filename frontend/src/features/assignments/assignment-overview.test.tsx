@@ -165,7 +165,7 @@ describe("AssignmentOverview", () => {
     expect(team1).toHaveTextContent("Student E, Student F");
     expect(within(team1).getByRole("img", { name: "Repo added: done" })).toBeInTheDocument();
     expect(within(team1).getByRole("img", { name: "Vivas done: in progress" })).toBeInTheDocument();
-    expect(team1).toHaveTextContent("Vivas 3 of 4 done");
+    expect(team1).toHaveTextContent("3 of 4 open vivas done");
 
     const team5 = await rowOf("Team 5");
     expect(within(team5).getByRole("img", { name: "Analysed: failed" })).toBeInTheDocument();
@@ -180,6 +180,23 @@ describe("AssignmentOverview", () => {
     expect(screen.getByText("No team is ready to generate")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Generate questions" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Open vivas" })).toBeInTheDocument();
+  });
+
+  it("says what to do when a team's repo has no student commits", async () => {
+    // The generation has run, so the team is also left without questions.
+    const team9: TeamPipeline = { ...TEAM_7, id: "t9", name: "Team 9", steps: steps("done", "done", "failed", "failed") };
+    backend({ assignments: [{ ...A2, teams: [TEAM_1, team9] }] });
+    renderWithProviders(<AssignmentOverview assignmentId="a2" />);
+
+    const row = await rowOf("Team 9");
+    expect(within(row).getByRole("img", { name: "Authors mapped: failed" })).toBeInTheDocument();
+    expect(row).toHaveTextContent(
+      "No student commits were found. Pick another commit or check the repository on the team's page.",
+    );
+    expect(within(row).queryByRole("button", { name: "Retry" })).not.toBeInTheDocument();
+    // Generate pool would not help: there is no student code to ask about.
+    expect(screen.queryByText(/students without questions/)).not.toBeInTheDocument();
+    expect(screen.getByText("No team is ready to generate")).toBeInTheDocument();
   });
 
   it("lets tutors generate questions but not change teams or open vivas", async () => {

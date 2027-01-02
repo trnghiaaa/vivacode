@@ -34,7 +34,8 @@ import { signInPathFor } from "@/lib/auth/routes";
  * - A row per team: name (opens Team and repo setup, L7), members, and its
  *   pipeline: Repo added → Analysed → Authors mapped → Questions generated →
  *   Questions approved → Vivas done → Reviewed. Under it, one line: a failed
- *   job with Retry, Git authors still to map, or how many vivas are done.
+ *   job with Retry, a repo with no student commits, Git authors still to map,
+ *   or how many vivas are done.
  * - While a step is in progress the assignment is checked every 2 seconds;
  *   a question generation job shows its own steps until it ends.
  */
@@ -64,10 +65,13 @@ const isReady = (team: TeamPipeline) =>
  * After the generation job has finished, a team is marked failed when a member
  * still has no questions (added later, or skipped by the job). Generating
  * again doesn't help: their pools are built one student at a time with
- * Regenerate pool on Questions (L9).
+ * Regenerate pool on Questions (L9). A team with no Git authors is left out: it
+ * needs another commit first, as its own line says.
  */
 const needsPools = (team: TeamPipeline, assignment: AssignmentDetail) =>
-  team.steps.questions_generated === "failed" && assignment.generate_job?.status !== "failed";
+  team.steps.questions_generated === "failed" &&
+  team.steps.authors_mapped !== "failed" &&
+  assignment.generate_job?.status !== "failed";
 
 export function AssignmentOverview({ assignmentId }: { assignmentId: string }) {
   const t = useTranslations("assignment");
@@ -411,7 +415,8 @@ function TeamsTable({
       ),
       cell: (team) => {
         // One line under the cells: what went wrong, what blocks the team, or how far its vivas are.
-        const note = team.failed_job
+        const noAuthors = team.steps.authors_mapped === "failed";
+        const note = team.failed_job || noAuthors
           ? null
           : team.unmapped_authors > 0
             ? t("unmapped", { count: team.unmapped_authors })
@@ -432,6 +437,11 @@ function TeamsTable({
                         {t("retry")}
                       </Button>
                     ) : null}
+                  </>
+                ) : noAuthors ? (
+                  <>
+                    <span aria-hidden="true">✕ </span>
+                    {t("noAuthors")}
                   </>
                 ) : undefined
               }

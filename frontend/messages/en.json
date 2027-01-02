@@ -705,7 +705,8 @@
       "reviewed": "Reviewed"
     },
     "noMembers": "No members yet",
-    "vivasDone": "Vivas {done} of {total} done",
+    "vivasDone": "{done} of {total} open vivas done",
+    "noAuthors": "No student commits were found. Pick another commit or check the repository on the team's page.",
     "unmapped": "{count, plural, one {# Git author not mapped yet} other {# Git authors not mapped yet}}",
     "retry": "Retry",
     "retrying": "Retrying…",
@@ -972,7 +973,7 @@
       "loading": "Loading Git authors…",
       "loadError": "The Git authors could not be loaded",
       "waiting": "The Git authors found in the repository show here once an import has finished.",
-      "none": "The import found no Git authors.",
+      "none": "No student commits were found in this repository up to the chosen commit, so there is nobody to map and no questions can be generated. Pick another commit or check the repository, then import it again.",
       "columns": {
         "author": "Git name and email",
         "commits": "Commits",
