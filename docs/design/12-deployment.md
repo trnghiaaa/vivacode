@@ -112,4 +112,4 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret fil
 - **Supabase free projects pause** after 1 week without activity; use the app at least once a week, and check the dashboard before each pilot day.
 - **Free AI limits reset daily** and change without notice; the S9 monitor warns when a model reaches 80% of a daily limit set in `AI_DAILY_BUDGETS`.
 - Record a backup demo video in the final week, in case Wi-Fi or a service fails on the day.
-- **Keep the backend awake on pilot and demo days** with a free uptime monitor (for example, UptimeRobot) that calls `/api/v1/health` every 5 minutes. It also emails the team if the backend goes down.
+- **Keep the backend awake on pilot and demo days** with the UptimeRobot monitor `VivaCode API`, which calls `/api/v1/health` every 5 minutes and emails the team if the backend or its database goes down. Turn it on a few minutes before people arrive, because a sleeping server takes up to a minute to answer, and pause it again afterwards: a server that is always awake uses about 720 to 744 of Render's 750 free hours a month.

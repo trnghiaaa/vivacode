@@ -156,17 +156,6 @@ Added with the nightly backup (PBI-42, week 7).
 - **Change:** repeat guide 10.3 with a backup that has data, compare the row counts, then tick "Restore drill" in the plan.
 - **Where:** the private repo `vivacode-backups`, `docs/project/project-plan.md` (week 8, PBI-42).
 
-## Live site
-
-Added after the backend went live on Render (PBI-42, week 8).
-
-### The live site is slow or fails on the first visit
-
-- **Fix when:** before anyone uses the live site: the first live version, a demo or the pilot. Until then we test locally.
-- **Now:** Render's free server sleeps after about 15 minutes without traffic. On 26 Dec the first requests to a sleeping server got a 502, and the next one took 48 seconds. The UptimeRobot account exists, but no monitor is set up.
-- **Change:** add an UptimeRobot monitor that calls `/api/v1/health` every 5 minutes and emails the team when it fails. Keep it on for demo and pilot days only: a server that is always awake uses about 720 to 744 of Render's 750 free hours a month.
-- **Where:** the UptimeRobot dashboard; design section 18.
-
 ## Password reset and email
 
 Added with password reset and email sending (PBI-06, week 5).
