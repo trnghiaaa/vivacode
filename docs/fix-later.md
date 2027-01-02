@@ -217,6 +217,7 @@ Added with invites (PBI-06, week 5).
 
 - **Fix when:** decide before the first live version (week 8), since that is when students have accounts from more than one course.
 - **Now:** adding a student whose email already has an account (from another course) makes them a member at once, shown as `joined` on People (L3). `POST /courses/{id}/invites` skips them, so they get no email and only see the course the next time they sign in. Design M1 says someone with an account "joins with one click after signing in", which implies they get an invite.
+- **Decided (2 January 2027, team lead):** email them. They still join straight away, and get a short "you were added to <course>" email. Do it in one pull request with the reply-to-appeal email, so both new template names share one migration, and correct design M1.
 - **Option:** keep it and change design M1 to say existing accounts join straight away, or send these students a short "you were added to <course>" email when they are added (a new email template), or send them a normal invite and make them a member only when they accept.
 - **Where:** `backend/src/vivacode/services/courses.py`, `add_student()`; `backend/src/vivacode/services/csv_import.py`, `import_students()` (adds every existing account in the file the same way); `backend/src/vivacode/services/invites.py`, `send_student_invites()`; `docs/design/02-features.md` (M1).
 
@@ -313,6 +314,7 @@ Added with the authorship analysis (PBI-15, week 6).
 
 - **Fix when:** decide before the pilot. The demo students' badges are all different within a team (N, T and V; L and P), so the demo doesn't need it.
 - **Now:** each student's one-letter badge in the L8 code gutter and student list is the first letter of the last word of their name, which suits Vietnamese order ("Nguyen Van An" → "A"). Names written given name first, like the fixtures' and the demo seed's "Binh Tran", show the family name instead ("T"), and two students who share a family name show the same letter. Colours still tell students apart.
+- **Decided (2 January 2027, team lead):** show two letters when two members of a team would get the same one. Otherwise keep the single letter.
 - **Option:** keep it, or take the initial from a field the student sets, or show two letters when two members' initials clash.
 - **Where:** `frontend/src/features/teams/authorship-map.tsx`, `initialOf()`.
 
@@ -325,7 +327,7 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 - **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
 - **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move, moves in a teams CSV import included. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
 - **Decided (2 January 2027, team lead):** author mapping stays open once questions exist. Locking it would stop staff from correcting a wrong mapping.
-- **Change:** keep the link between a question and its hot spot when hot spots are recomputed, then run the validator again on the affected questions no student has seen. One that now fails shows as failed and can't be selected. Questions already used in a viva stay as they are.
+- **Change:** keep the link between a question and its hot spot when hot spots are recomputed, then run the validator again on the affected questions no student has seen. One that now fails shows as failed and can't be selected. If it was already approved, clear that student's approval so staff approve the questions again, unless the student's viva has started. Questions already used in a viva stay as they are.
 - **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
 ## Questions written by hand
@@ -347,6 +349,7 @@ Added with redaction and secret scanning (PBI-86, week 7).
 
 - **Fix when:** decide before the pilot, when real student names replace the demo accounts.
 - **Now:** every part of a student's or Git author's name (3 letters or more), and each email or `noreply` username, is replaced with "the author" wherever it appears as a whole word, in any case, unless it is on the list of about 300 common code words. A name part that is also an ordinary word reaches into code: a demo account called "Test Student" turns `student.name` into `the author.name` in what the AI sees. Validation uses the same redacted text and saved snippets keep the original, so nothing breaks, but the AI reads less accurate code.
+- **Decided (2 January 2027, team lead):** keep matching names in any case, also in code, because a name written in lowercase must not reach the AI. What is left is adding common words to the list once we have real class rosters.
 - **Option:** match name parts case-sensitively in code and case-insensitively only in comments and transcripts, or add more words to the list after checking real class rosters.
 - **Where:** `backend/src/vivacode/ai/redaction.py`, `_name_pattern()`, `_is_safe_part()` and `_COMMON_IDENTIFIERS`.
 
@@ -401,6 +404,7 @@ Added with the review routes (PBI-24, week 7).
 
 - **Found:** PBI-38, sorting and filters, week 10.
 - **What:** L11's Previous, Next and "3 of 24" always follow the whole class, flagged first, whatever filter or sort was chosen on L10. A tutor who filters L10 by Submitted and one team, and opens the first viva, gets other teams' vivas and reviewed ones from Next. L10 keeps its choices only while it is open, so going back to it starts from the defaults again.
+- **Decided (2 January 2027, team lead):** fix it: Previous, Next and the count follow L10's filters and sort. Do it after #137 is merged, because both change L11.
 - **Option:** keep L10's filters and sort in its URL, pass them on in the Review links, and have the review route take them for its position, or leave it as it is if nobody misses it in the pilot.
 - **Where:** `frontend/src/features/review/vivas-list.tsx` (`List()`), `frontend/src/features/review/viva-review.tsx`, `backend/src/vivacode/services/reviews.py` (`_position()`).
 
@@ -408,6 +412,7 @@ Added with the review routes (PBI-24, week 7).
 
 - **Fix when:** the team decides students should be told; the design's email list has no such email.
 - **Now:** the student sees the reply to their appeal only when they open Student home (ST1). The card says a reply will show there.
+- **Decided (2 January 2027, team lead):** send the email.
 - **Change:** add a "Reply to your appeal" email that links to ST1 and leaves the reply's text out, and send it after the commit, as `send_appeal()` does. It needs a new name in `EMAIL_TEMPLATES`, a migration for that table's check constraint, and a row in design section 5 (Emails).
 - **Where:** `backend/src/vivacode/services/appeals.py` (`reply_to_appeal()`), `backend/src/vivacode/email/templates.py`, and the `EmailLog` model.
 
@@ -433,6 +438,7 @@ Added with the consent and decline routes (PBI-10, week 6).
 
 - **Fix when:** decide before the first live version (week 8).
 - **Now:** declining is allowed only from `ready` and `consent`. A student who consented and is on the mic check (`mic_check`) gets `conflict` from `POST /vivas/{id}/decline-consent`; they can only leave the page. The design doesn't say whether consent can be withdrawn before the viva starts.
+- **Decided (2 January 2027, team lead):** allow it during the mic check too, as described below. After the viva starts nothing changes.
 - **Option:** keep it, and say so in design section 10, or allow declining from `mic_check` too (clear `consent_at`, `consent_version` and the mic check, and email the lecturers as for any decline). After the viva starts, withdrawing would mean deleting the recordings, which is the student data deletion (L4).
 - **Where:** `backend/src/vivacode/viva/state_machine.py`, `DECLINE_FROM`; `docs/design/06-viva-state-machine.md` ("Student does not consent").
 
@@ -497,6 +503,7 @@ Added with the student viva routes (PBI-20, week 7).
 
 - **Fix when:** decide before the pilot (week 8 or 9) whether lecturers should also be emailed when a viva is submitted automatically at grace expiry.
 - **Now:** design section 5 ("Emails the system sends") lists `"Viva submitted"` for when `"Student submits"`, and `submit_overdue_vivas()` runs inside a tick savepoint where network email I/O should not run, so overdue auto-submissions enqueue scoring without sending an email.
+- **Decided (2 January 2027, team lead):** don't send it. Vivas list (L10) already shows the viva as submitted. What is left is saying so in design section 5 (Emails), then removing this entry.
 - **Change:** if lecturers should be notified on overdue auto-submit too, collect auto-submitted session IDs during `submit_overdue_vivas()` and send opted-in lecturer emails after `run_tick()` commits.
 - **Where:** `backend/src/vivacode/services/viva_expiry.py`, `submit_overdue_vivas()`; `backend/src/vivacode/tasks/tick.py`.
 
@@ -564,6 +571,7 @@ Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, w
 
 - **Fix when:** when the "Two copies of the cited code" entry above is settled, or before the pilot if students find the code hard to follow.
 - **Now:** `GET /vivas/{id}/next` sends `code.snippet`, the cited lines only (guide 6.3), so the "Show lines around" switch on ST4 is hidden: there is nothing around the lines to show. L9 and L11 show lines around the cited ones.
+- **Decided (2 January 2027, team lead):** show 3 lines either side of the cited ones, as L11 does. Do it with "Two copies of the cited code", after #137 and #121 are merged, because they change the same files.
 - **Change:** decide whether the viva shows lines around the cited ones. If yes, add them to `TurnCodeOut` from the shared helper (with the first line number), and the switch comes back by itself.
 - **Where:** `backend/src/vivacode/services/vivas.py`, `_turn_next_out()`; `frontend/src/features/viva/viva-session.tsx`, `TurnScreen` (`hasAround`).
 
@@ -632,6 +640,7 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 
 - **Fix when:** before the first real-data course (week 8 pilot); a decision for the team lead and Backend core.
 - **Now:** design section 15 originally named only audio, transcripts, repository analysis, mappings and authorship, so that is all the deletes remove (section 15 now lists them). They keep: `Accommodation` rows (the lecturer's `note`), `EmailLog` rows (the student's email address), `Job` rows and their `log` (a course delete already removes the `generate` ones), the team's `RepositoryFile.content` and `line_emails` after one student's delete (the team's code and every author's Git email, shared with the other students), and `Repository.access_token_encrypted` after a course delete or retention. `LLMCall` keeps metadata only, which is fine.
+- **Decided (2 January 2027, team lead):** do what the likely answer below says, before any real student data. The team's files and Git emails stay after one student's delete, because the other students need them.
 - **Change:** decide each one. The likely answer: a student delete also removes their `Accommodation` rows and their `EmailLog` rows for the course; a course delete and retention also remove `Accommodation`, `EmailLog` and `Job` rows for the course and clear the access token. Then update the two lists of what goes and what stays in design section 15 (Privacy controls).
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_student_data()`, `_course_data()` and the module docstring), `docs/design/10-quality-security-privacy.md` (Privacy controls).
 
@@ -681,5 +690,6 @@ Added when the delete tasks went into the plan (PBI-07, week 9).
 
 - **Found:** PBI-42, nightly backups, week 7.
 - **What:** `backup.yml` dumps only the database. Answer and practice audio live in Supabase Storage, which the free plan doesn't back up either. After a restore, `Turn` rows still point to their audio keys, but if Storage itself was lost, review pages can't play those answers. Transcripts and scores are in the database, so a viva can still be reviewed from its transcript. This follows design section 18, which only names `pg_dump`.
+- **Decided (2 January 2027, team lead):** don't back up the audio. What is left is writing it down as a known limitation in design section 18 (Backups), guide 10.3 and the deployment guide, then removing this entry.
 - **Option:** keep it as it is and say so in the restore drill (week 8) and the deployment guide, or copy the audio bucket every night too (an encrypted archive next to the dump, with the same 7-day limit so section 15's deletion promise still holds). Copying audio uses far more artifact storage (500 MB free for a private repo) and Actions minutes, so decide as a team; either way, update design section 18 (Backups) and guide 10.3.
 - **Where:** `backup.yml` in `vivacode-backups`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).
