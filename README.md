@@ -157,7 +157,7 @@ vivacode/
 ├── promptfoo/                # Prompt regression test configs and validator cases
 ├── load-tests/               # Locust load-test scripts
 ├── docs/                     # Design specification, engineering guide, UI style guide, and project docs
-├── .github/                  # GitHub Actions workflows (CI, e2e, prompt tests, tick, backups) and PR template
+├── .github/                  # GitHub Actions workflows (CI, e2e, prompt tests, tick) and PR template
 ├── docker-compose.yml        # Local stack: Postgres, Mailpit, backend, and frontend
 ├── .env.example              # Environment variable template
 └── .pre-commit-config.yaml   # Formatting, linting, and secret-scan hooks

@@ -177,7 +177,7 @@ vivacode/
 │   ├── student-guide.md
 │   └── deployment-guide.md
 ├── .github/
-│   ├── workflows/                # ci.yml, e2e.yml, prompt-tests.yml, tick.yml, backup.yml
+│   ├── workflows/                # ci.yml, e2e.yml, prompt-tests.yml, tick.yml
 │   ├── pull_request_template.md
 │   └── dependabot.yml
 ├── docker-compose.yml
@@ -701,7 +701,6 @@ Rules:
 | `e2e.yml` | Every push to `main` and every pull request into `main`, and by hand on `dev` about twice a week (pushes to `dev` are off for now to save Actions minutes, see `docs/fix-later.md`) | Builds the stack with Docker Compose and runs Playwright with the fake microphone and fake AI |
 | `prompt-tests.yml` | Manual (`workflow_dispatch`), with a choice of provider | The validator cases, then question generation, follow-ups and scoring on the fixture repos with the Actions secret `GROQ_API_KEY` or `GEMINI_API_KEY` (and the variable `GEMINI_MODEL`). The results are kept as an artifact for 14 days |
 | `tick.yml` | Every 15 minutes (`cron`), and by hand | Calls `POST /api/v1/internal/tick` with the `X-Cron-Secret` header, using the Actions secrets `PRODUCTION_API_URL` (the Render backend's address) and `CRON_SECRET` (the same value as on Render). Retries for a minute while a sleeping server wakes. Runs only when the repository variable `TICK_ENABLED` is `true` (off until production is live), and does nothing and passes while either secret is missing |
-| `backup.yml` | Nightly (`cron`), and by hand | `pg_dump` of production's tables, encrypted with `BACKUP_ENCRYPTION_KEY`, kept as an artifact for 7 days, so the last 7 exist (10.3). Does nothing until the `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` Actions secrets are set |
 
 ### 10.2 Deploying
 
@@ -715,7 +714,7 @@ Full step-by-step setup goes in `docs/deployment-guide.md` (one of the documents
 
 ### 10.3 Backups and restoring one
 
-`backup.yml` runs every night at 02:00 Vietnam time (and by hand from the Actions tab). It dumps only our tables (`--schema=public`) with Postgres 17's `pg_dump`, encrypts the file with GPG (AES-256) using `BACKUP_ENCRYPTION_KEY`, and stores it as a workflow artifact named `db-backup-<time>` that GitHub deletes after 7 days. It needs the Actions secrets `DATABASE_URL` (production's session-pooler string, as on Render) and `BACKUP_ENCRYPTION_KEY`; until both are set it does nothing. Generate the key once with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and keep a copy in the team vault: without it no backup can be restored.
+The backup runs in its own small **private** repo, [`vivacode-backups`](https://github.com/ngtt-binh/vivacode-backups), because this repo is public and anyone signed in to GitHub can download a public repo's workflow files. Ask its owner for access. Its `backup.yml` runs every night at 02:00 Vietnam time (and by hand from the Actions tab). It dumps only our tables (`--schema=public`) with Postgres 17's `pg_dump`, encrypts the file with GPG (AES-256) using `BACKUP_ENCRYPTION_KEY`, and stores it as a workflow artifact named `db-backup-<time>` that GitHub deletes after 7 days. That repo needs the Actions secrets `DATABASE_URL` (production's session-pooler string, as on Render) and `BACKUP_ENCRYPTION_KEY`; a run without them fails, so a green run always means there is a backup. Generate the key once with `python -c "import secrets; print(secrets.token_urlsafe(48))"` and keep a copy in the team vault: without it no backup can be restored.
 
 To restore, download the artifact from the run's page, unzip it, then:
 
