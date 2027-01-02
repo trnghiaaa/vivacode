@@ -1,4 +1,3 @@
-
 """Reject NUL characters across text fields, JSON payloads, and query params (PBI-68)."""
 
 from datetime import UTC, datetime, timedelta
