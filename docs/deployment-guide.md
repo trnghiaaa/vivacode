@@ -100,7 +100,9 @@ docker compose exec -e DATABASE_URL backend python -m vivacode.create_user --rol
 unset DATABASE_URL
 ```
 
-It asks for the email, the name and the password. This way the database password never lands in your shell history. This lecturer creates the courses and invites everyone else from the People page. Don't run the demo seed on production.
+It asks for the email, the name and the password. This way the database password never lands in your shell history. This lecturer creates the courses and invites everyone else from the People page.
+
+For a public demo you can add the demo data after the team test run: run the same commands with `python -m vivacode.seed --ask-password` in place of `python -m vivacode.create_user --role lecturer`. Never leave out `--ask-password`: from a laptop, the seed would use the password published in the README. Demo accounts can't receive email, so don't send them invites or password resets. Afterwards, "Delete all course data" in the demo course's settings removes its vivas, questions and analysis, but the demo accounts and the course itself stay, and running the seed again doesn't bring the content back.
 
 Then check the live site:
 
