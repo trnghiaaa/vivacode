@@ -390,6 +390,50 @@ def test_flags_from_commit_checks_updates_mismatch_on_remap(same_owner: bool) ->
     assert all(f.file_path == "src/Order.java" for f in flags)
 
 
+def test_flags_from_commit_checks_uses_stored_file_path_without_existing_flags() -> None:
+    alice_id = uuid.uuid4()
+    bob_id = uuid.uuid4()
+    deadline = datetime(2026, 10, 10, 17, 0, tzinfo=UTC)
+    stored = CommitCheckSnapshot(
+        commit_sha="1" * 40,
+        author_email="alice@uni.edu",
+        committer_email="bob@uni.edu",
+        committed_at=deadline - timedelta(hours=5),
+        github_author_login=None,
+        pr_author_login=None,
+        pusher_login=None,
+        pushed_at=deadline + timedelta(hours=1),
+        squash_merge=False,
+        file_path="src/Order.java",
+    )
+    legacy = CommitCheckSnapshot(
+        commit_sha="2" * 40,
+        author_email="alice@uni.edu",
+        committer_email="bob@uni.edu",
+        committed_at=deadline - timedelta(hours=5),
+        github_author_login=None,
+        pr_author_login=None,
+        pusher_login=None,
+        pushed_at=None,
+        squash_merge=False,
+        file_path=None,
+    )
+
+    _, flags = flags_from_commit_checks(
+        [stored, legacy],
+        deadline=deadline,
+        email_to_user={"alice@uni.edu": alice_id, "bob@uni.edu": bob_id},
+        existing_file_paths={"2222222": "src/Legacy.java"},
+    )
+
+    stored_flags = [f for f in flags if f.commit_sha == stored.commit_sha]
+    legacy_flags = [f for f in flags if f.commit_sha == legacy.commit_sha]
+    assert {f.type for f in stored_flags} == {"commit_mismatch", "late_push"}
+    assert all(f.file_path == "src/Order.java" for f in stored_flags)
+    assert [f.type for f in legacy_flags] == ["commit_mismatch"]
+    assert legacy_flags[0].file_path == "src/Legacy.java"
+
+
 def test_flags_from_commit_checks_preserves_pr_author_mismatch() -> None:
     alice_id = uuid.uuid4()
     deadline = datetime(2026, 10, 10, 17, 0, tzinfo=UTC)

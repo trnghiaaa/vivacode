@@ -466,6 +466,7 @@ def persist_integrity_and_comment_flags(
             CommitCheck(
                 repository_id=repository_id,
                 commit_sha=commit.sha,
+                file_path=commit.file_path,
                 author_email=commit.author_email,
                 committer_email=commit.committer_email,
                 committed_at=commit.committed_at,
@@ -544,6 +545,7 @@ def recompute_repository_integrity_flags(
         snapshots = [
             CommitCheckSnapshot(
                 commit_sha=c.commit_sha,
+                file_path=c.file_path,
                 author_email=c.author_email,
                 committer_email=c.committer_email,
                 committed_at=c.committed_at,
