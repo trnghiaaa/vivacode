@@ -2,22 +2,6 @@
 
 Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged into `dev`. Placeholders and decisions to revisit, which aren't bugs, go in [fix-later.md](fix-later.md) instead.
 
-### A team with no Git authors can never generate questions
-
-- **Found:** PBI-15, connecting L7 author mapping and L8, week 6.
-- **What happens:** a repository is analysed but no Git author is found, for example when every commit up to the chosen commit is a starter template commit. L5 then keeps "Authors mapped" as not started for that team, so the team never counts as ready to generate, and L7 has nothing to map that would change this.
-- **Why:** `_team_pipeline_status` sets `authors_mapped` to `not_started` whenever `total_aliases == 0`, even after the repository is analysed. Template commits are left out of the authors in `read_commit_author_counts` and `blame_file`, so this case is reachable.
-- **Fix:** decide what the step means with no authors. Either mark it done (nothing left to map) or show a clear failed state on L5 and L7 that says no student commits were found, so the lecturer knows to pick another commit or check the repository.
-- **Where:** `backend/src/vivacode/services/assignments.py` (`_team_pipeline_status`), and `frontend/src/features/assignments/assignment-overview.tsx` if the step gets a new state.
-
-### Resend and staff invites say "sent" when the email failed
-
-- **Found:** checking L3 against the backend, week 7.
-- **What happens:** on People (L3), Resend on a student or staff row, or Invite on the staff form, always says the invite was sent. If the email fails (SMTP down, Resend refuses it), the invite is still saved and the page still says sent. Send invite and Send all now say when no email went out, because `POST /courses/{id}/invites` answers with how many were sent.
-- **Why:** `POST /invites/{id}/resend` and `POST /courses/{id}/staff-invites` answer 204 whatever `_deliver_emails()` returned, so the page cannot tell.
-- **Fix:** return the delivered count (or a `sent` flag) from both routes, as `POST /courses/{id}/invites` does, update the API section and the generated types, and show the "could not be sent" message on L3 when it is 0.
-- **Where:** `backend/src/vivacode/services/invites.py` (`resend_invite`, `create_staff_invite`), `backend/src/vivacode/api/` invite and course routes; `frontend/src/features/courses/people-view.tsx` (`resend`) and `staff-invite-form.tsx`.
-
 ### A decision during scoring blames another reviewer
 
 - **Found:** the core gate end-to-end test, PBI-26, week 7.
@@ -33,14 +17,6 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Why:** scoring joins a question's answers into one text before it checks the quotes (`_scoring_questions()`), while the review page looks for each quote in one answer at a time.
 - **Fix:** look for the quotes in the question's joined answers, then split each range back over the answers it covers.
 - **Where:** `frontend/src/lib/evidence.ts` (`evidenceRanges()`), `frontend/src/features/review/review-columns.tsx` (`TranscriptColumn`), `frontend/src/components/transcript-block.tsx`.
-
-### After deleting all course data, Generate questions no longer works
-
-- **Found:** checking L4 against the backend, PBI-37, week 8.
-- **What happens:** a lecturer deletes all course data on L4, imports the repositories again and presses Generate questions on L5. If questions had been generated before, the request is accepted and nothing happens. If vivas had been opened before, it is refused with "Questions cannot be generated after vivas are opened.", and L6 still says the timing is locked, with "0 students have started a viva". Building one student's pool at a time on L9 (Generate pool) works in both cases.
-- **Why:** the delete keeps the assignment's old `generate` job, `vivas_opened_at` and `settings_locked_at`. `enqueue_question_generation()` answers with the last job instead of starting a new one, and refuses once `vivas_opened_at` is set.
-- **Fix:** decide with "Rows the privacy deletes keep" in [fix-later.md](fix-later.md) whether a course delete gives the assignments a fresh start. If so, clear only `vivas_opened_at` in the course delete (`settings_locked_at` must stay, because the delete rules in M2 rely on it), and either delete the course's `generate` jobs or start a new job when the last one is done and no questions are left. The timing then stays locked, so also change the L6 message for when no started vivas are left: it must not say "0 students have started a viva".
-- **Where:** `backend/src/vivacode/services/privacy.py` (`_course_data()`), `backend/src/vivacode/services/questions.py` (`enqueue_question_generation()`), `frontend/src/features/assignments/assignment-settings.tsx` and `timing.locked` in `frontend/messages/en.json` (the L6 message).
 
 ### Good questions are dropped because the AI miscounts line numbers
 

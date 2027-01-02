@@ -2,17 +2,6 @@
 
 Things that work for now but must be revisited: placeholder values that wait for a table or feature that doesn't exist yet, and small decisions worth a second look. Each entry says what to change and when. Remove an entry once its fix is merged into `dev`. Bugs go in [bug.md](bug.md) instead.
 
-## Placeholders until other tables exist
-
-Added with the course, assignment and team routes (PBI-07, week 5). Each spot has a short comment in the code.
-
-### Viva steps of the team pipeline on Assignment overview (L5)
-
-- **Fix when:** the week 7 student viva routes are merged (PBI-20), and the review routes for `reviewed` (PBI-24).
-- **Now:** in `GET /assignments/{id}`, every team's `vivas_done` and `reviewed` steps stay `not_started`. The question steps, `generate_job` and each student's question status are real.
-- **Change:** work out `vivas_done` (every member's viva finished) and `reviewed` (every finished viva reviewed) from `VivaSession` and the review decision, like `_team_question_steps()` does for questions.
-- **Where:** `backend/src/vivacode/services/assignments.py`, `_team_pipeline_status()` and `assignment_detail()`.
-
 ## CI and tooling
 
 Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
@@ -633,7 +622,7 @@ Added with the privacy routes and the retention tick task (PBI-37, week 8).
 ### Rows the privacy deletes keep because the design doesn't name them
 
 - **Fix when:** before the first real-data course (week 8 pilot); a decision for the team lead and Backend core.
-- **Now:** design section 15 originally named only audio, transcripts, repository analysis, mappings and authorship, so that is all the deletes remove (section 15 now lists them). They keep: `Accommodation` rows (the lecturer's `note`), `EmailLog` rows (the student's email address), `Job` rows and their `log`, the team's `RepositoryFile.content` and `line_emails` after one student's delete (the team's code and every author's Git email, shared with the other students), and `Repository.access_token_encrypted` after a course delete or retention. `LLMCall` keeps metadata only, which is fine.
+- **Now:** design section 15 originally named only audio, transcripts, repository analysis, mappings and authorship, so that is all the deletes remove (section 15 now lists them). They keep: `Accommodation` rows (the lecturer's `note`), `EmailLog` rows (the student's email address), `Job` rows and their `log` (a course delete already removes the `generate` ones), the team's `RepositoryFile.content` and `line_emails` after one student's delete (the team's code and every author's Git email, shared with the other students), and `Repository.access_token_encrypted` after a course delete or retention. `LLMCall` keeps metadata only, which is fine.
 - **Change:** decide each one. The likely answer: a student delete also removes their `Accommodation` rows and their `EmailLog` rows for the course; a course delete and retention also remove `Accommodation`, `EmailLog` and `Job` rows for the course and clear the access token. Then update the two lists of what goes and what stays in design section 15 (Privacy controls).
 - **Where:** `backend/src/vivacode/services/privacy.py` (`_student_data()`, `_course_data()` and the module docstring), `docs/design/10-quality-security-privacy.md` (Privacy controls).
 
