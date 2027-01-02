@@ -165,7 +165,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 - The old attempt stays read-only. The new attempt uses questions the student has not seen: first the unused questions in their pool, then newly generated ones that the lecturer approves.
 - Student home shows "Your viva has been reopened" with the new deadline.
 - Every reset is written to the audit log, and the review page has a tab per attempt, labelled with its reset type.
-- **Continue instead of reset:** a viva paused after 3 interruptions or a technical problem report (S18) can be continued with its remaining time, or reset. Neither counts against the student.
+- **Continue instead of reset:** a viva paused after 3 interruptions or a technical problem report (S18) can be continued with its remaining time, or reset. After Continue, the clock waits until the student is back. Neither counts against the student.
 
 ### Emails the system sends
 
@@ -183,7 +183,7 @@ A failed question is regenerated up to 2 times with the error included in the pr
 | Invite accepted | Lecturer, if switched on in Account (L13) | A student or staff member joins the course | Must |
 | Student declined consent | Course lecturers (owner and co-owners) | Student chooses "I do not consent" (ST2) | Must |
 | Slot cancelled or moved | Students booked on that slot | Lecturer cancels or moves a booked slot; they can rebook before anyone else | Should (S13) |
-| Technical problem reported | Lecturer | A student presses "Report a technical problem" | Should (S18) |
+| Technical problem reported | Owner and co-owners | A student presses "Report a technical problem" | Should (S18) |
 | Decision ready | Student | A lecturer or tutor records the first decision or changes its outcome (not when only the staff note changes); the email doesn't say what was decided | Should (S19) |
 | Appeal sent | Course lecturers (owner and co-owners) | A student sends an appeal note; the email leaves the note out | Should (S19) |
 | Slot reminder | Booked student | 1 hour before their slot | Should (S13) |

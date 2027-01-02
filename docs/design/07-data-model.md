@@ -690,7 +690,7 @@ Each `jsonb` column has a Pydantic model in `schemas/` that validates it on ever
 
 **`Turn.pauses_ms`**: `[2400, 9100]`.
 
-**`IntegrityEvent.detail`**: depends on `type`, for example `{"seconds_away": 14}` for `tab_hidden` to `tab_visible`, `{"delay_ms": 14200, "median_ms": 3100}` for `slow_start`, or `{"clicked": 31, "target": 42}` for `line_miss`.
+**`IntegrityEvent.detail`**: depends on `type`, for example `{"seconds_away": 14}` for `tab_hidden` to `tab_visible`, `{"delay_ms": 14200, "median_ms": 3100}` for `slow_start`, `{"clicked": 31, "target": 42}` for `line_miss`, or `{"question": 3, "seconds_left": 41, "back_at": "2026-11-20T02:31:10+00:00"}` for `technical_problem` (`seconds_left` is null when no question was open; `back_at` is added when the student is back).
 
 **`SurveyResponse.answers`**: `{"q1": 4, "q2": 5, "q3": 3, "q4": 4, "q5": 2}`, each 1–5.
 
