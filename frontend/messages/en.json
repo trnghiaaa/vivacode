@@ -415,6 +415,7 @@
       "invited": "Invite sent {date}",
       "you": "{name} (you)",
       "resend": "Resend",
+      "copyLink": "Copy link",
       "remove": "Remove",
       "inviteEmail": "Email of a lecturer or tutor",
       "inviteRole": "Role",

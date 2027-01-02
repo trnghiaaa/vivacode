@@ -37,8 +37,8 @@ import { formatDate, formatShortDate } from "@/lib/time";
  *   from CSV or add one student (inline panels), send the invites not sent
  *   yet, and per row send, resend, copy a link, or remove.
  * - Staff: owner, co-owners and tutors, with pending invites. Lecturers
- *   invite a tutor or co-owner by email, resend a pending invite, and
- *   remove anyone but the owner and themselves.
+ *   invite a tutor or co-owner by email, resend a pending invite or copy
+ *   its link, and remove anyone but the owner and themselves.
  * - Tutors see the same tables read-only (M1).
  * - Accommodations (S5) are not part of the 20 core features, so the
  *   mockup's Accommodation column and Edit are left out.
@@ -189,14 +189,14 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
 
   const resend = (inviteId: string, name: string, section: Section) =>
     run(`resend:${inviteId}`, section, async () => {
-      await resendInvite.mutateAsync(inviteId);
-      return t("done.inviteResent", { name });
+      const result = await resendInvite.mutateAsync(inviteId);
+      return t(result.sent > 0 ? "done.inviteResent" : "done.inviteNotSent", { name });
     });
 
-  const copyLink = (student: CourseStudent) =>
-    run(`link:${student.id}`, "students", async () => {
-      const link = await inviteLink.mutateAsync(student.invite_id!);
-      const values = { name: student.name, date: formatDate(link.expires_at) };
+  const copyLink = (inviteId: string, name: string, section: Section) =>
+    run(`link:${inviteId}`, section, async () => {
+      const link = await inviteLink.mutateAsync(inviteId);
+      const values = { name, date: formatDate(link.expires_at) };
       try {
         await navigator.clipboard.writeText(link.url);
         return t("done.linkCopied", values);
@@ -321,7 +321,7 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
           pending={pending}
           onSend={(s) => void sendOne(s)}
           onResend={(s) => void resend(s.invite_id!, s.name, "students")}
-          onCopyLink={(s) => void copyLink(s)}
+          onCopyLink={(s) => void copyLink(s.invite_id!, s.name, "students")}
           onRemove={(s) => setRemoving({ id: s.id, name: s.name, section: "students" })}
         />
       )}
@@ -331,8 +331,13 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
           canManage ? (
             <StaffInviteForm
               courseId={course.id}
-              onInvited={(invite) =>
-                done("staff", t("done.staffInvited", { email: invite.email, role: t(`staff.roleName.${invite.role}`) }))
+              onInvited={(invite, emailed) =>
+                done(
+                  "staff",
+                  emailed
+                    ? t("done.staffInvited", { email: invite.email, role: t(`staff.roleName.${invite.role}`) })
+                    : t("done.inviteNotSent", { name: invite.email }),
+                )
               }
             />
           ) : undefined
@@ -350,6 +355,7 @@ function LoadedPeople({ course, people, myUserId }: { course: CourseDetail; peop
         myUserId={myUserId}
         pending={pending}
         onResend={(s) => void resend(s.invite_id!, s.email, "staff")}
+        onCopyLink={(s) => void copyLink(s.invite_id!, s.email, "staff")}
         onRemove={(s) => setRemoving({ id: s.id, name: s.display_name ?? s.email, section: "staff" })}
       />
 
@@ -471,6 +477,7 @@ function StaffTable({
   myUserId,
   pending,
   onResend,
+  onCopyLink,
   onRemove,
 }: {
   staff: CourseStaffEntry[];
@@ -478,6 +485,7 @@ function StaffTable({
   myUserId: string;
   pending: string | null;
   onResend: (entry: CourseStaffEntry) => void;
+  onCopyLink: (entry: CourseStaffEntry) => void;
   onRemove: (entry: CourseStaffEntry) => void;
 }) {
   const t = useTranslations("people.staff");
@@ -510,16 +518,21 @@ function StaffTable({
       cell: (s) => {
         const action =
           s.invite_status === "sent" && s.invite_id ? (
-            <Button variant="link" disabled={busy} onClick={() => onResend(s)}>
-              {t("resend")}
-            </Button>
+            <>
+              <Button variant="link" disabled={busy} onClick={() => onResend(s)}>
+                {t("resend")}
+              </Button>
+              <Button variant="link" disabled={busy} onClick={() => onCopyLink(s)}>
+                {t("copyLink")}
+              </Button>
+            </>
           ) : s.role !== "owner" && s.id !== myUserId ? (
             <Button variant="link" disabled={busy} onClick={() => onRemove(s)}>
               {t("remove")}
             </Button>
           ) : null;
         return action ? (
-          <span role="group" aria-label={t("actionsFor", { name: s.display_name ?? s.email })} className="inline-flex">
+          <span role="group" aria-label={t("actionsFor", { name: s.display_name ?? s.email })} className="inline-flex gap-3.5">
             {action}
           </span>
         ) : null;

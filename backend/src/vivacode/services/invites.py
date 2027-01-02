@@ -295,7 +295,7 @@ def create_staff_invite(
     payload: StaffInviteRequest,
     *,
     now: datetime | None = None,
-) -> None:
+) -> SendInvitesResponse:
     """Invite a co-owner lecturer or a tutor to `course_id` by email (L3)."""
     course, _ = get_course(session, actor, course_id, "write")
     current_time = now if now is not None else _utc_now()
@@ -392,13 +392,19 @@ def create_staff_invite(
         raise
 
     # Phase 2: Send email outside any DB lock/transaction.
-    _deliver_emails(
+    delivered = _deliver_emails(
         session,
         mailer,
         target_course_id,
         pending_emails,
     )
-    logger.info("Sent staff invite course_id=%s invite_id=%s", target_course_id, invite_id)
+    logger.info(
+        "Sent staff invite course_id=%s invite_id=%s count=%d",
+        target_course_id,
+        invite_id,
+        delivered,
+    )
+    return SendInvitesResponse(sent=delivered)
 
 
 def _check_not_already_course_member(
@@ -448,7 +454,7 @@ def resend_invite(
     invite_id: uuid.UUID,
     *,
     now: datetime | None = None,
-) -> None:
+) -> SendInvitesResponse:
     """Rotate token and expiry on an unused invite and re-send its email (L3)."""
     invite = session.get(Invite, invite_id)
     if invite is None:
@@ -515,13 +521,19 @@ def resend_invite(
         _release_in_flight(target_course_id, 1)
         raise
 
-    _deliver_emails(
+    delivered = _deliver_emails(
         session,
         mailer,
         target_course_id,
         pending_emails,
     )
-    logger.info("Resent invite course_id=%s invite_id=%s", target_course_id, invite_id)
+    logger.info(
+        "Resent invite course_id=%s invite_id=%s count=%d",
+        target_course_id,
+        invite_id,
+        delivered,
+    )
+    return SendInvitesResponse(sent=delivered)
 
 
 def create_invite_link(

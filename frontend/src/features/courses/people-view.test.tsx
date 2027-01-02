@@ -133,7 +133,7 @@ describe("PeopleView", () => {
       ["Lecturer 1", "Owner", ""],
       ["Lecturer 2 (you)", "Co-owner", ""],
       ["Tutor 1", "Tutor", "Remove"],
-      ["Invite sent 4 Nov", "Tutor", "Resend"],
+      ["Invite sent 4 Nov", "Tutor", "ResendCopy link"],
     ]);
   });
 
@@ -210,13 +210,41 @@ describe("Invites", () => {
   });
 
   it("resends an invite", async () => {
-    backend({ routes: { "POST /invites/i5/resend": () => new Response(null, { status: 204 }) } });
+    backend({ routes: { "POST /invites/i5/resend": () => jsonResponse({ sent: 1 }) } });
     renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
     const user = userEvent.setup();
 
     await user.click(within(await rowOf("Student 5")).getByRole("button", { name: "Resend" }));
     expect(await screen.findByText("Invite sent again to Student 5.")).toBeInTheDocument();
     expect(calls("POST", "/invites/i5/resend")).toHaveLength(1);
+  });
+
+  it.each([
+    { who: "a student", table: "Students", group: "Actions for Student 5", id: "i5", name: "Student 5" },
+    { who: "staff", table: "Staff", group: "Actions for tutor2@uni.example.edu", id: "i9", name: "tutor2@uni.example.edu" },
+  ])("says so when a resent invite's email failed, and copies the link instead ($who)", async ({ table, group, id, name }) => {
+    backend({
+      routes: {
+        [`POST /invites/${id}/resend`]: () => jsonResponse({ sent: 0 }),
+        [`POST /invites/${id}/link`]: () =>
+          jsonResponse({ url: "https://vivacode.example/invite/tok", expires_at: "2026-12-05T02:00:00Z" }),
+      },
+    });
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const user = userEvent.setup();
+    const actions = async () => within(within(await screen.findByRole("table", { name: table })).getByRole("group", { name: group }));
+
+    await user.click((await actions()).getByRole("button", { name: "Resend" }));
+    expect(
+      await screen.findByText(
+        `The invite email to ${name} could not be sent. Try again later, or copy their invite link and send it yourself.`,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Invite sent again/)).not.toBeInTheDocument();
+
+    await user.click((await actions()).getByRole("button", { name: "Copy link" }));
+    expect(await screen.findByText(new RegExp(`Link for ${name} copied`))).toBeInTheDocument();
+    expect(await navigator.clipboard.readText()).toBe("https://vivacode.example/invite/tok");
   });
 
   it("copies a fresh invite link", async () => {
@@ -421,7 +449,7 @@ describe("Add a student", () => {
 
 describe("Invite staff", () => {
   it("checks the email, then invites a co-owner", async () => {
-    backend({ routes: { "POST /courses/c1/staff-invites": () => new Response(null, { status: 201 }) } });
+    backend({ routes: { "POST /courses/c1/staff-invites": () => jsonResponse({ sent: 1 }, { status: 201 }) } });
     renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
     const user = userEvent.setup();
 
@@ -442,6 +470,22 @@ describe("Invite staff", () => {
       role: "lecturer",
     });
     expect(email).toHaveValue("");
+  });
+
+  it("says so when the invite is saved but its email could not be sent", async () => {
+    backend({ routes: { "POST /courses/c1/staff-invites": () => jsonResponse({ sent: 0 }, { status: 201 }) } });
+    renderWithProviders(<PeopleView courseId="c1" myUserId="u1" />);
+    const user = userEvent.setup();
+
+    await user.type(await screen.findByRole("textbox", { name: "Email of a lecturer or tutor" }), "tutor3@uni.example.edu");
+    await user.click(screen.getByRole("button", { name: "Invite" }));
+
+    expect(
+      await screen.findByText(
+        "The invite email to tutor3@uni.example.edu could not be sent. Try again later, or copy their invite link and send it yourself.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^Invite sent to/)).not.toBeInTheDocument();
   });
 });
 

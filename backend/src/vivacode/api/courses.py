@@ -177,7 +177,7 @@ def send_invites(
 @router.post(
     "/{course_id}/staff-invites",
     status_code=201,
-    response_class=Response,
+    response_model=SendInvitesResponse,
     responses={**WRITE_ERRORS, 429: {"model": ErrorResponse}},
 )
 def invite_staff(
@@ -186,10 +186,9 @@ def invite_staff(
     user: StaffUser,
     session: DbSession,
     mailer: MailerDep,
-) -> Response:
+) -> SendInvitesResponse:
     """Invite another lecturer (co-owner) or a tutor to the course (L3)."""
-    invite_service.create_staff_invite(session, mailer, user, course_id, payload)
-    return Response(status_code=201)
+    return invite_service.create_staff_invite(session, mailer, user, course_id, payload)
 
 
 @router.post(

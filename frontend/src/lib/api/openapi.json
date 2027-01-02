@@ -569,8 +569,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "Successful Response"
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendInvitesResponse"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -1620,7 +1627,14 @@
         },
         "responses": {
           "201": {
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SendInvitesResponse"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -12094,7 +12108,7 @@
           "sent"
         ],
         "title": "SendInvitesResponse",
-        "description": "POST /courses/{id}/invites response."
+        "description": "How many invite emails went out: POST /courses/{id}/invites,\nPOST /courses/{id}/staff-invites and POST /invites/{id}/resend. 0 when the email\nfailed; the invite is saved either way."
       },
       "SlotSettings": {
         "properties": {

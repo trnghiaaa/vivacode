@@ -281,6 +281,7 @@ def test_staff_invite_tutor_and_co_owner_sends_email_and_normalizes_email(
 
     assert resp_tutor.status_code == 201
     assert resp_lecturer.status_code == 201
+    assert resp_tutor.json() == resp_lecturer.json() == {"sent": 1}
     assert len(outbox.outbox) == 2
     assert outbox.outbox[0].to == "tutor.one@example.edu"
     assert "a tutor" in outbox.outbox[0].text
@@ -353,6 +354,7 @@ def test_staff_invite_expired_allows_reinvite_and_mailer_failure_keeps_invite(
         {"email": "late.staff@example.edu", "role": "lecturer"},
     )
     assert resp.status_code == 201
+    assert resp.json() == {"sent": 0}
     db_session.expire_all()
     refreshed = db_session.get(Invite, invite.id)
     assert refreshed is not None
@@ -395,6 +397,29 @@ def test_resend_invite_invalidates_old_link_and_revives_expired_invite(
     assert client.get(f"/api/v1/invites/{old_token}").status_code == 404
     preview = invite_service.get_invite_preview(db_session, new_token, now=t0 + timedelta(days=1))
     assert preview.status == "open"
+
+
+@pytest.mark.parametrize("role", ["student", "tutor", "lecturer"])
+def test_resend_says_when_the_email_failed_and_the_link_can_be_copied_instead(
+    client: TestClient, db_session: Session, outbox: MemoryBackend, role: str
+) -> None:
+    lecturer = create_user(db_session, role="lecturer")
+    course = create_course(db_session, owner=lecturer)
+    invite, _ = create_invite(db_session, course=course, role=role)
+    sign_in(client, lecturer)
+
+    sent = _post(client, f"/invites/{invite.id}/resend")
+    assert (sent.status_code, sent.json()) == (200, {"sent": 1})
+
+    outbox.fail_with = "SMTP server unreachable"
+    failed = _post(client, f"/invites/{invite.id}/resend")
+    assert (failed.status_code, failed.json()) == (200, {"sent": 0})
+
+    link = _post(client, f"/invites/{invite.id}/link")
+    assert link.status_code == 200
+    token = link.json()["url"].rsplit("/invite/", maxsplit=1)[1]
+    preview = client.get(f"/api/v1/invites/{token}").json()
+    assert (preview["status"], preview["role"]) == ("open", role)
 
 
 def test_resend_and_copy_link_used_invite_returns_conflict(
@@ -1457,7 +1482,7 @@ def test_resend_and_link_reject_existing_members_but_allow_unaccepted_student_st
     sign_in(client, owner)
 
     # Unaccepted student stub remains allowed (approved L5 carve-out).
-    assert _post(client, f"/invites/{stub_invite.id}/resend").status_code == 204
+    assert _post(client, f"/invites/{stub_invite.id}/resend").status_code == 200
     assert len(outbox.outbox) == 1
     assert _post(client, f"/invites/{stub_invite.id}/link").status_code == 200
 

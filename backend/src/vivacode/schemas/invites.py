@@ -20,7 +20,9 @@ class SendInvitesRequest(BaseModel):
 
 
 class SendInvitesResponse(BaseModel):
-    """POST /courses/{id}/invites response."""
+    """How many invite emails went out: POST /courses/{id}/invites,
+    POST /courses/{id}/staff-invites and POST /invites/{id}/resend. 0 when the email
+    failed; the invite is saved either way."""
 
     sent: int
 
