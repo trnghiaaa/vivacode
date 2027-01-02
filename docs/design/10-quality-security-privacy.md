@@ -67,7 +67,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - Real student data never goes to Gemini's free tier.
 - **Privacy notice:** a public page (P4) holds the full privacy text, linked from every invite, the consent page and the footer.
 - **Student data requests (S15):** a student can download their own recordings and transcripts; deletion requests go to the lecturer, who uses Course settings (L4).
-- **Backups expire too:** backups are kept for 7 days, so database data deleted on the retention date, or on request, is gone from every backup within 7 days. Answer audio is stored in Supabase Storage and is not included in the nightly database backup.
+- **Backups expire too:** backups are kept for 7 days in a private repo, so database data deleted on the retention date, or on request, is gone from every backup within 7 days. Answer audio is stored in Supabase Storage and is not included in the nightly database backup.
 
 ### Security controls
 
@@ -84,7 +84,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 - **CSRF protection:** every request that changes data carries a CSRF token that must match a separate cookie (double-submit pattern), and the backend also checks the `Origin` header. This stops other websites from sending requests as a signed-in user.
 - **CORS:** the backend accepts browser requests only from the frontend's own domain.
 - **No public sign-up:** lecturer and tutor accounts exist only through the setup script or an invite (M1). If C8 is built, lecturers can also sign up with a university email address, and still see only the courses they create or are invited to.
-- **Database access:** only the backend and the nightly backup job connect to the production database, with `DATABASE_URL` kept in Render and in the GitHub Actions secrets. The owner of the team's Supabase account can also open it from the Supabase dashboard. Staff see data only through the app's role checks. The audit log is insert-only in the code: no route edits a row, and rows are deleted only together with a course in which no viva has ever started (M2), but the database itself does not enforce it.
+- **Database access:** only the backend and the nightly backup job connect to the production database, with `DATABASE_URL` kept in Render and in the Actions secrets of the private backup repo. The owner of the team's Supabase account can also open it from the Supabase dashboard. Staff see data only through the app's role checks. The audit log is insert-only in the code: no route edits a row, and rows are deleted only together with a course in which no viva has ever started (M2), but the database itself does not enforce it.
 - **Encryption at rest:** Supabase encrypts all customer data at rest with AES-256 and in transit with TLS ([Supabase Security](https://supabase.com/security)). Direct database connections only have to use SSL when [SSL enforcement](https://supabase.com/docs/guides/platform/ssl-enforcement) is turned on in the project. Our nightly backups are encrypted separately ([section 18](12-deployment.md)).
 
 ### Fairness

@@ -153,26 +153,12 @@ Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
 
 Added with the nightly backup (PBI-42, week 7).
 
-### The backup assumes production runs Postgres 17
+### The restore drill ran before production had any data
 
-- **Fix when:** when the production Supabase project is created (week 7 or 8, PBI-42), before the first real backup.
-- **Now:** `backup.yml` dumps with `pg_dump` from the `postgres:17-alpine` image, and guide 10.3 restores into Postgres 17 (Compose and CI use 17 too). A dump made by Postgres 17 can fail to restore into an older server.
-- **Change:** create the Supabase project on Postgres 17, or check its version in the dashboard (Settings, Infrastructure). If it is on another major version, change the image tag in `backup.yml` to match, and restore into that version.
-- **Where:** `.github/workflows/backup.yml` (the `docker run postgres:17-alpine` line), `docs/engineering-guide.md` (10.3).
-
-### Nightly backups are off until their secrets are set
-
-- **Fix when:** before any real student data is on the live site.
-- **Now:** `backup.yml` runs every night but does nothing, because the Actions secrets `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` aren't set. Production has no backup.
-- **Change:** check the Postgres version first (previous entry). Then set both secrets, keep a copy of the key in the team vault, run the workflow once by hand, and check that the artifact decrypts and restores (guide 10.3).
-- **Where:** GitHub repository settings; `.github/workflows/backup.yml`.
-
-### Anyone signed in to GitHub can download the encrypted backups
-
-- **Fix when:** before any real student data is on the live site; a team decision. We keep it as it is for now.
-- **Now:** the repo is public, so once the backup secrets are set (previous entry), anyone signed in to GitHub can download the nightly file from the workflow run for 7 days. It holds names, emails, password hashes, transcripts, scores and student code. It can't be read without `BACKUP_ENCRYPTION_KEY`, but a copy someone saved could be opened if the key ever leaks, and it breaks the promise in design section 15 that deleted data is gone from every backup within 7 days. Design section 18 and the comment in `backup.yml` still call the repo private.
-- **Change:** choose one: keep it, with a long random key, and correct those texts; or move `backup.yml` and its two secrets to a small private repo, so only the people we add can download the files (a few Actions minutes a night, inside the free 2,000 a month), and update the same texts and guide 10.3.
-- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/design/10-quality-security-privacy.md` ("Backups expire too"), `docs/engineering-guide.md` (10.1 and 10.3), `docs/deployment-guide.md` (GitHub Actions).
+- **Fix when:** the first course is on the live site, and before any real student data.
+- **Now:** a real production backup was decrypted and restored into a scratch database on 2 Jan. All 28 tables and the migration version matched, but production had no accounts or courses yet, so it only proves the structure. The same steps on the demo data also matched.
+- **Change:** repeat guide 10.3 with a backup that has data, compare the row counts, then tick "Restore drill" in the plan.
+- **Where:** the private repo `vivacode-backups`, `docs/project/project-plan.md` (week 8, PBI-42).
 
 ## Live site
 
@@ -698,4 +684,4 @@ Added when the delete tasks went into the plan (PBI-07, week 9).
 - **Found:** PBI-42, nightly backups, week 7.
 - **What:** `backup.yml` dumps only the database. Answer and practice audio live in Supabase Storage, which the free plan doesn't back up either. After a restore, `Turn` rows still point to their audio keys, but if Storage itself was lost, review pages can't play those answers. Transcripts and scores are in the database, so a viva can still be reviewed from its transcript. This follows design section 18, which only names `pg_dump`.
 - **Option:** keep it as it is and say so in the restore drill (week 8) and the deployment guide, or copy the audio bucket every night too (an encrypted archive next to the dump, with the same 7-day limit so section 15's deletion promise still holds). Copying audio uses far more artifact storage (500 MB free for a private repo) and Actions minutes, so decide as a team; either way, update design section 18 (Backups) and guide 10.3.
-- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).
+- **Where:** `backup.yml` in `vivacode-backups`, `docs/design/12-deployment.md` (Backups), `docs/engineering-guide.md` (10.3).

@@ -25,7 +25,7 @@ There are three environments. Each uses its own database and its own API keys, s
 
 **Email.** Invites, password resets and reminders need a sending service that can email students. Render's free plan blocks the SMTP ports (25, 465 and 587), so production email goes through Resend's HTTPS API. Resend sends to other people only from a domain we have verified, so we use `vivacode.me`, the free domain in the GitHub Student Developer Pack (on Namecheap, verified in Resend): free for its first year, which covers the course, and not renewed after it. That keeps the project at US$0 (O8). Invite links can always be copied by hand, so email never blocks a viva.
 
-**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage: each encrypted file is a workflow artifact of the private repo that GitHub deletes after 7 days. Production is set up in week 7, and a restore is tested once in week 8.
+**Backups.** A GitHub Actions job runs `pg_dump` every night, encrypts the file and keeps the last 7 copies in private storage. The job runs in a small private repo of its own (`vivacode-backups`), because the main repo is public: each encrypted file is a workflow artifact there that GitHub deletes after 7 days. Production is set up in week 7, and a restore is tested once in week 8.
 
 **Scheduled tasks.** Render's free server sleeps, so a timer inside the backend cannot be trusted. Instead, a GitHub Actions cron job calls `POST /api/v1/internal/tick` every 15 minutes with the `CRON_SECRET` header; the call also wakes the server. Each tick:
 
@@ -104,7 +104,7 @@ GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/vertex-sa.json   # Render secret fil
 
 **Frontend settings (Vercel):** `BACKEND_URL` (where `/api` requests are forwarded) and `NEXT_PUBLIC_SENTRY_DSN`.
 
-**GitHub Actions secrets:** `CRON_SECRET` and `PRODUCTION_API_URL`, the production API address (for the scheduled tasks), `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups), and the AI keys used only by the on-demand prompt tests.
+**GitHub Actions secrets:** `CRON_SECRET` and `PRODUCTION_API_URL`, the production API address (for the scheduled tasks), and the AI keys used only by the on-demand prompt tests. `DATABASE_URL` and `BACKUP_ENCRYPTION_KEY` (for backups) are set only in the private backup repo.
 
 ### Free-tier limits to plan around
 
