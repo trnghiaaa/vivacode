@@ -19,7 +19,7 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 
 ### CI and End-to-end don't run after a merge to dev
 
-- **Fix when:** now. We turned these runs off to save Actions minutes while the repo was private. It is public now, so its minutes are free.
+- **Fix when:** the team lead turns them back on later; until then they are run by hand. We turned these runs off to save Actions minutes while the repo was private. It is public now, so its minutes are free and nothing blocks this.
 - **Now:** `ci.yml` runs only on pull requests and pushes to `main`, and `e2e.yml` only on pull requests into `main` and pushes to `main`. A direct push to `dev`, or two pull requests that only break together, is not tested until someone runs both by hand on `dev`: do that about twice a week and after a big merge or a direct push (Actions, pick the workflow, Run workflow, branch `dev`).
 - **Change:** put `dev` back in `on.push.branches` and remove the note at the top of both files, restore their two rows in guide 10.1, then check that both pass on `dev`.
 - **Where:** `.github/workflows/ci.yml` and `.github/workflows/e2e.yml` (`on.push.branches`), `docs/engineering-guide.md` (10.1).
@@ -137,16 +137,16 @@ Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
 
 ### tick.yml is off until production is live
 
-- **Fix when:** before the first live version (week 8, PBI-42), together with the next entry. The live site is up, but nobody uses it yet.
+- **Fix when:** right after the next merge of `dev` into `main`, before anyone uses the live site. The live site is up, but it still runs `main` from 16 December.
 - **Now:** `tick.yml` runs only when the repository variable `TICK_ENABLED` is `true`, and it isn't set, so no scheduled task runs anywhere. The repo is public, so runs cost no Actions minutes. The note in `tick.yml` still says it is private.
-- **Change:** set the Actions secrets `PRODUCTION_API_URL` and `CRON_SECRET` and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`. Correct the note at the top of `tick.yml`.
+- **Change:** set the Actions secrets `PRODUCTION_API_URL` (the Render backend's address) and `CRON_SECRET` (the same value as on Render) and the repository variable `TICK_ENABLED=true` (Settings, Secrets and variables, Actions), then run the workflow once by hand and check every task answers `ok`. Correct the note at the top of `tick.yml`.
 - **Where:** GitHub repository settings; `.github/workflows/tick.yml`, the `tick` job's `if`.
 
 ### How often the tick runs
 
-- **Fix when:** before setting `TICK_ENABLED` (previous entry); a team decision.
+- **Fix when:** when setting `TICK_ENABLED` (previous entry). Decided on 2 January 2027: keep every 15 minutes. Look at it again only if Render's free hours run short.
 - **Now:** `tick.yml` is set to run every 15 minutes, as design section 18 says. The repo is public, so this costs no Actions minutes. What it does cost is Render's free hours: a call every 15 minutes keeps the server awake almost all month (about 720 to 744 of the 750 free hours per workspace). That fits while this is the only free service in the workspace.
-- **Change:** keep 15 minutes and change nothing, or run it every 30 or 60 minutes so the server can sleep in between (change the `cron` line; each task must still be correct when a tick comes late). For a slower tick, also update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1. If the repo ever becomes private again, every run is billed as at least one Actions minute, so about 2,900 a month.
+- **Change:** nothing in the code. Check in Render that the workspace has no other free service, and look at the hours used after the first week. If they run short, run it every 30 or 60 minutes so the server can sleep in between (change the `cron` line; each task must still be correct when a tick comes late), and also update design section 18 ("Scheduled tasks" and the queue-place release timing it relies on) and the `tick.yml` row in guide 10.1. If the repo ever becomes private again, every run is billed as at least one Actions minute, so about 2,900 a month.
 - **Where:** `.github/workflows/tick.yml` (`on.schedule`), `docs/design/12-deployment.md` (Scheduled tasks), `docs/engineering-guide.md` (10.1).
 
 ## Backups
