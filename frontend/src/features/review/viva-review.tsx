@@ -31,7 +31,7 @@ import {
   useVivaReview,
 } from "@/lib/api/vivas-review";
 import { signInPathFor } from "@/lib/auth/routes";
-import { formatDate, formatDateTime } from "@/lib/time";
+import { formatDate, formatDateTime, formatOffset } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 /*
@@ -47,7 +47,8 @@ import { cn } from "@/lib/utils";
  *   overridden with a note; transcripts marked not accurate, flags not useful.
  * - The decision: Accept, Needs follow-up or Concern, with a note.
  * - The student's appeal with a reply box, above the decision (S19).
- * - A paused viva can be continued or reset from here.
+ * - A paused viva can be continued or reset from here. Every technical problem
+ *   the student reported (S18) stays listed, apart from the flags.
  *
  * Not here, as it is beyond the 20 core features: Show me the line (S17).
  */
@@ -120,6 +121,41 @@ export function VivaReviewView({ vivaId }: { vivaId: string }) {
     );
   }
   return <Review key={review.data.id} data={review.data} />;
+}
+
+/* When the student reported a technical problem, the time that was left, and how long the
+   pause lasted: what staff need to choose Continue or Reset. Not a flag, so it is never counted. */
+function TechnicalProblems({ problems }: { problems: VivaReview["technical_problems"] }) {
+  const t = useTranslations("vivaReview.problems");
+  const tVivas = useTranslations("vivas");
+  return (
+    <section aria-labelledby="technical-problems" className="mt-4 bg-sunken px-3.5 py-3 text-ink-soft">
+      <h2 id="technical-problems" className="m-0 font-semibold text-ink">
+        {t("title")}
+      </h2>
+      <ul className="m-0 mt-1 list-none p-0">
+        {problems.map((problem) => (
+          <li key={problem.at_seconds}>
+            {[
+              t("at", { question: problem.question, at: formatOffset(problem.at_seconds) }),
+              problem.seconds_left !== null ? t("left", { seconds: problem.seconds_left }) : t("between"),
+              problem.paused_seconds !== null
+                ? t("paused", {
+                    duration: tVivas("duration", {
+                      minutes: Math.floor(problem.paused_seconds / 60),
+                      seconds: problem.paused_seconds % 60,
+                    }),
+                  })
+                : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 mt-1 text-13">{t("note")}</p>
+    </section>
+  );
 }
 
 type Outcome = {
@@ -323,6 +359,8 @@ function Review({ data }: { data: VivaReview }) {
           .filter(Boolean)
           .join(" · ")}
       </span>
+
+      {data.technical_problems.length > 0 ? <TechnicalProblems problems={data.technical_problems} /> : null}
 
       {resetting ? (
         <InlinePanel

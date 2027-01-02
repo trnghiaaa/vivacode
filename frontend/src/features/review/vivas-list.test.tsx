@@ -439,7 +439,7 @@ describe("VivasList", () => {
     renderWithProviders(<VivasList assignmentId="a2" />);
     const actions = await screen.findByRole("group", { name: "Actions for Student K" });
     await user.click(within(actions).getByRole("button", { name: "Continue" }));
-    expect(await screen.findByText("Student K's viva can go on, with the time it had left. Their clock is running again, and they are not emailed, so let them know.")).toHaveFocus();
+    expect(await screen.findByText("Student K's viva can go on, with the time it had left. Their clock starts again when they are back on the viva page, and they are not emailed, so let them know.")).toHaveFocus();
   });
 
   describe("Download CSV (S7)", () => {

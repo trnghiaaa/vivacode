@@ -594,6 +594,137 @@ describe("VivaSession", () => {
     return { user, tab };
   }
 
+  // ---- Report a technical problem (S18).
+  const REPORT = "Report a technical problem";
+  /** A tab that is recording, on a server that takes the report and pauses the viva. */
+  async function reportingTab(answer: Route = () => new Response(null, { status: 204 })) {
+    const { user } = await recordingTab();
+    const rest = fetchMock.getMockImplementation()!;
+    const server = { paused: false };
+    fetchMock.mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/technical-problem")) {
+        const response = await answer(init);
+        server.paused = response.ok;
+        return response;
+      }
+      if (url.endsWith("/vivas/v2") && server.paused) return jsonResponse({ ...VIVA, state: "paused" });
+      return rest(input, init);
+    });
+    return { user };
+  }
+
+  it("asks before reporting a technical problem, and goes on recording when the student changes their mind", async () => {
+    const { user } = await reportingTab();
+    await user.click(screen.getByRole("button", { name: REPORT }));
+    const dialog = await screen.findByRole("alertdialog", { name: "Pause your viva?" });
+    expect(dialog).toHaveTextContent("The clock runs until you confirm");
+
+    await user.click(within(dialog).getByRole("button", { name: "Go on with my viva" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.getByText("Recording")).toBeInTheDocument();
+    expect(clipRuns).toBe(true);
+    expect(calls("POST /vivas/v2/technical-problem")).toHaveLength(0);
+  });
+
+  it("pauses the viva on a report, drops the answer being recorded and leaves fullscreen without logging it", async () => {
+    const { user } = await reportingTab();
+    const exitFullscreen = vi.fn(async () => {
+      document.dispatchEvent(new Event("fullscreenchange"));
+    });
+    Object.defineProperty(document, "fullscreenElement", { value: document.documentElement, configurable: true });
+    Object.defineProperty(document, "exitFullscreen", { value: exitFullscreen, configurable: true });
+    try {
+      await user.click(screen.getByRole("button", { name: REPORT }));
+      await user.click(await screen.findByRole("button", { name: "Report and pause" }));
+
+      const paused = await screen.findByRole("heading", { name: "Your viva is paused" });
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+      await waitFor(() => expect(document.activeElement).toContainElement(paused));
+      const [, init] = calls("POST /vivas/v2/technical-problem")[0]!;
+      expect(new Headers(init?.headers).get("X-Viva-Tab")).toBe("old-tab");
+      expect(calls("POST /vivas/v2/technical-problem")).toHaveLength(1);
+      expect(clipRuns).toBe(false);
+      expect(stored.size).toBe(0);
+      expect(calls("POST /vivas/v2/answers")).toHaveLength(0);
+      await waitFor(() => expect(exitFullscreen).toHaveBeenCalled());
+      const logged = calls("POST /vivas/v2/events").map(([, sent]) => String(sent?.body));
+      expect(logged.join()).not.toContain("fullscreen_exit");
+    } finally {
+      Reflect.deleteProperty(document, "fullscreenElement");
+      Reflect.deleteProperty(document, "exitFullscreen");
+    }
+  });
+
+  it.each([
+    ["the connection drops", () => Promise.reject(new TypeError("offline"))],
+    ["the server has an error", () => jsonResponse({}, { status: 502 })],
+  ])("says the report was not sent when %s, keeps the viva running, and can send it again", async (_why, fails) => {
+    let tries = 0;
+    const { user } = await reportingTab(() => (++tries === 1 ? fails() : new Response(null, { status: 204 })));
+    await user.click(screen.getByRole("button", { name: REPORT }));
+    await user.click(await screen.findByRole("button", { name: "Report and pause" }));
+
+    expect(await screen.findByText(/Your report was not sent, so your viva is still running/)).toBeInTheDocument();
+    expect(clipRuns).toBe(true);
+    await user.click(screen.getByRole("button", { name: "Report and pause" }));
+    expect(await screen.findByText("Your viva is paused")).toBeInTheDocument();
+  });
+
+  it("shows where the viva stands when the report is refused", async () => {
+    const { user } = await reportingTab(() => conflict("This viva is open in another tab or window."));
+    const rest = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) =>
+      String(input).endsWith("/next") ? conflict("This viva is open in another tab or window.") : rest(input, init),
+    );
+    await user.click(screen.getByRole("button", { name: REPORT }));
+    await user.click(await screen.findByRole("button", { name: "Report and pause" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "This viva is open elsewhere" })).toBeInTheDocument();
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: REPORT })).not.toBeInTheDocument();
+  });
+
+  it("does not end the answer with Space while the report is being confirmed", async () => {
+    const { user } = await reportingTab();
+    await user.click(screen.getByRole("button", { name: REPORT }));
+    const dialog = await screen.findByRole("alertdialog");
+    act(() => dialog.focus());
+    await user.keyboard(" ");
+    expect(clipRuns).toBe(true);
+  });
+
+  it("offers the report where the microphone stopped", async () => {
+    await recordingTab();
+    const rest = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (String(input).endsWith("/answers") ? heard("half an ans") : rest(input, init)));
+    act(() => setMicrophone("missing"));
+    await screen.findByRole("heading", { level: 1, name: "Your microphone stopped" }, { timeout: 5000 });
+    expect(screen.getByText(/If it does not come back, report it/)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: REPORT })).toHaveLength(1);
+  }, 10_000);
+
+  it("offers the report after a reload with a broken microphone, when Continue viva can't be pressed", async () => {
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state: "interrupted" }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await screen.findByRole("button", { name: "Continue viva" });
+    act(() => setMicrophone("blocked"));
+    expect(screen.getByRole("button", { name: "Continue viva" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: REPORT })).toBeEnabled();
+  });
+
+  it.each(["mic_check", "waiting"] as const)("has nothing to report before question 1 (%s)", async (state) => {
+    backend({
+      "GET /vivas/v2": () => jsonResponse({ ...VIVA, state }),
+      "POST /vivas/v2/attach": () => jsonResponse({ tab_token: "tab-1" }),
+    });
+    renderWithProviders(<VivaSession vivaId="v2" />);
+    await screen.findByRole("button", { name: state === "waiting" ? "Go to the waiting room" : "Start viva" });
+    expect(screen.queryByRole("button", { name: REPORT })).not.toBeInTheDocument();
+  });
+
   it("stops the older tab when its events are refused, without waiting for the answer", async () => {
     const { tab } = await recordingTab();
     tab.taken = true;

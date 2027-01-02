@@ -66,6 +66,10 @@ export const vivaSession = {
   events: (vivaId: string, token: string, events: VivaEvent[]) =>
     apiRequest<void>(path(vivaId, "events"), { method: "POST", body: { events }, headers: tab(token) }),
 
+  /** Pauses the viva and emails the lecturers (S18). Safe to send again while it is paused. */
+  reportProblem: (vivaId: string, token: string) =>
+    apiRequest<void>(path(vivaId, "technical-problem"), { method: "POST", headers: tab(token) }),
+
   finish: (vivaId: string, token: string) =>
     apiRequest<void>(path(vivaId, "finish"), { method: "POST", headers: tab(token) }),
 };
