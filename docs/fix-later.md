@@ -38,6 +38,13 @@ Added with the CI workflow and pre-commit hooks (PBI-03, week 5).
 - **Change:** pin `NODE_VERSION` to the same full version as the frontend Dockerfile, and update `NODE_VERSION` and `UV_VERSION` whenever a Dependabot pull request changes the Dockerfiles (or read both from a file the Dockerfiles also use).
 - **Where:** `.github/workflows/ci.yml`, the top-level `env`.
 
+### CI never builds the production image
+
+- **Fix when:** before the first live version (PBI-58), or with the next change to `backend/Dockerfile`.
+- **Now:** CI and the local setup run the backend from its source folder, but the production image installs it as a package. A file the code finds by its own path can therefore work everywhere except production. That is how the missing AI prompts got through (PBI-42).
+- **Change:** add a job that builds `backend/Dockerfile` with `--target prod` and loads the three prompts inside the image. Run it only on pull requests into `main`, to save Actions minutes.
+- **Where:** `.github/workflows/e2e.yml` (already runs on pull requests into `main`) and `backend/Dockerfile` (prod stage).
+
 ### pre-commit itself is not pinned in CI
 
 - **Fix when:** any time; low priority.
