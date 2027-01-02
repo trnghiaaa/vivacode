@@ -82,7 +82,9 @@ def test_import_even_split_persists_commit_checks_and_flags_and_serves_api(
             by_sha = {c.commit_sha: c for c in checks}
             assert len(checks) == 5
             assert by_sha[fixture.commits["c5"]].mismatch is True
+            assert by_sha[fixture.commits["c5"]].file_path == "README.md"
             assert by_sha[fixture.commits["c1"]].mismatch is False
+            assert by_sha[fixture.commits["c1"]].file_path is not None
 
         app = _create_app_for_committed_test(test_settings, db_engine)
         with TestClient(app, base_url="https://testserver") as client:
@@ -135,6 +137,23 @@ def test_import_even_split_persists_commit_checks_and_flags_and_serves_api(
             assert "commit_mismatch" not in {f["type"] for f in remapped_flags}
             remapped_comment = next(f for f in remapped_flags if f["type"] == "instruction_comment")
             assert remapped_comment["user_id"] == str(binh_id)
+
+            # Mapping Chi's email back to Chi restores commit_mismatch WITH its stored file_path.
+            restore = client.put(
+                f"/api/v1/repositories/{setup.repo_id}/authors",
+                json={
+                    "authors": [
+                        {"id": chi_alias["id"], "user_id": str(chi_id), "ignored": False},
+                        {"id": noreply_alias["id"], "user_id": str(binh_id), "ignored": False},
+                    ]
+                },
+                headers=csrf_headers(client),
+            )
+            assert restore.status_code == 200
+            restored_flags = client.get(f"/api/v1/repositories/{setup.repo_id}/flags").json()
+            restored_mismatch = next(f for f in restored_flags if f["type"] == "commit_mismatch")
+            assert restored_mismatch["user_id"] == str(chi_id)
+            assert restored_mismatch["file_path"] == "README.md"
 
             # L4 delete all course data clears CommitCheck rows too.
             del_resp = client.delete(
