@@ -1,7 +1,14 @@
 import uuid
 from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationInfo, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 MAX_PAGE_SIZE = 100
 DEFAULT_PAGE_SIZE = 25
@@ -10,18 +17,49 @@ DEFAULT_PAGE_SIZE = 25
 # a co-owner (M1); a tutor reviews within the course.
 CourseRole = Literal["owner", "co_owner", "tutor"]
 
-# Text fields have surrounding spaces removed before their length is checked.
-# Lengths follow design section 11 (length limits live here, not in the database).
-Name100 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
-Name200 = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
-
 
 def no_nul(value: str) -> str:
     """PostgreSQL text can't hold a NUL character."""
     if "\x00" in value:
         raise ValueError("Text can't contain a NUL character.")
     return value
+
+
+def _contains_nul(value: Any) -> bool:
+    if isinstance(value, str):
+        return "\x00" in value
+    if isinstance(value, dict):
+        return any(_contains_nul(k) or _contains_nul(v) for k, v in value.items())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_nul(item) for item in value)
+    return False
+
+
+def no_nul_in_json(value: Any) -> Any:
+    """PostgreSQL jsonb can't hold a NUL character in any key or string value."""
+    if _contains_nul(value):
+        raise ValueError("Text can't contain a NUL character.")
+    return value
+
+
+# Text fields have surrounding spaces removed before their length is checked.
+# Lengths follow design section 11 (length limits live here, not in the database).
+NoNulStr = Annotated[str, AfterValidator(no_nul)]
+Name100 = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=100),
+    AfterValidator(no_nul),
+]
+Name200 = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=200),
+    AfterValidator(no_nul),
+]
+ShortText = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1, max_length=50),
+    AfterValidator(no_nul),
+]
 
 
 class PatchModel(BaseModel):

@@ -15,7 +15,15 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import PydanticCustomError, core_schema
 
-from vivacode.schemas.common import CourseRole, Job, Name100, Name200, PatchModel, ProgressCount
+from vivacode.schemas.common import (
+    CourseRole,
+    Job,
+    Name100,
+    Name200,
+    NoNulStr,
+    PatchModel,
+    ProgressCount,
+)
 from vivacode.viva import timing
 
 QuestionType = Literal["explain", "why", "what_if", "trace"]
@@ -106,9 +114,9 @@ class SebSettings(_SettingsModel):
 
 
 class RubricCriterion(_SettingsModel):
-    key: str
-    name: str
-    levels: list[str]
+    key: NoNulStr
+    name: NoNulStr
+    levels: list[NoNulStr]
 
 
 class Rubric(_SettingsModel):
@@ -133,7 +141,7 @@ class AssignmentSettings(_SettingsModel):
     concurrency_cap: ConcurrencyCap = 4
     slots: SlotSettings = Field(default_factory=SlotSettings)
     reminders: ReminderSettings = Field(default_factory=ReminderSettings)
-    exclude_patterns: list[str] = Field(default_factory=lambda: list(DEFAULT_EXCLUDE_PATTERNS))
+    exclude_patterns: list[NoNulStr] = Field(default_factory=lambda: list(DEFAULT_EXCLUDE_PATTERNS))
     language: Literal["en", "vi"] = "en"
     seb: SebSettings = Field(default_factory=SebSettings)
     rubric: Rubric | None = None
@@ -209,7 +217,7 @@ class AssignmentSettingsPatch(PatchModel):
     concurrency_cap: ConcurrencyCap | None = None
     slots: SlotSettings | None = None
     reminders: ReminderSettings | None = None
-    exclude_patterns: list[str] | None = None
+    exclude_patterns: list[NoNulStr] | None = None
     language: Literal["en", "vi"] | None = None
     seb: SebSettingsPatch | None = None
     rubric: Rubric | None = None

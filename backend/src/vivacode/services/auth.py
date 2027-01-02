@@ -451,6 +451,16 @@ def authenticate_login(
     return user
 
 
+def validate_display_name_error(raw_name: str | None) -> str | None:
+    """Return a user-safe validation message when display_name is invalid."""
+    clean = (raw_name or "").strip()
+    if not (1 <= len(clean) <= DISPLAY_NAME_MAX_LENGTH):
+        return f"Display name must be 1 to {DISPLAY_NAME_MAX_LENGTH} characters."
+    if "\x00" in clean:
+        return "Text can't contain a NUL character."
+    return None
+
+
 def _validate_update_me_payload(
     payload: UpdateMeRequest,
 ) -> tuple[str | None, bool, str | None, str | None, dict[str, bool]]:
@@ -459,11 +469,11 @@ def _validate_update_me_payload(
     wants_name = "display_name" in payload.model_fields_set
     clean_name: str | None = None
     if wants_name and payload.display_name is not None:
-        clean_name = payload.display_name.strip()
-        if not (1 <= len(clean_name) <= DISPLAY_NAME_MAX_LENGTH):
-            fields["display_name"] = (
-                f"Display name must be 1 to {DISPLAY_NAME_MAX_LENGTH} characters."
-            )
+        name_err = validate_display_name_error(payload.display_name)
+        if name_err is not None:
+            fields["display_name"] = name_err
+        else:
+            clean_name = payload.display_name.strip()
 
     has_current = "current_password" in payload.model_fields_set
     has_new = "new_password" in payload.model_fields_set
@@ -652,8 +662,9 @@ def create_user(
         fields["email"] = "Enter a valid email address."
 
     clean_name = display_name.strip()
-    if not (1 <= len(clean_name) <= DISPLAY_NAME_MAX_LENGTH):
-        fields["display_name"] = f"Display name must be 1 to {DISPLAY_NAME_MAX_LENGTH} characters."
+    name_err = validate_display_name_error(display_name)
+    if name_err is not None:
+        fields["display_name"] = name_err
 
     if role not in USER_ROLES:
         fields["role"] = "Role must be lecturer, tutor, or student."

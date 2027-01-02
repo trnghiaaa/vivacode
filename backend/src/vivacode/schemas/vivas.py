@@ -2,7 +2,9 @@ import uuid
 from datetime import date, datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+from vivacode.schemas.common import no_nul, no_nul_in_json
 
 
 class ConsentRequest(BaseModel):
@@ -185,7 +187,7 @@ class IntegrityEventIn(BaseModel):
     type: BrowserEventType
     at: datetime
     turn_id: uuid.UUID | None = None
-    detail: dict[str, Any] = Field(default_factory=dict)
+    detail: Annotated[dict[str, Any], AfterValidator(no_nul_in_json)] = Field(default_factory=dict)
 
 
 class VivaEventsRequest(BaseModel):
@@ -212,7 +214,7 @@ class SurveyRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     answers: SurveyAnswers
-    comment: Annotated[str | None, Field(max_length=1000)] = None
+    comment: Annotated[str, Field(max_length=1000), AfterValidator(no_nul)] | None = None
 
     @model_validator(mode="after")
     def _require_any_answer(self) -> "SurveyRequest":
