@@ -122,7 +122,7 @@ One scoring call per viva, after the last answer, using the rubric in M15. The o
 
 ### Free-tier budget
 
-Free limits change often, so we read the real numbers from each provider's dashboard and the S9 usage monitor. At the time of writing, Groq's free plan allows roughly 1,000 requests and 200,000 tokens per day for gpt-oss-120b, 8,000 tokens per minute (question generation waits out a rate limit, up to 60 seconds, instead of failing), and a daily audio allowance for Whisper ([Groq rate limits](https://console.groq.com/docs/rate-limits)). Gemini's free limits are set per project and were cut several times in 2026 ([Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
+Free limits change often, so we read the real numbers from each provider's dashboard and the S9 usage monitor. At the time of writing, Groq's free plan allows roughly 1,000 requests and 200,000 tokens per day for gpt-oss-120b, 8,000 tokens per minute (question generation and scoring wait out a rate limit, up to 60 seconds, instead of failing), and a daily audio allowance for Whisper ([Groq rate limits](https://console.groq.com/docs/rate-limits)). Gemini's free limits are set per project and were cut several times in 2026 ([Gemini rate limits](https://ai.google.dev/gemini-api/docs/rate-limits)).
 
 **Daily limits in the app (S9).** `AI_DAILY_BUDGETS` holds the limits L12 and the 80% warning compare against, as JSON: provider, then model, then any of `requests`, `tokens` and `audio_seconds` per day. It is empty by default: a model without a limit shows its use and never warns. A value the app cannot read stops the backend at startup with a message that names the wrong part.
 
@@ -140,7 +140,7 @@ Free limits change often, so we read the real numbers from each provider's dashb
 
 At about 30,000 tokens per viva, one Groq key covers about 5–6 vivas per day. The pilot (about 12 vivas) therefore runs over 2–3 days, or across separate keys for separate test courses. Development uses the fake provider, and each team member uses their own keys.
 
-Per-minute limits matter as much as daily ones. The concurrency cap (M19) keeps live vivas inside Groq's tokens-per-minute limit, and scoring waits in a background queue until there is room.
+Per-minute limits matter as much as daily ones. The concurrency cap (M19) keeps live vivas inside Groq's tokens-per-minute limit, and scoring waits in a background queue until there is room: while a viva is live, 4,800 of the 8,000 tokens a minute are kept for follow-up decisions and scoring uses the rest, about one viva a minute. A viva that has waited 10 minutes is scored anyway.
 
 ### Secrets
 

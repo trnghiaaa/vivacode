@@ -58,14 +58,6 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Fix:** make the box focusable (`tabIndex={0}`, with `role="region"` and the table's name) only while its content is wider than the box, so other tables don't get an extra tab stop.
 - **Where:** `frontend/src/components/ui/table.tsx` (`Table`).
 
-### Scoring can use up the AI limit while students take their vivas
-
-- **Found:** the load test (PBI-55), week 9: 20 students at real speed, 8,000 tokens a minute. A second run gave the same result.
-- **What happens:** when one student submits, scoring can use up the minute's tokens. Another student's next question then fails with `ai_unavailable`: they see "A short pause" and have to press Try again. The scoring job can fail the same way, which leaves that viva without scores. The load test fails because of this. In production a refused call goes to the fallback model first, so it should happen less often.
-- **Why:** follow-ups and scoring use the same Groq model first, so they share its limit. The job worker scores a submitted viva at once, in one call of about 2,500 tokens in the load test, and nothing checks whether live vivas need the tokens. A refused call is tried once more, after at most 1 second for a follow-up and 5 for scoring, which is often too soon.
-- **Fix:** make scoring wait until live vivas leave room in the limit, as design section 9 says ("scoring waits in a background queue until there is room"), and don't fail the job on a rate limit. Then run the load test at speed 1: a faster run doesn't show the problem. A fix is under way (PBI-23).
-- **Where:** `backend/src/vivacode/services/scoring.py` (`run_scoring_job`), `backend/src/vivacode/ai/router.py` (`ROUTING_TABLE`, `_retry_delay`), `backend/src/vivacode/jobs/worker.py`.
-
 ### A commit flag loses its file when a Git author is mapped wrongly and corrected
 
 - **Found:** checking the L8 flags against the `even_split` fixture, PBI-30, week 9.

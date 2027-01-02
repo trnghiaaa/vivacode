@@ -309,11 +309,7 @@ def test_non_retryable_provider_error_goes_straight_to_fallback(test_settings) -
     assert sleeps == []
 
 
-@pytest.mark.parametrize(
-    ("task", "expected_delay"),
-    [("follow_up_decision", 1.0), ("scoring", 5.0)],
-)
-def test_retry_after_is_capped_for_live_tasks(test_settings, task, expected_delay) -> None:
+def test_retry_after_is_capped_while_a_student_waits(test_settings) -> None:
     settings = test_settings.model_copy(update={"llm_provider_override": ""})
     groq = SequenceProvider(
         [
@@ -331,14 +327,15 @@ def test_retry_after_is_capped_for_live_tasks(test_settings, task, expected_dela
         log_session_factory=lambda: Mock(spec=Session),
     )
 
-    router.complete(task, [], Answer, data_mode="demo")
+    router.complete("follow_up_decision", [], Answer, data_mode="demo")
 
-    assert sleeps == [expected_delay]
+    assert sleeps == [1.0]
 
 
+@pytest.mark.parametrize("task", ["question_generation", "scoring"])
 @pytest.mark.parametrize(("retry_after", "expected_delay"), [(30, 30.0), (90, 60.0)])
-def test_question_generation_waits_out_groq_rate_limits(
-    test_settings, retry_after, expected_delay
+def test_background_tasks_wait_out_groq_rate_limits(
+    test_settings, task, retry_after, expected_delay
 ) -> None:
     settings = test_settings.model_copy(update={"llm_provider_override": ""})
     groq = SequenceProvider(
@@ -356,7 +353,7 @@ def test_question_generation_waits_out_groq_rate_limits(
         log_session_factory=lambda: Mock(spec=Session),
     )
 
-    result = router.complete("question_generation", [], Answer, data_mode="real")
+    result = router.complete(task, [], Answer, data_mode="real")
 
     assert result.parsed == Answer(answer="after the wait")
     assert sleeps == [expected_delay]
