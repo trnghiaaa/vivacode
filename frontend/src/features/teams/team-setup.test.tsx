@@ -188,6 +188,32 @@ describe("TeamSetup", () => {
     expect(callsTo("GET", "/repositories/r6/authors")).toHaveLength(0);
   });
 
+  it("says what to do when the import found no student commits", async () => {
+    backend({
+      team: { ...TEAM, import_job: importJob("done") },
+      jobs: { j1: () => jsonResponse(importJob("done")) },
+      authors: () => [],
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    const notice = await screen.findByText(/No student commits were found in this repository up to the chosen commit/);
+    expect(notice).toHaveTextContent("Pick another commit or check the repository, then import it again.");
+  });
+
+  it("does not blame the repository once all course data was deleted", async () => {
+    // The old import job is still there, but its result is gone (L4).
+    backend({
+      team: { ...TEAM, import_job: importJob("done"), repository: { ...TEAM.repository!, assessed: null, imported_at: null } },
+      jobs: { j1: () => jsonResponse(importJob("done")) },
+      authors: () => [],
+    });
+    renderWithProviders(<TeamSetup teamId="t6" />);
+
+    await waitFor(() => expect(callsTo("GET", "/repositories/r6/authors")).toHaveLength(1));
+    expect(await screen.findByText(/show here once an import has finished/)).toBeInTheDocument();
+    expect(screen.queryByText(/No student commits were found/)).not.toBeInTheDocument();
+  });
+
   it("waits for the first import to end before loading the authors", async () => {
     const first = { ...TEAM, repository: { ...TEAM.repository!, assessed: null, imported_at: null } };
     backend({ team: first, jobs: { j1: () => jsonResponse(importJob("running", { current_step: "mapping", progress: 60 })) } });

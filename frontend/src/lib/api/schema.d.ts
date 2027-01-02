@@ -3750,7 +3750,9 @@ export interface components {
         };
         /**
          * SendInvitesResponse
-         * @description POST /courses/{id}/invites response.
+         * @description How many invite emails went out: POST /courses/{id}/invites,
+         *     POST /courses/{id}/staff-invites and POST /invites/{id}/resend. 0 when the email
+         *     failed; the invite is saved either way.
          */
         SendInvitesResponse: {
             /** Sent */
@@ -5087,11 +5089,13 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SendInvitesResponse"];
+                };
             };
             /** @description Unauthorized */
             401: {
@@ -5887,7 +5891,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SendInvitesResponse"];
+                };
             };
             /** @description Unauthorized */
             401: {

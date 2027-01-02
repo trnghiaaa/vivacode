@@ -218,7 +218,7 @@ Unique: (`course_id`, `user_id`).
 | `deadline` | timestamptz | no |  | Code deadline; the commit picker defaults to the last commit before it |
 | `viva_opens_at` | timestamptz | no |  | Check: before `viva_closes_at` |
 | `viva_closes_at` | timestamptz | no |  | Started vivas may run on for the grace period |
-| `vivas_opened_at` | timestamptz | yes |  | Set when the lecturer presses Open vivas; sends the "Vivas are open" email |
+| `vivas_opened_at` | timestamptz | yes |  | Set when the lecturer presses Open vivas; sends the "Vivas are open" email. Cleared when all course data is deleted |
 | `settings` | jsonb | no | defaults below | Timings, limits, slots, rubric and more. Shape in "JSON shapes" below |
 | `settings_locked_at` | timestamptz | yes |  | Set when the first student starts a viva; timing changes are refused after it. Never cleared, because the delete rules in M2 rely on it |
 

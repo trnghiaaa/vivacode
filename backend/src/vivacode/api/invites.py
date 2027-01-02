@@ -14,7 +14,12 @@ from vivacode.api.deps import (
 from vivacode.config import Settings
 from vivacode.errors import ErrorResponse
 from vivacode.schemas.auth import Me
-from vivacode.schemas.invites import AcceptInviteRequest, InviteLink, InvitePreview
+from vivacode.schemas.invites import (
+    AcceptInviteRequest,
+    InviteLink,
+    InvitePreview,
+    SendInvitesResponse,
+)
 from vivacode.services import invites as invite_service
 
 router = APIRouter(prefix="/invites", tags=["invites"])
@@ -58,7 +63,7 @@ def accept_invite(
 
 @router.post(
     "/{invite_id}/resend",
-    status_code=204,
+    response_model=SendInvitesResponse,
     responses={**WRITE_ERRORS, 429: {"model": ErrorResponse}},
 )
 def resend_invite(
@@ -66,9 +71,9 @@ def resend_invite(
     user: StaffUser,
     session: DbSession,
     mailer: MailerDep,
-) -> None:
+) -> SendInvitesResponse:
     """Rotate token and expiry on an unused invite and re-send its email (L3)."""
-    invite_service.resend_invite(session, mailer, user, invite_id)
+    return invite_service.resend_invite(session, mailer, user, invite_id)
 
 
 @router.post(

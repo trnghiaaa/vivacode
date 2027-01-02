@@ -75,11 +75,12 @@ export function useSendInvites(courseId: string) {
   });
 }
 
-/** POST /invites/{id}/resend: email the invite again. */
+/** POST /invites/{id}/resend: email the invite again. `sent` is 0 when the email failed. */
 export function useResendInvite(courseId: string) {
   const refresh = useRefreshCourse(courseId);
-  return useMutation<void, ApiError, string>({
-    mutationFn: (inviteId) => apiRequest<void>(`/invites/${encodeURIComponent(inviteId)}/resend`, { method: "POST" }),
+  return useMutation<SendInvitesResponse, ApiError, string>({
+    mutationFn: (inviteId) =>
+      apiRequest<SendInvitesResponse>(`/invites/${encodeURIComponent(inviteId)}/resend`, { method: "POST" }),
     onSuccess: refresh,
   });
 }
@@ -91,11 +92,12 @@ export function useInviteLink() {
   });
 }
 
-/** POST /courses/{id}/staff-invites: invite a co-owner lecturer or a tutor by email. */
+/** POST /courses/{id}/staff-invites: invite a co-owner lecturer or a tutor by email. `sent` is 0 when the email failed. */
 export function useInviteStaff(courseId: string) {
   const refresh = useRefreshCourse(courseId);
-  return useMutation<void, ApiError, StaffInviteRequest>({
-    mutationFn: (body) => apiRequest<void>(`${coursePath(courseId)}/staff-invites`, { method: "POST", body }),
+  return useMutation<SendInvitesResponse, ApiError, StaffInviteRequest>({
+    mutationFn: (body) =>
+      apiRequest<SendInvitesResponse>(`${coursePath(courseId)}/staff-invites`, { method: "POST", body }),
     onSuccess: refresh,
   });
 }

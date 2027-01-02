@@ -28,7 +28,8 @@ export function StaffInviteForm({
   onInvited,
 }: {
   courseId: string;
-  onInvited: (invite: StaffInviteRequest) => void;
+  /** `emailed` is false when the invite is saved but its email could not be sent. */
+  onInvited: (invite: StaffInviteRequest, emailed: boolean) => void;
 }) {
   const t = useTranslations("people.staff");
   const tErrors = useTranslations("apiErrors");
@@ -64,9 +65,9 @@ export function StaffInviteForm({
   const onSubmit = handleSubmit((values) => {
     setFormError(null);
     inviteStaff.mutate(values, {
-      onSuccess: () => {
+      onSuccess: ({ sent }) => {
         reset();
-        onInvited(values);
+        onInvited(values, sent > 0);
       },
       onError: (error) => {
         if (!(error instanceof ApiError)) {

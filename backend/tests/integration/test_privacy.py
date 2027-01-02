@@ -1143,6 +1143,7 @@ def test_question_generation_does_not_bring_deleted_data_back(
     test_settings: Settings,
     fixture_repos: dict[str, BuiltRepo],
     monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
     kind: str,
 ) -> None:
     factory = sessionmaker(bind=db_engine, expire_on_commit=False)
@@ -1186,14 +1187,135 @@ def test_question_generation_does_not_bring_deleted_data_back(
             assert _count(check, Question, Question.user_id == gone) == 0
             assert _count(check, AnalysisFlag, AnalysisFlag.user_id == gone) == 0
             job = check.get(Job, job_id)
-            assert job is not None
             if kind == "student":
                 # The teammate still gets their questions.
+                assert job is not None
                 assert (job.status, job.error) == ("done", None)
                 assert _count(check, Question, Question.user_id == kept) == 12
             else:
-                assert (job.status, job.error) == ("failed", privacy.JOB_STOPPED_ERROR)
+                # A fresh start: the job goes too. The worker gives up quietly at the first
+                # student, without asking the AI about the next one.
+                assert job is None
                 assert _count(check, Question, Question.user_id == kept) == 0
+                assert calls == 1
+                assert not [r for r in caplog.records if r.levelname == "ERROR"]
+
+
+@pytest.mark.parametrize("kind", ["course", "retention"])
+def test_questions_can_be_generated_again_after_a_course_delete(
+    db_engine: Engine,
+    test_settings: Settings,
+    fixture_repos: dict[str, BuiltRepo],
+    kind: str,
+) -> None:
+    """Import, generate, open and start vivas, delete all course data, and do it again."""
+    factory = sessionmaker(bind=db_engine, expire_on_commit=False)
+    with cleanup_committed_records(db_engine) as tracker:
+        setup = setup_committed_repo(
+            db_engine,
+            tracker,
+            students=[("Binh Tran", "binh.tran@example.test"), ("Chi Le", "chi.le@example.test")],
+        )
+        handlers = {
+            "import": make_import_job_handler(
+                test_settings, _clone_source_resolver=lambda _repo: fixture_repos["even_split"].path
+            ),
+            "generate": make_question_generation_job_handler(test_settings),
+        }
+        worker = JobWorker(session_factory=factory, handlers=handlers)
+        assert worker.run_once()
+
+        def generate() -> uuid.UUID:
+            with factory() as session:
+                job = questions_service.enqueue_question_generation(
+                    session, session.get(User, setup.lecturer_id), setup.assignment_id
+                )
+            assert job.status == "queued"
+            assert worker.run_once()
+            with factory() as session:
+                finished = session.get(Job, job.id)
+                assert finished is not None and finished.status == "done"
+                ours = Question.assignment_id == setup.assignment_id
+                assert _count(session, Question, ours) == 24
+            return job.id
+
+        first_job_id = generate()
+        started_at = datetime(2026, 12, 1, 2, 0, tzinfo=UTC)
+        student_id = setup.student_ids["binh.tran@example.test"]
+        with factory() as session:
+            assignment = session.get(Assignment, setup.assignment_id)
+            member_id = session.scalar(
+                select(TeamMember.id).where(TeamMember.user_id == student_id)
+            )
+            assert assignment is not None and member_id is not None
+            assignment.vivas_opened_at = assignment.settings_locked_at = started_at
+            create_viva_session(
+                session,
+                assignment=assignment,
+                user=session.get(User, student_id),
+                state="submitted",
+                started_at=started_at,
+            )
+            # One student's pool built again on L9 is a generate job as well.
+            own_pool_id = create_job(
+                session,
+                course=session.get(Course, setup.course_id),
+                job_type="generate",
+                target_id=member_id,
+                status="done",
+            ).id
+
+        with factory() as session:
+            _run_delete(session, kind, setup.course_id, setup.lecturer_id, student_id)
+
+        with factory() as session:
+            assignment = session.get(Assignment, setup.assignment_id)
+            assert assignment is not None
+            assert assignment.vivas_opened_at is None
+            assert assignment.settings_locked_at == started_at  # the delete rules rely on it (M2)
+            assert session.get(Job, first_job_id) is None
+            assert session.get(Job, own_pool_id) is None
+            assert session.get(Job, setup.import_job_id) is not None
+            audit = session.scalars(
+                select(AuditLog).where(AuditLog.course_id == setup.course_id)
+            ).one()
+            assert audit.after is not None
+            assert (audit.after["generate_jobs"], audit.after["assignments_reset"]) == (2, 1)
+            create_job(
+                session,
+                course=session.get(Course, setup.course_id),
+                job_type="import",
+                target_id=setup.repo_id,
+            )
+        assert worker.run_once()
+        assert generate() != first_job_id
+
+
+def test_a_course_delete_keeps_another_courses_generation(
+    client: TestClient, db_session: Session, storage: RecordingStorage
+) -> None:
+    world, other = _world(db_session), _world(db_session)
+    opened_at = datetime.now(UTC)
+    for each in (world, other):
+        assignment = db_session.get(Assignment, each.team.assignment_id)
+        assert assignment is not None
+        assignment.vivas_opened_at = opened_at
+        create_job(
+            db_session,
+            course=each.course,
+            job_type="generate",
+            target_id=assignment.id,
+            status="done",
+        )
+    sign_in(client, world.owner)
+
+    assert _delete_course(client, world.course).status_code == 204
+
+    db_session.expire_all()
+    assert _count(db_session, Job, Job.course_id == world.course.id) == 0
+    assert _count(db_session, Job, Job.course_id == other.course.id) == 1
+    kept = db_session.get(Assignment, other.team.assignment_id)
+    assert kept is not None and kept.vivas_opened_at == opened_at
 
 
 def test_a_pool_being_built_does_not_bring_a_removed_students_data_back(

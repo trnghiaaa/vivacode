@@ -323,6 +323,19 @@ describe("Once a viva has started", () => {
     ).toBeInTheDocument();
     expect(patches()).toHaveLength(0);
   });
+
+  it("says why the timing is still locked once every started viva was deleted", async () => {
+    backend({ assignment: { ...LOCKED, vivas_started: 0 } });
+    renderWithProviders(<AssignmentSettingsView assignmentId="a2" />);
+
+    expect(
+      await screen.findByText(
+        /Vivas were started and their data has since been deleted, but the timing stays as it was\. The viva window can still be extended\./,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/0 students/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Thinking time")).toHaveAttribute("readonly");
+  });
 });
 
 describe("Delete assignment", () => {

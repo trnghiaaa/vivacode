@@ -17,16 +17,20 @@ What a delete removes (the database cascades do the rest):
   `Authorship` and `HotSpot`), `AnalysisFlag` and the `GitAlias` mappings. For one
   student, only their `Authorship`, `HotSpot`, `AnalysisFlag` and `GitAlias` rows go:
   the team's files and functions are shared with the other students.
+- for the whole course only, what would stop the lecturer from starting again: the
+  `generate` jobs and `Assignment.vivas_opened_at`, which both refuse or swallow a new
+  Generate questions (L5). `settings_locked_at` stays, so the timing stays locked: the
+  delete rules in M2 rely on it.
 
 Work under way must not bring the data back. An answer being uploaded is waited for and
 then deleted with its audio. Jobs that would save deleted data again when they finish
 (imports and question generation) are stopped: they are marked failed here, and
-JobContext.hold_course() makes a running one give up before it saves. A scoring job ends
-by itself when its viva is gone.
+JobContext.hold_course() makes a running one give up before it saves, also when its row is
+gone. A scoring job ends by itself when its viva is gone.
 
 What stays: the course, its members, invites, assignments, teams, accommodations and
 repository settings (URL, commit choice, exclude patterns), the audit log, the email
-log, job rows and `LLMCall` metadata. See docs/fix-later.md, "Privacy deletes", for
+log, the other job rows and `LLMCall` metadata. See docs/fix-later.md, "Privacy deletes", for
 the cases the design leaves open.
 
 Git clones are never kept: `import_and_inspect_repo()` clones into a temporary folder
@@ -93,6 +97,8 @@ class DeletedRows:
     commit_checks: int = 0
     git_aliases: int = 0
     repositories_reset: int = 0
+    generate_jobs: int = 0
+    assignments_reset: int = 0
 
     def total(self) -> int:
         """Rows changed, for the tick task. Audio files are not rows."""
@@ -283,6 +289,20 @@ def _course_data(session: Session, course_id: uuid.UUID) -> tuple[DeletedRows, l
             analysed_at=None,
             vivaignore_patterns=[],
         )
+        .execution_options(synchronize_session=False),
+    )
+    # A fresh start: an old generation job or opened vivas would stop Generate questions
+    # (L5) from building new pools. After stop_jobs(), so a job that is running is stopped
+    # first; the worker then finds its row gone (JobDeletedError). settings_locked_at
+    # stays (M2).
+    rows.generate_jobs = _count(
+        session, delete(Job).where(Job.course_id == course_id, Job.type == "generate")
+    )
+    rows.assignments_reset = _count(
+        session,
+        update(Assignment)
+        .where(Assignment.course_id == course_id, Assignment.vivas_opened_at.is_not(None))
+        .values(vivas_opened_at=None)
         .execution_options(synchronize_session=False),
     )
     return rows, keys

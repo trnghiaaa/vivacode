@@ -33,14 +33,14 @@ The backend exposes a JSON REST API under `/api/v1`. FastAPI publishes its OpenA
 | GET | `/repositories/{id}/authors` | Git emails found, mapped or not |
 | PUT | `/repositories/{id}/authors` | Save email-to-student mapping |
 | GET | `/repositories/{id}/authorship` | Authorship map per file and function (L8). With `file=<path>` it returns that file's code, each line's author and its functions |
-| POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor |
+| POST | `/courses/{id}/staff-invites` | Invite another lecturer or a tutor; the response says how many emails were sent (0 when the email failed; the invite is saved) |
 | POST | `/auth/password-reset` | Send a reset link (always answers OK, so emails can't be probed); an account with no password yet gets no email, because it joins through its invite |
 | POST | `/auth/password-reset/confirm` | Set a new password from the link; uses up every open link of the account and ends all its sessions |
 | GET | `/health` | Health check for Render and the uptime monitor |
 | PATCH | `/courses/{id}` | Edit course settings, including data mode and retention date (only the owner can move the retention date earlier) |
 | DELETE | `/courses/{id}/students/{studentId}/data` | Delete one student's data (L4), also after they were removed from the course |
 | PATCH | `/assignments/{id}` | Edit assignment settings: timings, capacity, slots, exclude patterns, Safe Exam Browser |
-| POST | `/invites/{id}/resend` | Resend an invite email |
+| POST | `/invites/{id}/resend` | Resend an invite email; the response says how many emails were sent (0 when the email failed; the invite is saved) |
 | POST | `/invites/{id}/link` | A fresh single-use invite link to copy (L3); the link in the earlier email stops working |
 | PUT | `/students/{id}/accommodation?assignment=` | Set extra time, a later viva deadline or text-answer mode (S5), or approve a shorter viva for low contribution (M5) |
 | GET | `/assignments/{id}/seb-config` | Download the Safe Exam Browser configuration (S12) |

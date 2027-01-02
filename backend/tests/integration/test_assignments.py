@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 from tests.factories import (
@@ -150,6 +151,8 @@ def test_get_assignment_teams_students_and_counts(client: TestClient, db_session
     assert [m["name"] for m in first["members"]] == ["An", "Bao"]
     assert first["unmapped_authors"] == 2
     assert first["vivas"] == {"done": 1, "total": 2}
+    # No repository, so only the viva step has moved.
+    assert first["steps"].pop("vivas_done") == "running"
     assert set(first["steps"].values()) == {"not_started"}
     assert first["failed_job"] is None
     assert body["teams"][1]["id"] == str(team_b.id)
@@ -482,7 +485,10 @@ def test_get_assignment_team_pipeline_reflects_repository_and_import_states(
     }
 
     assert by_name["T5 Analysed No Aliases"]["steps"]["analysed"] == "done"
-    assert by_name["T5 Analysed No Aliases"]["steps"]["authors_mapped"] == "not_started"
+    # No student commits: another commit or repository is needed, so it must not look waiting.
+    assert by_name["T5 Analysed No Aliases"]["steps"]["authors_mapped"] == "failed"
+    assert by_name["T5 Analysed No Aliases"]["unmapped_authors"] == 0
+    assert by_name["T5 Analysed No Aliases"]["failed_job"] is None
 
     assert by_name["T6 Unmapped Authors"]["steps"]["analysed"] == "done"
     assert by_name["T6 Unmapped Authors"]["steps"]["authors_mapped"] == "running"
@@ -495,6 +501,54 @@ def test_get_assignment_team_pipeline_reflects_repository_and_import_states(
     assert by_name["T7 Mapped Authors"]["steps"]["questions_approved"] == "not_started"
     assert by_name["T7 Mapped Authors"]["steps"]["vivas_done"] == "not_started"
     assert by_name["T7 Mapped Authors"]["steps"]["reviewed"] == "not_started"
+
+
+@pytest.mark.parametrize(
+    ("states", "expected"),
+    [
+        ([], ("not_started", "not_started")),
+        ([None, None], ("not_started", "not_started")),
+        (["not_open", "cancelled"], ("not_started", "not_started")),
+        (["ready", None], ("running", "not_started")),
+        # Every opened viva is submitted, but one member's was never opened.
+        (["submitted", None], ("running", "not_started")),
+        (["submitted", "scoring"], ("running", "not_started")),
+        (["submitted", "expired"], ("running", "not_started")),
+        (["submitted", "declined"], ("running", "not_started")),
+        (["expired", "declined"], ("running", "not_started")),
+        (["reviewed", "expired"], ("running", "running")),
+        (["submitted", "submitted"], ("done", "not_started")),
+        (["reviewed", "submitted"], ("done", "running")),
+        (["reviewed", "reviewed"], ("done", "done")),
+    ],
+)
+def test_get_assignment_viva_steps_follow_every_members_viva(
+    client: TestClient,
+    db_session: Session,
+    states: list[str | None],
+    expected: tuple[str, str],
+) -> None:
+    owner, course = _owner_course(db_session)
+    assignment = create_assignment(db_session, course=course)
+    team = create_team(db_session, assignment=assignment, name="Team 1")
+    for i, state in enumerate(states):
+        member = _student(db_session, course, f"Member {i}")
+        add_team_member(db_session, team=team, user=member)
+        if state is not None:
+            create_viva_session(db_session, assignment=assignment, user=member, state=state)
+    # Another team's vivas don't count here, and neither do those of a student in no team.
+    other = create_team(db_session, assignment=assignment, name="Team 2")
+    for name, in_team in (("Other", True), ("Left the team", False)):
+        student = _student(db_session, course, name)
+        if in_team:
+            add_team_member(db_session, team=other, user=student)
+        create_viva_session(db_session, assignment=assignment, user=student, state="reviewed")
+    sign_in(client, owner)
+
+    teams = client.get(f"/api/v1/assignments/{assignment.id}").json()["teams"]
+
+    steps = {row["name"]: (row["steps"]["vivas_done"], row["steps"]["reviewed"]) for row in teams}
+    assert steps == {"Team 1": expected, "Team 2": ("done", "done")}
 
 
 def test_get_assignment_retry_failed_import_clears_failed_job_and_sets_running(

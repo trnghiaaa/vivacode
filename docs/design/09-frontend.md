@@ -151,7 +151,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Shows:** table of students (name, student ID, email, team, invite status: not sent, sent, joined), and tutors.
 - **Actions:** import students from CSV (with a preview and error rows highlighted before saving), add one person, send or resend invites, copy an invite link, remove a person, add a tutor.
 - **Accommodations (S5):** per student, set extra time, a later viva deadline and text-answer mode, with a note.
-- **Staff:** invite another lecturer (co-owner) or a tutor by email.
+- **Staff:** invite another lecturer (co-owner) or a tutor by email. A pending staff invite can be resent or its link copied. When an invite email fails, the page says so.
 
 #### L4 · Course settings
 
@@ -163,13 +163,13 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L5 · Assignment overview
 
 - **Tabs:** Teams (default), Questions, Vivas, Settings.
-- **Shows:** a table of teams with a status pipeline per team: Repo added → Analysed → Authors mapped → Questions generated → Questions approved → Vivas done → Reviewed. Each step shows done, in progress (with a spinner), failed (with the error) or not started. "Questions generated" stays not started while a team has only questions written by hand (S8).
+- **Shows:** a table of teams with a status pipeline per team: Repo added → Analysed → Authors mapped → Questions generated → Questions approved → Vivas done → Reviewed. Each step shows done, in progress (with a spinner), failed (with the error) or not started. "Questions generated" stays not started while a team has only questions written by hand (S8). "Authors mapped" is failed when the analysed repo has no student commits. "Vivas done" is done once every member has submitted, so an expired or declined viva keeps it in progress; "Reviewed" is done once all of those are reviewed.
 - **Actions:** add team; import teams from CSV; open a team; **Generate questions** for all teams that are ready; **Open vivas** (only when every question set is approved, or for selected students).
 
 #### L6 · Assignment settings
 
 - **Edits:** title, deadline, viva open and close dates, thinking time (10 s by default, 0–30 s), answer limit (90 s by default, 45–120 s), follow-ups per question and per viva, question mix (counts per type), language (English, Vietnamese for S2).
-- **Rule:** timing changes are locked once any student has started a viva, so everyone gets the same rules.
+- **Rule:** timing changes are locked once any student has started a viva, so everyone gets the same rules. They stay locked after all course data is deleted.
 - **Live estimate:** as timings change, the page shows the standard and longest viva length, and the slot length, grace period and suggested concurrency cap they lead to ([section 6](03-voice-and-integrity.md)). Values outside the allowed ranges cannot be saved.
 - **Time per question type (S16):** optional thinking and answer times for each question type.
 - **Lockdown (S12):** "Require Safe Exam Browser" switch, quit password, and a **Download SEB configuration** button for testing.
@@ -186,7 +186,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Part 1, Members:** the team's students, with add and remove.
 - **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving; it can be kept, replaced or removed), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
 - **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button. While a re-import runs or after it fails, the last successful import stays in use and is labelled as such.
-- **Part 4, Author mapping:** every Git name and email found, with commit and line counts, and a dropdown to map it to a team member or mark it "ignore" (for example, a bot). Unmapped authors block question generation and are highlighted.
+- **Part 4, Author mapping:** every Git name and email found, with commit and line counts, and a dropdown to map it to a team member or mark it "ignore" (for example, a bot). Unmapped authors block question generation and are highlighted. If no student commits were found, it says to pick another commit or check the repository.
 - **Actions:** re-import at a different commit (warns that existing questions will be replaced; not possible once any team member has started a viva).
 - **Exclude patterns (M3):** the paths the analysis skips, prefilled with the defaults, plus any `.vivaignore` found in the repo.
 - **Move a student (M2):** move a member to another team, with their Git emails, until questions are generated.

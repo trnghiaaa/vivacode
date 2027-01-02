@@ -1135,6 +1135,59 @@ def test_assignment_detail_unlocks_viva_open_after_reset_needing_questions(
     assert detail_after["progress"]["vivas_done"] == {"done": 0, "total": 2}
 
 
+def _viva_steps(client: TestClient, assignment: Assignment) -> tuple[str, str]:
+    steps = client.get(f"/api/v1/assignments/{assignment.id}").json()["teams"][0]["steps"]
+    return steps["vivas_done"], steps["reviewed"]
+
+
+def test_a_reset_takes_the_teams_viva_steps_back_until_the_new_attempt_is_done(
+    client: TestClient, db_session: Session, outbox: MemoryBackend
+) -> None:
+    """L5 follows each member's newest attempt: the old one, read-only, no longer counts."""
+    now = datetime.now(UTC)
+    lecturer, _, course, assignment, student = _setup_course(db_session, now=now)
+    team = db_session.scalar(select(Team).where(Team.assignment_id == assignment.id))
+    teammate = create_user(db_session, role="student", display_name="Binh Student")
+    add_course_member(db_session, course=course, user=teammate, role="student")
+    add_team_member(db_session, team=team, user=teammate)
+    selected, _ = _seed_pool(
+        db_session, assignment=assignment, student=student, now=now, include_extra_pool=True
+    )
+    selected[0].first_shown_at = now - timedelta(minutes=10)
+    viva = create_viva_session(
+        db_session, assignment=assignment, user=student, state="reviewed", started_at=now
+    )
+    other_viva = create_viva_session(
+        db_session, assignment=assignment, user=teammate, state="reviewed", started_at=now
+    )
+    db_session.commit()
+    sign_in(client, lecturer)
+    assert _viva_steps(client, assignment) == ("done", "done")
+
+    _reset(client, viva.id)
+
+    # The new attempt waits for questions, and is not open yet; the teammate's still counts.
+    attempt = db_session.scalars(
+        select(VivaSession).where(VivaSession.user_id == student.id, VivaSession.attempt == 2)
+    ).one()
+    assert attempt.state == "not_open"
+    assert _viva_steps(client, assignment) == ("running", "running")
+
+    for state, expected in (
+        ("ready", ("running", "running")),
+        ("submitted", ("done", "running")),
+        ("reviewed", ("done", "done")),
+    ):
+        attempt.state = state
+        db_session.commit()
+        assert _viva_steps(client, assignment) == expected
+
+    # Nobody has an opened viva once the teammate's is reset too and the new one is cancelled.
+    other_viva.state, attempt.state = "reset", "cancelled"
+    db_session.commit()
+    assert _viva_steps(client, assignment) == ("not_started", "not_started")
+
+
 def _reset(client: TestClient, viva_id: uuid.UUID, closes_at: datetime | None = None) -> Any:
     body: dict[str, Any] = {"type": "technical", "note": "Microphone failed"}
     if closes_at is not None:
