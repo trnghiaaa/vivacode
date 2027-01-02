@@ -166,6 +166,7 @@ vivacode/
 ### Documentation
 
 - [docs/engineering-guide.md](docs/engineering-guide.md): setup details, repo conventions, Git workflow, API type sync, testing, and CI/deployment
+- [docs/deployment-guide.md](docs/deployment-guide.md): how to put your own copy online step by step, with every environment variable
 - [docs/design/README.md](docs/design/README.md): full design specification index
 - [docs/ui-style-guide.md](docs/ui-style-guide.md): visual design tokens, typography and component rules
 - [docs/demo-data.md](docs/demo-data.md): what is in the seeded demo course and how to use it

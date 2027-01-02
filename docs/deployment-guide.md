@@ -21,11 +21,11 @@ You need Docker Desktop and Git. Follow "Quick start" in the [README](../README.
 - A GitHub account that owns the repository (your own fork is fine). With a **private** repo, Vercel's free plan only deploys commits made by the owner of the Vercel account; a public repo has no such limit.
 - In a fork, GitHub keeps the workflows off until you turn them on: open the **Actions** tab and enable them. Until then the scheduled tasks don't run, and nothing warns you.
 - A password manager or another private place for the keys. Never put them in Git, a chat or a screenshot.
-- Python 3 on your laptop, to generate three secrets:
+- Python 3 on your laptop, to generate three secrets (on Windows outside WSL, type `python` instead of `python3`):
 
 ```bash
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # run twice: SESSION_SECRET, CRON_SECRET
-python -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # TOKEN_ENCRYPTION_KEY
+python3 -c "import secrets; print(secrets.token_urlsafe(48))"   # run twice: SESSION_SECRET, CRON_SECRET
+python3 -c "import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # TOKEN_ENCRYPTION_KEY
 ```
 
 Use new values for production, not the ones from your laptop. Keep `TOKEN_ENCRYPTION_KEY` safe: it encrypts the GitHub tokens that lecturers save, and they can't be read without it.
