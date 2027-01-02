@@ -2,7 +2,8 @@
 
 Builds a fixture repo (backend/tests/fixtures/repos), runs the app's own import
 and authorship analysis on it, and returns one student's hot spots and
-validation context: the same data `student_sources()` reads from the database.
+validation context: the same data `student_sources()` reads from the database, with
+names, emails and secrets removed the same way.
 The hot spots are the ones `expected.yaml` says the picker must choose.
 """
 
@@ -20,8 +21,13 @@ BACKEND = Path(__file__).resolve().parents[1] / "backend"
 sys.path[:0] = [str(BACKEND), str(BACKEND / "src")]
 
 from tests.fixtures.build_repos import build_repo
+from vivacode.ai.redaction import redact_hotspot_payload, redact_source_content
 from vivacode.analysis.blame import analyze_checkout
 from vivacode.analysis.clone import import_and_inspect_repo
+from vivacode.analysis.comments import (
+    CommentFlag,
+    scan_files_for_instruction_comments,
+)
 from vivacode.questions.validator import (
     QuestionValidationContext,
     SourceFile,
@@ -32,6 +38,8 @@ from vivacode.questions.validator import (
 class StudentCode:
     hotspots: list[dict[str, Any]]
     context: QuestionValidationContext
+    author_names: tuple[str, ...]
+    comment_flags: tuple[CommentFlag, ...]
 
     def lines(self, file_path: str, start: int, end: int) -> str:
         """The code on these lines, for cases that quote it exactly."""
@@ -55,8 +63,14 @@ def student_code(fixture: str, student: str) -> StudentCode:
         ) as checkout:
             analysis = analyze_checkout(checkout)
 
+    author_names = tuple(
+        value for author in analysis.authors for value in (author.name, author.email)
+    )
     files = {
-        file.path: SourceFile(content=file.content, line_emails=tuple(file.line_emails))
+        file.path: SourceFile(
+            content=redact_source_content(file.content, author_names=author_names),
+            line_emails=tuple(file.line_emails),
+        )
         for file in analysis.files
     }
     units = {}
@@ -87,11 +101,13 @@ def student_code(fixture: str, student: str) -> StudentCode:
         for flag in built.expected.get("analysis_flags") or []
     )
     return StudentCode(
-        hotspots=hotspots,
+        hotspots=redact_hotspot_payload(hotspots, author_names=author_names),
         context=QuestionValidationContext(
             files=files,
             student_emails=frozenset(built.expected["authors"][student]),
             claimed_ranges={},
             low_contribution=low_contribution,
         ),
+        author_names=author_names,
+        comment_flags=tuple(scan_files_for_instruction_comments(analysis.files)),
     )

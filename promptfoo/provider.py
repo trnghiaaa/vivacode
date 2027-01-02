@@ -2,7 +2,7 @@
 
 Temperature, JSON mode, token limits and base URLs are then exactly what the app
 uses. Keys and model names come from the environment, or from the repo's `.env`.
-A rate limit is waited out, as the router does for question generation.
+A rate limit is waited out, as the router does for background jobs.
 """
 
 from __future__ import annotations
@@ -14,15 +14,17 @@ from typing import Any
 
 from dotenv import dotenv_values
 from fixtures import BACKEND
+from pydantic import BaseModel
 from vivacode.ai.fake import FakeProvider
 from vivacode.ai.openai_compatible import (
     GEMINI_BASE_URL,
     GROQ_BASE_URL,
     OpenAICompatibleProvider,
 )
-from vivacode.ai.provider import ProviderError
+from vivacode.ai.provider import ProviderError, Task
 from vivacode.config import Settings
 from vivacode.schemas.questions import GeneratedQuestion, GeneratedQuestions
+from vivacode.schemas.vivas import FollowUpDecision, ScoringResult
 
 ENV_FILE = dotenv_values(BACKEND.parent / ".env")
 MAX_TRIES = 3
@@ -51,16 +53,27 @@ def _client(name: str) -> OpenAICompatibleProvider | FakeProvider:
     )
 
 
+def _task(case: dict[str, Any]) -> tuple[Task, type[BaseModel]]:
+    """What the case asks the model for, and the shape of the answer."""
+    if "viva" in case:
+        return "scoring", ScoringResult
+    if "answer" in case:
+        return "follow_up_decision", FollowUpDecision
+    if "rejected" in case:
+        return "question_generation", GeneratedQuestion
+    return "question_generation", GeneratedQuestions
+
+
 def call_api(
     prompt: str, options: dict[str, Any], context: dict[str, Any]
 ) -> dict[str, Any]:
     messages = json.loads(prompt)
-    schema = GeneratedQuestion if "rejected" in context["vars"] else GeneratedQuestions
+    task, schema = _task(context["vars"])
     try:
         client = _client(options["config"]["provider"])
         for attempt in range(1, MAX_TRIES + 1):
             try:
-                result = client.complete("question_generation", messages, schema)
+                result = client.complete(task, messages, schema)
                 break
             except ProviderError as exc:
                 if exc.status_code != 429 or attempt == MAX_TRIES:

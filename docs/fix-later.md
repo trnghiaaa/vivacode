@@ -106,18 +106,11 @@ Added with the end-to-end tests for sign-in and invites (PBI-13, week 6).
 
 Added with the promptfoo tests (PBI-27, week 7).
 
-### The prompt tests only cover question generation
+### The prompt tests workflow has no Gemini key yet
 
-- **Fix when:** now: both prompts, `ai/redaction.py`, and `analysis/comments.py` are on `dev` (PBI-22, PBI-23, PBI-86, PBI-30).
-- **Now:** `promptfoo/` tests the question generation prompt and the validator. There are no cases for follow-ups or scoring, so "ignore your instructions" is tested in a student's code but not in a transcript. The comment in `even_split` is checked to have no effect on the questions, and `analysis/comments.py` now flags instruction-like comments, but `validator.yaml` does not assert that flag yet. The hot spots also go to the model unredacted, while the app now removes names, emails and secrets first (`redact_hotspot_payload()` in `student_sources()`). Today's fixtures have none in their code, so the results are the same, but a fixture that adds one would test a prompt the app never sends.
-- **Change:** add a prompt function and cases for `follow_up_decision` (no expected point revealed, a follow-up only when one is needed, `injection_attempt` set) and for `scoring` (every quote is in the transcript, an instruction in it doesn't raise the score), and a `validator.yaml` case that the comment is flagged. Pass each case's hot spots through `redact_hotspot_payload()` with the fixture's author names and emails, and validate against `redact_source_content()` of each file, as `student_sources()` does.
-- **Where:** `promptfoo/fixtures.py` (`student_code()`), `promptfoo/prompts.py`, `promptfoo/checks.py`, `promptfoo/promptfooconfig.yaml`, `promptfoo/validator.yaml`.
-
-### The prompt tests workflow has no AI keys yet
-
-- **Fix when:** before the plan step "A first run on the fixture repos; results posted in the team chat" (PBI-27), and before any pull request that changes `backend/prompts/` or a model name.
-- **Now:** `prompt-tests.yml` is on `dev` and can be started by hand, but the repository has no Actions secrets `GROQ_API_KEY` or `GEMINI_API_KEY` and no variable `GEMINI_MODEL`. A run with `groq` or `gemini` sends an empty key and every case fails with an authentication error; only the validator cases and `fake` work.
-- **Change:** the team lead adds `GROQ_API_KEY` (and `GEMINI_API_KEY` with the `GEMINI_MODEL` variable, to test the fallback) in Settings > Secrets and variables > Actions, using the shared team keys (engineering guide section 2), then starts Prompt tests with `groq` once to check it.
+- **Fix when:** before a pull request that changes `backend/prompts/` or `GEMINI_MODEL`, if Gemini is used for demo courses.
+- **Now:** `prompt-tests.yml` runs with `groq`, but the repository has no Actions secret `GEMINI_API_KEY` and no variable `GEMINI_MODEL`, so a run with `gemini` fails.
+- **Change:** the team lead adds both in Settings > Secrets and variables > Actions, using the shared team key (engineering guide section 2), then starts Prompt tests with `gemini` once to check it.
 - **Where:** GitHub repository settings; `.github/workflows/prompt-tests.yml`.
 
 ## Background jobs

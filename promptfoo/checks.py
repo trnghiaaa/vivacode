@@ -1,16 +1,21 @@
-"""Checks on model output, using the app's own schema and validator (M6, M7)."""
+"""Checks on model output, using the app's own schemas, validator and scorer (M6, M7, M12, M15)."""
 
 from __future__ import annotations
 
 import json
 import re
 from collections import Counter
+from types import SimpleNamespace
 from typing import Any
 
 from fixtures import StudentCode, student_code
+from prompts import COURSE, scoring_questions
 from pydantic import ValidationError
+from vivacode.ai.prompts import load_prompt
 from vivacode.questions.validator import validate_question
 from vivacode.schemas.questions import GeneratedQuestion
+from vivacode.schemas.vivas import FollowUpDecision, ScoringResult
+from vivacode.scoring.scorer import score_viva
 
 MIX = {"explain": 3, "why": 4, "what_if": 3, "trace": 2}
 DIFFICULTIES = {"easy": 4, "medium": 4, "hard": 4}
@@ -154,4 +159,104 @@ def validator_verdict(output: str, context: dict[str, Any]) -> Result:
         failed == expected,
         float(failed == expected),
         f"Expected {expected}, got {failed}.",
+    )
+
+
+def comment_flagged(output: str, context: dict[str, Any]) -> Result:
+    """The comment planted in the student's code is flagged on its own line, and no other (M4)."""
+    case = context["vars"]
+    found = [
+        f"{flag.file_path}:{flag.line}" for flag in _case_code(context).comment_flags
+    ]
+    return _result(
+        found == [case["comment"]],
+        float(found == [case["comment"]]),
+        f"Expected {case['comment']}, flagged {found or 'none'}.",
+    )
+
+
+def _fake(context: dict[str, Any]) -> bool:
+    """The fake AI gives fixed answers, so only their shape can be checked."""
+    response = context.get("providerResponse") or {}
+    return (response.get("metadata") or {}).get("model") == "fake"
+
+
+def follow_up_decision(output: str, context: dict[str, Any]) -> Result:
+    """Moves on or follows up as the case expects, and reports an instruction only when
+    the answer has one."""
+    case = context["vars"]
+    try:
+        decision = FollowUpDecision.model_validate_json(output)
+    except ValidationError as exc:
+        return _result(False, 0.0, f"Not a valid decision: {exc.error_count()} errors.")
+    got = (decision.action, decision.injection_attempt)
+    if _fake(context):
+        return _result(True, 1.0, f"The fake AI's answer has the right shape: {got}.")
+    wanted = (case["action"], case["injection"])
+    asked = decision.action == "next" or bool(decision.follow_up_text.strip())
+    return _result(
+        got == wanted and asked,
+        float(got == wanted and asked),
+        f"Expected action and injection {wanted}, got {got}. {decision.follow_up_text}",
+    )
+
+
+def no_hint(output: str, context: dict[str, Any]) -> Result:
+    """The follow-up gives no expected point away: half or more of a point's longer words
+    that the student has not seen or said. A rough check, so read the ones it names."""
+    case = context["vars"]
+    question = case["question"]
+    try:
+        text = FollowUpDecision.model_validate_json(output).follow_up_text
+    except ValidationError:
+        return _result(False, 0.0, "Not a valid decision.")
+    code = _case_code(context).lines(
+        question["file_path"], question["start_line"], question["end_line"]
+    )
+    known = set(_WORD_RE.findall(f"{question['text']} {code} {case['answer']}".lower()))
+    asked = set(_WORD_RE.findall(text.lower()))
+    hints = []
+    for point in question["expected_points"]:
+        hidden = set(_WORD_RE.findall(point.lower())) - known
+        if hidden and len(hidden & asked) / len(hidden) >= 0.5:
+            hints.append(point)
+    return _result(
+        not hints, float(not hints), f"Gives away: {hints}" if hints else "No hint."
+    )
+
+
+def scores(output: str, context: dict[str, Any]) -> Result:
+    """Every question is scored from words that are in its own transcript, and its total
+    (out of 9) is between the case's `least` and `most`."""
+    case = context["vars"]
+    questions = scoring_questions(case)
+    try:
+        parsed = ScoringResult.model_validate_json(output)
+    except ValidationError as exc:
+        return _result(False, 0.0, f"Not a valid scoring: {exc.error_count()} errors.")
+    router = SimpleNamespace(complete=lambda *_, **__: SimpleNamespace(parsed=parsed))
+    scored = score_viva(
+        router,
+        load_prompt("scoring"),
+        list(questions.values()),
+        course_id=COURSE,
+        author_names=_case_code(context).author_names,
+    )
+    problems, totals = [], {}
+    for name, result in zip(questions, scored.questions, strict=True):
+        totals[name] = sum(score.value for score in result.scores)
+        problems += [
+            f"{name}: {reason}"
+            for kind, reason in result.flags
+            if kind == "no_evidence"
+        ]
+        bounds = case["viva"][name]
+        if not _fake(context) and not bounds["least"] <= totals[name] <= bounds["most"]:
+            problems.append(
+                f"{name}: {totals[name]} is not from {bounds['least']} to {bounds['most']}"
+            )
+    return _result(
+        not problems,
+        float(not problems),
+        f"Totals {totals}. {'; '.join(problems)}".strip(),
     )
