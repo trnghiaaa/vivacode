@@ -140,7 +140,7 @@ Two things stop it without an error, so look at the Actions tab now and then:
 
 It runs every night and keeps 7 days of encrypted files. The recordings are not in the backup.
 
-**Monitoring (optional).** Create a Python project in Sentry and set its DSN as `SENTRY_DSN` on Render. Reports carry no names, emails, transcripts or code. In UptimeRobot, add a monitor for `/api/v1/health` every 5 minutes on the days you run vivas. It also keeps the server awake.
+**Monitoring (optional).** Create a Python project in Sentry and set its DSN as `SENTRY_DSN` on Render. Reports carry no names, emails, transcripts or code. In UptimeRobot, add a **Keyword** monitor for `/api/v1/health` every 5 minutes, with the keyword `"database":"ok"` and an alert when the keyword does not exist. (The health page refuses `HEAD` requests, so use this type, which reads the page.) It also keeps the server awake, so turn it on only for the days you run vivas and pause it on the others.
 
 ## 10. Every environment variable
 
