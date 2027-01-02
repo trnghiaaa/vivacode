@@ -362,6 +362,7 @@ def test_removed_student_gets_404_on_all_own_viva_routes(
                 "headers": headers,
             },
         ),
+        ("POST", f"/api/v1/vivas/{ready_viva.id}/technical-problem", {"headers": headers}),
         ("POST", f"/api/v1/vivas/{ready_viva.id}/finish", {"headers": headers}),
         ("GET", f"/api/v1/vivas/{submitted_viva.id}", {}),
         (

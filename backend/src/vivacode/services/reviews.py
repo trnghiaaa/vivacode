@@ -29,6 +29,7 @@ from vivacode.models import (
     CourseMember,
     Decision,
     Flag,
+    IntegrityEvent,
     Job,
     Question,
     Repository,
@@ -68,6 +69,7 @@ from vivacode.schemas.reviews import (
     ReviewTurn,
     ScoreOverrideRequest,
     StudentRef,
+    TechnicalProblem,
     TurnChange,
     TurnOut,
     VivaList,
@@ -163,7 +165,34 @@ def _duration(viva: VivaSession) -> int | None:
 def _paused(viva: VivaSession) -> Paused | None:
     if viva.state != "paused" or viva.paused_reason is None:
         return None
-    return Paused(reason=viva.paused_reason, question=viva.current_question)  # type: ignore[arg-type]
+    return Paused(
+        reason=viva.paused_reason,  # type: ignore[arg-type]
+        question=max(1, viva.current_question),
+    )
+
+
+def _technical_problems(session: Session, viva: VivaSession) -> list[TechnicalProblem]:
+    """The student's reports (S18), oldest first: information for staff, never flags."""
+    result: list[TechnicalProblem] = []
+    for event in session.scalars(
+        select(IntegrityEvent)
+        .where(IntegrityEvent.session_id == viva.id, IntegrityEvent.type == "technical_problem")
+        .order_by(IntegrityEvent.at)
+    ):
+        back_at = event.detail.get("back_at")
+        result.append(
+            TechnicalProblem(
+                question=event.detail["question"],
+                at_seconds=_seconds_into(viva, event.at),
+                seconds_left=event.detail["seconds_left"],
+                paused_seconds=max(
+                    0, round((datetime.fromisoformat(back_at) - event.at).total_seconds())
+                )
+                if back_at is not None
+                else None,
+            )
+        )
+    return result
 
 
 def _names(session: Session, user_ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID, str]:
@@ -943,6 +972,7 @@ def get_review(session: Session, user: User, viva_id: uuid.UUID) -> VivaReview:
         version=current[1] if current is not None else 0,
         appeal=_appeal_out(session, appeal) if appeal is not None else None,
         paused=_paused(viva),
+        technical_problems=_technical_problems(session, viva),
         can_reset=_can_reset(viva, active_score_ids, eligible=reset_eligible),
         can_continue=viva.state == "paused",
         position=_position(session, assignment, course, viva.id),
@@ -1190,6 +1220,7 @@ def continue_viva(
     Lecturers and tutors of the course may call this (M1). Shifts any open
     non-expired turn's `answer_deadline` forward by `(continue_time - paused_at)`
     (capped at the viva grace deadline) and clears `paused_at` and `paused_reason`.
+    The student's first `/attach` after this adds the time until they were back.
     Resets `interruptions` to 0 so the student gets three reloads again while
     recording the previous count in the audit row's `before` (design §10). Keeps
     `active_tab_token` unchanged so a tab that already attached while paused can

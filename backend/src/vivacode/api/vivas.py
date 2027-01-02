@@ -42,6 +42,7 @@ from vivacode.schemas.vivas import (
 )
 from vivacode.services import appeals as appeal_service
 from vivacode.services import reviews as review_service
+from vivacode.services import technical_problem as problem_service
 from vivacode.services import vivas as viva_service
 from vivacode.services.audio import read_audio_upload
 
@@ -248,6 +249,20 @@ def record_events(
 ) -> None:
     """Record a batch of browser integrity events during an open viva."""
     viva_service.record_events(session, user, viva_id, payload, tab_token=x_viva_tab)
+
+
+@router.post("/{viva_id}/technical-problem", status_code=204, responses=WRITE_ERRORS)
+def report_technical_problem(
+    viva_id: uuid.UUID,
+    user: StudentUser,
+    session: DbSession,
+    mailer: MailerDep,
+    x_viva_tab: Annotated[str | None, Header(alias="X-Viva-Tab")] = None,
+) -> None:
+    """Report a technical problem (S18, ST4): the running viva pauses and the course's
+    lecturers are emailed; staff then continue or reset it. An answer still being recorded
+    is not kept. Repeating it while the viva is paused is safe and sends no second email."""
+    problem_service.report_technical_problem(session, mailer, user, viva_id, tab_token=x_viva_tab)
 
 
 @router.post("/{viva_id}/finish", status_code=204, responses=WRITE_ERRORS)

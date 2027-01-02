@@ -103,6 +103,7 @@ def _all_emails() -> list[templates.RenderedEmail]:
         _viva_reopened(),
         _decision_ready(),
         _appeal_sent(),
+        _technical_problem(),
     ]
 
 
@@ -124,6 +125,19 @@ def _appeal_sent(student_name: str = "Lan") -> templates.RenderedEmail:
         assignment_title="Group project",
         course_name="ISYS2101",
         viva_id="v1",
+    )
+
+
+def _technical_problem(student_name: str = "Lan") -> templates.RenderedEmail:
+    return templates.technical_problem(
+        frontend_url=FRONTEND,
+        recipient_name="Dr Ha",
+        student_name=student_name,
+        assignment_title="Group project",
+        course_name="ISYS2101",
+        viva_id="v1",
+        question=4,
+        act_before=datetime(2026, 12, 27, 10, 30, tzinfo=UTC),
     )
 
 
@@ -215,6 +229,18 @@ def test_template_appeal_sent_links_the_review_and_escapes_names() -> None:
 
     assert email.subject == "<b>Lan</b> sent an appeal for Group project"
     assert email.text.startswith("Hello Dr Ha,")
+    assert "Open viva review: https://vivacode.example.test/vivas/v1/review" in email.text
+    assert "<b>Lan</b>" not in email.html
+
+
+def test_template_technical_problem_says_what_to_do_by_when_and_escapes_names() -> None:
+    email = _technical_problem("<b>Lan</b>")
+
+    assert email.subject == "<b>Lan</b>'s viva for Group project is paused: technical problem"
+    assert email.text.startswith("Hello Dr Ha,")
+    assert "a technical problem at question 4 of their viva" in email.text
+    assert "does not count against the student" in email.text
+    assert "before 27 Dec 2026, 17:30 (Vietnam time)" in email.text
     assert "Open viva review: https://vivacode.example.test/vivas/v1/review" in email.text
     assert "<b>Lan</b>" not in email.html
 
