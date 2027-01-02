@@ -124,13 +124,9 @@ def measure(model: str) -> None:
         print(model, "listed for this key:", model in ids)
     except (KeyError, ValueError):
         print(model, "the model list was refused")
-    cases = [("follow_up_decision", i, None, "low") for i in (0, 1, 5)]
-    cases += [("follow_up_decision", 2, 300, "low")]
-    if model.endswith("20b"):
-        cases += [("scoring", everything, w, e) for w in (None, 150) for e in ("low", None)]
-    else:
-        cases += [("scoring", everything, None, None), ("scoring", everything, None, "low")]
-        cases += [("scoring", half, w, "low") for w in (None, 150) for half in halves]
+    cases = [("scoring", everything, None, None)] * 2
+    cases += [("scoring", everything, None, "low"), ("scoring", everything, 150, "low")]
+    cases += [("scoring", half, w, "low") for w in (None, 150) for half in halves]
     for task, index, words, effort in cases:
         last["effort"] = effort
         scoring = task == "scoring"
@@ -149,15 +145,22 @@ def measure(model: str) -> None:
                 continue
             seconds = time.monotonic() - started
             try:
-                parsed = json.loads(result.content)
-                rows = parsed["action"] if not scoring else [
-                    (int(key[1]), sum(c["value"] for c in q["scores"].values()))
-                    for q in parsed["questions"]
-                    for key in NAMES
-                    if NAMES[key] == q["question_id"]
-                ]
-            except (ValueError, KeyError):
-                rows = "invalid"
+                if scoring:
+                    parsed = ScoringResult.model_validate_json(result.content)
+                    names = {value: int(key[1]) for key, value in NAMES.items()}
+                    rows = [
+                        (
+                            names.get(q.question_id),
+                            q.scores.understanding.value
+                            + q.scores.reasoning.value
+                            + q.scores.ownership.value,
+                        )
+                        for q in parsed.questions
+                    ]
+                else:
+                    rows = json.loads(result.content)["action"]
+            except (ValueError, KeyError) as exc:
+                rows = f"invalid, the app would refuse it ({type(exc).__name__})"
             total = (result.tokens_in or 0) + (result.tokens_out or 0)
             print(
                 f"{model} | {task} | {index} | words={words or 'demo'} | effort={effort or 'default'} | "
@@ -166,7 +169,7 @@ def measure(model: str) -> None:
                 f"limit={last['limit']} left={last['left']} | answer={rows}",
                 flush=True,
             )
-            time.sleep(50 if scoring else 8)
+            time.sleep(35)
             break
 
 
