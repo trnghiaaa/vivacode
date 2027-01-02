@@ -587,8 +587,8 @@ def test_continue_shifts_open_turn_deadline_immediately_resets_interruptions_and
     - Continue moves paused -> interrupted, shifts open turn answer_deadline by
       (continue_time - paused_at) immediately, clears paused_at & paused_reason,
       resets interruptions to 0 (recording the old count in AuditLog.before).
-    - The clock runs again right after Continue (waiting 20s consumes 20s).
-    - Return /attach after Continue does not add an interruption.
+    - Return /attach after Continue does not add an interruption, and gives back the
+      time the student was away since Continue.
     - A saved_before_reload clip is checked against the shifted deadline.
     - After Continue, the student gets 3 reloads again; the 4th pauses again.
     """
@@ -642,8 +642,9 @@ def test_continue_shifts_open_turn_deadline_immediately_resets_interruptions_and
     assert audit.before["interruptions"] == 4
     assert audit.after == {"state": "interrupted", "interruptions": 0}
 
-    # Student returns 20 seconds after Continue: clock ran during interrupted, so 40s remain.
+    # Student returns 20 seconds after Continue and still has their 60 seconds.
     return_at = continued_at + timedelta(seconds=20)
+    expected_shifted = return_at + timedelta(seconds=60)
     tab_after = viva_service.attach_tab(db_session, student, viva.id, now=return_at).tab_token
     db_session.refresh(viva)
     assert viva.interruptions == 0  # Return /attach does not add an interruption.
@@ -656,7 +657,7 @@ def test_continue_shifts_open_turn_deadline_immediately_resets_interruptions_and
     assert resumed.turn.id == prompt.id
     assert resumed.timing is not None
     assert resumed.timing.answer_deadline == expected_shifted
-    assert resumed.timing.seconds_left == 40
+    assert resumed.timing.seconds_left == 60
 
     # Check saved_before_reload clip against the SHIFTED deadline:
     # 1. Recorded AFTER shifted deadline -> rejected with 409 conflict.
@@ -925,7 +926,8 @@ def test_second_pause_before_next_shifts_each_paused_interval_accurately(
     db_session: Session,
 ) -> None:
     """Pause 1 -> Continue 1 -> Pause 2 before /next -> Continue 2 shifts only the two
-    paused intervals; time spent unpaused between Continue 1 and Pause 2 still counts."""
+    pauses, each until the student is back; the time between coming back and Pause 2
+    still counts."""
     t0 = datetime.now(UTC)
     lecturer, _, student, _, viva, _ = _setup_viva(
         db_session,
@@ -958,8 +960,8 @@ def test_second_pause_before_next_shifts_each_paused_interval_accurately(
     assert viva.interruptions == 0
     assert prompt.answer_deadline == continued_1 + timedelta(seconds=60)
 
-    # 3. Student attaches and reloads 4 more times without calling /next -> Pause 2 at +30s
-    #    (so 30s of the 60s were consumed while unpaused, leaving 30s remaining).
+    # 3. Student is back at +1s and reloads 4 more times without calling /next -> Pause 2 at
+    #    +30s (so 29s of the 60s were consumed while unpaused, leaving 31s remaining).
     viva_service.attach_tab(db_session, student, viva.id, now=continued_1 + timedelta(seconds=1))
     for step_s in (8, 16, 24):
         viva_service.attach_tab(
@@ -976,7 +978,7 @@ def test_second_pause_before_next_shifts_each_paused_interval_accurately(
     assert viva.interruptions == 4
     assert viva.paused_at == second_pause_at
 
-    # 4. Continue 2 shifts deadline by (continued_2 - second_pause_at) -> continued_2 + 30s.
+    # 4. Continue 2 and the student's return shift the deadline -> return_at + 31s.
     continued_2 = second_pause_at + timedelta(minutes=4)
     review_service.continue_viva(db_session, lecturer, viva.id, now=continued_2)
     return_at = continued_2 + timedelta(seconds=5)
@@ -988,10 +990,10 @@ def test_second_pause_before_next_shifts_each_paused_interval_accurately(
     assert resumed.turn is not None
     assert resumed.turn.id == prompt.id
     assert resumed.timing is not None
-    assert resumed.timing.answer_deadline == continued_2 + timedelta(seconds=30)
-    assert resumed.timing.seconds_left == 25
+    assert resumed.timing.answer_deadline == return_at + timedelta(seconds=31)
+    assert resumed.timing.seconds_left == 31
 
     db_session.refresh(viva)
     db_session.refresh(prompt)
     assert viva.paused_at is None
-    assert prompt.answer_deadline == continued_2 + timedelta(seconds=30)
+    assert prompt.answer_deadline == return_at + timedelta(seconds=31)
