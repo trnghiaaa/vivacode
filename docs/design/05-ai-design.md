@@ -12,11 +12,13 @@ Each course has a **data mode**, set by the lecturer when the course is created.
 
 | Task | Demo mode (our own or demo repos) | Real-student mode (pilot, real classes) |
 | --- | --- | --- |
-| Question generation | Gemini Flash → fallback Groq gpt-oss-120b | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
-| Follow-up decision during the viva | Groq gpt-oss-120b → fallback Gemini Flash | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
-| Rubric scoring | Groq gpt-oss-120b → fallback Gemini Flash | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
+| Question generation | Groq gpt-oss-120b → fallback Groq gpt-oss-20b | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
+| Follow-up decision during the viva | Groq gpt-oss-120b → fallback Groq gpt-oss-20b | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
+| Rubric scoring | Groq gpt-oss-120b → fallback Groq gpt-oss-20b | Groq gpt-oss-120b → fallback Groq gpt-oss-20b |
 | Speech to text | Groq Whisper | Groq Whisper |
 | Automated tests | Fake provider | Fake provider |
+
+We use only Groq. The code also supports Gemini (demo mode only) and Vertex AI, but both are switched off. If a Gemini key is set, demo courses use Gemini first for questions, and as the fallback for follow-ups and scoring.
 
 In real-student mode, Gemini is switched off unless the team enables Gemini billing (the paid tier does not use inputs for training) with a hard monthly spending cap. We also turn on **Zero Data Retention** in Groq's Data Controls settings.
 
