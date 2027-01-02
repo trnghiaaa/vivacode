@@ -14,6 +14,7 @@ import { TextToggleGroup } from "@/components/toggles";
 import { TranscriptBlock } from "@/components/transcript-block";
 import type { Criterion, ReviewFlag, ReviewQuestion, ReviewScore } from "@/lib/api/types";
 import { useHighlightedCode } from "@/lib/code/use-highlighted-code";
+import { evidenceRanges } from "@/lib/evidence";
 import { formatOffset } from "@/lib/time";
 
 /*
@@ -39,7 +40,10 @@ export function TranscriptColumn({
 }) {
   const t = useTranslations("vivaReview");
   const [speed, setSpeed] = useState<"1" | "1.5">("1");
-  const evidence = question.scores.map((s) => s.quote).filter((q): q is string => !!q);
+  const evidence = evidenceRanges(
+    question.turns.map((turn) => turn.transcript),
+    question.scores.map((s) => s.quote).filter((q): q is string => !!q),
+  );
 
   return (
     <div className="flex flex-col gap-5.5">
@@ -59,7 +63,7 @@ export function TranscriptColumn({
                 : undefined
             }
             transcript={turn.transcript || t("nothingSaid")}
-            evidence={evidence}
+            evidence={evidence[i]}
             showEvidence={showEvidence}
             playbackRate={Number(speed)}
             controls={

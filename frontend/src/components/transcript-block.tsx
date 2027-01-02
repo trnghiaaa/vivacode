@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 
-import { evidenceRanges } from "@/lib/evidence";
+import type { EvidenceRange } from "@/lib/evidence";
 import { cn } from "@/lib/utils";
 import { formatOffset } from "@/lib/time";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -39,8 +39,8 @@ export function TranscriptBlock({
   question?: string;
   audio?: { src: string; offsetSeconds: number; durationSeconds: number };
   transcript: string;
-  /** The scores' quotes; their spacing and any redacted names may differ from the transcript. */
-  evidence?: string[];
+  /** Where the scores' quotes are in the transcript, from evidenceRanges(). */
+  evidence?: EvidenceRange[];
   showEvidence?: boolean;
   playbackRate?: number;
   /** Right side of the player row, e.g. a TextToggleGroup for speed. */
@@ -102,10 +102,10 @@ export function TranscriptBlock({
 }
 
 /* Underlines each evidence phrase; the marks stay in place (transparent) when hidden, so text never shifts. */
-function EvidenceText({ text, evidence, show }: { text: string; evidence: string[]; show: boolean }) {
+function EvidenceText({ text, evidence, show }: { text: string; evidence: EvidenceRange[]; show: boolean }) {
   const parts: { text: string; mark: boolean }[] = [];
   let at = 0;
-  for (const [start, end] of evidenceRanges(text, evidence)) {
+  for (const [start, end] of evidence) {
     if (start > at) parts.push({ text: text.slice(at, start), mark: false });
     parts.push({ text: text.slice(start, end), mark: true });
     at = end;

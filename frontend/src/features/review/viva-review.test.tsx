@@ -467,6 +467,16 @@ describe("VivaReviewView", () => {
     });
   });
 
+  it("underlines a quote that runs from the answer into the follow-up's in both", async () => {
+    const scores = [{ ...Q3.scores[0]!, quote: "the total would be wrong. The total would be minus twenty thousand." }];
+    backend({ "GET /vivas/v-a/review": () => jsonResponse({ ...REVIEW, questions: [{ ...Q3, scores }] }) });
+    renderWithProviders(<VivaReviewView vivaId="v-a" />);
+
+    const transcript = await screen.findByRole("region", { name: "Transcript" });
+    const marks = within(transcript).getAllByRole("article").map((a) => Array.from(a.querySelectorAll("mark"), (m) => m.textContent));
+    expect(marks).toEqual([["the total would be wrong."], ["The total would be minus twenty thousand."]]);
+  });
+
   it("marks a transcript not accurate", async () => {
     const user = userEvent.setup();
     backend({
