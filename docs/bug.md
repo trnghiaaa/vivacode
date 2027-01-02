@@ -7,7 +7,7 @@ Bugs we know about but haven't fixed yet. Remove an entry once its fix is merged
 - **Found:** the core gate end-to-end test, PBI-26, week 7.
 - **What happens:** right after a student submits, or when the scoring job failed, Viva review (L11) already shows the decision form. Saving is refused, and the page says "Someone else saved a decision while you were reviewing", which is not true, and reloading doesn't help.
 - **Why:** the viva is still in the `scoring` state, which L11 shows as submitted. `POST /vivas/{id}/decision` answers `conflict` both for that and for an outdated version, and the page shows one text for every conflict.
-- **Fix:** show the server's own message for a conflict, and keep the decision form disabled with "Scoring in progress" until the viva is scored. Decide what a lecturer can do when scoring fails for good, because the viva can't be decided until it is scored.
+- **Fix:** show the server's own message for a conflict, and keep the decision form disabled with "Scoring in progress" until the viva is scored. What staff can do when scoring fails for good is decided: see "A viva can't be reviewed when its scoring fails for good" in [fix-later.md](fix-later.md), and fix both together.
 - **Where:** `frontend/src/features/review/viva-review.tsx` (`DecisionBar`), `backend/src/vivacode/services/reviews.py` (`DECIDABLE_STATES` and the status sent to L11).
 
 ### A quote that runs from an answer into its follow-up is not underlined on L11

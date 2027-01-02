@@ -331,7 +331,8 @@ Added with the hot-spot picker and recompute (PBI-16, week 7).
 
 - **Fix when:** now: the `Question` table and question-generation job are merged (PBI-11, PBI-17).
 - **Now:** `recompute_repository_hotspots()` deletes and re-creates every `HotSpot` row for the repository on each `PUT /repositories/{id}/authors` and team member remove or move, moves in a teams CSV import included. `Question.hotspot_id` is `ON DELETE SET NULL`, so nothing fails: the student's questions just lose their hot-spot link without warning, and can then ask about code the new authorship says they don't own.
-- **Change:** refuse author-mapping or recompute changes once questions exist for the repository, or keep `HotSpot` rows that already have questions attached and re-check those questions.
+- **Decided (2 January 2027, team lead):** author mapping stays open once questions exist. Locking it would stop staff from correcting a wrong mapping.
+- **Change:** keep the link between a question and its hot spot when hot spots are recomputed, then run the validator again on the affected questions no student has seen. One that now fails shows as failed and can't be selected. Questions already used in a viva stay as they are.
 - **Where:** `backend/src/vivacode/services/hotspots.py`, `recompute_repository_hotspots()`; `backend/src/vivacode/services/authorship.py`, `save_repository_authors()`; `backend/src/vivacode/services/teams.py`, `recompute_analysed_team_repo()` (also called by `import_teams()` in `services/csv_import.py`).
 
 ## Questions written by hand
@@ -366,6 +367,14 @@ Added with the review routes (PBI-24, week 7).
 - **Now:** when `POST /vivas/{id}/reset` sees that the student's already-approved, unseen questions are not enough for Attempt N+1, it unselects seen questions, clears approval, creates Attempt N+1 in `not_open`, and returns `needs_questions: true` without starting a `top_up` job. A normal pool of 12 has one spare question of each type, so it is already too small once the student has seen 2 questions of one type, as in the demo data, where the first two are both "explain". After a finished viva only 4 questions are left, and L9 can't regenerate the pool once a question was seen. L9 then says which types are short, and staff can add the missing questions by hand (S8), one at a time. Reset shows on L10 and L11 already, so don't release it to `main` before top-up works.
 - **Change:** once the `top_up` handler exists, decide whether `reset_viva()` enqueues `top_up` automatically when the pool has too few valid unseen questions to fit `question_mix`, or whether L9 triggers `POST /students/{id}/questions/top-up`.
 - **Where:** `backend/src/vivacode/services/reviews.py` (`reset_viva()`), `backend/src/vivacode/jobs/handlers.py` (`top_up`).
+
+### A viva can't be reviewed when its scoring fails for good
+
+- **Fix when:** after #137 is merged, together with "A decision during scoring blames another reviewer" in [bug.md](bug.md): both change the same part of L11.
+- **Now:** when the `score` job fails (the AI is down or over its limit, or the server restarts while it runs), the viva stays in `scoring` and nothing tries again. Staff can't save a decision or a score, because both need `submitted` or `reviewed`. They can only reset, so the student has to redo a viva they finished.
+- **Decided (2 January 2027, team lead):** L11 says "Scoring failed" and gives staff two buttons, "Try scoring again" and "Review without AI scores".
+- **Change:** tell L11 whether scoring is still running or has failed (in `scoring` with no queued or running `score` job). "Try scoring again" queues a new `score` job. "Review without AI scores" saves every question as not scored, as `_unscored()` already does for a question the AI skips, and moves the viva to `submitted`, so staff can score by hand and decide as usual. Refuse both while a `score` job is queued or running, and write both to the audit log. Add the routes to the permission tests, and update design sections 10, 12 and 13.
+- **Where:** `backend/src/vivacode/services/reviews.py` (`DECIDABLE_STATES`, `_active_score_viva_ids()`), `backend/src/vivacode/services/scoring.py` (`run_scoring_job()`, `_persist()`), `backend/src/vivacode/scoring/scorer.py` (`_unscored()`), `backend/src/vivacode/api/vivas.py`, `frontend/src/features/review/viva-review.tsx`.
 
 ### "They have been emailed" shows even when the email failed
 
