@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
-from vivacode.schemas.common import no_nul, no_nul_in_json
+from vivacode.schemas.common import jsonb_safe, no_nul
 
 
 class ConsentRequest(BaseModel):
@@ -187,7 +187,7 @@ class IntegrityEventIn(BaseModel):
     type: BrowserEventType
     at: datetime
     turn_id: uuid.UUID | None = None
-    detail: Annotated[dict[str, Any], AfterValidator(no_nul_in_json)] = Field(default_factory=dict)
+    detail: Annotated[dict[str, Any], AfterValidator(jsonb_safe)] = Field(default_factory=dict)
 
 
 class VivaEventsRequest(BaseModel):

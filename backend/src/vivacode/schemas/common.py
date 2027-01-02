@@ -1,3 +1,4 @@
+import math
 import uuid
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -17,28 +18,39 @@ DEFAULT_PAGE_SIZE = 25
 # a co-owner (M1); a tutor reviews within the course.
 CourseRole = Literal["owner", "co_owner", "tutor"]
 
+NUL_MESSAGE = "Text can't contain a NUL character."
+
+# Far deeper than any real value, and far below where encoding the JSON for the
+# database fails (Python's recursion limit, which depends on the platform).
+MAX_JSON_DEPTH = 100
+
 
 def no_nul(value: str) -> str:
     """PostgreSQL text can't hold a NUL character."""
     if "\x00" in value:
-        raise ValueError("Text can't contain a NUL character.")
+        raise ValueError(NUL_MESSAGE)
     return value
 
 
-def _contains_nul(value: Any) -> bool:
-    if isinstance(value, str):
-        return "\x00" in value
-    if isinstance(value, dict):
-        return any(_contains_nul(k) or _contains_nul(v) for k, v in value.items())
-    if isinstance(value, (list, tuple)):
-        return any(_contains_nul(item) for item in value)
-    return False
-
-
-def no_nul_in_json(value: Any) -> Any:
-    """PostgreSQL jsonb can't hold a NUL character in any key or string value."""
-    if _contains_nul(value):
-        raise ValueError("Text can't contain a NUL character.")
+def jsonb_safe(value: Any) -> Any:
+    """Refuse parsed JSON that PostgreSQL jsonb can't hold: a NUL character or half of
+    a surrogate pair in any key or string, NaN, infinity, and very deep nesting."""
+    # A loop, not recursion, so deep nesting can't hit the recursion limit here.
+    pending = [(value, 1)]
+    while pending:
+        item, depth = pending.pop()
+        if isinstance(item, (dict, list)):
+            if depth > MAX_JSON_DEPTH:
+                raise ValueError(f"Use at most {MAX_JSON_DEPTH} levels of nesting.")
+            pending.extend((child, depth + 1) for child in item)
+            if isinstance(item, dict):
+                pending.extend((child, depth + 1) for child in item.values())
+        elif isinstance(item, str):
+            no_nul(item)
+            if any("\ud800" <= char <= "\udfff" for char in item):
+                raise ValueError("Text can't contain an incomplete Unicode character.")
+        elif isinstance(item, float) and not math.isfinite(item):
+            raise ValueError("Numbers can't be NaN or infinity.")
     return value
 
 

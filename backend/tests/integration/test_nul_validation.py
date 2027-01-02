@@ -1,5 +1,6 @@
-"""Reject NUL characters across text fields, JSON payloads, and query params (PBI-68)."""
+"""Reject text and JSON that PostgreSQL can't store, above all NUL characters (PBI-68)."""
 
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -34,6 +35,7 @@ from vivacode.models import (
     Team,
     User,
 )
+from vivacode.schemas.common import MAX_JSON_DEPTH
 from vivacode.services import auth as auth_service
 
 NUL = "abc\x00def"
@@ -65,18 +67,8 @@ def test_survey_comment_rejects_nul(client: TestClient, db_session: Session) -> 
     assert db_session.scalar(select(func.count()).select_from(SurveyResponse)) == 0
 
 
-@pytest.mark.parametrize(
-    "detail",
-    [
-        {"reason": NUL},
-        {NUL: "value"},
-        {"nested": {"inner": [1, {"k": NUL}]}},
-        {"nested": {"items": [NUL]}},
-    ],
-)
-def test_events_detail_rejects_nul_in_keys_and_values(
-    client: TestClient, db_session: Session, detail: dict[str, Any]
-) -> None:
+def _post_event(client: TestClient, db_session: Session, detail: dict[str, Any]) -> Any:
+    """Send one browser event with this detail for a viva under way."""
     now = datetime.now(UTC)
     course = create_course(db_session)
     student = create_user(db_session, role="student")
@@ -98,14 +90,89 @@ def test_events_detail_rejects_nul_in_keys_and_values(
 
     sign_in(client, student)
     tab = attach_viva(client, viva.id)
-    response = client.post(
+    body = {"events": [{"type": "blur", "at": now.isoformat(), "detail": detail}]}
+    return client.post(
         f"/api/v1/vivas/{viva.id}/events",
-        json={"events": [{"type": "blur", "at": now.isoformat(), "detail": detail}]},
-        headers=viva_headers(client, tab),
+        # Not json=: the test client refuses to send NaN and infinity.
+        content=json.dumps(body),
+        headers={**viva_headers(client, tab), "Content-Type": "application/json"},
     )
+
+
+@pytest.mark.parametrize(
+    "detail",
+    [
+        {"reason": NUL},
+        {NUL: "value"},
+        {"nested": {"inner": [1, {"k": NUL}]}},
+        {"nested": {"items": [NUL]}},
+    ],
+)
+def test_events_detail_rejects_nul_in_keys_and_values(
+    client: TestClient, db_session: Session, detail: dict[str, Any]
+) -> None:
+    response = _post_event(client, db_session, detail)
 
     _assert_nul_error(response, "events.0.detail")
     assert db_session.scalar(select(func.count()).select_from(IntegrityEvent)) == 0
+
+
+@pytest.mark.parametrize(
+    ("detail", "message"),
+    [
+        ({"reason": "a\ud800b"}, "incomplete Unicode character"),
+        ({"\udc00": "value"}, "incomplete Unicode character"),
+        ({"nested": [float("nan")]}, "NaN or infinity"),
+        ({"seconds_away": float("inf")}, "NaN or infinity"),
+        ({"seconds_away": float("-inf")}, "NaN or infinity"),
+    ],
+)
+def test_events_detail_rejects_other_values_jsonb_cannot_hold(
+    client: TestClient, db_session: Session, detail: dict[str, Any], message: str
+) -> None:
+    response = _post_event(client, db_session, detail)
+
+    assert response.status_code == 422, response.text
+    error = response.json()["error"]
+    assert error["code"] == "validation_error"
+    assert message in error["fields"]["events.0.detail"]
+    assert db_session.scalar(select(func.count()).select_from(IntegrityEvent)) == 0
+
+
+def _nested(levels: int) -> dict[str, Any]:
+    detail: dict[str, Any] = {"k": 1}
+    for _ in range(levels - 1):
+        detail = {"k": detail}
+    return detail
+
+
+@pytest.mark.parametrize("levels", [MAX_JSON_DEPTH + 1, 900])
+def test_events_detail_nested_too_deep_is_rejected(
+    client: TestClient, db_session: Session, levels: int
+) -> None:
+    response = _post_event(client, db_session, _nested(levels))
+
+    assert response.status_code == 422, response.text
+    assert "levels of nesting" in response.json()["error"]["fields"]["events.0.detail"]
+    assert db_session.scalar(select(func.count()).select_from(IntegrityEvent)) == 0
+
+
+def test_events_detail_nested_to_the_limit_is_saved(
+    client: TestClient, db_session: Session
+) -> None:
+    response = _post_event(client, db_session, _nested(MAX_JSON_DEPTH))
+
+    assert response.status_code == 204, response.text
+    assert db_session.scalar(select(func.count()).select_from(IntegrityEvent)) == 1
+
+
+def test_events_detail_normal_values_are_saved(client: TestClient, db_session: Session) -> None:
+    detail = {"seconds_away": 14.5, "note": "Tiếng Việt 😀", "items": [1, None, True, ""]}
+
+    response = _post_event(client, db_session, detail)
+
+    assert response.status_code == 204, response.text
+    assert db_session.scalar(select(IntegrityEvent.detail)) == detail
 
 
 def test_update_me_display_name_rejects_nul(client: TestClient, db_session: Session) -> None:

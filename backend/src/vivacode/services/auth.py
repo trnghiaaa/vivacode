@@ -17,6 +17,7 @@ from vivacode.config import Settings
 from vivacode.errors import AppError
 from vivacode.models.users import USER_ROLES, User
 from vivacode.schemas.auth import UpdateMeRequest
+from vivacode.schemas.common import NUL_MESSAGE
 from vivacode.services.passwords import (
     PASSWORD_MAX_LENGTH,
     get_dummy_password_hash,
@@ -457,7 +458,7 @@ def validate_display_name_error(raw_name: str | None) -> str | None:
     if not (1 <= len(clean) <= DISPLAY_NAME_MAX_LENGTH):
         return f"Display name must be 1 to {DISPLAY_NAME_MAX_LENGTH} characters."
     if "\x00" in clean:
-        return "Text can't contain a NUL character."
+        return NUL_MESSAGE
     return None
 
 
