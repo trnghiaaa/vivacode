@@ -4,7 +4,7 @@
 
 ## 7. System architecture
 
-VivaCode is one frontend, one backend and a few hosted services. The backend owns all logic. Every AI request goes through the AI router, which picks Groq, Gemini or Vertex AI by task, data mode and settings.
+VivaCode is one frontend, one backend and a few hosted services. The backend owns all logic. Every AI request goes through the AI router, which picks the Groq model and the fallback. Gemini and Vertex AI are supported but not used ([section 9](05-ai-design.md)).
 
 ```mermaid
 flowchart TB
@@ -25,7 +25,6 @@ flowchart TB
   PG[("PostgreSQL<br/>Supabase")]
   ST[("Audio storage<br/>Supabase Storage")]
   GROQ["Groq<br/>gpt-oss, Whisper"]
-  GEM["Gemini<br/>Demo or Vertex AI"]
   GH["GitHub<br/>Read-only clone"]
 
   LP & SP -- "HTTPS: JSON and audio uploads" --> API
@@ -39,14 +38,12 @@ flowchart TB
   API --> ST
   RA --> GH
   AIR --> GROQ
-  AIR -.-> GEM
-  GROQ ~~~ GEM
 
   classDef accent stroke-width:2px;
   class AIR,GROQ accent;
 ```
 
-*Every AI call goes through one router in the backend. The dashed line to Gemini means it is used only in demo mode or through Vertex AI.*
+*Every AI call goes through one router in the backend.*
 
 The browser talks only to the backend. The job worker runs repo imports, question generation and scoring in the background, so pages never wait on slow work. In tests, the AI router uses the fake provider instead of any real AI service.
 
@@ -93,8 +90,8 @@ Also on the frontend: **next-intl** for English and Vietnamese interface text (S
 | Uvicorn | Runs the FastAPI app | Standard, fast server for FastAPI |
 | SQLAlchemy 2.0 | Database access | Mature, typed database layer; works with Postgres in production and in tests |
 | Alembic | Database migrations | Every schema change is a versioned file, so all 4 laptops and production stay in step |
-| openai (Python SDK) | Calls to Gemini and Groq | Both offer OpenAI-compatible endpoints, so one client works for both ([section 9](05-ai-design.md)) |
-| google-genai (Python SDK) | Calls to Gemini through Vertex AI (optional) | Google's official SDK; signs in with a service account, which the OpenAI-style client cannot do |
+| openai (Python SDK) | Calls to Groq (and Gemini, supported but not used) | Both offer OpenAI-compatible endpoints, so one client works for both ([section 9](05-ai-design.md)) |
+| google-genai (Python SDK) | Calls to Gemini through Vertex AI (supported but not used) | Google's official SDK; signs in with a service account, which the OpenAI-style client cannot do |
 | tenacity | Retries with backoff on AI and GitHub calls | Handles rate-limit (429) and timeout errors cleanly |
 | GitPython + git command line | Cloning, `git blame`, `git log` | Direct access to the real Git history |
 | tree-sitter with tree-sitter-language-pack | Finding function boundaries | Accurate parsing that tolerates code with errors; one package covers over 100 languages, with a 30-line block fallback for the rest |
@@ -115,13 +112,12 @@ Also on the frontend: **next-intl** for English and Vietnamese interface text (S
 
 | Service | Used for |
 | --- | --- |
-| Gemini API (Flash model, free tier) | Question generation and fallback, in demo mode only (our own and demo repos) |
-| Groq API (gpt-oss-120b, free tier) | Follow-up decisions and rubric scoring in all modes; question generation for real student data |
+| Groq API (gpt-oss-120b, with gpt-oss-20b as the fallback, free tier) | Question generation, follow-up decisions and rubric scoring in all modes |
 | Groq Whisper (`whisper-large-v3-turbo`) | Speech to text for every answer |
 | Fake provider (our own code) | All automated tests; no network, no cost |
-| Vertex AI Gemini (optional, Google Cloud US$300 credit) | Question generation and scoring in all modes while the credit lasts; uses the google-genai SDK and a service account ([section 9](05-ai-design.md)) |
+| Gemini API and Vertex AI | Supported in the code but not used |
 
-[Section 9](05-ai-design.md) explains the split and the fallback rules.
+[Section 9](05-ai-design.md) explains the routing and the fallback rules.
 
 ### Testing and quality
 

@@ -8,9 +8,9 @@ There are three environments. Each uses its own database and its own API keys, s
 
 | Environment | Where it runs | Database and storage | AI | Purpose |
 | --- | --- | --- | --- | --- |
-| Local | Each laptop, `docker compose up` | Postgres and Mailpit (catches every email) in Docker; audio on local disk | Fake provider by default; own Groq and Gemini keys when needed | Daily development |
+| Local | Each laptop, `docker compose up` | Postgres and Mailpit (catches every email) in Docker; audio on local disk | Fake provider by default; own Groq key when needed | Daily development |
 | CI | GitHub Actions | Postgres service container | Fake provider only | Tests on every pull request |
-| Production | Vercel (frontend) + Render (backend) | Supabase Postgres + Supabase Storage | Team's production Groq key; Gemini key for demo mode; Vertex AI service account if enabled | Pilot, public demo, marking |
+| Production | Vercel (frontend) + Render (backend) | Supabase Postgres + Supabase Storage | Team's production Groq key | Pilot, public demo, marking |
 
 **Demo data.** One command, `python -m vivacode.seed`, creates a demo lecturer, a demo course in demo mode, 2 sample repos (one Java, one JavaScript with HTML and CSS) with scripted commits from 5 fake students, their question pools, and one finished viva to review. Each student starts at a different step, so most staff pages have something to show: viva submitted and waiting for a decision, viva open, questions waiting for review, questions approved but viva not open, and low contribution with no shorter viva approved yet. The same sample repo powers the practice viva (ST6) and the final demo. Locally the backend container runs the seed on every start, so every laptop has the same demo accounts (a demo tutor and 5 demo students as well as the lecturer) with one shared password; it refuses that published password anywhere but a laptop or CI.
 
@@ -65,7 +65,7 @@ GROQ_API_KEY=
 GROQ_CHAT_MODEL=openai/gpt-oss-120b
 GROQ_FALLBACK_MODEL=openai/gpt-oss-20b
 GROQ_STT_MODEL=whisper-large-v3-turbo
-GEMINI_API_KEY=
+GEMINI_API_KEY=              # not used (section 9): leave empty
 GEMINI_MODEL=
 LLM_PROVIDER_OVERRIDE=       # set to "fake" for tests
 AI_DAILY_BUDGETS=            # S9: daily limits per model, as JSON on one line (section 9); empty means no warnings
@@ -92,7 +92,7 @@ HOTSPOT_WEIGHT_LATE_COMMIT=1.0
 HOTSPOT_WEIGHT_OWNERSHIP=1.0
 ```
 
-Extra settings when the Vertex AI provider is used:
+Extra settings for the Vertex AI provider, which the code supports but we don't use:
 
 ```bash
 VERTEX_ENABLED=false

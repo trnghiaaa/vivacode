@@ -124,7 +124,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 #### P4 · Privacy notice
 
-- **Shows:** the full privacy text: what VivaCode collects, why, which services process it (Groq, Supabase, and Google Vertex AI if enabled), how long it is kept, and how to ask for a copy or deletion.
+- **Shows:** the full privacy text: what VivaCode collects, why, which services process it (Groq for the AI, Supabase for the data, and the hosting, email and error-report services), how long it is kept, and how to ask for a copy or deletion.
 - **Linked from:** every invite email, the Accept invite page, the consent page and the footer of every page.
 
 #### P5 · Lecturer sign-up (C8)
@@ -137,7 +137,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L1 · Courses
 
 - **Shows:** a card per course: name, code, term, data mode badge (Demo or Real students), number of assignments, number of vivas waiting for review.
-- **Actions:** open a course; **New course** (dialog: name, code, term, data mode with a plain explanation of what each mode sends to which AI service).
+- **Actions:** open a course; **New course** (dialog: name, code, term, data mode with a plain explanation of what each mode is for).
 - **Empty state:** "Create your first course" with the New course button.
 
 #### L2 · Course overview

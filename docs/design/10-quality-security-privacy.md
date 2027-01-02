@@ -32,9 +32,9 @@ Voice recordings and student code are personal data, so privacy is designed in r
 | Data | Why we need it | Who sees it | Sent to | Kept until |
 | --- | --- | --- | --- | --- |
 | Name, email, student ID | Accounts and invites | Lecturer, tutors | Resend (email only) | Not deleted automatically: the account and the course membership stay after the retention date ([section 20](13-risks-and-open-questions.md)) |
-| Repository code | Authorship and questions | Lecturer, tutors | Groq; Vertex AI Gemini if enabled; free Gemini only in demo mode | Course retention date (stored in `RepositoryFile`; temp clones deleted right after analysis) |
+| Repository code | Authorship and questions | Lecturer, tutors | Groq | Course retention date (stored in `RepositoryFile`; temp clones deleted right after analysis) |
 | Answer audio | Transcription and lecturer review | Lecturer, tutors | Groq Whisper | Course retention date |
-| Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq, or Vertex AI if enabled (scoring) | Course retention date |
+| Transcripts, scores, flags | Review and decision | Lecturer, tutors | Groq (scoring) | Course retention date |
 | Focus and timing events | Integrity flags | Lecturer, tutors | Nobody | Course retention date |
 | Appeal notes and survey answers | Appeals (S19) and the fairness survey | Lecturer, tutors | Nobody | Course retention date |
 
@@ -48,7 +48,7 @@ Voice recordings and student code are personal data, so privacy is designed in r
 
 ### Consent
 
-- Before the viva, the student sees a plain-language page: what is recorded (voice, transcript, timings, tab focus), which AI services process it (Groq, and Google Vertex AI if enabled), who reviews it, and when it is deleted.
+- Before the viva, the student sees a plain-language page: what is recorded (voice, transcript, timings, tab focus), which AI service processes it (Groq), who reviews it, and when it is deleted.
 - The viva cannot start without the student ticking consent. Consent time and the text version shown are stored.
 - Students who do not consent are listed for the lecturer, who arranges a normal in-person viva instead.
 - The practice viva (S1) shows a short notice before it starts, because its audio is transcribed by Groq and then deleted.

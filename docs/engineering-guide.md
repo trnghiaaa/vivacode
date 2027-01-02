@@ -51,7 +51,7 @@ The seed also creates the demo course `DEMO101` (demo mode), the assignment "Tea
 | `SMTP_HOST`, `SMTP_PORT` | `mailpit`, `1025` | Emails go to Mailpit instead of real inboxes (`127.0.0.1` outside Docker) |
 | `EMAIL_FROM` | `VivaCode <noreply@localhost>` | Sender shown in Mailpit |
 | `STORAGE_*` | Empty | Empty `STORAGE_ENDPOINT` stores audio on local disk in `backend/.data/audio/` (ignored by Git) |
-| `GROQ_API_KEY`, `GEMINI_API_KEY`, `GITHUB_API_TOKEN` | Your own keys, only when needed | The fake provider and local fixture repos need none of them |
+| `GROQ_API_KEY`, `GITHUB_API_TOKEN` | Your own keys, only when needed | The fake provider and local fixture repos need neither. Leave `GEMINI_API_KEY` and the Vertex AI settings as they are: VivaCode uses only Groq |
 | `BACKEND_URL` (frontend) | Set by `docker-compose.yml` to `http://backend:8000` | Where the `/api` rewrite forwards. Running the frontend outside Docker, put `BACKEND_URL=http://localhost:8000` in `frontend/.env.local` |
 
 Generate secrets with:
@@ -120,8 +120,8 @@ Every key lives in `.env` on laptops, in the hosting dashboard in production, or
 | GitHub personal access token (team account, read-only) | `GITHUB_API_TOKEN`: noreply matching and authorship check | One owner | `.env` (dev), Render (prod) |
 | GitHub OAuth app | `GITHUB_CLIENT_ID` / `SECRET` for GitHub login (S10, only if built) | One owner | Render |
 | Groq | Chat models and Whisper | Everyone (own key for dev); one shared prod account with Zero Data Retention on | `.env`, Render |
-| Gemini (AI Studio) | Demo mode only: question generation and fallback | Everyone (own key) | `.env`, Render |
-| Google Cloud (Vertex AI, optional) | Vertex Gemini on the US$300 credit | One owner, others added as "Vertex AI User" | Render secret file `vertex-sa.json` |
+| Gemini (AI Studio) | Not used: VivaCode uses only Groq. The code still supports it | — | — |
+| Google Cloud (Vertex AI) | Not used: VivaCode uses only Groq. The code still supports it | — | — |
 | Supabase | Production Postgres and audio storage | One owner | Render (`DATABASE_URL`, `STORAGE_*`) |
 | Render | Backend hosting | One owner | — |
 | Vercel | Frontend hosting | One owner | — |
@@ -706,7 +706,7 @@ Rules:
 ### 10.2 Deploying
 
 - **Frontend:** Vercel project with root directory `frontend/`, production branch `main`. Environment: `BACKEND_URL`, `NEXT_PUBLIC_SENTRY_DSN`. Turn **preview deployments off** (Settings → Git → Ignored Build Step: only build `main`). There is no test backend, so a preview of `dev` or a pull request would talk to production, and its address would fail the CSRF origin check anyway.
-- **Backend:** Render web service from `backend/Dockerfile`, deploying `main`. Start command: `alembic upgrade head && uvicorn vivacode.main:app --host 0.0.0.0 --port $PORT --workers 1`. Health check path: `/api/v1/health`. Add `vertex-sa.json` as a secret file if Vertex AI is used.
+- **Backend:** Render web service from `backend/Dockerfile`, deploying `main`. Start command: `alembic upgrade head && uvicorn vivacode.main:app --host 0.0.0.0 --port $PORT --workers 1`. Health check path: `/api/v1/health`. No secret file is needed, because Vertex AI is not used.
 - **Database:** Supabase. Use the **session pooler** connection string for `DATABASE_URL`, because the direct connection on Supabase's free plan is IPv6-only and Render connects over IPv4. Change the start of the copied string from `postgresql://` to `postgresql+psycopg://` so SQLAlchemy uses the psycopg 3 driver.
 - **Audio storage:** Supabase Storage through its S3 connection. Create a **private** bucket (the backend only hands out signed links that last 5 minutes), turn on the S3 connection under Storage → Settings, and create an S3 access key there. `STORAGE_ENDPOINT` is the endpoint shown there (`https://<project>.storage.supabase.co/storage/v1/s3`), `STORAGE_REGION` the project's region (signing fails with any other), `STORAGE_BUCKET` the bucket's name, and `STORAGE_KEY_ID` and `STORAGE_SECRET` the access key. With `STORAGE_ENDPOINT` set, the backend refuses to start until the other four are set too.
 - **Config:** every variable from `.env.example` ([design section 18](design/12-deployment.md)) is set in Render; `.env.example` is the checklist.
@@ -737,7 +737,7 @@ For the restore drill (design section 14), restore into a scratch database (loca
 
 - **No secrets in Git**, ever: not in code, tests, fixtures, screenshots or pull request descriptions. The pre-commit secret scanner and CI catch most mistakes. If a key leaks, revoke it at the provider immediately and replace it; deleting the commit is not enough.
 - **No real student data outside production.** Develop and test with seed data, fixture repos and your own repositories only. Never download pilot audio, transcripts or classmates' repos to a laptop.
-- **Free Gemini keys only with demo data.** Real-student courses route only to Groq or Vertex AI ([design section 9](design/05-ai-design.md)). Do not add code paths that bypass the router.
+- **Groq is the only AI provider.** Every course, demo or real, uses only Groq ([design section 9](design/05-ai-design.md)). Gemini and Vertex AI are not used: don't set their keys in production. Do not add code paths that bypass the router.
 - **Don't log personal data:** no transcripts, code, emails, names, tokens or audio keys in logs or Sentry. Sentry collects no user info, bodies, cookies or stack-frame variables (`data_collection` in `monitoring.py`, sentry-sdk 3's replacement for `send_default_pii=False`), and `scrub_event` redacts every message before a report is sent. Unexpected errors are reported where they are caught (the 500 handler and the job worker), not from the logs
 - **Check permissions in every route** with the helpers in `api/deps.py`, and add an integration test that another user gets `not_found`.
 - **Student code is untrusted.** It is never executed: only read as text and Git history. Clone into a temporary folder and delete it afterwards.

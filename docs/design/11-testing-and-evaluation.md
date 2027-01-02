@@ -41,7 +41,7 @@ We build 5 small repos (3 in Java, 2 in JavaScript with HTML and CSS) with scrip
 ### Documentation to hand in
 
 - **README:** what VivaCode is, how to run it locally with one command, and how to run the tests.
-- **Setup and deployment guide:** environment variables, and the Render, Vercel, Supabase, Groq and Vertex accounts.
+- **Setup and deployment guide:** environment variables, and the Render, Vercel, Supabase and Groq accounts.
 - **Lecturer guide:** creating a course, importing repos, choosing questions, reviewing and resetting vivas.
 - **Student guide:** one page on how the viva works, the mic check and Safe Exam Browser.
 - **API docs:** generated automatically by FastAPI at `/api/v1/docs`.

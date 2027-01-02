@@ -18,12 +18,12 @@ import { signInPathFor } from "@/lib/auth/routes";
 
 /*
  * New course, inside the inline panel on Courses (L1, design section 13):
- * name, code, term and data mode, with a plain note on what each mode sends
- * to which AI service (design section 9).
+ * name, code, term and data mode, with a plain note on what each mode is for
+ * (design section 9).
  *
  * Real students is chosen to start with: a course made for a real class by
- * mistake in Demo mode would send student code to Gemini's free tier, while
- * the other mistake costs nothing. The retention date is not asked here; the
+ * mistake in Demo mode could send student code to Gemini's free tier if a
+ * Gemini key is ever set, while the other mistake costs nothing. The retention date is not asked here; the
  * server sets it 5 years ahead and it can be changed in Course settings (L4).
  */
 

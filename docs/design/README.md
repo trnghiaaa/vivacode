@@ -12,7 +12,7 @@ This folder is the full design, split into one file per topic so readers can ope
 | [02-features.md](02-features.md) | 5 | Feature specs M1–M20 with "Done when" checks, emails the system sends |
 | [03-voice-and-integrity.md](03-voice-and-integrity.md) | 6 | How one question runs, the diagram of one answer, timing settings and derived values, browser APIs, integrity flags, Safe Exam Browser (S12), webcam option (C7) |
 | [04-architecture-and-stack.md](04-architecture-and-stack.md) | 7–8 | Architecture diagram, key decisions, every technology and why |
-| [05-ai-design.md](05-ai-design.md) | 9 | Provider routing (Groq, Gemini, Vertex AI), provider interface, prompts, JSON formats, free-tier budget, secrets |
+| [05-ai-design.md](05-ai-design.md) | 9 | Provider routing (Groq), provider interface, prompts, JSON formats, free-tier budget, secrets |
 | [06-viva-state-machine.md](06-viva-state-machine.md) | 10 | State diagram, stored state values, rules outside the main flow |
 | [07-data-model.md](07-data-model.md) | 11 | Every table and field, relationship diagrams, column conventions, constraints and indexes |
 | [08-api.md](08-api.md) | 12 | Route conventions, error codes, every endpoint by area |
