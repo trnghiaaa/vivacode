@@ -9,11 +9,14 @@ from pathlib import Path
 import httpx
 from fastapi.testclient import TestClient
 from sqlalchemy import Engine, select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 from tests.factories import (
     add_course_member,
     cleanup_committed_records,
+    create_git_alias,
     create_job,
+    create_repository,
+    create_team,
     create_user,
     csrf_headers,
     setup_committed_repo,
@@ -34,6 +37,7 @@ from vivacode.models import (
     User,
     VivaSession,
 )
+from vivacode.services.authorship import recompute_repository_integrity_flags
 from vivacode.services.repositories import make_import_job_handler
 
 
@@ -168,6 +172,57 @@ def test_import_even_split_persists_commit_checks_and_flags_and_serves_api(
                     ).all()
                     == []
                 )
+
+
+def test_recompute_flags_check_without_file_path_keeps_flag_file_after_remap_and_back(
+    db_session: Session,
+) -> None:
+    """A repository imported before CommitCheck.file_path existed has its file only on the flag."""
+    team = create_team(db_session)
+    repo = create_repository(db_session, team=team)
+    binh = create_user(db_session, role="student")
+    chi = create_user(db_session, role="student")
+    create_git_alias(db_session, team=team, user=binh, git_email="binh@example.test")
+    chi_alias = create_git_alias(db_session, team=team, user=chi, git_email="chi@example.test")
+    check = CommitCheck(
+        repository_id=repo.id,
+        commit_sha="a" * 40,
+        file_path=None,
+        author_email="chi@example.test",
+        committer_email="binh@example.test",
+        committed_at=datetime(2026, 10, 1, 10, 0, tzinfo=UTC),
+        mismatch=True,
+    )
+    flag = AnalysisFlag(
+        repository_id=repo.id,
+        user_id=chi.id,
+        type="commit_mismatch",
+        file_path="src/Order.java",
+        detail="Commit aaaaaaa has different Git author and committer addresses.",
+    )
+    db_session.add_all([check, flag])
+
+    def remap_chi_email(user: User) -> list[AnalysisFlag]:
+        chi_alias.user_id = user.id
+        db_session.flush()
+        recompute_repository_integrity_flags(
+            db_session,
+            repository_id=repo.id,
+            team_id=team.id,
+            deadline=datetime(2026, 10, 20, 0, 0, tzinfo=UTC),
+        )
+        db_session.flush()
+        return list(
+            db_session.scalars(select(AnalysisFlag).where(AnalysisFlag.repository_id == repo.id))
+        )
+
+    assert remap_chi_email(binh) == []
+    assert check.file_path == "src/Order.java"
+
+    restored = remap_chi_email(chi)
+    assert [(f.type, f.user_id, f.file_path) for f in restored] == [
+        ("commit_mismatch", chi.id, "src/Order.java")
+    ]
 
 
 def test_import_squashed_merge_labels_c3_without_commit_mismatch(

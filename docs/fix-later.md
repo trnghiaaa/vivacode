@@ -142,6 +142,13 @@ Added with the scheduled task runner and `tick.yml` (PBI-42, week 7).
 
 Added with the nightly backup (PBI-42, week 7).
 
+### The first nightly backup has not been checked
+
+- **Fix when:** on or after 3 Jan 2027. The first nightly run is due that day at 02:00 Vietnam time, and GitHub can start it late.
+- **Now:** the only backup so far was started by hand on 2 Jan. The nightly schedule in `vivacode-backups` is new and has not run yet.
+- **Change:** open the repo's Actions tab and check that a run started by the schedule passed and saved a `db-backup-<time>` file. If none has started by the next day, check that the workflow is enabled. GitHub emails only the person who set up the schedule when a run fails, so also agree who looks at the runs from now on. Then remove this entry.
+- **Where:** the Actions tab of the private repo `vivacode-backups` (`.github/workflows/backup.yml`, `on.schedule`).
+
 ### The restore drill ran before production had any data
 
 - **Fix when:** the first course is on the live site, and before any real student data.
