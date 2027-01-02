@@ -7,13 +7,14 @@ import uuid
 from collections.abc import Callable
 from typing import Any
 
-from fixtures import student_code
+from fixtures import BACKEND, student_code
 from vivacode.ai.prompts import load_prompt
 from vivacode.ai.provider import Message
 from vivacode.scoring.scorer import ScoringQuestion, score_viva
 from vivacode.viva.follow_up import FollowUpContext, decide_follow_up
 
 COURSE = uuid.UUID(int=0)
+BACKEND_SEED = BACKEND / "seed"
 
 
 def question_pool(context: dict[str, Any]) -> str:
