@@ -215,7 +215,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Shows:** a table of students: viva status (not started, waiting, in progress, interrupted, paused, submitted, reviewed, expired, declined, cancelled), date, duration, average scores, number of flags, decision, with "Appeal waiting" under it while an appeal has no reply (S19).
 - **Actions:** filter by status, team and flags (review, info or none), all combined; sort by flagged first (the default, S3), date or student; open a review; download the whole class as CSV, whatever the filters (S7).
 - **Reset (M20):** reset a viva from its row, with a reason type (Technical problem or Second chance), a required note and an optional closing date for the new attempt. A row with more than one attempt has an **Earlier attempts** link to L11. A live counter shows vivas in progress and students waiting.
-- **Paused vivas:** a viva paused after 3 interruptions or a technical problem report (S18) shows its reason and a **Continue** button. Continue keeps the remaining time; Reset starts a new attempt.
+- **Paused vivas:** a viva paused after 3 interruptions or a technical problem report (S18) shows its reason and a **Continue** button. Continue keeps the remaining time, and the clock waits until the student is back; Reset starts a new attempt.
 
 #### L11 · Viva review
 
@@ -227,6 +227,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 - **Actions:** play audio (with 1× and 1.5× speed); override a score (requires a note); mark a transcript "not accurate"; mark a flag "not useful"; record the decision (Accept, Needs follow-up, Concern) with a note; go to previous or next viva in the list's flagged-first order, whatever filter or sort L10 had; Continue or Reset a paused viva.
 - **Attempts and authorship:** a tab per attempt when a viva was reset, labelled with its reset type, and the open attempt's reset note; any commit-mismatch and late-push flags (M4) for the code in this viva.
 - **Show me the line (S17):** the line the student clicked beside the line asked about, with the click delay.
+- **Technical problem reports (S18):** the question, time, seconds left and pause length of each report, as information.
 - **Appeal (S19):** the student's appeal note, if any, with a reply box. An appeal gets one reply, which can't be changed; after that, or once the attempt was reset, the section is read-only. The header links to it.
 
 #### L12 · AI usage (S9)
@@ -266,7 +267,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 - **Step 1:** the browser asks for microphone permission. If blocked, show how to allow it in Chrome, Edge and Firefox.
 - **Step 2:** a live level meter; the student reads a short sentence aloud.
-- **Step 3:** the transcript of that sentence appears. The student confirms it looks right, or retries (up to 3 times). After 3 failed checks, the page suggests another mic or browser and offers Report a technical problem (S18).
+- **Step 3:** the transcript of that sentence appears. The student confirms it looks right, or retries (up to 3 times). After 3 failed checks, the page suggests another mic or browser, or asking the lecturer.
 - **Also:** a speaker test button that reads a sentence aloud, and a mic selector if several are connected.
 - **Actions:** **Continue to the viva** (after a successful check), where the Start viva button begins it. A reminder appears: once started, the viva runs to the end.
 
@@ -291,7 +292,7 @@ The most important page. It is one screen that changes with the viva state ([sec
 - **Fullscreen and one tab (M14):** Start viva also enters fullscreen. Leaving it shows a prompt to go back, and the exit is logged. If the viva opens in another tab or device, this tab shows "This viva is open elsewhere" and stops.
 - **Back after a reload:** the page asks the server for the turn's deadline and shows only the remaining time; a recording saved in the browser uploads first.
 - **Show me the line (S17):** for up to 2 questions, the code panel asks the student to click a line before recording starts. Lines can be clicked, not selected.
-- **Report a technical problem (S18):** a small button in the top bar pauses the viva and tells the student that their lecturer will continue or reset it.
+- **Report a technical problem (S18):** a small button in the top bar pauses the viva and tells the student that their lecturer will continue or reset it. It asks for confirmation, and is also in the microphone-stopped message. An answer being recorded is dropped.
 - **Paused:** after 3 interruptions or a problem report, a calm screen says the viva is paused until the lecturer continues it.
 
 #### ST5 · Viva submitted

@@ -32,6 +32,10 @@ import { stepFor } from "@/lib/viva/paths";
  * page then shows that), or opened in another tab ("open elsewhere"). A tab
  * of the same browser is told at once (BroadcastChannel); another device's is
  * noticed at this page's next call.
+ *
+ * Report a technical problem (S18) pauses the viva on the server. Until it
+ * answers, the question and its recording go on; then this tab stops, drops the
+ * answer being recorded, and the page's frame shows the paused screen.
  */
 
 /**
@@ -51,6 +55,9 @@ export type RunTurn = VivaTurn & {
   /** Served before (a reload, or this page asking again): no reading aloud, only the time left. */
   resumed: boolean;
 };
+
+/** The server's states of a viva under way: a technical problem can be reported. */
+const RUNNING_STATES: readonly string[] = ["question_shown", "thinking", "recording", "transcribing", "deciding", "interrupted"];
 
 /** A turn whose clock has run longer than this was shown before: it is not read aloud again. */
 const RESUMED_AFTER_S = 5;
@@ -113,6 +120,8 @@ export function useVivaRun(viva: StudentViva) {
   const queryClient = useQueryClient();
   const vivaId = viva.id;
   const [screen, setScreen] = useState<Screen>({ kind: "attaching" });
+  // The viva is under way: it was when this page opened, or a question has been shown since.
+  const [underWay, setUnderWay] = useState(RUNNING_STATES.includes(viva.state));
   // This tab's token; empty until attach answers.
   const token = useRef("");
   // Every turn (and stop) bumps this, so a late timer or answer from an old one is ignored.
@@ -389,6 +398,7 @@ export function useVivaRun(viva: StudentViva) {
       generation.current += 1;
       const gen = generation.current;
       currentTurn.current = turn;
+      setUnderWay(true);
       setScreen({ kind: "turn", turn, phase: { kind: "reading" }, replaysLeft: turn.replays_left });
       const deadline = turn.deadlineAt;
       const answerMs = turn.timing.answer_seconds * 1000;
@@ -648,7 +658,7 @@ export function useVivaRun(viva: StudentViva) {
     if (!recording) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.code !== "Space" || event.repeat) return;
-      if (event.target instanceof Element && event.target.closest("button:not(:disabled), a[href], input")) return;
+      if (event.target instanceof Element && event.target.closest("button:not(:disabled), a[href], input, [role='alertdialog']")) return;
       event.preventDefault();
       stopClip();
     };
@@ -703,6 +713,42 @@ export function useVivaRun(viva: StudentViva) {
     };
   }, [flushEvents, running]);
 
+  // ---- Report a technical problem (S18).
+  const canReport =
+    underWay &&
+    screen.kind !== "attaching" &&
+    screen.kind !== "waiting" &&
+    screen.kind !== "elsewhere" &&
+    !(screen.kind === "failed" && (screen.retry === "attach" || screen.reason === "windowOver"));
+
+  /** Answers false when the report did not get through: the viva is still running. */
+  const reportProblem = useCallback(async () => {
+    // Before the pause, which ends this tab's token.
+    await flushEvents();
+    try {
+      await vivaSession.reportProblem(vivaId, token.current);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.code === "network_error" || error.status >= 500) return false;
+      void failed(error, "next");
+      return true;
+    }
+    generation.current += 1;
+    events.current = [];
+    stopSpeaking();
+    // The recorder's clip comes after the line above, so it is dropped, not sent.
+    stopClipRef.current();
+    // Nothing is logged on this screen, so leaving fullscreen below is not held against the student.
+    setScreen({ kind: "busy" });
+    try {
+      // False when staff continued the viva already.
+      if (!(await showWhereItStands())) await attach();
+    } catch (error) {
+      void failed(error, "next");
+    }
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    return true;
+  }, [attach, failed, flushEvents, showWhereItStands, vivaId]);
+
   // Stop everything in this tab once the viva runs elsewhere.
   const { release } = mic;
   useEffect(() => {
@@ -741,6 +787,8 @@ export function useVivaRun(viva: StudentViva) {
     replay,
     retry,
     retryUpload,
+    canReport,
+    reportProblem,
     enterFullscreen: () => void document.documentElement.requestFullscreen?.().catch(() => {}),
   };
 }

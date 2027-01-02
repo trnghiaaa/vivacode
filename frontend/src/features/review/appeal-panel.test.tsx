@@ -41,6 +41,7 @@ const REVIEW: VivaReview = {
   version: 1,
   appeal: WAITING,
   paused: null,
+  technical_problems: [],
   can_reset: true,
   can_continue: false,
   position: { index: 1, total: 1, previous_id: null, next_id: null },

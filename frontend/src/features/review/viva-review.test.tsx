@@ -91,6 +91,7 @@ const REVIEW: VivaReview = {
   version: 7,
   appeal: null,
   paused: null,
+  technical_problems: [],
   can_reset: true,
   can_continue: false,
   position: { index: 7, total: 24, previous_id: "v-prev", next_id: "v-next" },
@@ -111,6 +112,31 @@ const body = (key: string) => JSON.parse(String(calls(key)[0]![1]?.body));
 const OK = () => new Response(null, { status: 204 });
 
 describe("VivaReviewView", () => {
+  it("lists every technical problem the student reported, apart from the flags", async () => {
+    const technical_problems = [
+      { question: 4, at_seconds: 751, seconds_left: 85, paused_seconds: 1500 },
+      { question: 6, at_seconds: 2400, seconds_left: null, paused_seconds: null },
+    ];
+    backend({ "GET /vivas/v-a/review": () => jsonResponse({ ...REVIEW, technical_problems }) });
+    renderWithProviders(<VivaReviewView vivaId="v-a" />);
+
+    const reports = await screen.findByRole("region", { name: "Technical problem reported" });
+    expect(within(reports).getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      "Question 4, 12:31 into the viva · 85 s left to answer · paused for 25 min 0 s",
+      "Question 6, 40:00 into the viva · between two questions",
+    ]);
+    expect(reports).toHaveTextContent("it is not a flag and does not count against the student");
+    // The count is still the viva's own two flags.
+    expect(screen.getByLabelText("Viva summary")).toHaveTextContent("Flags in this viva2");
+  });
+
+  it("shows no technical problems when none was reported", async () => {
+    backend({ "GET /vivas/v-a/review": () => jsonResponse(REVIEW) });
+    renderWithProviders(<VivaReviewView vivaId="v-a" />);
+    await screen.findByRole("heading", { level: 1, name: "Student A" });
+    expect(screen.queryByText("Technical problem reported")).not.toBeInTheDocument();
+  });
+
   it("shows the student, summary, attempts, timeline and the desk for the first question", async () => {
     backend({ "GET /vivas/v-a/review": () => jsonResponse(REVIEW) });
     renderWithProviders(<VivaReviewView vivaId="v-a" />);

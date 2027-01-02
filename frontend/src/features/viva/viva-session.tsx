@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { CheckboxField } from "@/components/ui/checkbox";
 import { AnswerBar, BusyStatus, RecordingIndicator } from "@/components/answer-bar";
 import { CodeViewer } from "@/components/code-viewer";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CountdownRing, CountdownText, useCountdown } from "@/components/countdown";
 import { LevelMeter } from "@/components/level-meter";
 import { Banner, Notice } from "@/components/notice";
@@ -36,10 +37,13 @@ import { formatClock, formatDateTime, formatTime } from "@/lib/time";
  * - The microphone stopped: a message, and Carry on once it works again.
  * - Leaving fullscreen shows a banner to go back; leaving the tab or window
  *   is logged (M14). Opened in another tab: this one stops.
+ * - Report a technical problem (S18), in the top bar once the viva is under way
+ *   and in the microphone message: after a confirmation the viva pauses, and the
+ *   frame shows that.
  * - Phones and tablets are blocked (M10).
  *
- * Not here, as they are beyond the 20 core features: Report a technical
- * problem (S18), Show me the line (S17) and text mode (S5).
+ * Not here, as they are beyond the 20 core features: Show me the line (S17)
+ * and text mode (S5).
  */
 export function VivaSession({ vivaId }: { vivaId: string }) {
   const t = useTranslations("vivaSession");
@@ -82,11 +86,50 @@ function Run({ viva }: { viva: StudentViva }) {
   const t = useTranslations("vivaSession.waiting");
   const run = useVivaRun(viva);
   useAwayTitle(run.placeOpened, `${t("openedTitle")} · VivaCode`);
+  const [reporting, setReporting] = useState(false);
   return (
     <>
       <WaitingAnnouncer run={run} />
-      <RunScreen viva={viva} run={run} />
+      <RunScreen viva={viva} run={run} onReport={run.canReport ? () => setReporting(true) : undefined} />
+      {/* Outside the screens, so it stays open when the one behind it changes. */}
+      <ReportProblem run={run} open={reporting && run.canReport} onOpenChange={setReporting} />
     </>
+  );
+}
+
+/* Asks before pausing the viva. The question behind it goes on until the student confirms. */
+function ReportProblem({ run, open, onOpenChange }: { run: RunState; open: boolean; onOpenChange: (open: boolean) => void }) {
+  const t = useTranslations("vivaSession.report");
+  const [unsent, setUnsent] = useState(false);
+  return (
+    <ConfirmDialog
+      open={open}
+      onOpenChange={(next) => {
+        setUnsent(false);
+        onOpenChange(next);
+      }}
+      title={t("title")}
+      description={t("body")}
+      confirmLabel={t("confirm")}
+      cancelLabel={t("cancel")}
+      busyLabel={t("sending")}
+      error={unsent ? t("unsent") : undefined}
+      onConfirm={async () => {
+        setUnsent(false);
+        const sent = await run.reportProblem();
+        if (!sent) setUnsent(true);
+        return sent;
+      }}
+    />
+  );
+}
+
+function ReportButton({ onReport }: { onReport: () => void }) {
+  const t = useTranslations("vivaSession.report");
+  return (
+    <Button variant="secondary" size="sm" onClick={onReport}>
+      {t("button")}
+    </Button>
   );
 }
 
@@ -118,9 +161,10 @@ function WaitingAnnouncer({ run }: { run: RunState }) {
   );
 }
 
-function RunScreen({ viva, run }: { viva: StudentViva; run: RunState }) {
+function RunScreen({ viva, run, onReport }: { viva: StudentViva; run: RunState; onReport?: () => void }) {
   const t = useTranslations("vivaSession");
   const { screen } = run;
+  const actions = onReport ? <ReportButton onReport={onReport} /> : null;
 
   if (screen.kind === "turn") {
     const { turn } = screen;
@@ -133,6 +177,7 @@ function RunScreen({ viva, run }: { viva: StudentViva; run: RunState }) {
         fill
         status={status}
         progress={{ current: turn.index, total: turn.total, label: status }}
+        actions={actions}
         banner={
           run.leftFullscreen ? (
             <Banner
@@ -177,11 +222,13 @@ function RunScreen({ viva, run }: { viva: StudentViva; run: RunState }) {
     <VivaShell
       status={first ? t("statusBefore") : t("statusOther")}
       progress={first ? { current: 0, total: viva.timings.questions } : undefined}
+      // The microphone message has the button itself.
+      actions={screen.kind === "failed" && screen.microphone ? null : actions}
       // Before Start viva nothing is under way; leaving is fine.
       warnOnLeave={screen.kind !== "ready" && screen.kind !== "attaching"}
     >
       <StepContent>
-        <BeforeScreen screen={screen} viva={viva} run={run} />
+        <BeforeScreen screen={screen} viva={viva} run={run} onReport={onReport} />
       </StepContent>
     </VivaShell>
   );
@@ -223,7 +270,17 @@ function Problem({ screen, onRetry }: { screen: FailedScreen; onRetry: () => voi
  * The microphone stopped mid-viva: get it back, then carry on with the time
  * left. Each check says what it found, and the keyboard focus is on the next step.
  */
-function MicrophoneLost({ when, mic, onContinue }: { when: "question" | "between"; mic: RunState["mic"]; onContinue: () => void }) {
+function MicrophoneLost({
+  when,
+  mic,
+  onContinue,
+  onReport,
+}: {
+  when: "question" | "between";
+  mic: RunState["mic"];
+  onContinue: () => void;
+  onReport?: () => void;
+}) {
   const t = useTranslations("vivaSession.micLost");
   const tMic = useTranslations("micCheck.allow");
   const [checked, setChecked] = useState(false);
@@ -265,12 +322,28 @@ function MicrophoneLost({ when, mic, onContinue }: { when: "question" | "between
           </Button>
         )}
       </div>
+      {onReport ? (
+        <div className="mt-8 flex flex-col items-start gap-3">
+          <p className="m-0 max-w-prose text-ink-soft">{t("stillBroken")}</p>
+          <ReportButton onReport={onReport} />
+        </div>
+      ) : null}
     </>
   );
 }
 
 /* Attaching, Start or Continue, busy, the waiting room, or a problem. */
-function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "turn" | "elsewhere" }>; viva: StudentViva; run: RunState }) {
+function BeforeScreen({
+  screen,
+  viva,
+  run,
+  onReport,
+}: {
+  screen: Exclude<Screen, { kind: "turn" | "elsewhere" }>;
+  viva: StudentViva;
+  run: RunState;
+  onReport?: () => void;
+}) {
   const t = useTranslations("vivaSession");
   const tMic = useTranslations("micCheck.allow");
 
@@ -284,7 +357,7 @@ function BeforeScreen({ screen, viva, run }: { screen: Exclude<Screen, { kind: "
 
   if (screen.kind === "failed") {
     return screen.microphone ? (
-      <MicrophoneLost when={screen.microphone} mic={run.mic} onContinue={run.retry} />
+      <MicrophoneLost when={screen.microphone} mic={run.mic} onContinue={run.retry} onReport={onReport} />
     ) : (
       <Problem screen={screen} onRetry={run.retry} />
     );

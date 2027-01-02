@@ -36,7 +36,8 @@ import { cn } from "@/lib/utils";
  * counted and leaves the latest transcript as it was, so the page shows it
  * again. Nothing has started, so leaving does not ask first.
  *
- * Not here: Report a technical problem (S18), beyond the 20 core features.
+ * Not here: Report a technical problem (S18). Nothing has started, so there is
+ * nothing to pause (docs/fix-later.md).
  */
 
 /** The longest test clip. */

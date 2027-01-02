@@ -6,7 +6,8 @@ from users, so the HTML version escapes them.
 
 Week 5 has the emails sign-in needs: password reset, the two invites and
 "invite accepted"; week 6 adds "student declined consent", week 7 "vivas
-are open" and week 10 "AI usage warning", "decision ready" and "appeal sent".
+are open", week 10 "AI usage warning", "decision ready" and "appeal sent", and
+week 11 "technical problem reported".
 The owner of each later email adds its function here and its name to
 `EMAIL_TEMPLATES` in `models/ops.py`.
 """
@@ -345,6 +346,37 @@ def appeal_sent(
             f"{student_name} sent an appeal note about the decision on their viva for "
             f"{assignment_title} in {course_name}.",
             "Any lecturer or tutor of the course can read it and reply once on the review page.",
+        ],
+        button_label="Open viva review",
+        button_url=f"{_base(frontend_url)}/vivas/{viva_id}/review",
+    )
+
+
+def technical_problem(
+    *,
+    frontend_url: str,
+    recipient_name: str,
+    student_name: str,
+    assignment_title: str,
+    course_name: str,
+    viva_id: str,
+    question: int,
+    act_before: datetime,
+) -> RenderedEmail:
+    """S18: a student reported a technical problem, which paused their viva; sent to the
+    owner and co-owners."""
+    return _render(
+        template="technical_problem",
+        frontend_url=frontend_url,
+        subject=f"{student_name}'s viva for {assignment_title} is paused: technical problem",
+        greeting=f"Hello {recipient_name},",
+        paragraphs=[
+            f"{student_name} reported a technical problem at question {question} of their viva "
+            f"for {assignment_title} in {course_name}. The viva is paused.",
+            "Any lecturer or tutor of the course can continue it, with the time that was left, "
+            "or reset it. The report does not count against the student.",
+            f"Please do this before {_vietnam_time(act_before)}. After that, the viva is "
+            "submitted with the answers it has.",
         ],
         button_label="Open viva review",
         button_url=f"{_base(frontend_url)}/vivas/{viva_id}/review",

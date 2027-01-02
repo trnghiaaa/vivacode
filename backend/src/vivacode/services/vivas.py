@@ -201,6 +201,37 @@ def _require_tab_token(
     raise AppError("conflict", "This viva is open in another tab or window.")
 
 
+def _back_after_continue(
+    session: Session, viva: VivaSession, viva_grace: datetime, *, now: datetime
+) -> None:
+    """The student is back for the first time since staff continued their paused viva.
+
+    Continue gave the open question its remaining time from that moment; the time until
+    the student came back is added too, up to the grace deadline, so closing the page
+    during a pause costs nothing. Also notes the return on the technical problem report
+    that paused it, for the length of the pause on L11.
+    """
+    open_prompt = open_prompt_turn(session, viva.id)
+    continued_at = viva.interrupted_at
+    if (
+        open_prompt is not None
+        and open_prompt.answer_deadline is not None
+        and continued_at is not None
+        and open_prompt.answer_deadline > continued_at
+    ):
+        open_prompt.answer_deadline = min(
+            open_prompt.answer_deadline + max(timedelta(0), now - continued_at), viva_grace
+        )
+    report = session.scalar(
+        select(IntegrityEvent)
+        .where(IntegrityEvent.session_id == viva.id, IntegrityEvent.type == "technical_problem")
+        .order_by(IntegrityEvent.at.desc())
+        .limit(1)
+    )
+    if report is not None and "back_at" not in report.detail:
+        report.detail = {**report.detail, "back_at": now.isoformat()}
+
+
 def attach_tab(
     session: Session,
     user: User,
@@ -222,7 +253,8 @@ def attach_tab(
     `ATTACH_RETRY_DEDUP_WINDOW` of the last server reload event is treated as a
     network retry (issues a fresh token without counting twice). Attaching while
     `paused` issues a token without counting an interruption so `GET /next` can
-    return `state: "paused"` and `paused_reason`.
+    return `state: "paused"` and `paused_reason`. The first attach after staff continued
+    a paused viva gives back the time until then (`_back_after_continue`).
 
     Locking: only the 4th (pausing) reload frees a concurrency slot and needs
     the `Assignment` lock (`FOR NO KEY UPDATE -> VivaSession`). Earlier reloads
@@ -270,6 +302,9 @@ def attach_tab(
             if current_time >= viva_grace:
                 session.rollback()
                 raise AppError("viva_window_closed", "This viva's grace period has ended.")
+            # Only a pause clears the token of a running viva.
+            if viva.state in _ACTIVE_TURN_STATES and viva.active_tab_token is None:
+                _back_after_continue(session, viva, viva_grace, now=current_time)
 
         # Before question 1 is served there is nothing to interrupt: a student given a place
         # (M19) while their waiting-room tab was closed or reloading loses no reload for it.

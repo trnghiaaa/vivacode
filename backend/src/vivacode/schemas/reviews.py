@@ -72,6 +72,18 @@ class Paused(BaseModel):
     question: int
 
 
+class TechnicalProblem(BaseModel):
+    """One report of a technical problem (S18): information for staff, never a flag."""
+
+    question: int
+    # Seconds after the viva started.
+    at_seconds: float
+    # The time left on the open question; null when none was open.
+    seconds_left: int | None
+    # From the report until the student was back; null until then.
+    paused_seconds: int | None
+
+
 class VivaRow(BaseModel):
     """One student's viva on the Vivas list (L10): their latest attempt."""
 
@@ -260,6 +272,8 @@ class VivaReview(BaseModel):
     version: int
     appeal: ReviewAppeal | None
     paused: Paused | None
+    # Every report in this attempt, also after Continue.
+    technical_problems: list[TechnicalProblem]
     can_reset: bool
     can_continue: bool
     position: Position

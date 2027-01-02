@@ -1319,6 +1319,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vivas/{viva_id}/technical-problem": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report Technical Problem
+         * @description Report a technical problem (S18, ST4): the running viva pauses and the course's
+         *     lecturers are emailed; staff then continue or reset it. An answer still being recorded
+         *     is not kept. Repeating it while the viva is paused is safe and sends no second email.
+         */
+        post: operations["report_technical_problem_api_v1_vivas__viva_id__technical_problem_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vivas/{viva_id}/finish": {
         parameters: {
             query?: never;
@@ -4111,6 +4133,20 @@ export interface components {
             name: string;
         };
         /**
+         * TechnicalProblem
+         * @description One report of a technical problem (S18): information for staff, never a flag.
+         */
+        TechnicalProblem: {
+            /** Question */
+            question: number;
+            /** At Seconds */
+            at_seconds: number;
+            /** Seconds Left */
+            seconds_left: number | null;
+            /** Paused Seconds */
+            paused_seconds: number | null;
+        };
+        /**
          * TimingEstimate
          * @description What the given timings lead to (design section 6 table; L6 live estimate).
          */
@@ -4532,6 +4568,8 @@ export interface components {
             version: number;
             appeal: components["schemas"]["ReviewAppeal"] | null;
             paused: components["schemas"]["Paused"] | null;
+            /** Technical Problems */
+            technical_problems: components["schemas"]["TechnicalProblem"][];
             /** Can Reset */
             can_reset: boolean;
             /** Can Continue */
@@ -8988,6 +9026,73 @@ export interface operations {
                 "application/json": components["schemas"]["VivaEventsRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    report_technical_problem_api_v1_vivas__viva_id__technical_problem_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Viva-Tab"?: string | null;
+            };
+            path: {
+                viva_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

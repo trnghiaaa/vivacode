@@ -356,6 +356,10 @@ def release_interrupted_queue_places(session: Session, now: datetime) -> int:
     and no free places are never locked while the rest of `run_tick()` runs.
     Canonical lock order on due assignments: Assignment (id ASC) -> VivaSession (id ASC),
     both with `skip_locked=True`. Safe to run twice.
+
+    A viva whose student isn't back since staff continued it has no tab token. Its place
+    opens after 10 minutes too, but it keeps `interrupted_at`: attach_tab() needs it to
+    give back the time they were away.
     """
     cutoff = viva_queue.interrupted_hold_cutoff(now)
     stale_assignment_ids = {
@@ -368,6 +372,7 @@ def release_interrupted_queue_places(session: Session, now: datetime) -> int:
                 VivaSession.state == "interrupted",
                 VivaSession.interrupted_at.is_not(None),
                 VivaSession.interrupted_at <= cutoff,
+                VivaSession.active_tab_token.is_not(None),
             )
             .distinct()
         ).all()
@@ -431,6 +436,7 @@ def release_interrupted_queue_places(session: Session, now: datetime) -> int:
                     VivaSession.state == "interrupted",
                     VivaSession.interrupted_at.is_not(None),
                     VivaSession.interrupted_at <= cutoff,
+                    VivaSession.active_tab_token.is_not(None),
                 )
                 .order_by(VivaSession.id.asc())
                 .with_for_update(skip_locked=True)

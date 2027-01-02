@@ -89,7 +89,8 @@ test("a 4th interruption pauses the viva until the lecturer continues it", async
     }
   });
 
-  // The pause as the test sees it: the server's own is between the shortest and the longest.
+  // The pause as the test sees it, until the student's page is back: the server's own is
+  // between the shortest and the longest.
   const pause = { reloadedAt: 0, shownAt: 0, shortest: 0, longest: 0 };
   await test.step("the fourth pauses the viva", async () => {
     await page.waitForTimeout(BETWEEN_RELOADS);
@@ -109,12 +110,12 @@ test("a 4th interruption pauses the viva until the lecturer continues it", async
     pause.shortest = Date.now() - pause.shownAt;
     await staff.getByRole("button", { name: "Continue", exact: true }).click();
     await expect(staff.getByText(`${course.student.name}'s viva can go on`)).toBeVisible();
-    pause.longest = Date.now() - pause.reloadedAt;
     await staff.context().close();
   });
 
   await test.step("the student's page notices, and the same question goes on with the time it had left", async () => {
     await expect(page.getByRole("button", { name: "Continue viva" })).toBeVisible({ timeout: 30_000 });
+    pause.longest = Date.now() - pause.reloadedAt;
     const resumed = nextClock(page);
     await page.getByRole("button", { name: "Continue viva" }).click();
     await expectQuestion(page, 2);

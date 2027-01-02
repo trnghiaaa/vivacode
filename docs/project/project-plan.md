@@ -2,13 +2,13 @@
 
 ## Summary
 
-We build VivaCode over 8 weeks, course weeks 5 to 12. The Must work is spread over weeks 5 to 9: the core flow works end to end in week 7, the first live version is on main in week 8, and all 20 Must features are done by the end of week 9. Week 10 adds five Should features (S3 class overview, S7 CSV export, S8 lecturer-written questions, S9 AI usage monitor and S19 result and appeal), fixes every known bug and measures the objectives; the features are complete at the end of week 10. The other Should features and every Could feature are not planned. Week 11 has no feature work: the report, the guides, the README and the demo video. Week 12 is a spare week for the final report, last fixes and anything unexpected.
+We build VivaCode over 8 weeks, course weeks 5 to 12. The Must work is spread over weeks 5 to 9: the core flow works end to end in week 7, the first live version is on main in week 8, and all 20 Must features are done by the end of week 9. Week 10 adds five Should features (S3 class overview, S7 CSV export, S8 lecturer-written questions, S9 AI usage monitor and S19 result and appeal), fixes every known bug and measures the objectives. Week 11 is the report, the guides, the README and the demo video, plus two more Should features, S18 (technical problem report) and then S5 (accommodations): what is not merged into `dev` by 8 January 2027 is left out. The other Should features and every Could feature are not planned. Week 12 is a spare week for the final report, last fixes and anything unexpected.
 
 We work in four 2-week sprints: weeks 5-6, 7-8, 9-10 and 11-12. Each person owns one area and has a to-do list for every week in this doc. A task is done when its pull request is merged into `dev`; move its sub-task in Jira at the same time. Every item must meet the definition of done in [design section 16](../design/11-testing-and-evaluation.md) and the pull request checklist (engineering guide 5.2).
 
 Done at submission means:
 
-- All Must features (M1-M20) and the five planned Should features (S3, S7, S8, S9 and S19) work on the live site.
+- All Must features (M1-M20) and the five Should features of week 10 (S3, S7, S8, S9 and S19) work on the live site, and so does whatever part of S18 and S5 was merged by 8 January 2027.
 - The evaluation report covers every objective (O1-O8) we can measure without real students; fairness (O7) is measured only if we run the optional pilot.
 - The hand-in documents are ready: README, setup and deployment guide, lecturer guide, student guide, design docs and a backup demo video.
 
@@ -22,8 +22,8 @@ Each person owns whole areas, so nobody waits on anyone day to day. Backend core
 
 | Role | Person | Owns | Also responsible for |
 | --- | --- | --- | --- |
-| Frontend | TBD | Every page: P1-P4, L1-L13 and ST1-ST6, including the audio recorder and viva session; the backend routes behind those pages: the course data model, courses, CSV imports, consent, timings, question approval, review, audit log and privacy routes. Should: class overview (S3), CSV export (S7), lecturer-written questions (S8), the AI usage monitor (S9: usage numbers, warning, page and banner) and result and appeal (S19). Not planned: accommodations (S5), time per question type (S16), the slot pages (S13) | Frontend skeleton, shared components, API type generation, the frontend on Vercel and frontend Sentry, seed command and demo data, lecturer guide, student guide, frontend and API design docs |
-| Backend core | TBD | Background jobs, sign-in, roles and invites; repo import, authorship map and integrity checks, hot spots; viva state machine and routes, interruptions, waiting room, reset, pause and one-tab checks. Not planned: GitHub login (S10), claims (S4), reminder emails (S6), HTML and CSS analysis (S11), Safe Exam Browser (S12), slot backend (S13), technical problem reports (S18) | Backend skeleton, migrations, the first live version and hotfixes, security pass, README, backend design docs |
+| Frontend | TBD | Every page: P1-P4, L1-L13 and ST1-ST6, including the audio recorder and viva session; the backend routes behind those pages: the course data model, courses, CSV imports, consent, timings, question approval, review, audit log and privacy routes. Should: class overview (S3), CSV export (S7), lecturer-written questions (S8), the AI usage monitor (S9: usage numbers, warning, page and banner), result and appeal (S19), technical problem report (S18) and accommodations (S5). Not planned: time per question type (S16), the slot pages (S13) | Frontend skeleton, shared components, API type generation, the frontend on Vercel and frontend Sentry, seed command and demo data, lecturer guide, student guide, frontend and API design docs |
+| Backend core | TBD | Background jobs, sign-in, roles and invites; repo import, authorship map and integrity checks, hot spots; viva state machine and routes, interruptions, waiting room, reset, pause and one-tab checks. Not planned: GitHub login (S10), claims (S4), reminder emails (S6), HTML and CSS analysis (S11), Safe Exam Browser (S12), slot backend (S13) | Backend skeleton, migrations, the first live version and hotfixes, security pass, README, backend design docs |
 | Backend AI | TBD | AI provider layer, redaction, transcription, question generation, validator, follow-ups, scoring, response delay, integrity flags, question top-up. Not planned: practice viva (S1), Vietnamese vivas (S2), HTML and CSS prompts (S11), custom rubric (S14), show me the line (S17) | Prompts, AI limits, transcription checks, question-quality, timing and cost measurement, evaluation report, AI and remaining design docs |
 | Testing and ops | TBD | Fixture repos, prompt test cases, end-to-end tests for every flow, microphone and browser testing, load test; password reset and email sending, audio storage. Not planned: student data export (S15), Vietnamese interface text (S2) | Docker Compose, CI, hosting accounts, production setup on Render (scheduled tasks, backups, monitoring), review-time measurement, setup and deployment guide |
 
@@ -739,7 +739,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 ### Week 10 · Five Shoulds, fix, measure, feature complete
 
-**Goal:** S3, S7, S8, S9 and S19 land, every known bug is fixed, the objectives are measured, and v0.3.0 is live on main. This is the feature deadline.
+**Goal:** S3, S7, S8, S9 and S19 land, every known bug is fixed, the objectives are measured, and v0.3.0 is live on main. This is the feature deadline for everything except S18 and S5 (week 11).
 
 #### Team lead
 
@@ -820,19 +820,20 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] S3, S7, S8, S9 and S19 are done, tested and on dev
 - [ ] Every known bug is fixed, or written down as a known limitation, and the security pass is clean
 - [ ] The objectives are measured
-- [ ] dev is merged into main as v0.3.0; after this, only fixes and documents
+- [ ] dev is merged into main as v0.3.0; after this, only S18, S5, fixes and documents
 
 ## Sprint 4 · Weeks 11-12 · Documents, demo and hand-in
 
-**Sprint goal:** The report, guides and backup demo video are ready and v1.0.0 is on main by the end of week 11, with no new features; week 12 is spare for a final read-through, late fixes and submission.
+**Sprint goal:** The report, guides and backup demo video are ready and v1.0.0 is on main by the end of week 11, with no new features except S18 and S5, merged by 8 January 2027 or left out; week 12 is spare for a final read-through, late fixes and submission.
 
 ### Week 11 · Report, guides and demo
 
-**Goal:** The evaluation report, the guides, the README and the demo video. No feature work.
+**Goal:** The evaluation report, the guides, the README and the demo video. The only feature work is S18 and then S5, until 8 January 2027.
 
 #### Team lead
 
 - [ ] **Merge and tag v1.0.0** (PBI-74 Demo and final release (v1.0.0)). Read: guide 5.4.
+  - [ ] On 8 January 2027, stop S18 and S5: leave out what is not merged, and write it down as a known limitation
   - [ ] Check 'Done at submission' line by line
   - [ ] Merge dev into main as v1.0.0
   - [ ] Show the lecturer the release and the burnup chart
@@ -848,6 +849,15 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 #### Frontend
 
+- [x] **Technical problem report** (PBI-54 Technical problem report). Read: §10 Technical problem, Interruptions and pause; §5 M20, Emails; §12 technical-problem route; §13 ST4, L10, L11. Merged by 8 January 2027.
+  - [x] POST /vivas/{id}/technical-problem pauses the viva, records the moment and emails the lecturers
+  - [x] Report a technical problem button on ST4, with a confirmation; L10 and L11 show the moment, and it never counts against the student
+  - [x] Tests: permissions, Continue keeps the remaining time, and the end-to-end flow
+- [ ] **Accommodations** (PBI-39 Accommodations). Read: §6 Accessibility exception, Response delay; §11 Accommodation; §12 accommodation route; §13 L3, L11, ST4. Merged by 8 January 2027, after S18.
+  - [ ] Set extra time, a later viva deadline and a note for one student on L3, with an audit log entry
+  - [ ] L11 labels every accommodation
+  - [ ] Text mode: typed answers on ST4 with paste blocked and the same timers, scored like transcripts (the first part to leave out if time runs short)
+  - [ ] Tests: only that student's viva changes, permissions, and the end-to-end flow
 - [ ] **Lecturer guide and Help links** (PBI-73 Hand-in documents). Read: §4 workflow; §13 Lecturer and tutor pages.
   - [ ] docs/lecturer-guide.md: creating a course and importing repos, choosing questions, reviewing, resetting and continuing vivas, with screenshots
   - [ ] Point the Help links at the guides
@@ -881,7 +891,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 
 **Week 11 is done when:**
 
-- [ ] Everything under 'Done at submission' is true: all Must features and S3, S7, S8, S9 and S19 live, the evaluation report, README, guides, design docs and backup demo video
+- [ ] Everything under 'Done at submission' is true: all Must features and S3, S7, S8, S9 and S19 live, with the merged parts of S18 and S5, the evaluation report, README, guides, design docs and backup demo video
 - [ ] dev is merged into main as v1.0.0
 
 ### Week 12 · Spare week
@@ -937,13 +947,13 @@ Tick a feature only when every part of it (backend, UI and tests) is merged into
 
 ### Should
 
-Only S3, S7, S8, S9 and S19 are planned, all in week 10. The others are not planned: they stay in the backlog with Lowest priority and no sprint.
+S3, S7, S8, S9 and S19 are planned in week 10, and S18 and S5 in week 11, until 8 January 2027. The others are not planned: they stay in the backlog with Lowest priority and no sprint.
 
 - [ ] **S1** Practice mode: Backend AI, with Frontend and Testing and ops. Not planned
 - [ ] **S2** Vietnamese vivas: Testing and ops, with Backend AI and Frontend. Not planned
 - [ ] **S3** Class overview: Frontend. Week 10
 - [ ] **S4** Claim shared code: Backend core, with Frontend and Testing and ops. Not planned
-- [ ] **S5** Accommodations: Frontend, with Backend AI and Testing and ops. Not planned
+- [ ] **S5** Accommodations: Frontend. Week 11
 - [ ] **S6** Reminder emails: Backend core, with Frontend. Not planned
 - [ ] **S7** CSV export: Frontend. Week 10
 - [ ] **S8** Lecturer-written questions: Frontend. Week 10
@@ -956,12 +966,12 @@ Only S3, S7, S8, S9 and S19 are planned, all in week 10. The others are not plan
 - [ ] **S15** Student data request: Testing and ops, with Frontend. Not planned
 - [ ] **S16** Time per question type: Frontend. Not planned
 - [ ] **S17** Show me the line: Frontend, with Backend AI and Testing and ops. Not planned
-- [ ] **S18** Technical problem report: Backend core, with Frontend and Testing and ops. Not planned
+- [ ] **S18** Technical problem report: Frontend. Week 11
 - [ ] **S19** Result and appeal: Frontend. Week 10
 
 ### Could
 
-No Could feature is planned, and Sprint 4 has no feature work. C8 (lecturer sign-up) waits until after submission; C1, C5 and C7 are not planned either.
+No Could feature is planned, and Sprint 4 has no feature work except S18 and S5. C8 (lecturer sign-up) waits until after submission; C1, C5 and C7 are not planned either.
 
 - [ ] **C2** Tested Python and TypeScript: Backend core. Not planned
 - [ ] **C3** Speech pattern signals: Backend AI. Not planned

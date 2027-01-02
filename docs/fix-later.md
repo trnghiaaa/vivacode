@@ -442,6 +442,13 @@ Added with the consent and decline routes (PBI-10, week 6).
 
 Added with the transcription and mic-check routes (PBI-10, week 5).
 
+### The mic check has no Report a technical problem button
+
+- **Fix when:** after submission, or if students in the pilot get stuck on the mic check.
+- **Now:** design section 13 offers the report after 3 failed mic checks. `POST /vivas/{id}/technical-problem` refuses it there: nothing has started, a viva in `mic_check` can't be paused, and Continue and Reset don't work on it, so staff would have nothing to do with the report. ST3 suggests another microphone or browser, or asking the lecturer.
+- **Change:** if it is wanted, email the lecturers without pausing the viva, and decide what they can do about it (for example, give the student more mic checks).
+- **Where:** `backend/src/vivacode/services/technical_problem.py`, `report_technical_problem()`; `frontend/src/features/viva/mic-check.tsx`, after the last try.
+
 ### The viva row stays locked during the Whisper call
 
 - **Fix when:** if the real-voice run below stays slow, or another route needs the viva row during the mic check.
@@ -551,9 +558,9 @@ Added when ST1, ST4 and ST5 were connected to the student viva routes (PBI-20, w
 ### Nobody tells the student that a paused viva was continued
 
 - **Fix when:** decide before the pilot (week 9 or 10).
-- **Now:** Continue starts the open question's clock again at once, and no email goes out (design section 5 lists none for it). The viva page checks every 5 seconds while paused, so a student who keeps it open can carry on. One who closed it loses the time that was left. L10 and L11 tell the lecturer to let the student know.
-- **Change:** decide whether Continue emails the student, or whether the clock starts only when the student is back.
-- **Where:** `backend/src/vivacode/services/reviews.py`, `continue_viva()`; `frontend/messages/en.json` (`vivas.done.continued`, `vivaStep.closed.paused`, `studentHome.lines.paused`).
+- **Now:** no email goes out when staff continue a viva, after 3 interruptions or a technical problem report (design section 5 lists none for it); L10 and L11 tell them to let the student know. The open question's clock waits until the viva page is open again, so a student who closed it loses nothing. One who left the paused page open and walked away does: the page checks every 5 seconds, connects by itself once the viva goes on, and the clock runs from then.
+- **Change:** decide whether Continue emails the student (a new `EmailLog` template name, so a migration). For the page left open, call `POST /vivas/{id}/attach` only when the student presses Continue viva if the page was showing the pause.
+- **Where:** `backend/src/vivacode/services/reviews.py`, `continue_viva()`; `frontend/src/features/viva/use-viva-run.ts`, the attach as the page opens; `frontend/messages/en.json` (`vivas.done.continued`, `vivaStep.closed.paused`, `studentHome.lines.paused`).
 
 ### Two microphone stops where the next question's clock still runs
 

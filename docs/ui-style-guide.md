@@ -220,4 +220,4 @@ For a single show/hide switch ("Lines around the asked ones", "Use this desk for
 
 ## Not built yet
 
-These mockups are on the canvas but are beyond the 20 core features (M1 to M20), so they have no components here yet: practice viva (S1), lecturer sign-up (C8), contribution report (C6), text-answer mode (S5), show me the line (S17). Report a technical problem (S18) has a slot (`VivaShell actions`) but no button.
+These mockups are on the canvas but are beyond the 20 core features (M1 to M20), so they have no components here yet: practice viva (S1), lecturer sign-up (C8), contribution report (C6), text-answer mode (S5), show me the line (S17).

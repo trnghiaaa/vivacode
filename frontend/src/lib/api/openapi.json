@@ -5942,6 +5942,99 @@
         }
       }
     },
+    "/api/v1/vivas/{viva_id}/technical-problem": {
+      "post": {
+        "tags": [
+          "vivas"
+        ],
+        "summary": "Report Technical Problem",
+        "description": "Report a technical problem (S18, ST4): the running viva pauses and the course's\nlecturers are emailed; staff then continue or reset it. An answer still being recorded\nis not kept. Repeating it while the viva is paused is safe and sends no second email.",
+        "operationId": "report_technical_problem_api_v1_vivas__viva_id__technical_problem_post",
+        "parameters": [
+          {
+            "name": "viva_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Viva Id"
+            }
+          },
+          {
+            "name": "X-Viva-Tab",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Viva-Tab"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/vivas/{viva_id}/finish": {
       "post": {
         "tags": [
@@ -12944,6 +13037,49 @@
         ],
         "title": "TeamRef"
       },
+      "TechnicalProblem": {
+        "properties": {
+          "question": {
+            "type": "integer",
+            "title": "Question"
+          },
+          "at_seconds": {
+            "type": "number",
+            "title": "At Seconds"
+          },
+          "seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Left"
+          },
+          "paused_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Paused Seconds"
+          }
+        },
+        "type": "object",
+        "required": [
+          "question",
+          "at_seconds",
+          "seconds_left",
+          "paused_seconds"
+        ],
+        "title": "TechnicalProblem",
+        "description": "One report of a technical problem (S18): information for staff, never a flag."
+      },
       "TimingEstimate": {
         "properties": {
           "standard_minutes": {
@@ -14019,6 +14155,13 @@
               }
             ]
           },
+          "technical_problems": {
+            "items": {
+              "$ref": "#/components/schemas/TechnicalProblem"
+            },
+            "type": "array",
+            "title": "Technical Problems"
+          },
           "can_reset": {
             "type": "boolean",
             "title": "Can Reset"
@@ -14050,6 +14193,7 @@
           "version",
           "appeal",
           "paused",
+          "technical_problems",
           "can_reset",
           "can_continue",
           "position"

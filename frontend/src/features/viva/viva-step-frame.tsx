@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -67,6 +67,15 @@ export function VivaStepFrame({
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
   }, [wasReset, vivaId]);
 
+  // The viva paused while this page was running it: what had the focus is gone, so the message takes it.
+  const paused = viva.data?.state === "paused";
+  const ranHere = useRef(false);
+  const pausedMessage = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (paused && ranHere.current) pausedMessage.current?.focus();
+    ranHere.current = target === step;
+  }, [paused, step, target]);
+
   if (viva.isPending || (failed && viva.isFetching) || elsewhere) {
     return wrap(
       <StepContent>
@@ -103,13 +112,15 @@ export function VivaStepFrame({
     const known = ["not_open", "paused", "expired", "reset", "cancelled"].includes(state);
     return wrap(
       <StepContent>
-        <EmptyState
-          title={t(`closed.${known ? state : "other"}.title`)}
-          className="mt-0"
-          action={<BackHome />}
-        >
-          {t(`closed.${known ? state : "other"}.body`, { date: formatDateTime(viva.data.closes_at, { withYear: true }) })}
-        </EmptyState>
+        <div ref={pausedMessage} tabIndex={-1} className="outline-none">
+          <EmptyState
+            title={t(`closed.${known ? state : "other"}.title`)}
+            className="mt-0"
+            action={<BackHome />}
+          >
+            {t(`closed.${known ? state : "other"}.body`, { date: formatDateTime(viva.data.closes_at, { withYear: true }) })}
+          </EmptyState>
+        </div>
       </StepContent>,
     );
   }

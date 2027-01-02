@@ -64,7 +64,7 @@ export function VivaShell({
 }: {
   status?: React.ReactNode;
   progress?: { current: number; total: number; label?: string };
-  /** Extra top-bar controls before Help (for example Report a technical problem, S18). */
+  /** Extra top-bar controls before Help (Report a technical problem on ST4, S18). */
   actions?: React.ReactNode;
   /** A full-width strip under the top bar ("You left fullscreen."). */
   banner?: React.ReactNode;
