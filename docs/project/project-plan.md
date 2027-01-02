@@ -83,7 +83,7 @@ Each week lists every person's tasks, then the checks that close the week. Every
 - [ ] **Local setup, own keys and reading** (PBI-01 Team, repo and Jira setup). Read: guide 1 Quick start; §9 Secrets.
   - [ ] Install Docker Desktop (on Windows, turn on WSL 2 first), Node.js 26 LTS, Python 3.12 and uv
   - [ ] Clone the repo inside WSL or your home folder, not a synced folder
-  - [ ] Copy .env.example to .env and paste your own Groq and Gemini keys there only; check .env is not in git status
+  - [ ] Copy .env.example to .env and paste your own Groq key there only; check .env is not in git status
   - [ ] Run docker compose up once Testing and ops has merged it, and open the app
   - [ ] Read design sections 1-6 and the parts for your role, and guide sections 1-5; post questions in the team chat
 
@@ -309,11 +309,11 @@ Each week lists every person's tasks, then the checks that close the week. Every
   - [x] A failed seed never stops the backend from starting (--on-start prints a warning and exits 0)
   - [x] Renaming the demo course, assignment or teams in the app creates no duplicates on the next start
   - [ ] Each teammate pulls dev, runs docker compose up and signs in as lecturer@vivacode.test; use only the demo accounts in meetings
-- [ ] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Optional provider: Vertex AI, Secrets.
+- [x] **Hosting, AI and GitHub accounts** (PBI-01 Team, repo and Jira setup). Read: §18 Environments; §9 Provider routing, Secrets.
   - [x] Create Supabase, Render, Vercel, Sentry and UptimeRobot accounts
   - [x] Production Groq account with Zero Data Retention turned on
   - [x] Read-only GitHub API token for GITHUB_API_TOKEN (5,000 calls an hour)
-  - [ ] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert
+  - [x] Optional: Google Cloud trial for Vertex AI with a US$10 budget alert (not needed: we use only Groq)
   - [x] Add every account to the account list
   - [x] Resend with a free domain: one teammate with a verified student account claims the free domain in the GitHub Student Developer Pack (Namecheap or Name.com; free for the first year, which covers the course, so don't renew it), and adds Resend's DNS records. The project stays free (objective O8); no code change, because Render's free plan blocks the SMTP ports anyway and Resend sends over HTTPS (vivacode.me claimed and verified in Resend on 16 Dec, test email sent; EMAIL_FROM and RESEND_API_KEY go on Render with the week 7 Production setup step)
 - [ ] **Real microphones** (PBI-10 Consent and microphone check). Read: §6 Browser technology; §14 Browser support.

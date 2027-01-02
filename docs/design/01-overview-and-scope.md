@@ -6,7 +6,7 @@
 
 VivaCode is a web app that reads a team's Git history, works out who wrote which code, and runs a short spoken oral exam (a viva) for each student about their own commits. The lecturer reviews the transcript, audio, rubric scores and flags, and always makes the final decision.
 
-The AI is an existing hosted model (Groq and Gemini, with Gemini through Google Cloud's Vertex AI as an option) called through an API. We train no model. Our work is the software around the model: authorship analysis, grounded question generation, the voice viva flow, scoring with evidence, and the review tools.
+The AI is an existing hosted model (open models on Groq) called through an API. We train no model. Our work is the software around the model: authorship analysis, grounded question generation, the voice viva flow, scoring with evidence, and the review tools.
 
 **Design principles**
 
@@ -15,7 +15,7 @@ The AI is an existing hosted model (Groq and Gemini, with Gemini through Google 
 - **Spoken, not typed.** Students answer by voice under a time limit, so pasting an answer from an AI chatbot is not possible.
 - **Same for everyone.** Every student gets the same mix of question types, the same time limits and the same follow-up limits. The only exceptions are recorded accommodations (S5) and lecturer-approved shorter vivas for low contribution (M5).
 - **Fair vivas at scale, not cheater-catching.** A student who used AI tools but understands their code passes.
-- **Free to build and run.** Free tiers of Groq, Gemini and the hosting services, plus the optional Google Cloud credit, cover development, the pilot and the demo.
+- **Free to build and run.** Free tiers of Groq and the hosting services cover development, the pilot and the demo.
 
 ## 2. Objectives and success measures
 
@@ -30,7 +30,7 @@ By the end of the course, VivaCode must meet these targets, measured in our own 
 | O5 | Speed | Next question starts within 3 s after the transcript; transcript ready within 5 s; with default timings, a standard viva in about 17 minutes, never more than about 27 minutes (all 6 follow-ups asked) | Timing logs |
 | O6 | Review effort | Lecturer reviews one viva in 3 minutes or less | Timed review sessions |
 | O7 | Fairness | At least 70% of pilot students rate the viva fair | Post-viva survey |
-| O8 | Cost | US$0 for development, pilot and demo (the email domain is the free one from the GitHub Student Developer Pack; the Google Cloud credit is free but needs a card) | Provider dashboards |
+| O8 | Cost | US$0 for development, pilot and demo (the email domain is the free one from the GitHub Student Developer Pack) | Provider dashboards |
 
 A standard viva (8 questions and a couple of follow-ups) takes about 17 minutes. With the maximum of 6 follow-ups, that is 14 spoken answers of up to 90 seconds each, each after 10 seconds of thinking time, plus the time to read each question aloud and save each answer, so it can take up to about 27 minutes. With the longest timings a lecturer can set (30 seconds of thinking and a 120-second answer limit), a viva stays under about 40 minutes. An extra-time accommodation (S5) makes it longer. These figures use the default timings; with custom timings, Assignment settings (L6) shows the new estimate ([section 6](03-voice-and-integrity.md)).
 
@@ -60,7 +60,7 @@ Voice mode is a Must because our lecturer requires it: in a text chat, a student
 | M14 | Integrity signals | Logs slow starts, long pauses, leaving the tab or fullscreen, a second tab, repeated reloads and very short answers as flags |
 | M15 | Rubric scoring with evidence | Understanding, Reasoning and Ownership, each with a quoted transcript line |
 | M16 | Lecturer review page | Transcript, audio playback, code, scores, flags and a final decision |
-| M17 | AI provider layer | Groq, Gemini and optional Vertex AI behind one interface, with automatic fallback, plus a fake provider for tests |
+| M17 | AI provider layer | Groq behind one interface, with automatic fallback to a second model, plus a fake provider for tests. Gemini and Vertex AI are supported but not used |
 | M18 | Audit log | Records who changed which question, score or decision, and when |
 | M19 | Concurrency cap and waiting room | Only a few vivas run at once (default 4); others wait in a queue, so free AI limits are never exceeded |
 | M20 | Viva reset | Lecturer reopens a failed viva with a reason; the new attempt uses different questions |

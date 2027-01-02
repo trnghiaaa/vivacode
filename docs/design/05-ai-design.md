@@ -4,7 +4,7 @@
 
 ## 9. AI design
 
-VivaCode uses hosted AI providers behind one interface: Groq and Gemini, plus Gemini through Vertex AI as an option (below). By default, Groq carries every task that touches real student data, because Groq's terms say it does not train on customer inputs or outputs. Gemini's free tier is used only for our own and demo repositories, because Google may use free-tier inputs to improve its products and human reviewers may read them.
+VivaCode uses one hosted AI provider, Groq, behind an interface that can hold others. Groq carries every task, because its terms say it does not train on customer inputs or outputs.
 
 ### Provider routing
 
@@ -18,20 +18,15 @@ Each course has a **data mode**, set by the lecturer when the course is created.
 | Speech to text | Groq Whisper | Groq Whisper |
 | Automated tests | Fake provider | Fake provider |
 
-We use only Groq. The code also supports Gemini (demo mode only) and Vertex AI, but both are switched off. If a Gemini key is set, demo courses use Gemini first for questions, and as the fallback for follow-ups and scoring.
+We use only Groq. The code also supports Gemini (demo mode only) and Vertex AI, but both are switched off. If a Gemini key is set, demo courses use Gemini first for questions, and as the fallback for follow-ups and scoring. Before switching either of them on, name it again in the data mode texts (L1, L4) and on the privacy page (P4), which now name only Groq.
 
-In real-student mode, Gemini is switched off unless the team enables Gemini billing (the paid tier does not use inputs for training) with a hard monthly spending cap. We also turn on **Zero Data Retention** in Groq's Data Controls settings.
+A real-student course never uses the Gemini key, because Google may use free-tier inputs to improve its products and human reviewers may read them. We also turn on **Zero Data Retention** in Groq's Data Controls settings.
 
 Model names are kept in configuration, never hard-coded, so a renamed or retired model is a one-line change.
 
-### Optional provider: Vertex AI on the Google Cloud credit
+### Optional provider: Vertex AI (not used)
 
-New Google Cloud customers get US$300 of credit for 90 days. That credit **cannot** pay for the Gemini API key from AI Studio, but it **can** pay for the same Gemini models through **Vertex AI**, Google Cloud's AI service ([Google Cloud free trial](https://docs.cloud.google.com/free)). VivaCode can use it as a third provider.
-
-**Why it is useful**
-
-- Vertex AI is a paid Google Cloud service, so (to be confirmed in its terms, [section 20](13-risks-and-open-questions.md)) prompts are not used to train Google's models. That makes Gemini usable in **real-student mode**, not only demo mode.
-- US$300 is far more than the project needs, and Vertex limits are much higher than free tiers.
+The code can also reach Gemini through **Vertex AI**, Google Cloud's paid AI service. We don't use it, so there is no Google Cloud account, trial or cost to manage, and it hasn't been tested with a real account. This is how it works if a later version switches it on. Check first that Google's current terms confirm prompts are not used for training.
 
 **Routing when Vertex is switched on** (`VERTEX_ENABLED=true`)
 
@@ -48,16 +43,7 @@ Groq stays first for follow-ups because it answers fastest during the live viva.
 
 - A `VertexProvider` class uses Google's `google-genai` Python SDK in Vertex mode. It implements the same `LLMProvider` interface, so the rest of the app does not change.
 - Vertex signs in with a Google Cloud **service account** (a JSON key file), not a simple API key. The service account gets only the "Vertex AI User" role.
-- In production the key file is stored as a Render secret file; it is never committed.
-
-**Account setup (one shared credit for the team)**
-
-1. One teammate creates the Google Cloud project, activates the free trial and enables the Vertex AI API.
-2. The other three are added to the project as members with the "Vertex AI User" role, for their own testing.
-3. A budget alert is set at US$10, sent to all four.
-4. The trial is started when the build starts, so its 90 days cover building, the pilot and the demo.
-
-**When the trial ends**, set `VERTEX_ENABLED=false`. The router falls back to Groq for every task, with no code change. Run the prompt regression tests after switching.
+- In production the key file would be stored as a Render secret file, and never committed.
 
 ### Provider interface
 

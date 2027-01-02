@@ -15,11 +15,10 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Students still cheat by reading answers from a phone | Medium | Medium | Short thinking time (10 s by default) and a spoken answer limit; slow-start flags; fullscreen in one tab; "show me the line" questions (S17, not planned for this version); follow-ups built on their own answer; "what if" questions; in-person follow-up option; honest reporting of limits |
 | Browser audio differs across devices (Safari, permissions, Bluetooth headsets) | Medium | Medium | Support Chrome, Edge, Firefox; mic check; clear error messages; Playwright fake-mic tests |
 | AI scoring feels unfair or biased | Medium | High | AI never grades; evidence quotes; human override; consistent question mix |
-| Student data sent to an AI provider | Medium | Medium | Real data only to Groq (with Zero Data Retention) or Vertex AI, never free Gemini; names removed; consent names the providers |
+| Student data sent to an AI provider | Medium | Medium | Data goes only to Groq, with Zero Data Retention; names removed; consent names the provider |
 | Pilot needs ethics approval, or too few volunteers | Medium | Medium | Ask in the first week; round 1 with our own team still gives results |
 | Free hosting sleeps or pauses during a demo | Medium | Low | Wake services early; backup video |
 | Scope creep into Should and Could items | Medium | Medium | No Should or Could work until the Must flow passes end to end |
-| Google Cloud trial ends (90 days or credit used) or charges the card after an upgrade | Medium | Low | Vertex is optional; set VERTEX_ENABLED=false to fall back to Groq; US$10 budget alert; start the trial when the build starts |
 | Many students start at once and hit AI per-minute limits | High | High | Concurrency cap and waiting room (M19); slot booking (S13, not planned for this version); scoring queued; load test |
 | Someone else takes the viva for the student | Medium | High | Lecturer listens to the audio; in-person follow-up; lockdown browser (S12), webcam snapshot (C7) and second-voice detection (C9) are not planned for this version |
 | Forged Git authorship (commits made with --author) | Low | High | Author, committer and GitHub pusher compared; mismatches flagged (M4) |
@@ -39,9 +38,9 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 - [ ] Are a 10-second thinking time and a 90-second answer limit right for the lecturer, and are the slow-start thresholds (10 seconds and twice the student's own median) right once we see real data?
 - [ ] Does the pilot need ethics approval, and who signs the consent text?
 - [ ] Does the university treat voice recordings as sensitive data with extra rules?
-- [ ] Which Gemini Flash model is on the free tier when we start? Pin its exact name in configuration.
+- [x] Which Gemini Flash model is on the free tier when we start? Not needed: we use only Groq ([section 9](05-ai-design.md))
 - [ ] Which Java versions and JavaScript styles (plain scripts, Node, React) appear in the pilot repos?
-- [ ] Do Vertex AI's current terms confirm that prompts are not used for training? Does Gemini on Vertex need the trial upgraded to pay-as-you-go first?
+- [x] Do Vertex AI's current terms confirm that prompts are not used for training? Does Gemini on Vertex need the trial upgraded to pay-as-you-go first? Not needed: we use only Groq ([section 9](05-ai-design.md))
 - [ ] Does the lecturer want Safe Exam Browser required (S12), and do any students use Linux? (S12 is not planned for this version, so this only matters if it is picked up later.)
 - [ ] Is one appeal note per viva enough, and who answers it: the reviewer or the course owner?
 - [ ] Should resets be limited (for example, one per student), or left to the lecturer?
@@ -62,7 +61,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Validator | Code that checks each question against the repository |
 | Follow-up | An extra question generated from the student's answer |
 | Integrity signal or flag | An event shown to the lecturer, such as leaving the tab; never a penalty |
-| Data mode | Course setting: demo (own repos, free Gemini allowed) or real-student (Groq, plus Vertex AI if enabled; never free Gemini) |
+| Data mode | Course setting: demo (own or sample repos only) or real-student (real classes). Both use only Groq |
 | Fake provider | Our own pretend AI that returns fixed answers, for tests |
 | Fallback | The next provider or model tried when the first fails or hits its limit |
 | Rate limit | A provider's cap on requests or tokens per minute or day; going over returns error 429 |
@@ -75,7 +74,7 @@ The two biggest risks are wrong authorship and voice problems in real rooms. Bot
 | Attempt | One run of a student's viva; a reset (M20) starts a new attempt with unseen questions |
 | Low contribution | A flag raised by the picker when a student has fewer than 4 suitable candidates after the 30% shared-function fallback, or by the validator when fewer than 8 valid questions survive (M5) |
 | Safe Exam Browser (SEB) | A free lockdown browser that blocks other apps, websites and copy-paste during the viva (S12) |
-| Vertex AI | Google Cloud's AI service; runs Gemini as a paid service, paid here from the US$300 trial credit ([section 9](05-ai-design.md)) |
+| Vertex AI | Google Cloud's AI service; runs Gemini as a paid service. Supported in the code but not used ([section 9](05-ai-design.md)) |
 | Response delay | Time from the start of recording (after the thinking time) to the student's first speech; feeds the slow start flag |
 | Server deadline | When a turn must end, set by the server when the question is shown; a reload never moves it |
 | Best effort (language) | A language the analysis reads but our fixture repos do not test; labelled in the UI |
