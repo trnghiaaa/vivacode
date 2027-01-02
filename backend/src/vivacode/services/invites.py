@@ -26,7 +26,7 @@ from vivacode.schemas.invites import (
     StaffInviteRequest,
 )
 from vivacode.services.auth import (
-    DISPLAY_NAME_MAX_LENGTH,
+    validate_display_name_error,
     verify_user_password_with_lockout,
 )
 from vivacode.services.courses import get_course
@@ -788,10 +788,9 @@ def accept_invite(
     else:
         fields: dict[str, str] = {}
         clean_name = (payload.display_name or "").strip()
-        if not (1 <= len(clean_name) <= DISPLAY_NAME_MAX_LENGTH):
-            fields["display_name"] = (
-                f"Display name must be 1 to {DISPLAY_NAME_MAX_LENGTH} characters."
-            )
+        name_err = validate_display_name_error(payload.display_name)
+        if name_err is not None:
+            fields["display_name"] = name_err
         pw_err = validate_password_error(payload.password)
         if pw_err is not None:
             fields["password"] = pw_err

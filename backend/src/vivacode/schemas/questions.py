@@ -214,7 +214,12 @@ class AccommodationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     short_viva_questions: Annotated[int, Field(ge=3, le=7)] | None
-    note: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1000)] | None = None
+    note: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, max_length=1000), AfterValidator(no_nul)
+        ]
+        | None
+    ) = None
 
 
 class AccommodationOut(BaseModel):

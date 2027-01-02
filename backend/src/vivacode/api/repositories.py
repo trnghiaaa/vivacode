@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from pydantic import AfterValidator
 
 from vivacode.api.deps import (
     READ_ERRORS,
@@ -19,6 +20,7 @@ from vivacode.schemas.authorship import (
     GitAuthor,
     SaveAuthorsRequest,
 )
+from vivacode.schemas.common import no_nul
 from vivacode.schemas.hotspots import AnalysisFlag, HotSpot
 from vivacode.schemas.repositories import RepositoryDetail
 from vivacode.services import authorship as authorship_service
@@ -88,7 +90,7 @@ def get_repository_authorship(
     repository_id: uuid.UUID,
     user: StaffUser,
     session: DbSession,
-    file: str | None = Query(default=None),
+    file: Annotated[str, AfterValidator(no_nul)] | None = Query(default=None),
 ) -> AuthorshipOverview | FileAuthorship:
     """Authorship overview for L8, or a single file's code, line authors, and functions."""
     return authorship_service.get_repository_authorship(
