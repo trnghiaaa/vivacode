@@ -23,8 +23,8 @@ import { formatDate, vietnamToday } from "@/lib/time";
  * The first two sections of Course settings (L4): Course (name, code, term)
  * and Data and retention (data mode, retention date), saved together.
  *
- * Switching a course from Real students to Demo asks first: Demo may send
- * new AI requests to Gemini's free tier, which may keep what it is sent
+ * Switching a course from Real students to Demo asks first: Demo is not for
+ * real students, and would use Gemini's free tier if a Gemini key is ever set
  * (design section 9). Switching the other way needs no warning.
  *
  * Only the owner can move the retention date earlier; the server checks it.

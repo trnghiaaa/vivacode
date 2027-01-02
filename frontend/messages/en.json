@@ -120,7 +120,7 @@
       },
       "processors": {
         "title": "Who processes it",
-        "body": "Groq transcribes your audio and helps write follow-up questions and suggested scores, with zero data retention turned on. Supabase stores the data. Google Vertex AI is used only if your course turns it on. Resend sends the emails, Render and Vercel run the app, and Sentry receives error reports with names, emails, transcripts and code removed. Your name and email are never sent to an AI service."
+        "body": "Groq transcribes your audio and helps write follow-up questions and suggested scores, with zero data retention turned on. Supabase stores the data. Resend sends the emails, Render and Vercel run the app, and Sentry receives error reports with names, emails, transcripts and code removed. Your name and email are never sent to an AI service."
       },
       "whoSees": {
         "title": "Who sees it",
@@ -292,8 +292,8 @@
       "term": "Term",
       "termPlaceholder": "2027A",
       "dataMode": "Data mode",
-      "realHelp": "For real classes. Answers and code go to Groq with zero data retention, and to Google Vertex AI only if your team turned it on. The free Gemini service is never used.",
-      "demoHelp": "For your own or sample repositories only. Questions may be written by Gemini's free tier, which may keep what it is sent. Never use it with real students.",
+      "realHelp": "For real classes. Answers and code go to Groq with zero data retention.",
+      "demoHelp": "For your own or sample repositories only. Never use it with real students.",
       "submit": "Create course",
       "submitting": "Creating…",
       "nameRequired": "Enter the course name.",
@@ -504,8 +504,8 @@
     "data": {
       "title": "Data and retention",
       "dataMode": "Data mode",
-      "realHelp": "Groq with zero data retention, plus Google Vertex AI if turned on. Never the free Gemini service.",
-      "demoHelp": "Own or sample repositories only. Questions may be written by Gemini's free tier, which may keep what it is sent.",
+      "realHelp": "For real classes. Answers and code go to Groq with zero data retention.",
+      "demoHelp": "Own or sample repositories only. Never use it with real students.",
       "modeNote": "A change applies to new AI requests only. Vivas already scored keep their results.",
       "retention": "Retention date",
       "retentionHelp": "Audio, transcripts and repository copies are deleted on this date.",
@@ -518,7 +518,7 @@
     "saved": "Changes saved.",
     "toDemo": {
       "title": "Switch {code} to Demo?",
-      "body": "New AI requests for this course may go to Gemini's free tier, which may keep what it is sent. Only do this if the course has no real students.",
+      "body": "Demo mode is for your own or sample repositories. Only do this if the course has no real students.",
       "confirm": "Switch to Demo and save"
     },
     "transfer": {
