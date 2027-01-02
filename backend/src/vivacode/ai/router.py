@@ -36,12 +36,28 @@ class Route:
 
 type RouteTable = Mapping[str, Mapping[str, tuple[Route, ...]]]
 
+# A call tries the first two routes whose provider has a key. A third model would not fit
+# in the 30 seconds a follow-up decision has (TASK_TIMEOUT_SECONDS).
+MAX_ROUTES_PER_CALL = 2
 
 ROUTING_TABLE: RouteTable = {
     "demo": {
-        "question_generation": (Route("gemini", "gemini_model"), Route("groq", "groq_chat_model")),
-        "follow_up_decision": (Route("groq", "groq_chat_model"), Route("gemini", "gemini_model")),
-        "scoring": (Route("groq", "groq_chat_model"), Route("gemini", "gemini_model")),
+        # Without a Gemini key, demo courses use the same two Groq models as real ones.
+        "question_generation": (
+            Route("gemini", "gemini_model"),
+            Route("groq", "groq_chat_model"),
+            Route("groq", "groq_fallback_model"),
+        ),
+        "follow_up_decision": (
+            Route("groq", "groq_chat_model"),
+            Route("gemini", "gemini_model"),
+            Route("groq", "groq_fallback_model"),
+        ),
+        "scoring": (
+            Route("groq", "groq_chat_model"),
+            Route("gemini", "gemini_model"),
+            Route("groq", "groq_fallback_model"),
+        ),
     },
     "real": {
         "question_generation": (
@@ -117,10 +133,9 @@ class LLMRouter:
             except KeyError as exc:
                 raise ValueError(f"Unsupported AI task or data mode: {task!r}/{mode!r}") from exc
 
-        for route in routes:
-            provider = self.providers.get(route.provider)
-            if provider is None:
-                continue
+        available = [route for route in routes if self.providers.get(route.provider) is not None]
+        for route in available[:MAX_ROUTES_PER_CALL]:
+            provider = self.providers[route.provider]
             model = self._model_for_route(route, settings)
 
             for attempt in range(2):
