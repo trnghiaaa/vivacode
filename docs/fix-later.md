@@ -167,6 +167,13 @@ Added with the nightly backup (PBI-42, week 7).
 - **Change:** check the Postgres version first (previous entry). Then set both secrets, keep a copy of the key in the team vault, run the workflow once by hand, and check that the artifact decrypts and restores (guide 10.3).
 - **Where:** GitHub repository settings; `.github/workflows/backup.yml`.
 
+### Anyone signed in to GitHub can download the encrypted backups
+
+- **Fix when:** before any real student data is on the live site; a team decision. We keep it as it is for now.
+- **Now:** the repo is public, so once the backup secrets are set (previous entry), anyone signed in to GitHub can download the nightly file from the workflow run for 7 days. It holds names, emails, password hashes, transcripts, scores and student code. It can't be read without `BACKUP_ENCRYPTION_KEY`, but a copy someone saved could be opened if the key ever leaks, and it breaks the promise in design section 15 that deleted data is gone from every backup within 7 days. Design section 18 and the comment in `backup.yml` still call the repo private.
+- **Change:** choose one: keep it, with a long random key, and correct those texts; or move `backup.yml` and its two secrets to a small private repo, so only the people we add can download the files (a few Actions minutes a night, inside the free 2,000 a month), and update the same texts and guide 10.3.
+- **Where:** `.github/workflows/backup.yml`, `docs/design/12-deployment.md` (Backups), `docs/design/10-quality-security-privacy.md` ("Backups expire too"), `docs/engineering-guide.md` (10.1 and 10.3), `docs/deployment-guide.md` (GitHub Actions).
+
 ## Live site
 
 Added after the backend went live on Render (PBI-42, week 8).
