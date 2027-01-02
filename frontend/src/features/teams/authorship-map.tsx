@@ -97,9 +97,7 @@ export function AuthorshipMap({
   const t = useTranslations("authorship");
   const tNav = useTranslations("nav");
 
-  const people = new Map<string, Person>(
-    overview.members.map((m, index) => [m.id, { name: m.name, initial: initialOf(m.name), index }]),
-  );
+  const people = peopleOf(overview.members);
   const person = (id: string): Person => people.get(id) ?? { name: t("formerMember"), initial: "?", index: 9 };
   const sharesText = (parts: OwnershipPart[]) => parts.map((p) => `${person(p.user_id).initial} ${Math.round(p.percent)}%`).join(", ");
   const toShares = (parts: OwnershipPart[]): OwnershipShare[] =>
@@ -274,9 +272,39 @@ function FileShares({ file, shares, text }: { file: AuthorshipFileSummary; share
 }
 
 /** "Student A" → "A"; "Nguyen Van An" → "A": the given name comes last. */
-export function initialOf(name: string): string {
+function initialOf(name: string): string {
   const last = name.trim().split(/\s+/).at(-1) ?? "";
   return last.charAt(0).toUpperCase() || "?";
+}
+
+/**
+ * Two letters, for a name whose one letter is not enough: its first or its
+ * middle name's letter, then the last one's ("Nguyen Van An" → "NA" or "VA").
+ * A one-word name gives its first two.
+ */
+function twoLetters(name: string, word: "first" | "middle"): string {
+  const words = name.trim().split(/\s+/);
+  if (words.length === 1) return words[0]!.slice(0, 2).toUpperCase() || "?";
+  return words.at(word === "first" ? 0 : -2)!.charAt(0).toUpperCase() + initialOf(name);
+}
+
+/**
+ * A team's members by ID, each with the letters and the colour that mark their
+ * code, here and on Add question (L9). A member has one letter, or two when a
+ * teammate would get the same one. The middle name is used when the first
+ * doesn't tell them apart ("Nguyen Van An" and "Nguyen Thi Anh" → "VA" and
+ * "TA"); if that doesn't either, the colours still do.
+ */
+export function peopleOf(members: readonly { id: string; name: string }[]): Map<string, Person> {
+  return new Map(
+    members.map(({ id, name }, index) => {
+      const alike = members.filter((m) => initialOf(m.name) === initialOf(name));
+      const tellsApart = (word: "first" | "middle") =>
+        new Set(alike.map((m) => twoLetters(m.name, word))).size === alike.length;
+      const word = !tellsApart("first") && tellsApart("middle") ? "middle" : "first";
+      return [id, { name, initial: alike.length > 1 ? twoLetters(name, word) : initialOf(name), index }];
+    }),
+  );
 }
 
 /*

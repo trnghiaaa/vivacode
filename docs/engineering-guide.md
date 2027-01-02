@@ -501,11 +501,11 @@ Query: `?page=1&page_size=25` (maximum 100) and `?sort=field` or `?sort=-field` 
   "id": "6c1e…", "type": "import", "target_id": "a90b…", "status": "running",
   "progress": 40, "current_step": "mapping",
   "steps": ["cloning", "mapping", "picking_hot_spots"],
-  "error": null
+  "error": null, "retries_left": 3
 }
 ```
 
-`type` is `import`, `generate`, `top_up`, `score` or `export`, and `status` is `queued`, `running`, `done` or `failed` ([design section 11](design/07-data-model.md)). `progress` is 0–100. `steps` is not stored: it is a fixed list per job type, defined next to the job's handler in `jobs/handlers.py`, and the job writes `current_step` as it moves through them. On `failed`, `error` holds a message that is safe to show; the technical detail stays in `log`, which the API does not return.
+`type` is `import`, `generate`, `top_up`, `score` or `export`, and `status` is `queued`, `running`, `done` or `failed` ([design section 11](design/07-data-model.md)). `progress` is 0–100. `steps` is not stored: it is a fixed list per job type, defined next to the job's handler in `jobs/handlers.py`, and the job writes `current_step` as it moves through them. On `failed`, `error` holds a message that is safe to show; the technical detail stays in `log`, which the API does not return. `retries_left` is how many more times the job can be retried (3 at first); at 0 the page hides Retry.
 
 A job that saves student data calls `ctx.hold_course(session)` before its first write. It locks the course, so a privacy delete can't run in between, and ends the job if a delete has already stopped it.
 

@@ -151,11 +151,12 @@ function Review({ assignment }: { assignment: AssignmentDetail }) {
 
 /**
  * The assignment's generation job has finished and left this student's team
- * with a member who has no questions (the same rule as "needs pools" on L5).
- * Their pool is then built here, one student at a time.
+ * with a member who has no questions (the same rule as "needs pools" on L5), or
+ * it failed with no retries left, and L5 sends staff here. Their pool is then
+ * built here, one student at a time.
  */
 const missedByGeneration = (assignment: AssignmentDetail, studentId: string) =>
-  assignment.generate_job?.status !== "failed" &&
+  (assignment.generate_job?.status !== "failed" || assignment.generate_job.retries_left === 0) &&
   assignment.teams.some(
     (team) => team.steps.questions_generated === "failed" && team.members.some((m) => m.id === studentId),
   );

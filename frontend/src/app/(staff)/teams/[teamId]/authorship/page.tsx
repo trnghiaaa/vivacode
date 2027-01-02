@@ -9,7 +9,7 @@ import { Breadcrumbs, PageHeader } from "@/components/page-header";
 import { EmptyState, ServerErrorState } from "@/components/page-states";
 import { PublicShell } from "@/components/public-shell";
 import { TeamShell } from "@/components/staff-shell";
-import { AuthorshipMap, initialOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
+import { AuthorshipMap, peopleOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
 import { ApiError } from "@/lib/api/client";
 import { serverGet } from "@/lib/api/server";
 import type { AnalysisFlag, AuthorshipOverview, FileAuthorship, HotSpot, TeamDetail } from "@/lib/api/types";
@@ -184,12 +184,10 @@ async function AuthorshipContent({ teamId, selection, path }: { teamId: string; 
       file = await serverGet<FileAuthorship>(`${repo}/authorship?file=${encodeURIComponent(chosen.path)}`);
     }
     if (file && !file.skip_reason) {
-      const members = new Map(overview.members.map((m, index) => [m.id, { ...m, index }]));
+      const people = peopleOf(overview.members);
       lines = (await highlightLines(file.code, file.path)).map((line, i) => {
-        const author = members.get(file!.line_authors[i] ?? "");
-        return author
-          ? { ...line, author: { name: author.name, initial: initialOf(author.name), index: author.index } }
-          : line;
+        const author = people.get(file!.line_authors[i] ?? "");
+        return author ? { ...line, author } : line;
       });
     }
   } catch (error) {

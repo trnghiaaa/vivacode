@@ -1,3 +1,5 @@
+"use client";
+
 import * as React from "react";
 
 import { cn } from "@/lib/utils";
@@ -5,11 +7,38 @@ import { cn } from "@/lib/utils";
 /*
  * Tables as drawn: no fills, an ink rule under the header, hairlines between
  * rows, small grey header text, tabular numbers, cells padded on the right only.
+ *
+ * A table wider than its box scrolls sideways inside it. Only then does the box
+ * take the focus, as a region with the table's name, so the arrow keys reach
+ * the last columns and no other table gets an extra tab stop.
  */
-function Table({ className, ...props }: React.ComponentProps<"table">) {
+function Table({
+  className,
+  "aria-label": label,
+  ...props
+}: React.ComponentProps<"table"> & { "aria-label": string }) {
+  const box = React.useRef<HTMLDivElement>(null);
+  const [scrolls, setScrolls] = React.useState(false);
+
+  React.useEffect(() => {
+    const el = box.current;
+    // jsdom has no ResizeObserver.
+    if (!el || typeof ResizeObserver === "undefined") return;
+    // Runs once at the start, then when the box (the window) or the table (its rows) changes size.
+    const observer = new ResizeObserver(() => setScrolls(el.scrollWidth > el.clientWidth));
+    observer.observe(el);
+    observer.observe(el.firstElementChild!);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <div data-slot="table-container" className="overflow-x-auto">
-      <table data-slot="table" className={cn("w-full border-collapse", className)} {...props} />
+    <div
+      ref={box}
+      data-slot="table-container"
+      className="overflow-x-auto"
+      {...(scrolls ? { tabIndex: 0, role: "region", "aria-label": label } : {})}
+    >
+      <table data-slot="table" aria-label={label} className={cn("w-full border-collapse", className)} {...props} />
     </div>
   );
 }

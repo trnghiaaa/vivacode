@@ -163,7 +163,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L5 · Assignment overview
 
 - **Tabs:** Teams (default), Questions, Vivas, Settings.
-- **Shows:** a table of teams with a status pipeline per team: Repo added → Analysed → Authors mapped → Questions generated → Questions approved → Vivas done → Reviewed. Each step shows done, in progress (with a spinner), failed (with the error) or not started. "Questions generated" stays not started while a team has only questions written by hand (S8). "Authors mapped" is failed when the analysed repo has no student commits. "Vivas done" is done once every member has submitted, so an expired or declined viva keeps it in progress; "Reviewed" is done once all of those are reviewed.
+- **Shows:** a table of teams with a status pipeline per team: Repo added → Analysed → Authors mapped → Questions generated → Questions approved → Vivas done → Reviewed. Each step shows done, in progress (with a spinner), failed (with the error) or not started. "Questions generated" stays not started while a team has only questions written by hand (S8). "Authors mapped" is failed when the analysed repo has no student commits. "Vivas done" is done once every member has submitted, so an expired or declined viva keeps it in progress; "Reviewed" is done once all of those are reviewed. A failed import or generation has a retry button; once its 3 retries are used, the page points to Re-import (L7) or Generate pool (L9) instead.
 - **Actions:** add team; import teams from CSV; open a team; **Generate questions** for all teams that are ready; **Open vivas** (only when every question set is approved, or for selected students).
 
 #### L6 · Assignment settings
@@ -185,7 +185,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 
 - **Part 1, Members:** the team's students, with add and remove.
 - **Part 2, Repository:** GitHub URL, optional read-only token (masked after saving; it can be kept, replaced or removed), commit picker (branch, tag, hash, or last commit before deadline), and an optional template commit for starter code (M3). **Import** button.
-- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button. While a re-import runs or after it fails, the last successful import stays in use and is labelled as such.
+- **Part 3, Import progress:** live job steps (cloning, mapping, picking hot spots) with a progress bar, updated every 2 seconds; errors with a plain explanation and a retry button, or a pointer to Re-import once the 3 retries are used. While a re-import runs or after it fails, the last successful import stays in use and is labelled as such.
 - **Part 4, Author mapping:** every Git name and email found, with commit and line counts, and a dropdown to map it to a team member or mark it "ignore" (for example, a bot). Unmapped authors block question generation and are highlighted. If no student commits were found, it says to pick another commit or check the repository.
 - **Actions:** re-import at a different commit (warns that existing questions will be replaced; not possible once any team member has started a viva).
 - **Exclude patterns (M3):** the paths the analysis skips, prefilled with the defaults, plus any `.vivaignore` found in the repo.
@@ -195,7 +195,7 @@ Lecturer pages are a tree: each page opens the pages under it, and breadcrumbs l
 #### L8 · Authorship map
 
 - **Left:** file tree of the repo with each file's ownership shown as a small coloured bar per student.
-- **Centre:** the selected file's code with line numbers, each line shaded by author; functions outlined with their owner and share.
+- **Centre:** the selected file's code with line numbers, each line marked with its author's colour and initial (two letters when two members share one); functions outlined with their owner and share.
 - **Right:** per student summary: total lines, owned functions, shared functions, and their hot spots (score and signals: complexity, churn, late commit).
 - **Actions:** filter by student; jump to a hot spot; approve a claimed-code request (S4).
 - **Flags:** commit mismatches and late pushes (M4), instruction-like comments ([section 9](05-ai-design.md)) and low contribution (M5), each linked to the code it concerns.

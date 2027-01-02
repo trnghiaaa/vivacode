@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 
 import type { CodeLine } from "@/components/code-viewer";
-import { AuthorshipMap, authorshipHref, initialOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
+import { AuthorshipMap, authorshipHref, peopleOf, type AuthorshipSelection } from "@/features/teams/authorship-map";
 import type { AnalysisFlag, AuthorshipOverview, FileAuthorship, HotSpot, Job, TeamDetail } from "@/lib/api/types";
 import { renderWithProviders } from "@/test/render";
 
@@ -178,13 +178,13 @@ const FLAGS: AnalysisFlag[] = [
 
 function render(
   selection: Partial<AuthorshipSelection> = {},
-  props: { file?: FileAuthorship; lines?: CodeLine[]; hotSpots?: HotSpot[] | null; flags?: AnalysisFlag[] | null; team?: TeamDetail } = {},
+  props: { file?: FileAuthorship; lines?: CodeLine[]; hotSpots?: HotSpot[] | null; flags?: AnalysisFlag[] | null; team?: TeamDetail; overview?: AuthorshipOverview } = {},
 ) {
   const file = props.file ?? FILE;
   return renderWithProviders(
     <AuthorshipMap
       team={props.team ?? TEAM}
-      overview={OVERVIEW}
+      overview={props.overview ?? OVERVIEW}
       file={file}
       lines={props.lines ?? LINES}
       hotSpots={props.hotSpots === undefined ? HOT_SPOTS : props.hotSpots}
@@ -201,10 +201,33 @@ describe("authorshipHref", () => {
       "/teams/t2/authorship?student=sA&file=src%2FA.java&lines=40-51#L40",
     );
   });
+});
 
-  it("takes the initial from the last part of a name", () => {
-    expect(initialOf("Student A")).toBe("A");
-    expect(initialOf("Nguyen Van an")).toBe("A");
+describe("peopleOf", () => {
+  const letters = (...names: string[]) =>
+    [...peopleOf(names.map((name, i) => ({ id: `s${i}`, name }))).values()].map((p) => p.initial);
+
+  it("gives one letter, from the last part of a name", () => {
+    expect(letters("Student A", "Nguyen Van binh", "")).toEqual(["A", "B", "?"]);
+  });
+
+  it("gives two letters to the members who would share one, and only to them", () => {
+    expect(letters("An Nguyen", "Binh Nguyen", "Chi Tran")).toEqual(["AN", "BN", "T"]);
+    expect(letters("An", "Tran Thi Anh")).toEqual(["AN", "TA"]);
+  });
+
+  it("uses the middle name when the first one is the same too", () => {
+    expect(letters("Nguyen Van An", "Nguyen Thi Anh")).toEqual(["VA", "TA"]);
+    // Nothing tells these apart but their colours.
+    expect(letters("Nguyen Van An", "Nguyen Van Anh")).toEqual(["NA", "NA"]);
+  });
+
+  it("keeps each member's name and place in the team", () => {
+    expect(peopleOf([{ id: "s1", name: "An Nguyen" }, { id: "s2", name: "Binh Nguyen" }]).get("s2")).toEqual({
+      name: "Binh Nguyen",
+      initial: "BN",
+      index: 1,
+    });
   });
 });
 
@@ -405,6 +428,14 @@ describe("AuthorshipMap", () => {
     expect(panel).toHaveTextContent("Skipped: binary file. It is listed but not read, so it has no authors and is never a hot spot.");
   });
 
+  it("names the shares of two members with the same initial by two letters each", () => {
+    const members = [{ id: "sA", name: "An Nguyen" }, { id: "sB", name: "Binh Nguyen" }, { id: "sD", name: "Chi Tran" }];
+    render({}, { overview: { ...OVERVIEW, members } });
+    const test = within(screen.getByRole("navigation", { name: "Files" })).getByRole("link", { name: /CartTest\.java/ });
+    expect(test).toHaveTextContent("AN 50%, BN 50%");
+    expect(screen.getByRole("region", { name: "Code: Cart.java" })).toHaveTextContent("total() · owned by An Nguyen, 67%");
+  });
+
   it("says hot spots are not picked yet until the server has them", () => {
     render({ student: "sA" }, { hotSpots: null });
     expect(screen.getByRole("complementary", { name: "Student A" })).toHaveTextContent("Hot spots are not picked yet.");
@@ -427,6 +458,7 @@ describe("AuthorshipMap", () => {
       current_step: "mapping",
       steps: ["cloning", "mapping", "picking_hot_spots"],
       error: null,
+      retries_left: 3,
     };
     const { unmount } = render({}, { team: { ...TEAM, import_job: job } });
     expect(screen.getByText("A re-import is running. This map shows the last successful import until the new one succeeds.")).toBeInTheDocument();

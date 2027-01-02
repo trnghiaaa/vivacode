@@ -58,7 +58,7 @@ from vivacode.services.courses import (
     get_course,
     require_course_access,
 )
-from vivacode.services.jobs import job_to_schema, latest_jobs_by_target
+from vivacode.services.jobs import job_to_schema, latest_jobs_by_target, retries_left
 from vivacode.services.question_approval import (
     StudentQuestionState,
     active_generation_job,
@@ -183,6 +183,7 @@ def _team_pipeline_status(
         failed_job = FailedJob(
             id=latest_job.id,
             message=latest_job.error or repo.error or GENERIC_JOB_ERROR,
+            retries_left=retries_left(latest_job),
         )
 
     steps = PipelineSteps(

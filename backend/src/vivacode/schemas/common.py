@@ -119,3 +119,5 @@ class Job(BaseModel):
     current_step: str | None
     steps: list[str]
     error: str | None
+    # How many more times it can be retried if it fails.
+    retries_left: int

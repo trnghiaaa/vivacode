@@ -20,6 +20,11 @@ def _not_found() -> AppError:
     return AppError("not_found", "Not found.")
 
 
+def retries_left(job: Job) -> int:
+    """How many more times POST /jobs/{id}/retry accepts this job's work."""
+    return max(0, MAX_JOB_RETRIES - job.attempts)
+
+
 def job_to_schema(job: Job) -> JobOut:
     """Serialize a Job row to the public API shape (never exposes internal log)."""
     return JobOut(
@@ -31,6 +36,7 @@ def job_to_schema(job: Job) -> JobOut:
         current_step=job.current_step,
         steps=steps_for_job_type(job.type),
         error=job.error,
+        retries_left=retries_left(job),
     )
 
 
@@ -106,7 +112,7 @@ def retry_job(session: Session, user: User, job_id: uuid.UUID) -> JobOut:
 
     if job.status != "failed":
         raise AppError("conflict", "Only a failed job can be retried.")
-    if job.attempts >= MAX_JOB_RETRIES:
+    if retries_left(job) == 0:
         raise AppError("conflict", "This job has reached the maximum of 3 retries.")
 
     newer_exists = session.scalar(

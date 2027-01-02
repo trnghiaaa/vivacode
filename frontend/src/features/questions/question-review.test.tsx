@@ -333,6 +333,23 @@ describe("QuestionReview", () => {
     await waitFor(() => expect(calls("POST /students/sU/questions/regenerate?assignment=a2")).toHaveLength(1));
   });
 
+  it.each([
+    [0, true],
+    [1, false],
+  ])("with a failed generation and %i retries left, offers Generate pool: %s", async (retries_left, offered) => {
+    search = new URLSearchParams("student=sU");
+    backend({
+      "GET /assignments/a2": () =>
+        jsonResponse({ ...ASSIGNMENT, teams: [MISSED_TEAM], generate_job: { id: "j1", status: "failed", retries_left } }),
+      "GET /students/sU/questions?assignment=a2": () =>
+        jsonResponse({ ...POOL, student: { id: "sU", name: "Student U", team: "Team 5" }, status: "waiting", questions: [] }),
+    });
+    renderWithProviders(<QuestionReview assignmentId="a2" />);
+
+    expect(await screen.findByRole("heading", { name: "No questions yet" })).toBeInTheDocument();
+    expect(screen.queryAllByRole("button", { name: "Generate pool" })).toHaveLength(offered ? 1 : 0);
+  });
+
   it("sends a student without questions to Teams before the generation job", async () => {
     search = new URLSearchParams("student=sU");
     backend({
@@ -605,6 +622,16 @@ describe("Add question (S8)", () => {
     // A refresh in the background finds the pool being generated: the form stays.
     queryClient.setQueryData(["assignments", "a2", "questions", "sD"], { ...POOL, status: "generating", questions: [] });
     expectFilled(screen.getByRole("form", { name: "Add a question for Student D" }));
+  });
+
+  it("marks each line with the same letters as the authorship map", async () => {
+    const user = userEvent.setup();
+    const members = [{ id: "sC", name: "An Nguyen" }, { id: "sD", name: "Binh Nguyen" }];
+    show({ "GET /repositories/r2/authorship": () => jsonResponse({ ...OVERVIEW, members }) });
+    await user.selectOptions(within(await openForm(user)).getByRole("combobox", { name: "File" }), CART);
+
+    expect((await screen.findAllByLabelText("Written by Binh Nguyen")).map((line) => line.textContent)).toEqual(Array(8).fill("BN"));
+    expect(screen.getAllByLabelText("Written by An Nguyen").map((line) => line.textContent)).toEqual(Array(4).fill("AN"));
   });
 
   it("works with the keyboard alone, and gives the focus back", async () => {
