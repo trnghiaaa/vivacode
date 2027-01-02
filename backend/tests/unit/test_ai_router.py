@@ -175,6 +175,47 @@ def test_all_providers_down_raises_ai_unavailable(test_settings) -> None:
     assert len(log_sessions) == 4
 
 
+@pytest.mark.parametrize("task", ["question_generation", "follow_up_decision", "scoring"])
+def test_demo_course_without_gemini_falls_back_to_the_second_groq_model(
+    test_settings, task
+) -> None:
+    settings = test_settings.model_copy(update={"llm_provider_override": ""})
+    limited = ProviderError("rate limited", status_code=429, retry_after=0)
+    groq = SequenceProvider([limited, limited, '{"answer": "fallback"}'])
+    router = LLMRouter(
+        {"groq": groq},
+        settings=settings,
+        session=Mock(spec=Session),
+        sleep=lambda delay: None,
+        log_session_factory=lambda: Mock(spec=Session),
+    )
+
+    result = router.complete(task, [], Answer, data_mode="demo")
+
+    assert result.parsed == Answer(answer="fallback")
+    main, second = settings.groq_chat_model, settings.groq_fallback_model
+    assert groq.calls == [main, main, second]
+
+
+def test_one_call_tries_at_most_two_models(test_settings) -> None:
+    settings = test_settings.model_copy(update={"llm_provider_override": ""})
+    groq = SequenceProvider([TimeoutError("down")] * 4)
+    gemini = SequenceProvider([TimeoutError("down")] * 2)
+    router = LLMRouter(
+        {"groq": groq, "gemini": gemini},
+        settings=settings,
+        session=Mock(spec=Session),
+        sleep=lambda delay: None,
+        log_session_factory=lambda: Mock(spec=Session),
+    )
+
+    with pytest.raises(AppError):
+        router.complete("follow_up_decision", [], Answer, data_mode="demo")
+
+    assert groq.calls == [settings.groq_chat_model] * 2
+    assert len(gemini.calls) == 2
+
+
 def test_log_write_failure_does_not_break_ai_call(test_settings, caplog) -> None:
     settings = test_settings.model_copy(update={"llm_provider_override": ""})
     groq = SequenceProvider(['{"answer": "returned"}'])
@@ -430,7 +471,7 @@ def test_failed_attempt_logs_survive_request_rollback(
     LLMCall.__table__.create(engine)
 
     settings = test_settings.model_copy(update={"llm_provider_override": ""})
-    provider = SequenceProvider([TimeoutError("down")] * 2)
+    provider = SequenceProvider([TimeoutError("down")] * 4)
     prompt_version = f"rollback-test-{uuid4()}"
     try:
         with Session(bind=engine) as request_session:
@@ -456,7 +497,7 @@ def test_failed_attempt_logs_survive_request_rollback(
                     select(LLMCall).where(LLMCall.prompt_version == prompt_version)
                 )
             )
-            assert len(rows) == 2
+            assert len(rows) == 4
             assert all(not row.ok for row in rows)
             for row in rows:
                 verification_session.delete(row)
